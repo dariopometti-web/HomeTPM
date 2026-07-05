@@ -996,7 +996,7 @@ PET_TASKS: Dict[str, List[Dict[str, Any]]] = {
         {"key": "clean_litter_box", "default_name": "Clean litter box", "icon": "paw-outline",
          "recurrence": {"frequency": "custom_days", "interval": 2}, "duration": 5, "difficulty": "easy",
          "room_key": "bathroom",
-         "checklist_keys": ["scoop_waste", "replace_liner", "wipe_edges"]},
+         "checklist_keys": ["scoop_waste", "replace_liner", "litter_wipe_edges"]},
     ],
     "dog": [
         {"key": "clean_dog_bed", "default_name": "Clean dog bed", "icon": "paw-outline",
