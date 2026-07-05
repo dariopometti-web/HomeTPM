@@ -11,7 +11,17 @@ import { useTheme } from '@/src/theme-context';
 import { HomeFlow, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
+import HeroSlideshow from '@/src/components/HeroSlideshow';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
+
+// Warm, minimal ambient photos that fade behind the greeting + health ring.
+// Curated to have a calm center where the ring sits on top comfortably.
+const HERO_IMAGES = [
+  'https://images.pexels.com/photos/20297143/pexels-photo-20297143.jpeg',
+  'https://images.unsplash.com/photo-1649083048770-82e8ffd80431',
+  'https://images.pexels.com/photos/7303842/pexels-photo-7303842.jpeg',
+  'https://images.unsplash.com/photo-1609081144289-eacc3108cd03',
+];
 
 export default function HomeScreen() {
   const { colors } = useTheme();
@@ -73,30 +83,43 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brandPrimary} />}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero — clean minimal header, no photo */}
-        <SafeAreaView edges={['top']}>
-          <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.hello, { color: colors.onSurfaceTertiary }]}>{t('home.greeting')}</Text>
-              <Text style={[styles.title, { color: colors.onSurface }]}>{t('home.tagline')}</Text>
-            </View>
-            <Pressable testID="settings-btn" onPress={() => router.push('/settings')} style={{ padding: spacing.sm }}>
-              <Ionicons name="settings-outline" size={22} color={colors.onSurface} />
-            </Pressable>
+        {/* Hero — ambient photo slideshow behind greeting + health ring */}
+        <View style={styles.heroContainer} testID="hero-container">
+          <View style={StyleSheet.absoluteFillObject as any}>
+            <HeroSlideshow
+              images={HERO_IMAGES}
+              height={420}
+              intervalMs={7000}
+              fadeMs={1200}
+              fadeToColor={colors.surface}
+            />
           </View>
+          <SafeAreaView edges={['top']}>
+            <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.hello, { color: colors.onSurfaceSecondary }]}>{t('home.greeting')}</Text>
+                <Text style={[styles.title, { color: colors.onSurface }]}>{t('home.tagline')}</Text>
+              </View>
+              <Pressable testID="settings-btn" onPress={() => router.push('/settings')} style={[styles.settingsBtn, { backgroundColor: colors.surfaceSecondary }]}> 
+                <Ionicons name="settings-outline" size={20} color={colors.onSurface} />
+              </Pressable>
+            </View>
 
-          {/* Health ring — center stage */}
-          <Pressable
-            testID="health-ring-btn"
-            onPress={() => { Haptics.selectionAsync(); router.push('/health-detail'); }}
-            style={styles.ringWrap}
-          >
-            <HealthRing value={data?.health_score ?? 0} size={200} stroke={16} label={t('home.health_label')} />
-            <Text style={[styles.motivational, { color: colors.onSurfaceSecondary }]}>
-              {motivationalMessage(data?.health_score ?? 0, data?.counts.overdue ?? 0, t)}
-            </Text>
-          </Pressable>
-        </SafeAreaView>
+            {/* Health ring — center stage, sitting on a soft frosted disc for readability */}
+            <Pressable
+              testID="health-ring-btn"
+              onPress={() => { Haptics.selectionAsync(); router.push('/health-detail'); }}
+              style={styles.ringWrap}
+            >
+              <View style={[styles.ringBackdrop, { backgroundColor: colors.surfaceSecondary + 'E6' }]}>
+                <HealthRing value={data?.health_score ?? 0} size={196} stroke={16} label={t('home.health_label')} />
+              </View>
+              <Text style={[styles.motivational, { color: colors.onSurfaceSecondary }]}>
+                {motivationalMessage(data?.health_score ?? 0, data?.counts.overdue ?? 0, t)}
+              </Text>
+            </Pressable>
+          </SafeAreaView>
+        </View>
 
         {/* Stat cards */}
         <View style={styles.statsGrid}>
@@ -203,10 +226,13 @@ function EmptyLine({ colors, label }: { colors: any; label: string }) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  hello: { fontSize: 13, letterSpacing: 0.6, textTransform: 'uppercase', fontWeight: '600' },
-  title: { fontSize: 24, fontWeight: '700', marginTop: 4, letterSpacing: -0.5, lineHeight: 30 },
+  heroContainer: { position: 'relative', overflow: 'hidden' },
+  hello: { fontSize: 13, letterSpacing: 0.6, textTransform: 'uppercase', fontWeight: '700', textShadowColor: 'rgba(255,255,255,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  title: { fontSize: 24, fontWeight: '700', marginTop: 4, letterSpacing: -0.5, lineHeight: 30, textShadowColor: 'rgba(255,255,255,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
+  settingsBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...elevation.card },
   ringWrap: { alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.md },
-  motivational: { fontSize: 14, marginTop: spacing.md, textAlign: 'center', paddingHorizontal: spacing.xxl, lineHeight: 20 },
+  ringBackdrop: { padding: spacing.sm, borderRadius: 999, ...elevation.card },
+  motivational: { fontSize: 14, marginTop: spacing.md, textAlign: 'center', paddingHorizontal: spacing.xxl, lineHeight: 20, fontWeight: '600', textShadowColor: 'rgba(255,255,255,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.xl, gap: spacing.md, marginTop: spacing.xl },
   stat: { flexGrow: 1, minWidth: '46%', borderRadius: radius.md, padding: spacing.lg, ...elevation.card },
   statValue: { fontSize: 26, fontWeight: '800', marginTop: 6, letterSpacing: -0.5 },

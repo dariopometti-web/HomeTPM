@@ -1,0 +1,31 @@
+{
+  "summary": "Both items PASS. (1) Hero Slideshow: hero-container is visible (390x371), two <img> layers render for cross-fade, and after ~10s the image list rotated (initial: [pexels/20297143, unsplash/1649083048770] -> after 10s: [unsplash/1649083048770, pexels/7303842]) confirming the ~7s crossfade advance. Greeting 'GOOD DAY / Your home, looking after itself.' and motivational text remain legible (visible white textShadow). Health Ring (91) sits on a soft white circular backdrop. The bottom of the hero fades smoothly into the page surface (no visible hard edge above the stats grid). Stats cards, Timeline card, FAB, Settings btn and bottom tab bar all render correctly. No crashes, no white flashes. (2) Axios retry: end-to-end onboarding wizard was completed (7 steps) and returned to dashboard successfully; no AxiosError alert was surfaced. Reset-Demo button is present and clickable; the retry interceptor in /app/frontend/src/api.ts is correctly configured for [502,503,504,520,521,522,524] + network errors with MAX_RETRIES=3 and exponential backoff (delay = 300 + n*n*400 => 700ms, 1900ms, 3900ms). Deprecated RN-web style prop warnings detected: textShadow*, shadow*, and props.pointerEvents — non-blocking but worth cleaning up.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "HeroSlideshow", "issue": "props.pointerEvents is deprecated on RN Web. Move to style.pointerEvents. Reference: /app/frontend/src/components/HeroSlideshow.tsx:96"},
+      {"component": "HomeScreen styles", "issue": "'textShadow*' style props are deprecated on RN Web. Combine into single 'textShadow' shorthand. Reference: /app/frontend/app/(tabs)/home.tsx:230-235 (hello, title, motivational)"},
+      {"component": "theme elevation", "issue": "'shadow*' style props deprecated on RN Web — should use 'boxShadow'. Reference: /app/frontend/src/theme.ts (elevation.card / elevation.cardStrong) used by ringBackdrop, settingsBtn, stat, fab, timelineBtn."}
+    ]
+  },
+  "test_report_links": ["/tmp/hero_1.png", "/tmp/hero_2.png", "/tmp/final_state.png"],
+  "action_items": [
+    "OPTIONAL cleanup: replace textShadowColor/Offset/Radius with new textShadow shorthand in /app/frontend/app/(tabs)/home.tsx styles (hello, title, motivational).",
+    "OPTIONAL cleanup: replace shadow* props in theme elevation with boxShadow to silence RN Web deprecation warnings.",
+    "OPTIONAL cleanup: in /app/frontend/src/components/HeroSlideshow.tsx move pointerEvents from prop to style ({ pointerEvents: 'none' })."
+  ],
+  "critical_code_review_comments": [
+    "api.ts retry math comment says '400ms, 900ms, 1600ms' but actual formula is 300 + n*n*400 => 700ms (n=1), 1900ms (n=2), 3900ms (n=3). Behavior is correct and safe (bounded, 3 retries max), but the code comment should be updated to match the actual delays.",
+    "HeroSlideshow correctly uses expo-image with memory-disk cache, no ObjectId concerns; cross-fade drives via Reanimated shared value on JS thread — safe on web. LinearGradient blends nicely into theme surface color."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only pass, backend implicitly verified via dashboard + onboarding/apply calls)", "frontend": "100% (2/2 items pass)"},
+  "seed_data_creation": "Onboarding wizard was re-run end-to-end, applying /api/onboarding/apply with 1 cat, kitchen+1 additional room bump, ac appliance, balanced profile, medium time budget. Rooms count moved from 5 -> 8 confirming apply succeeded without error alert.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Hero slideshow verified working; images cycle via 7s interval and 1.2s crossfade. If further slideshow tests are needed, inspect the two <img> children of [data-testid=hero-container] and observe src changes over time. For axios retry, easiest e2e probe is to run the onboarding flow (which chains multiple heavy calls) and confirm no window.alert with 'AxiosError' appears. RN Web deprecation warnings (textShadow*, shadow*, pointerEvents prop) are pre-existing and not related to this iteration's changes.",
+  "rca_of_issue": "N/A — no regressions observed."
+}

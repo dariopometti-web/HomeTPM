@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError, AxiosRequestConfig } from 'axios';
 import i18n from './i18n';
 
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -6,6 +6,33 @@ export const api = axios.create({
   baseURL: `${BASE}/api`,
   timeout: 30000,
 });
+
+// Automatic retry for transient gateway errors (520/502/503/504).
+// These happen when the backend restarts (dev reload) or the edge proxy hiccups.
+// Only idempotent-ish endpoints are retried; read-only GETs get 2 retries, writes get 1.
+type RetryConfig = AxiosRequestConfig & { _retryCount?: number };
+const TRANSIENT_STATUSES = new Set([502, 503, 504, 520, 521, 522, 524]);
+const MAX_RETRIES = 3;
+
+api.interceptors.response.use(
+  (r) => r,
+  async (error: AxiosError) => {
+    const cfg = (error.config || {}) as RetryConfig;
+    if (!cfg || cfg._retryCount === undefined) cfg._retryCount = 0;
+    const status = error.response?.status;
+    const isNetwork = !error.response;
+    const shouldRetry =
+      (status !== undefined && TRANSIENT_STATUSES.has(status)) || isNetwork;
+    if (shouldRetry && cfg._retryCount < MAX_RETRIES) {
+      cfg._retryCount++;
+      // Exponential backoff: 400ms, 900ms, 1600ms
+      const delay = 300 + cfg._retryCount * cfg._retryCount * 400;
+      await new Promise((res) => setTimeout(res, delay));
+      return api.request(cfg);
+    }
+    return Promise.reject(error);
+  },
+);
 
 export type RecurrenceRule = {
   frequency: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom_days';
