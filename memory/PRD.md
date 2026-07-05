@@ -5,42 +5,50 @@
 ## Vision
 A premium, Apple-like consumer app that turns household maintenance into a satisfying, glanceable routine — inspired by TPM principles from manufacturing, adapted for the home.
 
-## Delivered — MVP (initial)
-- Dashboard with Home Health ring, Today / Overdue / Upcoming sections.
-- Task scheduler with recurring rules (daily / weekly / monthly / yearly / every X days).
-- Task detail with interactive mandatory-vs-optional checklist, sticky Complete CTA, notes, per-task history.
-- Rooms grid + Rooms detail.
-- Insights (consistency, missed, most delayed, timeline).
-- AI Assistant tips via Claude Sonnet 4.5 (Emergent Universal Key).
+## Delivered — MVP
+Dashboard, recurring scheduler, cleaning library, interactive checklist, rooms, insights, AI tips (Claude Sonnet 4.5 via Emergent Universal Key).
 
 ## Delivered — Block 1 (Fondamenta)
-- **i18n**: full internationalization (i18next + react-i18next + expo-localization).
-  - Locales: EN (default), IT, DE, FR, ES, PT.
-  - Auto-detects device language, user override in Settings (system / individual language) with persistence.
-  - Translated: tabs, dashboard, tasks, task detail, new task, rooms, my home, insights, settings, health detail; room names via `key`; frequency labels rendered from recurrence rule; relative time; difficulty; category.
-- **Data model refactor**:
-  - `Task.category: 'cleaning' | 'maintenance'` (seeded HVAC filter task → maintenance).
-  - `Task.appliance_id` optional link.
-  - New `Appliance` model + CRUD (brand, model, serial, room, purchase_date, warranty_expiry, manual_base64, invoice_base64, photo_base64, notes).
-  - Maintenance suggestions catalog per category (ac, washer, dryer, fridge, oven, dishwasher, coffee, robot_vacuum, tv, boiler, other).
-  - Mongo indexes on `next_due`, `room_id`, `appliance_id`, `task_id+completed_at`.
-- **Settings screen**: Language, Theme (system/light/dark, applied globally via `ThemeProvider`), Reset demo data, Version.
-- **Home Health Score v2**:
-  - Weighted score: **Cleaning 40% · Maintenance 40% · Consistency 20%**.
-  - Endpoint `/api/health-score` returns full breakdown, reasons_up[], reasons_down[], tips[], streak days.
-  - "Home Health" ring on Home is tappable → Health Detail screen with 3 breakdown rows, "Why it's going up", "Why it's going down", "How to improve".
-- **Tab rename**: `Rooms` → `My Home`. Segmented: Rooms (functional) + Appliances (empty state; full CRUD in Block 2).
+- **i18n**: EN (default) / IT / DE / FR / ES / PT via `i18next` + `expo-localization`, device detect + user override in Settings, persisted.
+- **Data model refactor**: `Task.category` (cleaning/maintenance) + `Task.appliance_id`; new `Appliance` collection; `MAINTENANCE_SUGGESTIONS` catalog per category.
+- **Settings screen**: language, theme (system/light/dark via `ThemeProvider`), reset demo, version.
+- **Home Health Score v2**: weighted **40 % cleaning · 40 % maintenance · 20 % consistency**, with breakdown + reasons_up/down + tips + streak. Ring on Home is tappable → Health Detail screen.
+- Tab rename Rooms → **My Home** with segmented control.
 
-## Next: Block 2 (Feature killer)
-- B1 Full "La mia casa" — Appliance CRUD UI with photos, manual (base64), invoice, warranty tracking.
-- B2 Maintenance suggestions bottom-sheet — one-tap adds recommended maintenance tasks when creating an appliance.
-- B3 Local notifications (expo-notifications) — schedule reminders before tasks become overdue; requires dev build to fully test.
+## Delivered — Block 2 (Feature killer)
+- **My Home > Appliances (CRUD completo)**:
+  - Add / view / delete appliance
+  - Fields: name, category (11 preset icons), brand, model, serial, room, purchase date, warranty expiry, notes
+  - **Photo** capture / library via `expo-image-picker` (base64, compressed q=0.5)
+  - **Manual** and **Invoice** attachments via `expo-document-picker` (image or PDF, base64 + filename stored)
+  - Warranty banner (active / expired / none)
+  - Linked maintenance tasks and per-appliance history
+- **Auto maintenance suggestions**: after creating an appliance, a bottom sheet proposes the recommended maintenance routines for that category (checkboxes preselected). One tap → creates the tasks linked to the appliance (`appliance_id`, `category=maintenance`).
+- **Timeline della casa** (Digital home logbook): `/timeline` screen accessible from Home, groups events by day (Today / Yesterday / Tomorrow / date), event types: completion · scheduled · appliance_added; entries clickable → open task or appliance detail.
+- **QR architecture prep (no UI yet)**:
+  - `Appliance.qr_token` auto-generated (uuid4 hex), unique sparse index
+  - `GET /api/appliances/by-qr/{token}` (moved BEFORE parametric route to avoid shadowing)
+  - `POST /api/appliances/{id}/qr/regenerate`
+- **Fixes during Senior/QA review**:
+  - Bug: route ordering `/appliances/by-qr/{token}` was shadowed by `/appliances/{app_id}` — fixed
+  - Edge: dashboard `completion_pct` now uses `today_start..today_end` bounds
+  - Added Mongo indexes: `appliances.qr_token` (unique sparse), `appliances.created_at`
 
-## Backend endpoints (all `/api`)
-Rooms, Tasks (with `?category=` and `?appliance_id=` filters), Appliances CRUD, Completions, Dashboard, **Health Score (v2)**, Stats, AI Tips (language-aware), Floor recommendations, Maintenance Suggestions, Admin Reset Demo.
+## Backend endpoints (`/api`)
+Rooms · Tasks (`?category=`, `?appliance_id=`, `?room_id=`) · Completions · Dashboard · Health Score v2 · Stats · AI Tips (language-aware) · Floor Recommendations · Maintenance Suggestions · **Appliances CRUD (+ by-qr, qr/regenerate)** · **Apply Suggestions** · **Timeline** · Admin Reset Demo.
 
 ## Auth
-Single-user local — no auth in MVP.
+Single-user local — no auth.
 
-## Guideline (agreed with user)
-Before implementing any new feature, evaluate whether it truly increases value or only adds complexity. Prefer simple, intuitive, elegant, commercial-grade product over feature quantity. When in doubt, propose as future work.
+## Guideline (agreed)
+Before implementing any new feature, evaluate whether it truly increases value or only adds complexity. Prefer simple, intuitive, elegant, commercial-grade product over feature quantity.
+
+## Future — Block 3 candidates
+- **QR codes UI**: generate + print, scanner (uses `by-qr` endpoint), print-friendly labels.
+- **Local notifications** (`expo-notifications`): reminders before task overdue, quiet hours, per-category toggle. Needs dev build to fully test.
+- **Photo of completion** on task detail (already stored server-side via `photo_base64`).
+- **Global Toast system** to replace `Alert.alert` (web compat + non-blocking UX).
+- **Consumables tracking** and inventory per room / appliance.
+- **Family sharing** (Emergent Google Auth).
+- **Widget iOS/Android** with Home Health Score.
+- **Export / import** JSON (or iCloud/Drive).

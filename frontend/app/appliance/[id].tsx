@@ -3,13 +3,12 @@ import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Appliance, Task, Completion, Room, translateRoomName, localizedFrequencyLabel } from '@/src/api';
+import { HomePM, Appliance, Task, Completion, Room, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 
 export default function ApplianceDetail() {
