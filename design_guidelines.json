@@ -1,0 +1,186 @@
+{
+  "app_name": "HomePM",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A premium, uncluttered Apple-like task manager that turns home maintenance into a satisfying, visual routine.",
+  "color": {
+    "surface": "#FFFFFF",
+    "onSurface": "#1C1C1E",
+    "surfaceSecondary": "#F2F2F7",
+    "onSurfaceSecondary": "#3A3A3C",
+    "surfaceTertiary": "#E5E5EA",
+    "onSurfaceTertiary": "#8E8E93",
+    "surfaceInverse": "#1C1C1E",
+    "onSurfaceInverse": "#FFFFFF",
+    "brand": "#248A59",
+    "brandPrimary": "#248A59",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#E9F3ED",
+    "onBrandSecondary": "#1A6340",
+    "brandTertiary": "#D3E8DC",
+    "onBrandTertiary": "#12472E",
+    "success": "#34C759",
+    "onSuccess": "#FFFFFF",
+    "warning": "#FF9500",
+    "onWarning": "#FFFFFF",
+    "error": "#FF3B30",
+    "onError": "#FFFFFF",
+    "info": "#8E8E93",
+    "onInfo": "#FFFFFF",
+    "border": "#E5E5EA",
+    "borderStrong": "#C7C7CC",
+    "divider": "#E5E5EA"
+  },
+  "color_dark": {
+    "surface": "#000000",
+    "onSurface": "#F2F2F7",
+    "surfaceSecondary": "#1C1C1E",
+    "onSurfaceSecondary": "#E5E5EA",
+    "surfaceTertiary": "#2C2C2E",
+    "onSurfaceTertiary": "#8E8E93",
+    "surfaceInverse": "#FFFFFF",
+    "onSurfaceInverse": "#000000",
+    "brand": "#34C759",
+    "brandPrimary": "#34C759",
+    "onBrandPrimary": "#000000",
+    "brandSecondary": "#1A4D2E",
+    "onBrandSecondary": "#A3E4B8",
+    "brandTertiary": "#12331E",
+    "onBrandTertiary": "#8AE0A4",
+    "success": "#30D158",
+    "onSuccess": "#000000",
+    "warning": "#FF9F0A",
+    "onWarning": "#000000",
+    "error": "#FF453A",
+    "onError": "#000000",
+    "info": "#636366",
+    "onInfo": "#FFFFFF",
+    "border": "#38383A",
+    "borderStrong": "#48484A",
+    "divider": "#38383A"
+  },
+  "typography": {
+    "displayFontFamily": "Geist",
+    "textFontFamily": "Geist",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous iOS-native rhythms. Content must never touch the edges; maintain clear groupings.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "1",
+  "navigation": "bottom_tabs",
+  "icon_set": "Ionicons",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Bottom tab bar background",
+      "Sticky headers when scrolled",
+      "Home Health gauge container backdrop"
+    ],
+    "dont's": [
+      "Standard list rows",
+      "Inputs or small cards",
+      "Body text surfaces"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Dashboard",
+      "purpose": "A commanding overview of the home's condition with actionable daily tasks.",
+      "states": {
+        "loading": "Skeleton of the circular gauge and 2-col stat cards.",
+        "empty": "All caught up! Clean monstera plant illustration.",
+        "error": "Failed to load home metrics. Tap to retry."
+      },
+      "layout": "Top section: A prominent circular or semi-circular 'Home Health Score' gauge layered over the abstract living room image (with gradient scrim). Middle section: Two-column grid of stats cards (Tasks Completed, Rooms Checked). Bottom section: Vertical list of 'Today's Tasks' with color-coded urgency indicators."
+    },
+    {
+      "name": "Scheduler / Library",
+      "purpose": "Browse, add, and manage recurring cleaning and maintenance tasks.",
+      "states": {
+        "loading": "List skeletons.",
+        "empty": "No tasks created yet. Tap '+' to add a routine.",
+        "error": "Error loading library."
+      },
+      "layout": "Segmented control at top (Library vs Scheduler). Vertical list of tasks. Each task card shows a tinted icon (Room), frequency badge, and difficulty. Use iOS-style list grouping."
+    },
+    {
+      "name": "Task Checklist Mode",
+      "purpose": "Focus mode for executing a specific cleaning/maintenance task.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "No steps added for this task.",
+        "error": "Could not load checklist."
+      },
+      "layout": "Large typography task title. Progress bar at top. Interactive list of checkboxes. A sticky CTA at the bottom ('Complete Task' or 'Save') floating over the content with glassmorphism."
+    },
+    {
+      "name": "Rooms",
+      "purpose": "Manage home by physical areas and view room-specific health.",
+      "states": {
+        "loading": "Grid skeletons.",
+        "empty": "No rooms added.",
+        "error": "Error loading rooms."
+      },
+      "layout": "Two-column grid of room cards. Each card has a tinted container, the room name, and a visual mini-bar representing that room's cleanliness score."
+    }
+  ],
+  "images": {
+    "dashboard_hero": {
+      "url": "https://images.unsplash.com/photo-1609081144289-eacc3108cd03?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwyfHxtaW5pbWFsaXN0JTIwY2xlYW4lMjBtb2Rlcm4lMjBsaXZpbmclMjByb29tJTIwc3VubGlnaHR8ZW58MHx8fHwxNzgzMjM5MTk5fDA&ixlib=rb-4.1.0&q=85",
+      "dark": "https://images.unsplash.com/photo-1724582586529-62622e50c0b3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwY2xlYW4lMjBtb2Rlcm4lMjBsaXZpbmclMjByb29tJTIwc3VubGlnaHR8ZW58MHx8fHwxNzgzMjM5MTk5fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Minimalist modern living room"
+    },
+    "empty_state_caught_up": {
+      "url": "https://images.unsplash.com/photo-1487700160041-babef9c3cb55?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzd8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwbW9uc3RlcmElMjBwbGFudCUyMHdoaXRlJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3ODMyMzkyMDV8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Monstera leaf in a clear glass vase"
+    }
+  },
+  "haptics": {
+    "events": {
+      "task_complete": "success",
+      "checkbox_toggle": "light",
+      "tab_press": "selection",
+      "button_primary": "medium"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Strictly adhere to the '1 iOS-Native Clean' personality. Do not use dense dashboard web-idioms. Use generous padding, large readable typography (Geist), and clean rounded cards.",
+    "NO BLUE anywhere in the app. Use the defined Sage/Emerald brand colors and neutral grays for information.",
+    "The Dashboard must feature the 'Home Health Score' as a primary circular gauge or ring, drawing inspiration from Apple's Fitness rings but tailored for home maintenance.",
+    "Use a two-column layout for the top-level stats cards (Tasks Completed, Rooms Cleaned) with clear, large numbers and minimal text.",
+    "Ensure the sticky 'Complete Task' CTA in the Checklist screen is anchored at the bottom (respecting Safe Area) with a glassmorphic background layer so scrolling content flows seamlessly beneath it.",
+    "Use 'dashboard_hero' image as a blurred or gradient-faded background behind the main Home Health Score section to provide a premium feel. ALWAYS use the top-to-bottom gradient scrim pattern described in the guidelines when text overlays the image.",
+    "Do NOT use emojis anywhere in the app. Rely on Ionicons."
+  ]
+}
