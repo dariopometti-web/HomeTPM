@@ -1,0 +1,40 @@
+{
+  "summary": "HomePM MVP tested end-to-end. Backend: 12/13 pytest tests pass (rooms, dashboard, tasks CRUD, completions with next_due advance, stats, floor recs). Only /api/ai/tips fails with 500 due to Emergent LLM key budget exceeded ('Max budget: 0.0'). Frontend: All four tabs (Home/Tasks/Rooms/Insights) render correctly, task detail shows checklist/tools/safety/AI section, room grid + insights ring look great.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/ai/tips", "issue": "Returns 500: 'litellm.BadRequestError: OpenAIException - Budget has been exceeded! Current cost: 0.0, Max budget: 0.0'. Not a code bug — the EMERGENT_LLM_KEY has zero budget assigned. Main agent must request/refresh a funded EMERGENT_LLM_KEY.", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "AI Assistant → Get tips", "issue": "Frontend calls the API correctly but backend returns 500 (LLM budget). No user-facing error toast — silently stays on the button. Consider showing an inline error state.", "affected_testIDs": []}
+    ],
+    "design_issues": [
+      {"screen": "TaskDetail", "issues": ["Persistent 'N steps left' pill at bottom (position:fixed) can overlap the 'Complete Task' CTA and nearby content; ensure adequate bottom padding on scroll container."]}
+    ],
+    "react_native_issues": [
+      {"component": "global", "issue": "Console warns: '\"shadow*\" style props are deprecated. Use \"boxShadow\"' and 'props.pointerEvents is deprecated. Use style.pointerEvents'. Non-blocking but should be migrated."}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_homepm_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Provision/refresh EMERGENT_LLM_KEY with budget so /api/ai/tips works (backend code is correct; failure is upstream budget).",
+    "Add UI error handling in AI Assistant panel (task/[id].tsx) to surface backend errors when Get tips fails.",
+    "Optional: add testID attributes on tab bar items, FAB, TaskRow, Get tips button, and new-task modal fields for more robust e2e."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~700 lines; consider splitting routers (rooms/tasks/completions/ai/stats).",
+    "advance_next_due uses now_utc as base regardless of previous next_due, which is fine for MVP but drifts schedule; consider basing off previous next_due.",
+    "Stats consistency formula (len(completions_30) / (tasks*4)) is heuristic; document or refine.",
+    "ai_tips uses generic 500 for any LLM failure; could pass through structured error to help UI show meaningful message."
+  ],
+  "updated_files": ["/app/backend/tests/test_homepm_api.py (created)", "/app/test_reports/iteration_1.json (created)"],
+  "success_rate": {"backend": "92%", "frontend": "100% (UI render/nav); AI feature blocked by backend LLM budget"},
+  "seed_data_creation": "No manual seed needed — backend auto-seeds 8 rooms + 7 tasks on startup. Test task 'TEST_Task_Playwright' was created and cleaned up by the CRUD test.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL: https://homepm-pro.preview.emergentagent.com. Run: pytest /app/backend/tests/test_homepm_api.py -v. Only AI tips test fails and only because EMERGENT_LLM_KEY budget is 0. Once the key is funded, re-run just test_ai_tips.",
+  "rca_of_issue": "AI tips 500: backend calls emergentintegrations LlmChat → litellm → 'Budget has been exceeded! Current cost: 0.0, Max budget: 0.0'. This means the LLM key configured in /app/backend/.env (EMERGENT_LLM_KEY=sk-emergent-25cDfF97f6e476eD5B) has no budget allocation. Mitigation: request a new/topped-up EMERGENT_LLM_KEY from Emergent platform and update backend/.env, then supervisorctl restart backend."
+}

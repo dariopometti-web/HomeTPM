@@ -1,0 +1,293 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextInput, Alert } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { BlurView } from 'expo-blur';
+
+import { useTheme, spacing, radius } from '@/src/theme';
+import { HomePM, Task, Completion } from '@/src/api';
+
+export default function TaskDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors, dark } = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  const [task, setTask] = useState<Task | null>(null);
+  const [completions, setCompletions] = useState<Completion[]>([]);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [notes, setNotes] = useState('');
+  const [tips, setTips] = useState<any>(null);
+  const [tipsLoading, setTipsLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [startedAt] = useState<number>(Date.now());
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    const [t, c] = await Promise.all([HomePM.task(id), HomePM.completions(id)]);
+    setTask(t); setCompletions(c);
+  }, [id]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const toggle = (itemId: string) => {
+    Haptics.selectionAsync();
+    setChecked(prev => {
+      const next = new Set(prev);
+      if (next.has(itemId)) next.delete(itemId); else next.add(itemId);
+      return next;
+    });
+  };
+
+  const mandatoryIds = task?.checklist.filter(c => c.mandatory).map(c => c.id) ?? [];
+  const canComplete = mandatoryIds.every(id => checked.has(id));
+  const progress = task && task.checklist.length > 0 ? checked.size / task.checklist.length : 0;
+
+  const onComplete = async () => {
+    if (!task || !canComplete) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      return;
+    }
+    setSaving(true);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try {
+      const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
+      await HomePM.complete({
+        task_id: task.id,
+        time_spent_min: minutes,
+        notes: notes || undefined,
+        completed_steps: Array.from(checked),
+      });
+      router.back();
+    } catch (e) {
+      Alert.alert('Error', 'Could not save completion.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const fetchTips = async () => {
+    if (!task) return;
+    setTipsLoading(true);
+    try {
+      const data = await HomePM.aiTips({ task_id: task.id });
+      setTips(data);
+    } catch (e) {
+      Alert.alert('AI Assistant', 'Could not fetch tips.');
+    } finally { setTipsLoading(false); }
+  };
+
+  const onDelete = () => {
+    if (!task) return;
+    Alert.alert('Delete task?', 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => { await HomePM.deleteTask(task.id); router.back(); } },
+    ]);
+  };
+
+  if (!task) {
+    return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.surface }} testID="task-detail">
+      <SafeAreaView edges={['top']} style={{ backgroundColor: colors.surface }}>
+        <View style={styles.header}>
+          <Pressable testID="back-btn" onPress={() => router.back()} style={styles.iconBtn}>
+            <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
+          </Pressable>
+          <Pressable testID="delete-btn" onPress={onDelete} style={styles.iconBtn}>
+            <Ionicons name="trash-outline" size={22} color={colors.error} />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 160 }}>
+        <View style={[styles.iconLarge, { backgroundColor: colors.brandSecondary }]}>
+          <Ionicons name={task.icon as any} size={30} color={colors.onBrandSecondary} />
+        </View>
+        <Text style={[styles.title, { color: colors.onSurface }]}>{task.name}</Text>
+        <Text style={[styles.subtitle, { color: colors.onSurfaceTertiary }]}>
+          {task.frequency_label} · {task.estimated_duration_min} min · {task.difficulty}
+        </Text>
+
+        {/* Progress */}
+        <View style={{ marginTop: spacing.xl }}>
+          <View style={[styles.progressBar, { backgroundColor: colors.surfaceTertiary }]}>
+            <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: colors.brandPrimary }]} />
+          </View>
+          <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.sm, fontSize: 12 }}>
+            {checked.size}/{task.checklist.length} steps
+          </Text>
+        </View>
+
+        {/* Checklist */}
+        <Text style={[styles.section, { color: colors.onSurface }]}>Checklist</Text>
+        {task.checklist.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>No checklist items.</Text>}
+        {task.checklist.map(item => {
+          const isOn = checked.has(item.id);
+          return (
+            <Pressable
+              key={item.id}
+              testID={`checklist-${item.id}`}
+              onPress={() => toggle(item.id)}
+              style={[styles.checkRow, { backgroundColor: colors.surfaceSecondary }]}
+            >
+              <View style={[styles.checkbox, { borderColor: isOn ? colors.brandPrimary : colors.borderStrong, backgroundColor: isOn ? colors.brandPrimary : 'transparent' }]}>
+                {isOn && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
+              </View>
+              <Text style={[styles.checkLabel, { color: colors.onSurface, textDecorationLine: isOn ? 'line-through' : 'none', opacity: isOn ? 0.6 : 1 }]}>
+                {item.label}
+              </Text>
+              {!item.mandatory && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>optional</Text>}
+            </Pressable>
+          );
+        })}
+
+        {/* Products & Tools */}
+        {task.products.length > 0 && (
+          <>
+            <Text style={[styles.section, { color: colors.onSurface }]}>Products</Text>
+            <View style={styles.chipRow}>
+              {task.products.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.brandSecondary }]}><Text style={{ color: colors.onBrandSecondary, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
+            </View>
+          </>
+        )}
+        {task.tools.length > 0 && (
+          <>
+            <Text style={[styles.section, { color: colors.onSurface }]}>Tools</Text>
+            <View style={styles.chipRow}>
+              {task.tools.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.surfaceSecondary }]}><Text style={{ color: colors.onSurface, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
+            </View>
+          </>
+        )}
+        {task.safety_tips.length > 0 && (
+          <>
+            <Text style={[styles.section, { color: colors.onSurface }]}>Safety</Text>
+            {task.safety_tips.map((tip, i) => (
+              <View key={i} style={styles.tipRow}>
+                <Ionicons name="shield-checkmark-outline" size={16} color={colors.warning} />
+                <Text style={{ color: colors.onSurfaceSecondary, flex: 1, fontSize: 14 }}>{tip}</Text>
+              </View>
+            ))}
+          </>
+        )}
+
+        {/* AI Assistant */}
+        <View style={[styles.aiBlock, { backgroundColor: colors.surfaceSecondary }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Ionicons name="sparkles" size={18} color={colors.brandPrimary} />
+            <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '700' }}>AI Assistant</Text>
+          </View>
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginTop: 4 }}>Get smart tips for this task, powered by Claude.</Text>
+          <Pressable
+            testID="ai-tips-btn"
+            onPress={fetchTips}
+            style={({ pressed }) => [styles.aiBtn, { backgroundColor: colors.brandPrimary, opacity: pressed ? 0.85 : 1 }]}
+          >
+            {tipsLoading ? <ActivityIndicator color={colors.onBrandPrimary} /> :
+              <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{tips ? 'Refresh tips' : 'Get tips'}</Text>}
+          </Pressable>
+          {tips && (
+            <View style={{ marginTop: spacing.md, gap: spacing.sm }} testID="ai-tips-content">
+              {!!tips.detergent && <TipRow colors={colors} icon="flask-outline" label="Detergent" value={tips.detergent} />}
+              {!!tips.equipment && <TipRow colors={colors} icon="construct-outline" label="Equipment" value={tips.equipment} />}
+              {!!tips.estimated_time && <TipRow colors={colors} icon="time-outline" label="Time" value={tips.estimated_time} />}
+              {(tips.tips || []).map((t: string, i: number) => <TipRow key={`t${i}`} colors={colors} icon="bulb-outline" label="Tip" value={t} />)}
+              {(tips.mistakes || []).map((t: string, i: number) => <TipRow key={`m${i}`} colors={colors} icon="close-circle-outline" label="Avoid" value={t} tone={colors.error} />)}
+            </View>
+          )}
+        </View>
+
+        {/* Notes */}
+        <Text style={[styles.section, { color: colors.onSurface }]}>Notes</Text>
+        <TextInput
+          testID="notes-input"
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="Add a note about this completion…"
+          placeholderTextColor={colors.onSurfaceTertiary}
+          multiline
+          style={[styles.notes, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
+        />
+
+        {/* History */}
+        <Text style={[styles.section, { color: colors.onSurface }]}>History</Text>
+        {completions.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>No completions yet.</Text>}
+        {completions.map(c => (
+          <View key={c.id} style={[styles.historyRow, { backgroundColor: colors.surfaceSecondary }]}>
+            <Ionicons name="checkmark-circle" size={18} color={colors.brandPrimary} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{new Date(c.completed_at).toLocaleString()}</Text>
+              {!!c.time_spent_min && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{c.time_spent_min} min</Text>}
+              {!!c.notes && <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4 }}>{c.notes}</Text>}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+
+      {/* Sticky complete CTA */}
+      <BlurView intensity={dark ? 40 : 60} tint={dark ? 'dark' : 'light'} style={[styles.ctaWrap, { paddingBottom: spacing.md + insets.bottom }]}>
+        <Pressable
+          testID="complete-btn"
+          disabled={!canComplete || saving}
+          onPress={onComplete}
+          style={({ pressed }) => [
+            styles.cta,
+            {
+              backgroundColor: canComplete ? colors.brandPrimary : colors.surfaceTertiary,
+              opacity: pressed ? 0.9 : 1,
+            },
+          ]}
+        >
+          {saving ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+            <>
+              <Ionicons name="checkmark-done" size={20} color={canComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary} />
+              <Text style={{ color: canComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary, fontWeight: '700', fontSize: 16 }}>
+                {canComplete ? 'Complete Task' : `${mandatoryIds.filter(m => !checked.has(m)).length} steps left`}
+              </Text>
+            </>
+          )}
+        </Pressable>
+      </BlurView>
+    </View>
+  );
+}
+
+function TipRow({ colors, icon, label, value, tone }: { colors: any; icon: any; label: string; value: string; tone?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}>
+      <Ionicons name={icon} size={16} color={tone ?? colors.brandPrimary} style={{ marginTop: 2 }} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' }}>{label}</Text>
+        <Text style={{ color: colors.onSurface, fontSize: 14, marginTop: 1 }}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  iconBtn: { padding: spacing.sm },
+  iconLarge: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+  title: { fontSize: 32, fontWeight: '700', marginTop: spacing.md, letterSpacing: -0.6 },
+  subtitle: { fontSize: 14, marginTop: 4 },
+  section: { fontSize: 16, fontWeight: '700', marginTop: spacing.xl, marginBottom: spacing.sm, letterSpacing: -0.2 },
+  progressBar: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%' },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
+  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  checkLabel: { flex: 1, fontSize: 15 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  pill: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill },
+  tipRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.sm },
+  aiBlock: { padding: spacing.lg, borderRadius: radius.md, marginTop: spacing.xl },
+  aiBtn: { marginTop: spacing.md, paddingVertical: 12, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  notes: { minHeight: 80, borderRadius: radius.md, padding: spacing.md, fontSize: 15, textAlignVertical: 'top' },
+  historyRow: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
+  ctaWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(120,120,120,0.2)' },
+  cta: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: radius.md },
+});
