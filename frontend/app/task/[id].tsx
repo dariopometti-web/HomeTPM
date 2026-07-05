@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Task, Completion } from '@/src/api';
+import { HomePM, Task, Completion, localizedFrequencyLabel } from '@/src/api';
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
