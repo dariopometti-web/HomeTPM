@@ -6,9 +6,11 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
+import { useTranslation } from 'react-i18next';
 
-import { useTheme, spacing, radius } from '@/src/theme';
-import { HomePM, Dashboard, Room } from '@/src/api';
+import { spacing, radius } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
+import { HomePM, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
 
@@ -16,6 +18,7 @@ const HERO_IMG = 'https://images.unsplash.com/photo-1609081144289-eacc3108cd03?c
 
 export default function HomeScreen() {
   const { colors, dark } = useTheme();
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<Dashboard | null>(null);
@@ -38,7 +41,7 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const roomById = (id?: string | null) => rooms.find(r => r.id === id)?.name;
+  const roomById = (id?: string | null) => translateRoomName(rooms.find(r => r.id === id));
 
   const onRefresh = () => { setRefreshing(true); Haptics.selectionAsync(); load(); };
 
@@ -65,51 +68,57 @@ export default function HomeScreen() {
             style={StyleSheet.absoluteFill as any}
           />
           <SafeAreaView edges={['top']}>
-            <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md }}>
-              <Text style={[styles.hello, { color: colors.onSurface }]}>Good day</Text>
-              <Text style={[styles.title, { color: colors.onSurface }]}>Your home,{"\n"}looking after itself.</Text>
+            <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.hello, { color: colors.onSurface }]}>{t('home.greeting')}</Text>
+                <Text style={[styles.title, { color: colors.onSurface }]}>{t('home.tagline')}</Text>
+              </View>
+              <Pressable testID="settings-btn" onPress={() => router.push('/settings')} style={{ padding: spacing.sm }}>
+                <Ionicons name="settings-outline" size={24} color={colors.onSurface} />
+              </Pressable>
             </View>
           </SafeAreaView>
-          <View style={styles.ringWrap}>
-            <HealthRing value={data?.health_score ?? 0} size={200} stroke={16} label="Home Health" />
-          </View>
+          <Pressable testID="health-ring-btn" onPress={() => { Haptics.selectionAsync(); router.push('/health-detail'); }} style={styles.ringWrap}>
+            <HealthRing value={data?.health_score ?? 0} size={200} stroke={16} label={t('home.health_label')} />
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginTop: spacing.sm, textAlign: 'center' }}>{t('home.tap_score_hint')}</Text>
+          </Pressable>
         </View>
 
         {/* Stat cards */}
         <View style={styles.statsGrid}>
-          <StatCard color={colors} label="Today" value={data?.counts.today ?? 0} icon="today-outline" testID="stat-today" />
-          <StatCard color={colors} label="Overdue" value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
-          <StatCard color={colors} label="Done · 7d" value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" testID="stat-done" />
-          <StatCard color={colors} label="Rooms" value={rooms.length} icon="grid-outline" testID="stat-rooms" />
+          <StatCard color={colors} label={t('home.today')} value={data?.counts.today ?? 0} icon="today-outline" testID="stat-today" />
+          <StatCard color={colors} label={t('home.overdue')} value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
+          <StatCard color={colors} label={t('home.done_7d')} value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" testID="stat-done" />
+          <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
         </View>
 
         {/* Today */}
-        <Section title="Today" colors={colors}>
+        <Section title={t('home.today')} colors={colors}>
           {data && data.today.length === 0 ? (
-            <EmptyLine colors={colors} label="Nothing scheduled today. Enjoy the calm." />
+            <EmptyLine colors={colors} label={t('home.empty_today')} />
           ) : (
-            data?.today.map(t => (
-              <TaskRow key={t.id} task={t} roomName={roomById(t.room_id) ?? undefined} onPress={() => router.push(`/task/${t.id}`)} />
+            data?.today.map(tk => (
+              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
             ))
           )}
         </Section>
 
         {/* Overdue */}
         {data && data.overdue.length > 0 && (
-          <Section title="Overdue" colors={colors} tone={colors.error}>
-            {data.overdue.map(t => (
-              <TaskRow key={t.id} task={t} roomName={roomById(t.room_id) ?? undefined} onPress={() => router.push(`/task/${t.id}`)} />
+          <Section title={t('home.overdue')} colors={colors} tone={colors.error}>
+            {data.overdue.map(tk => (
+              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
             ))}
           </Section>
         )}
 
         {/* Upcoming */}
-        <Section title="Upcoming this week" colors={colors}>
+        <Section title={t('home.upcoming_week')} colors={colors}>
           {data && data.upcoming.length === 0 ? (
-            <EmptyLine colors={colors} label="No upcoming tasks." />
+            <EmptyLine colors={colors} label={t('home.empty_upcoming')} />
           ) : (
-            data?.upcoming.slice(0, 6).map(t => (
-              <TaskRow key={t.id} task={t} roomName={roomById(t.room_id) ?? undefined} onPress={() => router.push(`/task/${t.id}`)} />
+            data?.upcoming.slice(0, 6).map(tk => (
+              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
             ))
           )}
         </Section>

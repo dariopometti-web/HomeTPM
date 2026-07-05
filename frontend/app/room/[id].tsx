@@ -4,13 +4,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useTheme, spacing, radius } from '@/src/theme';
-import { HomePM, Room, Task } from '@/src/api';
+import { spacing, radius } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
+import { HomePM, Room, Task, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
+import { useTranslation } from 'react-i18next';
 
 export default function RoomDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const router = useRouter();
   const [room, setRoom] = useState<Room | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -41,7 +44,7 @@ export default function RoomDetail() {
           <Pressable testID="back-btn" onPress={() => router.back()} style={{ padding: spacing.sm }}>
             <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
           </Pressable>
-          <Text style={[styles.h1, { color: colors.onSurface }]}>{room.name}</Text>
+          <Text style={[styles.h1, { color: colors.onSurface }]}>{translateRoomName(room)}</Text>
           <View style={{ width: 40 }} />
         </View>
       </SafeAreaView>
@@ -51,13 +54,15 @@ export default function RoomDetail() {
             <Ionicons name={room.icon as any} size={26} color={room.color} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.onSurface, fontSize: 22, fontWeight: '700' }}>{score}% health</Text>
-            <Text style={{ color: colors.onSurfaceTertiary, marginTop: 2 }}>{tasks.length} tasks · {overdue} overdue</Text>
+            <Text style={{ color: colors.onSurface, fontSize: 22, fontWeight: '700' }}>{t('my_home.health_label', { n: score })}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, marginTop: 2 }}>
+              {t('my_home.tasks_count', { count: tasks.length })}{overdue > 0 ? t('my_home.overdue_count', { count: overdue }) : ''}
+            </Text>
           </View>
         </View>
-        <Text style={[styles.section, { color: colors.onSurface }]}>Tasks</Text>
-        {tasks.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>No tasks for this room yet.</Text>}
-        {tasks.map(t => <TaskRow key={t.id} task={t} onPress={() => router.push(`/task/${t.id}`)} />)}
+        <Text style={[styles.section, { color: colors.onSurface }]}>{t('tabs.tasks')}</Text>
+        {tasks.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>{t('my_home.no_tasks_room')}</Text>}
+        {tasks.map(tk => <TaskRow key={tk.id} task={tk} onPress={() => router.push(`/task/${tk.id}`)} />)}
       </ScrollView>
     </View>
   );

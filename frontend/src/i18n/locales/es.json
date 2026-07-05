@@ -1,0 +1,89 @@
+{
+  "language": { "en": "Inglés", "it": "Italiano", "de": "Alemán", "fr": "Francés", "es": "Español", "pt": "Portugués", "system": "Sistema" },
+  "theme": { "system": "Sistema", "light": "Claro", "dark": "Oscuro" },
+  "common": { "cancel": "Cancelar", "save": "Guardar", "delete": "Eliminar", "confirm": "Confirmar", "retry": "Reintentar", "back": "Atrás", "close": "Cerrar", "ok": "OK", "loading": "Cargando…", "none": "Ninguna", "all": "Todas", "optional": "opcional", "yes": "Sí", "no": "No" },
+  "tabs": { "home": "Inicio", "tasks": "Tareas", "my_home": "Mi casa", "insights": "Estadísticas" },
+  "home": {
+    "greeting": "Buenos días", "tagline": "Tu casa,\nque se cuida sola.",
+    "today": "Hoy", "overdue": "Atrasadas", "done_7d": "Hechas · 7d", "rooms": "Habitaciones",
+    "upcoming_week": "Próximas esta semana",
+    "empty_today": "Nada previsto hoy. Disfruta la calma.",
+    "empty_upcoming": "Sin tareas próximas.", "health_label": "Salud del hogar",
+    "tap_score_hint": "Toca la puntuación para ver el porqué"
+  },
+  "tasks": {
+    "title": "Tareas",
+    "segment_scheduler": "Programación", "segment_library": "Biblioteca",
+    "empty": "Sin tareas. Toca + para añadir una.",
+    "new_task": "Nueva tarea", "name": "Nombre", "name_placeholder": "ej. Aspirar dormitorio",
+    "room": "Habitación", "category": "Categoría",
+    "category_cleaning": "Limpieza", "category_maintenance": "Mantenimiento",
+    "frequency": "Frecuencia", "every_x_hint": "Cada X ({{label}})",
+    "duration_min": "Duración (min)", "difficulty": "Dificultad",
+    "difficulty_easy": "fácil", "difficulty_medium": "media", "difficulty_hard": "difícil",
+    "checklist": "Lista", "checklist_steps": "Pasos de la lista",
+    "step_placeholder": "Paso {{n}}", "add_step": "Añadir paso",
+    "complete_task": "Completar tarea",
+    "steps_left_one": "Queda {{count}} paso", "steps_left_other": "Quedan {{count}} pasos",
+    "no_checklist": "Sin pasos.",
+    "products": "Productos", "tools": "Herramientas", "safety": "Seguridad",
+    "notes": "Notas", "notes_placeholder": "Añade una nota sobre este trabajo…",
+    "history": "Historial", "no_history": "Sin realizaciones.",
+    "delete_confirm_title": "¿Eliminar la tarea?", "delete_confirm_body": "No se puede deshacer.",
+    "steps_progress": "{{done}}/{{total}} pasos",
+    "freq": { "daily": "Diaria", "weekly": "Semanal", "monthly": "Mensual", "yearly": "Anual", "custom_days": "Cada X días", "every_n_days": "Cada {{n}} días", "every_n_weeks": "Cada {{n}} semanas", "every_n_months": "Cada {{n}} meses", "every_n_years": "Cada {{n}} años" },
+    "relative": { "due_now": "Vencida ahora", "just_now": "Ahora mismo", "in_hours": "En {{n}}h", "hours_overdue": "{{n}}h de retraso", "today": "Hoy", "tomorrow": "Mañana", "in_days": "En {{n}}d", "days_overdue_one": "1d de retraso", "days_overdue_other": "{{n}}d de retraso" }
+  },
+  "my_home": {
+    "title": "Mi casa", "subtitle": "Gestiona habitaciones y electrodomésticos",
+    "segment_rooms": "Habitaciones", "segment_appliances": "Electrodomésticos",
+    "tasks_count_one": "1 tarea", "tasks_count_other": "{{count}} tareas",
+    "overdue_count": " · {{count}} atrasadas",
+    "no_tasks_room": "Sin tareas en esta habitación.",
+    "health_label": "{{n}}% de salud"
+  },
+  "insights": {
+    "title": "Estadísticas",
+    "consistency": "Constancia", "completed_30d": "Completadas · 30d", "completed_7d": "Completadas · 7d", "missed_7d": "Perdidas · 7d",
+    "most_delayed": "Más atrasada",
+    "days_overdue_one": "1 día de retraso", "days_overdue_other": "{{n}} días de retraso",
+    "recent_history": "Historial reciente", "nothing_completed": "Nada completado aún.",
+    "task_completed": "Tarea completada", "minutes_short": "{{n}} min",
+    "health_sub": "Puntuación ponderada de limpieza, mantenimiento y constancia"
+  },
+  "settings": {
+    "title": "Ajustes", "appearance": "Apariencia",
+    "language": "Idioma", "theme": "Tema", "data": "Datos",
+    "reset_demo": "Restablecer datos de demo",
+    "reset_demo_body": "Se eliminarán todas las tareas, habitaciones e historial, y se restablecerán los ejemplos iniciales.",
+    "reset_success": "Datos de demo restablecidos.",
+    "about": "Información", "version": "Versión"
+  },
+  "health": {
+    "title": "Salud del hogar", "score_label": "Puntuación Salud del hogar",
+    "explanation_intro": "Tu puntuación refleja el estado general del hogar en tres áreas.",
+    "cleaning": "Limpieza", "maintenance": "Mantenimiento", "consistency": "Constancia",
+    "weight": "{{n}}%",
+    "why_up": "Por qué sube", "why_down": "Por qué baja", "how_to_improve": "Cómo mejorar",
+    "reason": {
+      "cleaning_good": "Todas las limpiezas al día",
+      "cleaning_some_overdue": "{{n}} limpieza(s) atrasada(s)",
+      "cleaning_many_overdue": "Varias limpiezas atrasadas",
+      "maintenance_good": "Mantenimientos en orden",
+      "maintenance_some_overdue": "{{n}} mantenimiento(s) atrasado(s)",
+      "maintenance_none": "Sin mantenimientos — añade electrodomésticos",
+      "consistency_good": "Estás completando tareas con regularidad",
+      "consistency_low": "Completa más tareas semanales",
+      "streak_days_one": "1 día seguido", "streak_days_other": "{{n}} días seguidos"
+    },
+    "tip": {
+      "add_appliance": "Añade tus electrodomésticos para activar el mantenimiento automático",
+      "clear_overdue": "Primero recupera las tareas atrasadas para la mayor mejora",
+      "keep_streak": "Completa al menos una tarea al día"
+    }
+  },
+  "appliance": {
+    "categories": { "ac": "Aire acondicionado", "washer": "Lavadora", "dryer": "Secadora", "fridge": "Nevera", "oven": "Horno", "dishwasher": "Lavavajillas", "coffee": "Cafetera", "robot_vacuum": "Robot aspirador", "tv": "Televisor", "boiler": "Caldera", "other": "Otro" }
+  },
+  "rooms": { "kitchen": "Cocina", "bathroom": "Baño", "bedroom": "Dormitorio", "living_room": "Sala", "laundry": "Lavadero", "garage": "Garaje", "garden": "Jardín", "balcony": "Balcón" }
+}

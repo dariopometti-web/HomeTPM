@@ -1,5 +1,4 @@
 from fastapi import FastAPI, APIRouter, HTTPException
-from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -9,12 +8,11 @@ import uuid
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any, Literal
-from datetime import datetime, timedelta, timezone, date
+from datetime import datetime, timedelta, timezone
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
@@ -25,7 +23,6 @@ app = FastAPI(title="HomePM API")
 api_router = APIRouter(prefix="/api")
 
 
-# ---------- Models ----------
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -36,11 +33,13 @@ def iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
+# ---------- Models ----------
 class Room(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     icon: str = "home-outline"
     color: str = "#248A59"
+    key: Optional[str] = None  # i18n key like "kitchen", "bathroom"...
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -48,12 +47,12 @@ class RoomCreate(BaseModel):
     name: str
     icon: Optional[str] = "home-outline"
     color: Optional[str] = "#248A59"
+    key: Optional[str] = None
 
 
 class RecurrenceRule(BaseModel):
-    # frequency: daily, weekly, monthly, yearly, custom_days
     frequency: Literal["daily", "weekly", "monthly", "yearly", "custom_days"]
-    interval: int = 1  # every X units
+    interval: int = 1
 
 
 class ChecklistItem(BaseModel):
@@ -62,12 +61,17 @@ class ChecklistItem(BaseModel):
     mandatory: bool = True
 
 
+TaskCategory = Literal["cleaning", "maintenance"]
+
+
 class Task(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     room_id: Optional[str] = None
+    appliance_id: Optional[str] = None
+    category: TaskCategory = "cleaning"
     icon: str = "sparkles-outline"
-    frequency_label: str = "Weekly"  # display label
+    frequency_label: str = "Weekly"
     recurrence: RecurrenceRule
     estimated_duration_min: int = 15
     difficulty: Literal["easy", "medium", "hard"] = "easy"
@@ -84,6 +88,8 @@ class Task(BaseModel):
 class TaskCreate(BaseModel):
     name: str
     room_id: Optional[str] = None
+    appliance_id: Optional[str] = None
+    category: Optional[TaskCategory] = "cleaning"
     icon: Optional[str] = "sparkles-outline"
     frequency_label: Optional[str] = "Weekly"
     recurrence: RecurrenceRule
@@ -100,6 +106,8 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     name: Optional[str] = None
     room_id: Optional[str] = None
+    appliance_id: Optional[str] = None
+    category: Optional[TaskCategory] = None
     icon: Optional[str] = None
     frequency_label: Optional[str] = None
     recurrence: Optional[RecurrenceRule] = None
@@ -113,14 +121,61 @@ class TaskUpdate(BaseModel):
     next_due: Optional[datetime] = None
 
 
+class Appliance(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    category_key: str  # ac, washer, dryer, fridge, oven, dishwasher, coffee, robot_vacuum, tv, boiler, other
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    serial: Optional[str] = None
+    room_id: Optional[str] = None
+    purchase_date: Optional[datetime] = None
+    warranty_expiry: Optional[datetime] = None
+    manual_base64: Optional[str] = None
+    invoice_base64: Optional[str] = None
+    photo_base64: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: datetime = Field(default_factory=now_utc)
+
+
+class ApplianceCreate(BaseModel):
+    name: str
+    category_key: str
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    serial: Optional[str] = None
+    room_id: Optional[str] = None
+    purchase_date: Optional[datetime] = None
+    warranty_expiry: Optional[datetime] = None
+    manual_base64: Optional[str] = None
+    invoice_base64: Optional[str] = None
+    photo_base64: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class ApplianceUpdate(BaseModel):
+    name: Optional[str] = None
+    category_key: Optional[str] = None
+    brand: Optional[str] = None
+    model: Optional[str] = None
+    serial: Optional[str] = None
+    room_id: Optional[str] = None
+    purchase_date: Optional[datetime] = None
+    warranty_expiry: Optional[datetime] = None
+    manual_base64: Optional[str] = None
+    invoice_base64: Optional[str] = None
+    photo_base64: Optional[str] = None
+    notes: Optional[str] = None
+
+
 class Completion(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     task_id: str
     completed_at: datetime = Field(default_factory=now_utc)
     time_spent_min: Optional[int] = None
     notes: Optional[str] = None
-    photo_base64: Optional[str] = None  # data URI or raw base64
-    completed_steps: List[str] = []  # checklist item ids
+    photo_base64: Optional[str] = None
+    completed_steps: List[str] = []
 
 
 class CompletionCreate(BaseModel):
@@ -144,12 +199,11 @@ def advance_next_due(current: datetime, rule: RecurrenceRule, from_date: Optiona
     if base.tzinfo is None:
         base = base.replace(tzinfo=timezone.utc)
     interval = max(1, rule.interval)
-    if rule.frequency == "daily" or rule.frequency == "custom_days":
+    if rule.frequency in ("daily", "custom_days"):
         return base + timedelta(days=interval)
     if rule.frequency == "weekly":
         return base + timedelta(weeks=interval)
     if rule.frequency == "monthly":
-        # naive month add
         month = base.month - 1 + interval
         year = base.year + month // 12
         month = month % 12 + 1
@@ -174,210 +228,219 @@ def parse_dt(v: Any) -> Optional[datetime]:
     return None
 
 
-def serialize_task(doc: Dict[str, Any]) -> Dict[str, Any]:
+def _serialize(doc: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
     doc = strip_id(dict(doc))
-    for k in ("next_due", "last_completed_at", "created_at"):
+    for k in keys:
         if k in doc and isinstance(doc[k], datetime):
             doc[k] = iso(doc[k])
     return doc
 
 
-def serialize_completion(doc: Dict[str, Any]) -> Dict[str, Any]:
-    doc = strip_id(dict(doc))
-    if isinstance(doc.get("completed_at"), datetime):
-        doc["completed_at"] = iso(doc["completed_at"])
-    return doc
-
-
-def serialize_room(doc: Dict[str, Any]) -> Dict[str, Any]:
-    doc = strip_id(dict(doc))
-    if isinstance(doc.get("created_at"), datetime):
-        doc["created_at"] = iso(doc["created_at"])
-    return doc
+def serialize_task(d): return _serialize(d, ["next_due", "last_completed_at", "created_at"])
+def serialize_completion(d): return _serialize(d, ["completed_at"])
+def serialize_room(d): return _serialize(d, ["created_at"])
+def serialize_appliance(d): return _serialize(d, ["purchase_date", "warranty_expiry", "created_at"])
 
 
 # ---------- Seeding ----------
 DEFAULT_ROOMS = [
-    {"name": "Kitchen", "icon": "restaurant-outline", "color": "#FF9500"},
-    {"name": "Bathroom", "icon": "water-outline", "color": "#5AC8FA"},
-    {"name": "Bedroom", "icon": "bed-outline", "color": "#AF52DE"},
-    {"name": "Living Room", "icon": "tv-outline", "color": "#248A59"},
-    {"name": "Laundry", "icon": "shirt-outline", "color": "#FF3B30"},
-    {"name": "Garage", "icon": "car-outline", "color": "#8E8E93"},
-    {"name": "Garden", "icon": "leaf-outline", "color": "#34C759"},
-    {"name": "Balcony", "icon": "sunny-outline", "color": "#FF9F0A"},
+    {"name": "Kitchen", "key": "kitchen", "icon": "restaurant-outline", "color": "#FF9500"},
+    {"name": "Bathroom", "key": "bathroom", "icon": "water-outline", "color": "#5AC8FA"},
+    {"name": "Bedroom", "key": "bedroom", "icon": "bed-outline", "color": "#AF52DE"},
+    {"name": "Living Room", "key": "living_room", "icon": "tv-outline", "color": "#248A59"},
+    {"name": "Laundry", "key": "laundry", "icon": "shirt-outline", "color": "#FF3B30"},
+    {"name": "Garage", "key": "garage", "icon": "car-outline", "color": "#8E8E93"},
+    {"name": "Garden", "key": "garden", "icon": "leaf-outline", "color": "#34C759"},
+    {"name": "Balcony", "key": "balcony", "icon": "sunny-outline", "color": "#FF9F0A"},
 ]
 
 DEFAULT_TASKS = [
-    {
-        "name": "Vacuum Living Room",
-        "room": "Living Room",
-        "icon": "sparkles-outline",
-        "frequency_label": "Every 2 days",
-        "recurrence": {"frequency": "custom_days", "interval": 2},
-        "estimated_duration_min": 15,
-        "difficulty": "easy",
-        "products": [],
-        "tools": ["Vacuum cleaner"],
-        "safety_tips": ["Unplug electronics before vacuuming near them"],
-        "checklist": [
-            {"label": "Move chairs and small furniture", "mandatory": True},
-            {"label": "Vacuum along skirting boards", "mandatory": True},
-            {"label": "Vacuum open floor area", "mandatory": True},
-            {"label": "Empty dust container", "mandatory": False},
-        ],
-        "next_due_offset_days": 0,
-    },
-    {
-        "name": "Mop Floors",
-        "room": "Kitchen",
-        "icon": "water-outline",
-        "frequency_label": "Twice a week",
-        "recurrence": {"frequency": "custom_days", "interval": 3},
-        "estimated_duration_min": 20,
-        "difficulty": "medium",
-        "products": ["Neutral floor detergent"],
-        "tools": ["Bucket", "Microfiber mop"],
-        "safety_tips": ["Place wet-floor sign", "Rinse mop after use"],
-        "checklist": [
-            {"label": "Move chairs", "mandatory": True},
-            {"label": "Vacuum first", "mandatory": True},
-            {"label": "Prepare mop with correct detergent", "mandatory": True},
-            {"label": "Mop following floor direction", "mandatory": True},
-            {"label": "Let dry fully", "mandatory": True},
-            {"label": "Store equipment", "mandatory": False},
-        ],
-        "next_due_offset_days": 1,
-    },
-    {
-        "name": "Deep Clean Bathroom",
-        "room": "Bathroom",
-        "icon": "sparkles-outline",
-        "frequency_label": "Every Sunday",
-        "recurrence": {"frequency": "weekly", "interval": 1},
-        "estimated_duration_min": 40,
-        "difficulty": "hard",
-        "products": ["Bathroom disinfectant", "Limescale remover"],
-        "tools": ["Rubber gloves", "Scrub brush", "Microfiber cloths"],
-        "safety_tips": ["Ventilate the room", "Wear gloves", "Never mix bleach and ammonia"],
-        "checklist": [
-            {"label": "Ventilate the room", "mandatory": True},
-            {"label": "Clean toilet bowl and seat", "mandatory": True},
-            {"label": "Scrub shower and tub", "mandatory": True},
-            {"label": "Clean sink and faucet", "mandatory": True},
-            {"label": "Wipe mirror", "mandatory": True},
-            {"label": "Mop floor", "mandatory": True},
-        ],
-        "next_due_offset_days": 2,
-    },
-    {
-        "name": "Change Bed Sheets",
-        "room": "Bedroom",
-        "icon": "bed-outline",
-        "frequency_label": "Every 14 days",
-        "recurrence": {"frequency": "custom_days", "interval": 14},
-        "estimated_duration_min": 10,
-        "difficulty": "easy",
-        "products": [],
-        "tools": [],
-        "safety_tips": [],
-        "checklist": [
-            {"label": "Strip old sheets", "mandatory": True},
-            {"label": "Put on fresh sheets", "mandatory": True},
-            {"label": "Change pillowcases", "mandatory": True},
-        ],
-        "next_due_offset_days": 3,
-    },
-    {
-        "name": "Clean Windows",
-        "room": "Living Room",
-        "icon": "browsers-outline",
-        "frequency_label": "Every 3 months",
-        "recurrence": {"frequency": "monthly", "interval": 3},
-        "estimated_duration_min": 45,
-        "difficulty": "medium",
-        "products": ["Glass cleaner"],
-        "tools": ["Squeegee", "Microfiber cloth"],
-        "safety_tips": ["Do not lean out of windows"],
-        "checklist": [
-            {"label": "Dust window frames", "mandatory": True},
-            {"label": "Spray glass cleaner", "mandatory": True},
-            {"label": "Squeegee top to bottom", "mandatory": True},
-            {"label": "Wipe edges dry", "mandatory": True},
-        ],
-        "next_due_offset_days": 10,
-    },
-    {
-        "name": "Replace HVAC Filter",
-        "room": "Living Room",
-        "icon": "cog-outline",
-        "frequency_label": "Every 6 months",
-        "recurrence": {"frequency": "monthly", "interval": 6},
-        "estimated_duration_min": 15,
-        "difficulty": "medium",
-        "products": ["Replacement filter"],
-        "tools": ["Screwdriver"],
-        "safety_tips": ["Turn off HVAC before service"],
-        "checklist": [
-            {"label": "Turn off HVAC unit", "mandatory": True},
-            {"label": "Remove old filter", "mandatory": True},
-            {"label": "Insert new filter matching airflow arrow", "mandatory": True},
-            {"label": "Turn HVAC back on", "mandatory": True},
-        ],
-        "next_due_offset_days": 30,
-    },
-    {
-        "name": "Wipe Kitchen Counters",
-        "room": "Kitchen",
-        "icon": "restaurant-outline",
-        "frequency_label": "Daily",
-        "recurrence": {"frequency": "daily", "interval": 1},
-        "estimated_duration_min": 5,
-        "difficulty": "easy",
-        "products": ["Kitchen degreaser"],
-        "tools": ["Microfiber cloth"],
-        "safety_tips": [],
-        "checklist": [
-            {"label": "Clear counters", "mandatory": True},
-            {"label": "Spray degreaser", "mandatory": True},
-            {"label": "Wipe surfaces", "mandatory": True},
-            {"label": "Dry with clean cloth", "mandatory": False},
-        ],
-        "next_due_offset_days": 0,
-    },
+    {"name": "Vacuum Living Room", "room": "Living Room", "category": "cleaning", "icon": "sparkles-outline",
+     "frequency_label": "Every 2 days", "recurrence": {"frequency": "custom_days", "interval": 2},
+     "estimated_duration_min": 15, "difficulty": "easy",
+     "products": [], "tools": ["Vacuum cleaner"],
+     "safety_tips": ["Unplug electronics before vacuuming near them"],
+     "checklist": [
+        {"label": "Move chairs and small furniture", "mandatory": True},
+        {"label": "Vacuum along skirting boards", "mandatory": True},
+        {"label": "Vacuum open floor area", "mandatory": True},
+        {"label": "Empty dust container", "mandatory": False},
+     ], "next_due_offset_days": 0},
+    {"name": "Mop Floors", "room": "Kitchen", "category": "cleaning", "icon": "water-outline",
+     "frequency_label": "Twice a week", "recurrence": {"frequency": "custom_days", "interval": 3},
+     "estimated_duration_min": 20, "difficulty": "medium",
+     "products": ["Neutral floor detergent"], "tools": ["Bucket", "Microfiber mop"],
+     "safety_tips": ["Place wet-floor sign", "Rinse mop after use"],
+     "checklist": [
+        {"label": "Move chairs", "mandatory": True},
+        {"label": "Vacuum first", "mandatory": True},
+        {"label": "Prepare mop with correct detergent", "mandatory": True},
+        {"label": "Mop following floor direction", "mandatory": True},
+        {"label": "Let dry fully", "mandatory": True},
+        {"label": "Store equipment", "mandatory": False},
+     ], "next_due_offset_days": 1},
+    {"name": "Deep Clean Bathroom", "room": "Bathroom", "category": "cleaning", "icon": "sparkles-outline",
+     "frequency_label": "Every Sunday", "recurrence": {"frequency": "weekly", "interval": 1},
+     "estimated_duration_min": 40, "difficulty": "hard",
+     "products": ["Bathroom disinfectant", "Limescale remover"],
+     "tools": ["Rubber gloves", "Scrub brush", "Microfiber cloths"],
+     "safety_tips": ["Ventilate the room", "Wear gloves", "Never mix bleach and ammonia"],
+     "checklist": [
+        {"label": "Ventilate the room", "mandatory": True},
+        {"label": "Clean toilet bowl and seat", "mandatory": True},
+        {"label": "Scrub shower and tub", "mandatory": True},
+        {"label": "Clean sink and faucet", "mandatory": True},
+        {"label": "Wipe mirror", "mandatory": True},
+        {"label": "Mop floor", "mandatory": True},
+     ], "next_due_offset_days": 2},
+    {"name": "Change Bed Sheets", "room": "Bedroom", "category": "cleaning", "icon": "bed-outline",
+     "frequency_label": "Every 14 days", "recurrence": {"frequency": "custom_days", "interval": 14},
+     "estimated_duration_min": 10, "difficulty": "easy",
+     "checklist": [
+        {"label": "Strip old sheets", "mandatory": True},
+        {"label": "Put on fresh sheets", "mandatory": True},
+        {"label": "Change pillowcases", "mandatory": True},
+     ], "next_due_offset_days": 3},
+    {"name": "Clean Windows", "room": "Living Room", "category": "cleaning", "icon": "browsers-outline",
+     "frequency_label": "Every 3 months", "recurrence": {"frequency": "monthly", "interval": 3},
+     "estimated_duration_min": 45, "difficulty": "medium",
+     "products": ["Glass cleaner"], "tools": ["Squeegee", "Microfiber cloth"],
+     "safety_tips": ["Do not lean out of windows"],
+     "checklist": [
+        {"label": "Dust window frames", "mandatory": True},
+        {"label": "Spray glass cleaner", "mandatory": True},
+        {"label": "Squeegee top to bottom", "mandatory": True},
+        {"label": "Wipe edges dry", "mandatory": True},
+     ], "next_due_offset_days": 10},
+    {"name": "Replace HVAC Filter", "room": "Living Room", "category": "maintenance", "icon": "cog-outline",
+     "frequency_label": "Every 6 months", "recurrence": {"frequency": "monthly", "interval": 6},
+     "estimated_duration_min": 15, "difficulty": "medium",
+     "products": ["Replacement filter"], "tools": ["Screwdriver"],
+     "safety_tips": ["Turn off HVAC before service"],
+     "checklist": [
+        {"label": "Turn off HVAC unit", "mandatory": True},
+        {"label": "Remove old filter", "mandatory": True},
+        {"label": "Insert new filter matching airflow arrow", "mandatory": True},
+        {"label": "Turn HVAC back on", "mandatory": True},
+     ], "next_due_offset_days": 30},
+    {"name": "Wipe Kitchen Counters", "room": "Kitchen", "category": "cleaning", "icon": "restaurant-outline",
+     "frequency_label": "Daily", "recurrence": {"frequency": "daily", "interval": 1},
+     "estimated_duration_min": 5, "difficulty": "easy",
+     "products": ["Kitchen degreaser"], "tools": ["Microfiber cloth"],
+     "checklist": [
+        {"label": "Clear counters", "mandatory": True},
+        {"label": "Spray degreaser", "mandatory": True},
+        {"label": "Wipe surfaces", "mandatory": True},
+        {"label": "Dry with clean cloth", "mandatory": False},
+     ], "next_due_offset_days": 0},
 ]
 
 
 async def seed_if_empty():
-    room_count = await db.rooms.count_documents({})
-    if room_count == 0:
+    if await db.rooms.count_documents({}) == 0:
         rooms_by_name: Dict[str, str] = {}
         for r in DEFAULT_ROOMS:
-            room = Room(name=r["name"], icon=r["icon"], color=r["color"])
+            room = Room(name=r["name"], key=r.get("key"), icon=r["icon"], color=r["color"])
             await db.rooms.insert_one(room.model_dump())
             rooms_by_name[r["name"]] = room.id
-        task_count = await db.tasks.count_documents({})
-        if task_count == 0:
+        if await db.tasks.count_documents({}) == 0:
             today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
             for t in DEFAULT_TASKS:
-                offset = t.pop("next_due_offset_days", 0)
-                room_name = t.pop("room", None)
+                data = dict(t)
+                offset = data.pop("next_due_offset_days", 0)
+                room_name = data.pop("room", None)
                 room_id = rooms_by_name.get(room_name) if room_name else None
                 task = Task(
-                    name=t["name"],
+                    name=data["name"],
                     room_id=room_id,
-                    icon=t.get("icon", "sparkles-outline"),
-                    frequency_label=t.get("frequency_label", "Weekly"),
-                    recurrence=RecurrenceRule(**t["recurrence"]),
-                    estimated_duration_min=t.get("estimated_duration_min", 15),
-                    difficulty=t.get("difficulty", "easy"),
-                    products=t.get("products", []),
-                    tools=t.get("tools", []),
-                    safety_tips=t.get("safety_tips", []),
-                    checklist=[ChecklistItem(**c) for c in t.get("checklist", [])],
+                    category=data.get("category", "cleaning"),
+                    icon=data.get("icon", "sparkles-outline"),
+                    frequency_label=data.get("frequency_label", "Weekly"),
+                    recurrence=RecurrenceRule(**data["recurrence"]),
+                    estimated_duration_min=data.get("estimated_duration_min", 15),
+                    difficulty=data.get("difficulty", "easy"),
+                    products=data.get("products", []),
+                    tools=data.get("tools", []),
+                    safety_tips=data.get("safety_tips", []),
+                    checklist=[ChecklistItem(**c) for c in data.get("checklist", [])],
                     next_due=today + timedelta(days=offset),
                 )
                 await db.tasks.insert_one(task.model_dump())
+
+    # Indexes (idempotent)
+    await db.tasks.create_index("next_due")
+    await db.tasks.create_index("room_id")
+    await db.tasks.create_index("appliance_id")
+    await db.completions.create_index([("task_id", 1), ("completed_at", -1)])
+    await db.appliances.create_index("room_id")
+
+
+# ---------- Maintenance suggestions catalog ----------
+MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
+    "ac": [
+        {"name_key": "clean_ac_filters", "default_name": "Clean AC filters",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Turn off the unit", "Remove the filters", "Wash and dry", "Reinstall"]},
+        {"name_key": "sanitize_ac", "default_name": "Sanitize AC coils",
+         "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 60, "difficulty": "medium",
+         "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"]},
+    ],
+    "washer": [
+        {"name_key": "wash_drum_clean", "default_name": "Drum self-clean cycle",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 90, "difficulty": "easy",
+         "checklist": ["Empty drum", "Add drum cleaner", "Run hot self-clean cycle"]},
+        {"name_key": "clean_lint_filter", "default_name": "Clean lint / pump filter",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"]},
+    ],
+    "dryer": [
+        {"name_key": "clean_lint_dryer", "default_name": "Clean lint trap",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 3, "difficulty": "easy",
+         "checklist": ["Remove lint trap", "Clear the lint", "Reinstall"]},
+    ],
+    "fridge": [
+        {"name_key": "clean_fridge_coils", "default_name": "Clean condenser coils",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 20, "difficulty": "medium",
+         "checklist": ["Unplug fridge", "Vacuum coils", "Wipe down", "Plug back in"]},
+        {"name_key": "clean_fridge_interior", "default_name": "Deep clean interior",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 30, "difficulty": "easy",
+         "checklist": ["Empty shelves", "Wash with mild soap", "Dry and restock"]},
+    ],
+    "oven": [
+        {"name_key": "clean_oven", "default_name": "Clean oven interior",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 45, "difficulty": "medium",
+         "checklist": ["Remove racks", "Apply oven cleaner", "Wipe interior", "Reinstall racks"]},
+    ],
+    "dishwasher": [
+        {"name_key": "clean_dishwasher_filter", "default_name": "Clean dishwasher filter",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"]},
+    ],
+    "coffee": [
+        {"name_key": "descale_coffee", "default_name": "Descale coffee machine",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 30, "difficulty": "easy",
+         "checklist": ["Add descaler", "Run descale cycle", "Rinse twice"]},
+    ],
+    "robot_vacuum": [
+        {"name_key": "clean_robot_brushes", "default_name": "Clean brushes and rollers",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Turn off", "Remove main brush", "Clear hair", "Reinstall"]},
+        {"name_key": "replace_hepa", "default_name": "Replace HEPA filter",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Open filter compartment", "Replace filter", "Close"]},
+    ],
+    "tv": [
+        {"name_key": "clean_tv_screen", "default_name": "Clean TV screen",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Turn off TV", "Use microfiber cloth", "Wipe gently"]},
+    ],
+    "boiler": [
+        {"name_key": "boiler_service", "default_name": "Annual boiler service",
+         "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 90, "difficulty": "hard",
+         "checklist": ["Book qualified technician", "Perform service", "Store certificate"]},
+    ],
+    "other": [],
+}
 
 
 # ---------- Endpoints ----------
@@ -404,15 +467,17 @@ async def create_room(payload: RoomCreate):
 async def delete_room(room_id: str):
     await db.rooms.delete_one({"id": room_id})
     await db.tasks.update_many({"room_id": room_id}, {"$set": {"room_id": None}})
+    await db.appliances.update_many({"room_id": room_id}, {"$set": {"room_id": None}})
     return {"ok": True}
 
 
 # Tasks
 @api_router.get("/tasks")
-async def list_tasks(room_id: Optional[str] = None):
+async def list_tasks(room_id: Optional[str] = None, appliance_id: Optional[str] = None, category: Optional[str] = None):
     q: Dict[str, Any] = {}
-    if room_id:
-        q["room_id"] = room_id
+    if room_id: q["room_id"] = room_id
+    if appliance_id: q["appliance_id"] = appliance_id
+    if category: q["category"] = category
     docs = await db.tasks.find(q, {"_id": 0}).to_list(1000)
     return [serialize_task(d) for d in docs]
 
@@ -455,17 +520,64 @@ async def delete_task(task_id: str):
     return {"ok": True}
 
 
+# Appliances
+@api_router.get("/appliances")
+async def list_appliances(room_id: Optional[str] = None):
+    q: Dict[str, Any] = {}
+    if room_id: q["room_id"] = room_id
+    docs = await db.appliances.find(q, {"_id": 0}).to_list(500)
+    return [serialize_appliance(d) for d in docs]
+
+
+@api_router.post("/appliances")
+async def create_appliance(payload: ApplianceCreate):
+    app_ = Appliance(**payload.model_dump())
+    await db.appliances.insert_one(app_.model_dump())
+    return serialize_appliance(app_.model_dump())
+
+
+@api_router.get("/appliances/{app_id}")
+async def get_appliance(app_id: str):
+    doc = await db.appliances.find_one({"id": app_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Appliance not found")
+    return serialize_appliance(doc)
+
+
+@api_router.patch("/appliances/{app_id}")
+async def update_appliance(app_id: str, payload: ApplianceUpdate):
+    updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No updates provided")
+    await db.appliances.update_one({"id": app_id}, {"$set": updates})
+    doc = await db.appliances.find_one({"id": app_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Appliance not found")
+    return serialize_appliance(doc)
+
+
+@api_router.delete("/appliances/{app_id}")
+async def delete_appliance(app_id: str):
+    await db.appliances.delete_one({"id": app_id})
+    # Detach linked maintenance tasks (keep the tasks by default)
+    await db.tasks.update_many({"appliance_id": app_id}, {"$set": {"appliance_id": None}})
+    return {"ok": True}
+
+
+@api_router.get("/maintenance-suggestions/{category_key}")
+async def maintenance_suggestions(category_key: str):
+    suggestions = MAINTENANCE_SUGGESTIONS.get(category_key, [])
+    return {"category_key": category_key, "suggestions": suggestions}
+
+
 # Completions
 @api_router.post("/completions")
 async def create_completion(payload: CompletionCreate):
     task = await db.tasks.find_one({"id": payload.task_id}, {"_id": 0})
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-
     completion = Completion(**payload.model_dump())
     await db.completions.insert_one(completion.model_dump())
-
-    # advance task
     rule = RecurrenceRule(**task["recurrence"])
     next_due = advance_next_due(now_utc(), rule, from_date=now_utc())
     await db.tasks.update_one(
@@ -478,13 +590,12 @@ async def create_completion(payload: CompletionCreate):
 @api_router.get("/completions")
 async def list_completions(task_id: Optional[str] = None, limit: int = 100):
     q: Dict[str, Any] = {}
-    if task_id:
-        q["task_id"] = task_id
+    if task_id: q["task_id"] = task_id
     docs = await db.completions.find(q, {"_id": 0}).sort("completed_at", -1).to_list(limit)
     return [serialize_completion(d) for d in docs]
 
 
-# Dashboard summary
+# Dashboard
 @api_router.get("/dashboard")
 async def dashboard():
     tasks = await db.tasks.find({}, {"_id": 0}).to_list(1000)
@@ -496,33 +607,21 @@ async def dashboard():
     today: List[Dict[str, Any]] = []
     upcoming: List[Dict[str, Any]] = []
     overdue: List[Dict[str, Any]] = []
-
     for t in tasks:
         nd = parse_dt(t.get("next_due"))
-        if not nd:
-            continue
+        if not nd: continue
         s = serialize_task(t)
-        if nd < today_start:
-            overdue.append(s)
-        elif nd <= today_end:
-            today.append(s)
-        elif nd <= week_end:
-            upcoming.append(s)
-
+        if nd < today_start: overdue.append(s)
+        elif nd <= today_end: today.append(s)
+        elif nd <= week_end: upcoming.append(s)
     today.sort(key=lambda x: x["next_due"])
     upcoming.sort(key=lambda x: x["next_due"])
     overdue.sort(key=lambda x: x["next_due"])
 
-    # completion % for last 7 days
     last_7 = now - timedelta(days=7)
     completed_recent = await db.completions.count_documents({"completed_at": {"$gte": last_7}})
 
-    # Home health score: 100 - overdue penalty - stale penalty
-    total_tasks = max(1, len(tasks))
-    overdue_ratio = len(overdue) / total_tasks
-    health = int(round(max(0.0, min(1.0, 1.0 - overdue_ratio * 0.9)) * 100))
-
-    # completion percentage of today's scheduled vs completed today
+    health = await compute_health_score()
     today_completed = await db.completions.count_documents({"completed_at": {"$gte": today_start}})
     scheduled_today = len(today) + today_completed
     completion_pct = int(round((today_completed / scheduled_today) * 100)) if scheduled_today > 0 else 100
@@ -538,9 +637,127 @@ async def dashboard():
             "total_tasks": len(tasks),
             "completed_last_7_days": completed_recent,
         },
-        "health_score": health,
+        "health_score": health["score"],
         "completion_pct": completion_pct,
     }
+
+
+# ---------- Home Health Score v2 ----------
+# Weights: cleaning 40 · maintenance 40 · consistency 20
+async def compute_health_score() -> Dict[str, Any]:
+    tasks = await db.tasks.find({}, {"_id": 0}).to_list(2000)
+    now = now_utc()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    cleaning = [t for t in tasks if t.get("category", "cleaning") == "cleaning"]
+    maintenance = [t for t in tasks if t.get("category") == "maintenance"]
+
+    def sub_score(items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        if not items:
+            # Different semantics per category: handled by caller
+            return {"score": 100, "overdue": 0, "count": 0}
+        overdue_total_days = 0
+        overdue_count = 0
+        for t in items:
+            nd = parse_dt(t.get("next_due"))
+            if nd and nd < today_start:
+                days = (today_start - nd).days
+                overdue_total_days += min(days, 30)  # cap penalty per task
+                overdue_count += 1
+        # Penalty scales with total overdue-days relative to items count.
+        # Perfect = 100. Every overdue-day averages 3 points, capped.
+        penalty = min(100, (overdue_total_days / max(1, len(items))) * 8 + overdue_count * 3)
+        return {"score": int(max(0, 100 - penalty)), "overdue": overdue_count, "count": len(items)}
+
+    cleaning_stats = sub_score(cleaning)
+    if maintenance:
+        maintenance_stats = sub_score(maintenance)
+        maintenance_defined = True
+    else:
+        # No maintenance yet → treat as neutral 60 (encourages adding appliances)
+        maintenance_stats = {"score": 60, "overdue": 0, "count": 0}
+        maintenance_defined = False
+
+    # Consistency: last 30 days — completions ratio vs scheduled cadence expectation
+    completions = await db.completions.find({"completed_at": {"$gte": now - timedelta(days=30)}}, {"_id": 0}).to_list(2000)
+    # Expectation: for each task, expected completions in 30d = 30 / avg_interval_days
+    expected = 0.0
+    for t in tasks:
+        rule = t.get("recurrence", {})
+        f = rule.get("frequency", "weekly")
+        it = max(1, int(rule.get("interval", 1)))
+        avg_days = {"daily": 1, "custom_days": it, "weekly": 7 * it, "monthly": 30 * it, "yearly": 365 * it}.get(f, 7 * it)
+        expected += 30.0 / avg_days
+    if expected <= 0:
+        consistency_score = 100
+    else:
+        ratio = min(1.0, len(completions) / expected)
+        consistency_score = int(round(ratio * 100))
+
+    # Streak calculation (consecutive days with at least one completion, ending today or yesterday)
+    day_set = set()
+    for c in completions:
+        dt = parse_dt(c.get("completed_at"))
+        if dt: day_set.add(dt.date())
+    streak = 0
+    cursor = today_start.date()
+    if cursor not in day_set:
+        cursor = cursor - timedelta(days=1)
+    while cursor in day_set:
+        streak += 1
+        cursor -= timedelta(days=1)
+
+    weighted = round(cleaning_stats["score"] * 0.4 + maintenance_stats["score"] * 0.4 + consistency_score * 0.2)
+
+    # Reasons (i18n keys → resolved on client)
+    reasons_down: List[Dict[str, Any]] = []
+    reasons_up: List[Dict[str, Any]] = []
+    tips: List[str] = []
+
+    if cleaning_stats["overdue"] == 0 and cleaning_stats["count"] > 0:
+        reasons_up.append({"key": "cleaning_good"})
+    elif cleaning_stats["overdue"] >= 3:
+        reasons_down.append({"key": "cleaning_many_overdue"})
+    elif cleaning_stats["overdue"] > 0:
+        reasons_down.append({"key": "cleaning_some_overdue", "n": cleaning_stats["overdue"]})
+
+    if not maintenance_defined:
+        reasons_down.append({"key": "maintenance_none"})
+        tips.append("add_appliance")
+    elif maintenance_stats["overdue"] == 0:
+        reasons_up.append({"key": "maintenance_good"})
+    else:
+        reasons_down.append({"key": "maintenance_some_overdue", "n": maintenance_stats["overdue"]})
+
+    if consistency_score >= 70:
+        reasons_up.append({"key": "consistency_good"})
+    else:
+        reasons_down.append({"key": "consistency_low"})
+        tips.append("keep_streak")
+
+    if streak > 0:
+        reasons_up.append({"key": "streak_days", "n": streak})
+
+    if cleaning_stats["overdue"] + maintenance_stats["overdue"] > 0:
+        tips.append("clear_overdue")
+
+    return {
+        "score": int(max(0, min(100, weighted))),
+        "weights": {"cleaning": 40, "maintenance": 40, "consistency": 20},
+        "breakdown": {
+            "cleaning": {"score": cleaning_stats["score"], "overdue": cleaning_stats["overdue"], "count": cleaning_stats["count"]},
+            "maintenance": {"score": maintenance_stats["score"], "overdue": maintenance_stats["overdue"], "count": maintenance_stats["count"], "defined": maintenance_defined},
+            "consistency": {"score": consistency_score, "streak": streak, "completions_30d": len(completions), "expected_30d": round(expected, 1)},
+        },
+        "reasons_up": reasons_up,
+        "reasons_down": reasons_down,
+        "tips": tips,
+    }
+
+
+@api_router.get("/health-score")
+async def health_score_endpoint():
+    return await compute_health_score()
 
 
 # Statistics
@@ -555,7 +772,6 @@ async def stats():
     completions_30 = [c for c in completions if parse_dt(c.get("completed_at")) and parse_dt(c["completed_at"]) >= last_30]
     completions_7 = [c for c in completions if parse_dt(c.get("completed_at")) and parse_dt(c["completed_at"]) >= last_7]
 
-    # Missed = tasks with next_due in last 7 days and never completed since then
     missed = 0
     most_delayed = None
     most_delayed_days = -1
@@ -573,10 +789,7 @@ async def stats():
 
     consistency = int(round((len(completions_30) / max(1, len(tasks) * 4)) * 100))
     consistency = max(0, min(100, consistency))
-
-    overdue_count = sum(1 for t in tasks if (parse_dt(t.get("next_due")) or now) < now.replace(hour=0, minute=0, second=0, microsecond=0))
-    total_tasks = max(1, len(tasks))
-    health = int(round(max(0.0, min(1.0, 1.0 - (overdue_count / total_tasks) * 0.9)) * 100))
+    hs = await compute_health_score()
 
     return {
         "completed_last_30_days": len(completions_30),
@@ -585,7 +798,7 @@ async def stats():
         "most_delayed_task": most_delayed,
         "most_delayed_days": max(0, most_delayed_days),
         "consistency_pct": consistency,
-        "home_health_score": health,
+        "home_health_score": hs["score"],
     }
 
 
@@ -594,7 +807,11 @@ class AiTipsRequest(BaseModel):
     task_id: Optional[str] = None
     task_name: Optional[str] = None
     context: Optional[str] = None
-    floor_type: Optional[str] = None  # ceramic, marble, wood, vinyl, parquet, stone
+    floor_type: Optional[str] = None
+    language: Optional[str] = "en"  # 'en','it','de','fr','es','pt'
+
+
+LANG_NAMES = {"en": "English", "it": "Italian", "de": "German", "fr": "French", "es": "Spanish", "pt": "Portuguese"}
 
 
 @api_router.post("/ai/tips")
@@ -608,17 +825,17 @@ async def ai_tips(payload: AiTipsRequest):
         if t:
             task_desc = t["name"]
 
+    lang_name = LANG_NAMES.get((payload.language or "en").lower(), "English")
+
     system = (
-        "You are HomePM, an expert home maintenance assistant. "
+        f"You are HomePM, an expert home maintenance assistant. Reply in {lang_name}. "
         "Give concise, practical, professional advice. "
-        "Return your answer as JSON with keys: detergent, equipment, estimated_time, tips (array of short strings), mistakes (array of short strings). "
+        "Return JSON with keys: detergent, equipment, estimated_time, tips (array of short strings), mistakes (array of short strings). "
         "Keep each string under 100 characters. Do not include markdown fences."
     )
     user_text = f"Task: {task_desc}."
-    if payload.floor_type:
-        user_text += f" Floor type: {payload.floor_type}."
-    if payload.context:
-        user_text += f" Context: {payload.context}."
+    if payload.floor_type: user_text += f" Floor type: {payload.floor_type}."
+    if payload.context: user_text += f" Context: {payload.context}."
     user_text += " Provide the JSON only."
 
     try:
@@ -630,30 +847,26 @@ async def ai_tips(payload: AiTipsRequest):
         ).with_model("anthropic", "claude-sonnet-4-5-20250929")
         response = await chat.send_message(UserMessage(text=user_text))
         text = str(response).strip()
-        # Try parse JSON
         import json
         import re
-        # Strip code fences if any
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.MULTILINE)
         try:
             data = json.loads(text)
         except Exception:
             data = {"detergent": "", "equipment": "", "estimated_time": "", "tips": [text[:200]], "mistakes": []}
-        # Normalize
-        result = {
+        return {
             "detergent": str(data.get("detergent", "")),
             "equipment": str(data.get("equipment", "")),
             "estimated_time": str(data.get("estimated_time", "")),
             "tips": [str(x) for x in (data.get("tips") or [])][:6],
             "mistakes": [str(x) for x in (data.get("mistakes") or [])][:6],
         }
-        return result
     except Exception as e:
         logging.exception("AI tips error")
         raise HTTPException(status_code=500, detail=f"AI error: {e}")
 
 
-# Floor recommendations (static reference data)
+# Floor recommendations
 FLOOR_RECOMMENDATIONS = {
     "ceramic": {"detergent": "Neutral pH cleaner", "water_amount": "Standard bucket, warm", "mop_type": "Microfiber mop", "robot_vacuum_compatible": True},
     "marble": {"detergent": "pH-neutral stone cleaner (no vinegar)", "water_amount": "Damp mop only", "mop_type": "Soft microfiber", "robot_vacuum_compatible": True},
@@ -677,7 +890,17 @@ async def floor_rec_all():
     return FLOOR_RECOMMENDATIONS
 
 
-# Include the router
+# Reset demo data
+@api_router.post("/admin/reset-demo")
+async def reset_demo():
+    await db.tasks.delete_many({})
+    await db.completions.delete_many({})
+    await db.rooms.delete_many({})
+    await db.appliances.delete_many({})
+    await seed_if_empty()
+    return {"ok": True}
+
+
 app.include_router(api_router)
 
 app.add_middleware(

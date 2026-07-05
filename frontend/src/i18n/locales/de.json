@@ -1,0 +1,90 @@
+{
+  "language": { "en": "Englisch", "it": "Italienisch", "de": "Deutsch", "fr": "Französisch", "es": "Spanisch", "pt": "Portugiesisch", "system": "System" },
+  "theme": { "system": "System", "light": "Hell", "dark": "Dunkel" },
+  "common": { "cancel": "Abbrechen", "save": "Speichern", "delete": "Löschen", "confirm": "Bestätigen", "retry": "Erneut", "back": "Zurück", "close": "Schließen", "ok": "OK", "loading": "Wird geladen…", "none": "Keine", "all": "Alle", "optional": "optional", "yes": "Ja", "no": "Nein" },
+  "tabs": { "home": "Start", "tasks": "Aufgaben", "my_home": "Mein Zuhause", "insights": "Statistik" },
+  "home": {
+    "greeting": "Guten Tag", "tagline": "Dein Zuhause,\nkümmert sich um sich selbst.",
+    "today": "Heute", "overdue": "Überfällig", "done_7d": "Erledigt · 7T", "rooms": "Räume",
+    "upcoming_week": "Diese Woche geplant",
+    "empty_today": "Heute nichts geplant. Genieße die Ruhe.",
+    "empty_upcoming": "Keine kommenden Aufgaben.",
+    "health_label": "Hausgesundheit",
+    "tap_score_hint": "Tippe auf die Zahl für Details"
+  },
+  "tasks": {
+    "title": "Aufgaben",
+    "segment_scheduler": "Zeitplan", "segment_library": "Bibliothek",
+    "empty": "Noch keine Aufgaben. Tippe +, um eine hinzuzufügen.",
+    "new_task": "Neue Aufgabe", "name": "Name", "name_placeholder": "z.B. Schlafzimmer saugen",
+    "room": "Raum", "category": "Kategorie",
+    "category_cleaning": "Reinigung", "category_maintenance": "Wartung",
+    "frequency": "Häufigkeit", "every_x_hint": "Alle X ({{label}})",
+    "duration_min": "Dauer (Min.)", "difficulty": "Schwierigkeit",
+    "difficulty_easy": "leicht", "difficulty_medium": "mittel", "difficulty_hard": "schwer",
+    "checklist": "Checkliste", "checklist_steps": "Checklisten-Schritte",
+    "step_placeholder": "Schritt {{n}}", "add_step": "Schritt hinzufügen",
+    "complete_task": "Aufgabe abschließen",
+    "steps_left_one": "{{count}} Schritt übrig", "steps_left_other": "{{count}} Schritte übrig",
+    "no_checklist": "Keine Checklisten-Punkte.",
+    "products": "Produkte", "tools": "Werkzeuge", "safety": "Sicherheit",
+    "notes": "Notizen", "notes_placeholder": "Notiz zu diesem Abschluss…",
+    "history": "Verlauf", "no_history": "Noch keine Abschlüsse.",
+    "delete_confirm_title": "Aufgabe löschen?", "delete_confirm_body": "Dies kann nicht rückgängig gemacht werden.",
+    "steps_progress": "{{done}}/{{total}} Schritte",
+    "freq": { "daily": "Täglich", "weekly": "Wöchentlich", "monthly": "Monatlich", "yearly": "Jährlich", "custom_days": "Alle X Tage", "every_n_days": "Alle {{n}} Tage", "every_n_weeks": "Alle {{n}} Wochen", "every_n_months": "Alle {{n}} Monate", "every_n_years": "Alle {{n}} Jahre" },
+    "relative": { "due_now": "Fällig jetzt", "just_now": "Gerade eben", "in_hours": "In {{n}}h", "hours_overdue": "{{n}}h überfällig", "today": "Heute", "tomorrow": "Morgen", "in_days": "In {{n}}T", "days_overdue_one": "1T überfällig", "days_overdue_other": "{{n}}T überfällig" }
+  },
+  "my_home": {
+    "title": "Mein Zuhause", "subtitle": "Räume und Geräte verwalten",
+    "segment_rooms": "Räume", "segment_appliances": "Geräte",
+    "tasks_count_one": "1 Aufgabe", "tasks_count_other": "{{count}} Aufgaben",
+    "overdue_count": " · {{count}} überfällig",
+    "no_tasks_room": "Für diesen Raum gibt es noch keine Aufgaben.",
+    "health_label": "{{n}}% Gesundheit"
+  },
+  "insights": {
+    "title": "Statistik",
+    "consistency": "Beständigkeit", "completed_30d": "Erledigt · 30T", "completed_7d": "Erledigt · 7T", "missed_7d": "Verpasst · 7T",
+    "most_delayed": "Am stärksten überfällig",
+    "days_overdue_one": "1 Tag überfällig", "days_overdue_other": "{{n}} Tage überfällig",
+    "recent_history": "Neuer Verlauf", "nothing_completed": "Noch nichts abgeschlossen.",
+    "task_completed": "Aufgabe abgeschlossen", "minutes_short": "{{n}} Min.",
+    "health_sub": "Gewichteter Wert aus Reinigung, Wartung und Beständigkeit"
+  },
+  "settings": {
+    "title": "Einstellungen", "appearance": "Darstellung",
+    "language": "Sprache", "theme": "Design", "data": "Daten",
+    "reset_demo": "Demo-Daten zurücksetzen",
+    "reset_demo_body": "Alle Aufgaben, Räume und der Verlauf werden entfernt und die Beispiele neu erstellt.",
+    "reset_success": "Demo-Daten zurückgesetzt.",
+    "about": "Über", "version": "Version"
+  },
+  "health": {
+    "title": "Hausgesundheit", "score_label": "Hausgesundheits-Wert",
+    "explanation_intro": "Dein Wert spiegelt den Gesamtzustand deines Zuhauses in drei Bereichen wider.",
+    "cleaning": "Reinigung", "maintenance": "Wartung", "consistency": "Beständigkeit",
+    "weight": "{{n}}%",
+    "why_up": "Warum er steigt", "why_down": "Warum er sinkt", "how_to_improve": "Wie verbessern",
+    "reason": {
+      "cleaning_good": "Alle Reinigungen im Plan",
+      "cleaning_some_overdue": "{{n}} Reinigung(en) überfällig",
+      "cleaning_many_overdue": "Mehrere Reinigungen sind überfällig",
+      "maintenance_good": "Alle Wartungen im Zeitplan",
+      "maintenance_some_overdue": "{{n}} Wartung(en) überfällig",
+      "maintenance_none": "Noch keine Wartung definiert – füge Geräte hinzu",
+      "consistency_good": "Du erledigst Aufgaben regelmäßig",
+      "consistency_low": "Erledige mehr Aufgaben pro Woche",
+      "streak_days_one": "1-Tages-Serie", "streak_days_other": "{{n}}-Tage-Serie"
+    },
+    "tip": {
+      "add_appliance": "Füge Geräte hinzu, um automatische Wartungen zu erhalten",
+      "clear_overdue": "Erledige zuerst überfällige Aufgaben für den größten Gewinn",
+      "keep_streak": "Erledige jeden Tag mindestens eine Aufgabe"
+    }
+  },
+  "appliance": {
+    "categories": { "ac": "Klimaanlage", "washer": "Waschmaschine", "dryer": "Trockner", "fridge": "Kühlschrank", "oven": "Backofen", "dishwasher": "Geschirrspüler", "coffee": "Kaffeemaschine", "robot_vacuum": "Saugroboter", "tv": "Fernseher", "boiler": "Heizkessel", "other": "Sonstiges" }
+  },
+  "rooms": { "kitchen": "Küche", "bathroom": "Badezimmer", "bedroom": "Schlafzimmer", "living_room": "Wohnzimmer", "laundry": "Waschraum", "garage": "Garage", "garden": "Garten", "balcony": "Balkon" }
+}

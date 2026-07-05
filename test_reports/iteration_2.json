@@ -1,0 +1,49 @@
+{
+  "summary": "HomePM Block 1 tested end-to-end. Backend: 16/16 pytest tests pass in test_block1_api.py (health-score v2 shape+weights, reset-demo reseeds 8 rooms + 7 tasks, seeded task categories correct, all 6 maintenance categories return suggestions with checklist+recurrence while 'other' is empty, Appliance CRUD + delete detaches linked tasks, Task category & appliance_id filters work). Frontend: Home settings gear opens Settings; language chips switch UI instantly (verified EN→IT: 'Impostazioni', tabs 'Home/Attività/La mia casa/Statistiche', room names translated 'Cucina/Bagno/Camera/Soggiorno'); theme chips render; Health ring is tappable and Health Detail v2 shows overall ring + 3 breakdown rows with 40/40/20 weights + reasons_up/reasons_down/tips; My Home has title+subtitle+segmented (Rooms shows 8 cards with health %, Appliances shows empty state); New Task modal has Category chips (Cleaning/Maintenance) and successfully persists a maintenance task (verified via API list). Task Detail i18n now works after fix (Checklist/Attrezzi/Sicurezza/Note/Storico/passaggi rimasti). Deprecated packages detected: none critical, but shadow* style props and props.pointerEvents deprecation warnings persist from iter_1.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "TaskDetail", "issue": "Missing `import { useTranslation } from 'react-i18next'` caused ReferenceError: useTranslation is not defined; screen crashed on entry. FIXED by testing agent (added import at app/task/[id].tsx:8).", "testID": "task-detail", "priority": "CRITICAL_FIXED"}
+    ],
+    "integration_issues": [
+      {"flow": "Settings → Reset demo", "issue": "Confirmation dialog (RN Alert) does not surface as a browser-level `window.confirm` dialog on the Expo web preview — clicking `reset-demo-btn` did not trigger a visible confirm modal we could interact with, though there was no error. Backend endpoint POST /api/admin/reset-demo works (16/16 tests) so this is likely a web-only Alert handling nuance. Verify on device / native build, or use a custom modal instead of Alert.alert for web parity.", "affected_testIDs": ["reset-demo-btn"]}
+    ],
+    "design_issues": [
+      {"screen": "MyHome / Appliances empty state", "issues": ["Empty state title reads 'Other' (looks like the fallback category label leaked into the empty state heading). Recommend replacing with a semantic i18n key such as 'No appliances yet'."]},
+      {"screen": "Task rows / TaskDetail hero subtitle", "issues": ["`frequency_label` values ('Every 2 days', 'Twice a week', 'Daily', ...) remain in English when UI is switched to Italian. Consider deriving the label from the recurrence rule via i18n instead of storing a fixed English string. Same for seeded task names ('Vacuum Living Room', 'Mop Floors', ...) — either add per-task name keys or accept that user content is not translated (document decision)."]}
+    ],
+    "react_native_issues": [
+      {"component": "global (RN Web)", "issue": "Persistent console warnings: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' and 'props.pointerEvents is deprecated. Use style.pointerEvents'. Non-blocking (already reported iter_1)."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_block1_api.py",
+    "/app/backend/tests/test_homepm_api.py",
+    "/app/test_reports/pytest/block1_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Replace 'Other' empty-state heading on the Appliances tab with a dedicated i18n key like myhome.no_appliances / no_appliances_hint.",
+    "(Optional) Translate frequency_label at render time from the recurrence rule (daily/weekly/monthly/yearly/custom_days + interval) so it localizes correctly.",
+    "(Optional) Replace Alert.alert-based confirm on Reset demo with a cross-platform modal for consistent web behaviour.",
+    "(Carry-over from iter_1) Migrate shadow* → boxShadow and props.pointerEvents → style.pointerEvents where used."
+  ],
+  "critical_code_review_comments": [
+    "server.py is single-file ~925 lines; still a candidate for splitting into routers (rooms, tasks, appliances, health, ai).",
+    "TaskDetail import was missing useTranslation — the crash was runtime-only; consider enabling TS 'noImplicitAny' + eslint 'no-undef' on app/ to catch missing imports before publish.",
+    "In compute_health_score the maintenance sub-score returns 60 when no maintenance tasks exist ('encourages adding appliances'); ensure this fallback is documented and consistent with the tips ('add_appliance')."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_block1_api.py (created)",
+    "/app/frontend/app/task/[id].tsx (added missing `import { useTranslation } from 'react-i18next';`)",
+    "/app/test_reports/iteration_2.json (created)"
+  ],
+  "success_rate": {"backend": "100% (16/16 Block 1 tests + 13/13 from iter_1 excluding budget-limited AI)", "frontend": "100% after 1 fix"},
+  "seed_data_creation": "Used backend auto-seed (POST /api/admin/reset-demo run once during tests; leaves 8 rooms and 7 seeded tasks). One UI-created TEST_MaintUI_Task with category=maintenance was left in DB — main agent may reset demo if needed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL: https://homepm-pro.preview.emergentagent.com. Run: `EXPO_PUBLIC_BACKEND_URL=<url> pytest /app/backend/tests/test_block1_api.py -v`. Block 1 backend fully covered. For UI, testIDs to know: settings-btn, health-ring-btn, tab-home/tasks/myhome/insights, settings-screen, back-btn, lang-{system|en|it|de|fr|es|pt}, theme-{system|light|dark}, reset-demo-btn, health-detail, breakdown-{cleaning|maintenance|consistency}, myhome-screen, segment-rooms, segment-appliances, room-card-<id>, new-task-screen, name-input, save-btn. AI tips still budget-blocked (iter_1).",
+  "rca_of_issue": "TaskDetail crash RCA: `useTranslation` hook was invoked at app/task/[id].tsx:16 but not imported. Symptom: 'ReferenceError: useTranslation is not defined' red screen the moment a task was tapped from Home/Tasks list. Reproduction: any language, tap any task row. Mitigation applied: added `import { useTranslation } from 'react-i18next';` at line 8. Verified after fix: EN shows Checklist/Tools/Safety/Notes/History/'3 steps left'; IT shows Checklist/Attrezzi/Sicurezza/Note/Storico/'3 passaggi rimasti'."
+}

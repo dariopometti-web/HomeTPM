@@ -1,4 +1,5 @@
 import axios from 'axios';
+import i18n from './i18n';
 
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
 export const api = axios.create({
@@ -13,10 +14,14 @@ export type RecurrenceRule = {
 
 export type ChecklistItem = { id: string; label: string; mandatory: boolean };
 
+export type TaskCategory = 'cleaning' | 'maintenance';
+
 export type Task = {
   id: string;
   name: string;
   room_id?: string | null;
+  appliance_id?: string | null;
+  category: TaskCategory;
   icon: string;
   frequency_label: string;
   recurrence: RecurrenceRule;
@@ -32,7 +37,24 @@ export type Task = {
   created_at: string;
 };
 
-export type Room = { id: string; name: string; icon: string; color: string; created_at: string };
+export type Room = { id: string; name: string; icon: string; color: string; key?: string; created_at: string };
+
+export type Appliance = {
+  id: string;
+  name: string;
+  category_key: string;
+  brand?: string | null;
+  model?: string | null;
+  serial?: string | null;
+  room_id?: string | null;
+  purchase_date?: string | null;
+  warranty_expiry?: string | null;
+  manual_base64?: string | null;
+  invoice_base64?: string | null;
+  photo_base64?: string | null;
+  notes?: string | null;
+  created_at: string;
+};
 
 export type Completion = {
   id: string;
@@ -42,6 +64,20 @@ export type Completion = {
   notes?: string | null;
   photo_base64?: string | null;
   completed_steps: string[];
+};
+
+export type HealthReason = { key: string; n?: number };
+export type HealthBreakdown = {
+  score: number;
+  weights: { cleaning: number; maintenance: number; consistency: number };
+  breakdown: {
+    cleaning: { score: number; overdue: number; count: number };
+    maintenance: { score: number; overdue: number; count: number; defined: boolean };
+    consistency: { score: number; streak: number; completions_30d: number; expected_30d: number };
+  };
+  reasons_up: HealthReason[];
+  reasons_down: HealthReason[];
+  tips: string[];
 };
 
 export type Dashboard = {
@@ -65,18 +101,39 @@ export type Stats = {
 
 export const HomePM = {
   dashboard: () => api.get<Dashboard>('/dashboard').then(r => r.data),
+  healthScore: () => api.get<HealthBreakdown>('/health-score').then(r => r.data),
   stats: () => api.get<Stats>('/stats').then(r => r.data),
   rooms: () => api.get<Room[]>('/rooms').then(r => r.data),
   createRoom: (data: Partial<Room>) => api.post<Room>('/rooms', data).then(r => r.data),
   deleteRoom: (id: string) => api.delete(`/rooms/${id}`),
-  tasks: (room_id?: string) => api.get<Task[]>('/tasks', { params: room_id ? { room_id } : {} }).then(r => r.data),
+  tasks: (opts?: { room_id?: string; appliance_id?: string; category?: string }) =>
+    api.get<Task[]>('/tasks', { params: opts || {} }).then(r => r.data),
   task: (id: string) => api.get<Task>(`/tasks/${id}`).then(r => r.data),
   createTask: (data: any) => api.post<Task>('/tasks', data).then(r => r.data),
   updateTask: (id: string, data: any) => api.patch<Task>(`/tasks/${id}`, data).then(r => r.data),
   deleteTask: (id: string) => api.delete(`/tasks/${id}`),
+  appliances: (room_id?: string) => api.get<Appliance[]>('/appliances', { params: room_id ? { room_id } : {} }).then(r => r.data),
+  appliance: (id: string) => api.get<Appliance>(`/appliances/${id}`).then(r => r.data),
+  createAppliance: (data: any) => api.post<Appliance>('/appliances', data).then(r => r.data),
+  updateAppliance: (id: string, data: any) => api.patch<Appliance>(`/appliances/${id}`, data).then(r => r.data),
+  deleteAppliance: (id: string) => api.delete(`/appliances/${id}`),
+  maintenanceSuggestions: (category_key: string) =>
+    api.get<{ category_key: string; suggestions: any[] }>(`/maintenance-suggestions/${category_key}`).then(r => r.data),
   completions: (task_id?: string) => api.get<Completion[]>('/completions', { params: task_id ? { task_id } : {} }).then(r => r.data),
   complete: (data: any) => api.post<Completion>('/completions', data).then(r => r.data),
-  aiTips: (payload: { task_id?: string; task_name?: string; context?: string; floor_type?: string }) =>
-    api.post('/ai/tips', payload).then(r => r.data),
+  aiTips: (payload: { task_id?: string; task_name?: string; context?: string; floor_type?: string; language?: string }) =>
+    api.post('/ai/tips', { ...payload, language: payload.language || i18n.language || 'en' }).then(r => r.data),
   floorRec: (t: string) => api.get(`/floor-recommendations/${t}`).then(r => r.data),
+  resetDemo: () => api.post('/admin/reset-demo').then(r => r.data),
 };
+
+// Translate a room name: if room has an i18n `key`, use it; otherwise show the raw name.
+export function translateRoomName(room: Pick<Room, 'name' | 'key'> | undefined | null): string {
+  if (!room) return '';
+  const key = (room as any).key as string | undefined;
+  if (key) {
+    const localized = i18n.t(`rooms.${key}`, { defaultValue: room.name });
+    return localized;
+  }
+  return room.name;
+}

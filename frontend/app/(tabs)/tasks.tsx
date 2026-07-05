@@ -5,14 +5,17 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
-import { useTheme, spacing, radius } from '@/src/theme';
-import { HomePM, Task, Room } from '@/src/api';
+import { spacing, radius } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
+import { HomePM, Task, Room, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
+import { useTranslation } from 'react-i18next';
 
 type Mode = 'library' | 'scheduler';
 
 export default function TasksScreen() {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>('scheduler');
@@ -33,7 +36,7 @@ export default function TasksScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const roomById = (id?: string | null) => rooms.find(r => r.id === id)?.name;
+  const roomById = (id?: string | null) => translateRoomName(rooms.find(r => r.id === id));
 
   const filtered = useMemo(() => {
     let list = tasks;
@@ -64,7 +67,7 @@ export default function TasksScreen() {
                 style={[styles.segItem, mode === m && { backgroundColor: colors.surface }]}
               >
                 <Text style={[styles.segText, { color: mode === m ? colors.onSurface : colors.onSurfaceTertiary }]}>
-                  {m === 'scheduler' ? 'Scheduler' : 'Library'}
+                  {m === 'scheduler' ? t('tasks.segment_scheduler') : t('tasks.segment_library')}
                 </Text>
               </Pressable>
             ))}
@@ -78,9 +81,9 @@ export default function TasksScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: spacing.xl, gap: spacing.sm, alignItems: 'center' }}
           >
-            <Chip label="All" active={!selectedRoom} onPress={() => setSelectedRoom(null)} colors={colors} testID="chip-all" />
+            <Chip label={t('common.all')} active={!selectedRoom} onPress={() => setSelectedRoom(null)} colors={colors} testID="chip-all" />
             {rooms.map(r => (
-              <Chip key={r.id} label={r.name} active={selectedRoom === r.id} onPress={() => setSelectedRoom(r.id)} colors={colors} testID={`chip-${r.id}`} />
+              <Chip key={r.id} label={translateRoomName(r)} active={selectedRoom === r.id} onPress={() => setSelectedRoom(r.id)} colors={colors} testID={`chip-${r.id}`} />
             ))}
           </ScrollView>
         </View>
@@ -93,11 +96,11 @@ export default function TasksScreen() {
         {filtered.length === 0 ? (
           <View style={{ alignItems: 'center', paddingVertical: spacing.xxxl }}>
             <Ionicons name="sparkles-outline" size={40} color={colors.onSurfaceTertiary} />
-            <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.md }}>No tasks yet. Tap + to add one.</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.md }}>{t('tasks.empty')}</Text>
           </View>
         ) : (
-          filtered.map(t => (
-            <TaskRow key={t.id} task={t} roomName={roomById(t.room_id) ?? undefined} onPress={() => router.push(`/task/${t.id}`)} />
+          filtered.map(tk => (
+            <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
           ))
         )}
       </ScrollView>

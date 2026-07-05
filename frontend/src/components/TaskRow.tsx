@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme, spacing, radius } from '../theme';
+import { useTranslation } from 'react-i18next';
+import { spacing, radius } from '../theme';
+import { useTheme } from '../theme-context';
 import { Task } from '../api';
 
 function statusColor(task: Task, colors: any) {
@@ -15,22 +17,27 @@ function statusColor(task: Task, colors: any) {
   return colors.brandPrimary;
 }
 
-function relative(dateIso: string): string {
-  const d = new Date(dateIso).getTime();
-  const now = Date.now();
-  const diffH = Math.round((d - now) / 3600000);
-  const absH = Math.abs(diffH);
-  if (absH < 1) return diffH >= 0 ? 'Due now' : 'Just now';
-  if (absH < 24) return diffH > 0 ? `In ${absH}h` : `${absH}h overdue`;
-  const days = Math.round(diffH / 24);
-  if (days === 0) return 'Today';
-  if (days > 0) return days === 1 ? 'Tomorrow' : `In ${days}d`;
-  const absD = Math.abs(days);
-  return absD === 1 ? '1d overdue' : `${absD}d overdue`;
+function useRelative() {
+  const { t } = useTranslation();
+  return (dateIso: string): string => {
+    const d = new Date(dateIso).getTime();
+    const now = Date.now();
+    const diffH = Math.round((d - now) / 3600000);
+    const absH = Math.abs(diffH);
+    if (absH < 1) return diffH >= 0 ? t('tasks.relative.due_now') : t('tasks.relative.just_now');
+    if (absH < 24) return diffH > 0 ? t('tasks.relative.in_hours', { n: absH }) : t('tasks.relative.hours_overdue', { n: absH });
+    const days = Math.round(diffH / 24);
+    if (days === 0) return t('tasks.relative.today');
+    if (days === 1) return t('tasks.relative.tomorrow');
+    if (days > 0) return t('tasks.relative.in_days', { n: days });
+    const absD = Math.abs(days);
+    return absD === 1 ? t('tasks.relative.days_overdue_one') : t('tasks.relative.days_overdue_other', { n: absD });
+  };
 }
 
 export default function TaskRow({ task, onPress, roomName }: { task: Task; onPress: () => void; roomName?: string }) {
   const { colors } = useTheme();
+  const relative = useRelative();
   const dot = statusColor(task, colors);
   return (
     <Pressable

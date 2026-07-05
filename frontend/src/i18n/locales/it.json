@@ -1,0 +1,131 @@
+{
+  "language": {
+    "en": "Inglese",
+    "it": "Italiano",
+    "de": "Tedesco",
+    "fr": "Francese",
+    "es": "Spagnolo",
+    "pt": "Portoghese",
+    "system": "Sistema"
+  },
+  "theme": { "system": "Sistema", "light": "Chiaro", "dark": "Scuro" },
+  "common": {
+    "cancel": "Annulla", "save": "Salva", "delete": "Elimina", "confirm": "Conferma",
+    "retry": "Riprova", "back": "Indietro", "close": "Chiudi", "ok": "OK",
+    "loading": "Caricamento…", "none": "Nessuna", "all": "Tutte", "optional": "opzionale",
+    "yes": "Sì", "no": "No"
+  },
+  "tabs": { "home": "Home", "tasks": "Attività", "my_home": "La mia casa", "insights": "Statistiche" },
+  "home": {
+    "greeting": "Buona giornata",
+    "tagline": "La tua casa,\nche si prende cura di sé.",
+    "today": "Oggi", "overdue": "In ritardo", "done_7d": "Fatte · 7g", "rooms": "Stanze",
+    "upcoming_week": "Prossime della settimana",
+    "empty_today": "Niente in programma oggi. Goditi la calma.",
+    "empty_upcoming": "Nessuna attività in arrivo.",
+    "health_label": "Salute Casa",
+    "tap_score_hint": "Tocca il punteggio per capire perché"
+  },
+  "tasks": {
+    "title": "Attività",
+    "segment_scheduler": "Pianificazione", "segment_library": "Libreria",
+    "empty": "Nessuna attività. Tocca + per aggiungerne una.",
+    "new_task": "Nuova attività",
+    "name": "Nome", "name_placeholder": "Es. Aspirare la camera",
+    "room": "Stanza", "category": "Categoria",
+    "category_cleaning": "Pulizia", "category_maintenance": "Manutenzione",
+    "frequency": "Frequenza", "every_x_hint": "Ogni X ({{label}})",
+    "duration_min": "Durata (min)", "difficulty": "Difficoltà",
+    "difficulty_easy": "facile", "difficulty_medium": "media", "difficulty_hard": "difficile",
+    "checklist": "Checklist", "checklist_steps": "Passaggi checklist",
+    "step_placeholder": "Passaggio {{n}}", "add_step": "Aggiungi passaggio",
+    "complete_task": "Completa attività",
+    "steps_left_one": "{{count}} passaggio rimasto",
+    "steps_left_other": "{{count}} passaggi rimasti",
+    "no_checklist": "Nessun passaggio.",
+    "products": "Prodotti", "tools": "Attrezzi", "safety": "Sicurezza",
+    "notes": "Note", "notes_placeholder": "Aggiungi una nota su questo completamento…",
+    "history": "Storico", "no_history": "Nessun completamento ancora.",
+    "delete_confirm_title": "Eliminare l'attività?",
+    "delete_confirm_body": "Non potrà essere annullato.",
+    "steps_progress": "{{done}}/{{total}} passaggi",
+    "freq": {
+      "daily": "Giornaliera", "weekly": "Settimanale", "monthly": "Mensile", "yearly": "Annuale",
+      "custom_days": "Ogni X giorni",
+      "every_n_days": "Ogni {{n}} giorni", "every_n_weeks": "Ogni {{n}} settimane",
+      "every_n_months": "Ogni {{n}} mesi", "every_n_years": "Ogni {{n}} anni"
+    },
+    "relative": {
+      "due_now": "In scadenza ora", "just_now": "Adesso",
+      "in_hours": "Tra {{n}}h", "hours_overdue": "{{n}}h in ritardo",
+      "today": "Oggi", "tomorrow": "Domani",
+      "in_days": "Tra {{n}}g",
+      "days_overdue_one": "1g in ritardo", "days_overdue_other": "{{n}}g in ritardo"
+    }
+  },
+  "my_home": {
+    "title": "La mia casa", "subtitle": "Gestisci stanze ed elettrodomestici",
+    "segment_rooms": "Stanze", "segment_appliances": "Elettrodomestici",
+    "tasks_count_one": "1 attività", "tasks_count_other": "{{count}} attività",
+    "overdue_count": " · {{count}} in ritardo",
+    "no_tasks_room": "Nessuna attività per questa stanza.",
+    "health_label": "{{n}}% di salute"
+  },
+  "insights": {
+    "title": "Statistiche",
+    "consistency": "Costanza", "completed_30d": "Completate · 30g",
+    "completed_7d": "Completate · 7g", "missed_7d": "Saltate · 7g",
+    "most_delayed": "Più in ritardo",
+    "days_overdue_one": "1 giorno in ritardo",
+    "days_overdue_other": "{{n}} giorni in ritardo",
+    "recent_history": "Storico recente", "nothing_completed": "Nulla completato ancora.",
+    "task_completed": "Attività completata", "minutes_short": "{{n}} min",
+    "health_sub": "Punteggio ponderato tra pulizie, manutenzioni e costanza"
+  },
+  "settings": {
+    "title": "Impostazioni", "appearance": "Aspetto",
+    "language": "Lingua", "theme": "Tema", "data": "Dati",
+    "reset_demo": "Ripristina dati demo",
+    "reset_demo_body": "Verranno rimosse tutte le attività, stanze e lo storico, e reinseriti gli esempi iniziali.",
+    "reset_success": "Dati demo ripristinati.",
+    "about": "Informazioni", "version": "Versione"
+  },
+  "health": {
+    "title": "Salute della casa", "score_label": "Punteggio Salute Casa",
+    "explanation_intro": "Il tuo punteggio riflette lo stato generale della casa in tre aree.",
+    "cleaning": "Pulizie", "maintenance": "Manutenzioni", "consistency": "Costanza",
+    "weight": "{{n}}%",
+    "why_up": "Perché sta salendo", "why_down": "Perché sta scendendo",
+    "how_to_improve": "Come migliorare",
+    "reason": {
+      "cleaning_good": "Tutte le pulizie sono in linea",
+      "cleaning_some_overdue": "{{n}} pulizia/e in ritardo",
+      "cleaning_many_overdue": "Diverse pulizie sono in ritardo",
+      "maintenance_good": "Tutte le manutenzioni in ordine",
+      "maintenance_some_overdue": "{{n}} manutenzione/i in ritardo",
+      "maintenance_none": "Nessuna manutenzione definita — aggiungi elettrodomestici per attivarle",
+      "consistency_good": "Stai completando attività con costanza",
+      "consistency_low": "Completa più attività a settimana per aumentare la costanza",
+      "streak_days_one": "1 giorno di fila",
+      "streak_days_other": "{{n}} giorni di fila"
+    },
+    "tip": {
+      "add_appliance": "Aggiungi i tuoi elettrodomestici per abilitare le manutenzioni automatiche",
+      "clear_overdue": "Recupera prima le attività in ritardo per il maggior guadagno",
+      "keep_streak": "Completa almeno un'attività al giorno per costruire una striscia"
+    }
+  },
+  "appliance": {
+    "categories": {
+      "ac": "Climatizzatore", "washer": "Lavatrice", "dryer": "Asciugatrice",
+      "fridge": "Frigorifero", "oven": "Forno", "dishwasher": "Lavastoviglie",
+      "coffee": "Macchina del caffè", "robot_vacuum": "Robot aspirapolvere",
+      "tv": "Televisore", "boiler": "Caldaia", "other": "Altro"
+    }
+  },
+  "rooms": {
+    "kitchen": "Cucina", "bathroom": "Bagno", "bedroom": "Camera",
+    "living_room": "Soggiorno", "laundry": "Lavanderia",
+    "garage": "Garage", "garden": "Giardino", "balcony": "Balcone"
+  }
+}

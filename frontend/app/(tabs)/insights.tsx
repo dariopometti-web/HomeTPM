@@ -4,12 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useTheme, spacing, radius } from '@/src/theme';
+import { spacing, radius } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
 import { HomePM, Stats, Completion } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
+import { useTranslation } from 'react-i18next';
 
 export default function InsightsScreen() {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const [stats, setStats] = useState<Stats | null>(null);
   const [completions, setCompletions] = useState<Completion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +36,7 @@ export default function InsightsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="insights-screen">
       <SafeAreaView edges={['top']}>
         <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.md }}>
-          <Text style={[styles.h1, { color: colors.onSurface }]}>Insights</Text>
+          <Text style={[styles.h1, { color: colors.onSurface }]}>{t('insights.title')}</Text>
         </View>
       </SafeAreaView>
       <ScrollView
@@ -41,43 +44,45 @@ export default function InsightsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brandPrimary} />}
       >
         <View style={[styles.ringCard, { backgroundColor: colors.surfaceSecondary }]}>
-          <HealthRing value={stats?.home_health_score ?? 0} label="Home Health" size={170} stroke={14} />
-          <Text style={[styles.ringSub, { color: colors.onSurfaceTertiary }]}>Based on overdue vs total tasks</Text>
+          <HealthRing value={stats?.home_health_score ?? 0} label={t('home.health_label')} size={170} stroke={14} />
+          <Text style={[styles.ringSub, { color: colors.onSurfaceTertiary }]}>{t('insights.health_sub')}</Text>
         </View>
 
         <View style={styles.grid}>
-          <MetricCard colors={colors} label="Consistency" value={`${stats?.consistency_pct ?? 0}%`} icon="pulse-outline" />
-          <MetricCard colors={colors} label="Completed · 30d" value={String(stats?.completed_last_30_days ?? 0)} icon="checkmark-done-outline" />
-          <MetricCard colors={colors} label="Completed · 7d" value={String(stats?.completed_last_7_days ?? 0)} icon="calendar-outline" />
-          <MetricCard colors={colors} label="Missed · 7d" value={String(stats?.missed_last_7_days ?? 0)} icon="alert-circle-outline" tone={colors.error} />
+          <MetricCard colors={colors} label={t('insights.consistency')} value={`${stats?.consistency_pct ?? 0}%`} icon="pulse-outline" />
+          <MetricCard colors={colors} label={t('insights.completed_30d')} value={String(stats?.completed_last_30_days ?? 0)} icon="checkmark-done-outline" />
+          <MetricCard colors={colors} label={t('insights.completed_7d')} value={String(stats?.completed_last_7_days ?? 0)} icon="calendar-outline" />
+          <MetricCard colors={colors} label={t('insights.missed_7d')} value={String(stats?.missed_last_7_days ?? 0)} icon="alert-circle-outline" tone={colors.error} />
         </View>
 
         {stats?.most_delayed_task && (
           <View style={[styles.delayCard, { backgroundColor: colors.surfaceSecondary }]} testID="most-delayed">
-            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>Most delayed</Text>
+            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>{t('insights.most_delayed')}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm }}>
               <View style={[styles.icon, { backgroundColor: colors.brandSecondary }]}>
                 <Ionicons name={stats.most_delayed_task.icon as any} size={20} color={colors.onBrandSecondary} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.taskName, { color: colors.onSurface }]}>{stats.most_delayed_task.name}</Text>
-                <Text style={{ color: colors.error, marginTop: 2, fontSize: 12, fontWeight: '600' }}>{stats.most_delayed_days} day{stats.most_delayed_days === 1 ? '' : 's'} overdue</Text>
+                <Text style={{ color: colors.error, marginTop: 2, fontSize: 12, fontWeight: '600' }}>
+                  {stats.most_delayed_days === 1 ? t('insights.days_overdue_one') : t('insights.days_overdue_other', { n: stats.most_delayed_days })}
+                </Text>
               </View>
             </View>
           </View>
         )}
 
-        <Text style={[styles.sectionTitle, { color: colors.onSurface, marginTop: spacing.xl }]}>Recent history</Text>
+        <Text style={[styles.sectionTitle, { color: colors.onSurface, marginTop: spacing.xl }]}>{t('insights.recent_history')}</Text>
         {completions.length === 0 && (
-          <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.md }}>Nothing completed yet.</Text>
+          <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.md }}>{t('insights.nothing_completed')}</Text>
         )}
         {completions.slice(0, 20).map(c => (
           <View key={c.id} style={[styles.historyRow, { backgroundColor: colors.surfaceSecondary }]}>
             <Ionicons name="checkmark-circle" size={18} color={colors.brandPrimary} />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.onSurface, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>Task completed</Text>
+              <Text style={{ color: colors.onSurface, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>{t('insights.task_completed')}</Text>
               <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
-                {new Date(c.completed_at).toLocaleString()}{c.time_spent_min ? ` · ${c.time_spent_min} min` : ''}
+                {new Date(c.completed_at).toLocaleString()}{c.time_spent_min ? ` · ${t('insights.minutes_short', { n: c.time_spent_min })}` : ''}
               </Text>
             </View>
           </View>

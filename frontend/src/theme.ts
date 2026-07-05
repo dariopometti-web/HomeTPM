@@ -56,6 +56,7 @@ export const radius = { sm: 6, md: 12, lg: 20, pill: 999 };
 export type ThemeColors = typeof lightColors;
 
 export function useTheme(): { colors: ThemeColors; dark: boolean } {
+  // Re-exported here for backwards compatibility. Prefer importing from '@/src/theme-context'.
   const scheme = useColorScheme();
   const dark = scheme === 'dark';
   return { colors: dark ? darkColors : lightColors, dark };

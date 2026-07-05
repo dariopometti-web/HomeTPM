@@ -5,13 +5,16 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
+import { useTranslation } from 'react-i18next';
 
-import { useTheme, spacing, radius } from '@/src/theme';
+import { spacing, radius } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
 import { HomePM, Task, Completion } from '@/src/api';
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, dark } = useTheme();
+  const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -88,9 +91,9 @@ export default function TaskDetail() {
 
   const onDelete = () => {
     if (!task) return;
-    Alert.alert('Delete task?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => { await HomePM.deleteTask(task.id); router.back(); } },
+    Alert.alert(t('tasks.delete_confirm_title'), t('tasks.delete_confirm_body'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: async () => { await HomePM.deleteTask(task.id); router.back(); } },
     ]);
   };
 
@@ -126,13 +129,13 @@ export default function TaskDetail() {
             <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: colors.brandPrimary }]} />
           </View>
           <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.sm, fontSize: 12 }}>
-            {checked.size}/{task.checklist.length} steps
+            {t('tasks.steps_progress', { done: checked.size, total: task.checklist.length })}
           </Text>
         </View>
 
         {/* Checklist */}
-        <Text style={[styles.section, { color: colors.onSurface }]}>Checklist</Text>
-        {task.checklist.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>No checklist items.</Text>}
+        <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.checklist')}</Text>
+        {task.checklist.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>{t('tasks.no_checklist')}</Text>}
         {task.checklist.map(item => {
           const isOn = checked.has(item.id);
           return (
@@ -148,7 +151,7 @@ export default function TaskDetail() {
               <Text style={[styles.checkLabel, { color: colors.onSurface, textDecorationLine: isOn ? 'line-through' : 'none', opacity: isOn ? 0.6 : 1 }]}>
                 {item.label}
               </Text>
-              {!item.mandatory && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>optional</Text>}
+              {!item.mandatory && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>{t('common.optional')}</Text>}
             </Pressable>
           );
         })}
@@ -156,7 +159,7 @@ export default function TaskDetail() {
         {/* Products & Tools */}
         {task.products.length > 0 && (
           <>
-            <Text style={[styles.section, { color: colors.onSurface }]}>Products</Text>
+            <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.products')}</Text>
             <View style={styles.chipRow}>
               {task.products.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.brandSecondary }]}><Text style={{ color: colors.onBrandSecondary, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
             </View>
@@ -164,7 +167,7 @@ export default function TaskDetail() {
         )}
         {task.tools.length > 0 && (
           <>
-            <Text style={[styles.section, { color: colors.onSurface }]}>Tools</Text>
+            <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.tools')}</Text>
             <View style={styles.chipRow}>
               {task.tools.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.surfaceSecondary }]}><Text style={{ color: colors.onSurface, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
             </View>
@@ -172,7 +175,7 @@ export default function TaskDetail() {
         )}
         {task.safety_tips.length > 0 && (
           <>
-            <Text style={[styles.section, { color: colors.onSurface }]}>Safety</Text>
+            <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.safety')}</Text>
             {task.safety_tips.map((tip, i) => (
               <View key={i} style={styles.tipRow}>
                 <Ionicons name="shield-checkmark-outline" size={16} color={colors.warning} />
@@ -217,26 +220,26 @@ export default function TaskDetail() {
         </View>
 
         {/* Notes */}
-        <Text style={[styles.section, { color: colors.onSurface }]}>Notes</Text>
+        <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.notes')}</Text>
         <TextInput
           testID="notes-input"
           value={notes}
           onChangeText={setNotes}
-          placeholder="Add a note about this completion…"
+          placeholder={t('tasks.notes_placeholder')}
           placeholderTextColor={colors.onSurfaceTertiary}
           multiline
           style={[styles.notes, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
         />
 
         {/* History */}
-        <Text style={[styles.section, { color: colors.onSurface }]}>History</Text>
-        {completions.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>No completions yet.</Text>}
+        <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.history')}</Text>
+        {completions.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>{t('tasks.no_history')}</Text>}
         {completions.map(c => (
           <View key={c.id} style={[styles.historyRow, { backgroundColor: colors.surfaceSecondary }]}>
             <Ionicons name="checkmark-circle" size={18} color={colors.brandPrimary} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{new Date(c.completed_at).toLocaleString()}</Text>
-              {!!c.time_spent_min && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{c.time_spent_min} min</Text>}
+              {!!c.time_spent_min && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('insights.minutes_short', { n: c.time_spent_min })}</Text>}
               {!!c.notes && <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4 }}>{c.notes}</Text>}
             </View>
           </View>
@@ -261,7 +264,12 @@ export default function TaskDetail() {
             <>
               <Ionicons name="checkmark-done" size={20} color={canComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary} />
               <Text style={{ color: canComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary, fontWeight: '700', fontSize: 16 }}>
-                {canComplete ? 'Complete Task' : `${mandatoryIds.filter(m => !checked.has(m)).length} steps left`}
+                {canComplete
+                  ? t('tasks.complete_task')
+                  : (() => {
+                      const n = mandatoryIds.filter(m => !checked.has(m)).length;
+                      return n === 1 ? t('tasks.steps_left_one', { count: n }) : t('tasks.steps_left_other', { count: n });
+                    })()}
               </Text>
             </>
           )}
