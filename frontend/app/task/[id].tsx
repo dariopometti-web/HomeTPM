@@ -247,7 +247,7 @@ export default function TaskDetail() {
                 {isOn && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
               </View>
               <Text style={[styles.checkLabel, { color: colors.onSurface, textDecorationLine: isOn ? 'line-through' : 'none', opacity: isOn ? 0.6 : 1 }]}>
-                {(item as any).label ? (item as any).label : translateChecklistLabel(task.key, item as any)}
+                {item.key ? translateChecklistLabel(task.key, item as any) : ((item as any).label || '')}
               </Text>
               {!item.mandatory && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>{t('common.optional')}</Text>}
             </Pressable>

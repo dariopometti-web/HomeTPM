@@ -1,0 +1,71 @@
+{
+  "summary": "P0 fix retest per iter8b: la modifica in /app/frontend/app/task/[id].tsx:250 (uso di translateChecklistLabel invece di item.label raw) risolve il bug. Testati 3 task in lingua IT: 'Pulire la lettiera' (pet_clean_litter_box), 'Pulisci i filtri del climatizzatore' (maintenance.clean_ac_filters) e regressione 'Lavare i pavimenti' (mop_floors). Tutti i checklist step sono ora visualizzati in italiano. PASS completo.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_results": {
+    "pet_clean_litter_box": {
+      "task_name_it": "Pulire la lettiera",
+      "checklist_steps_verified": [
+        "Rimuovi i rifiuti dalla lettiera (scoop_waste) - PASS",
+        "Sostituisci il sacchetto se necessario (replace_liner) - PASS",
+        "Pulisci i bordi della lettiera (wipe_edges) - PASS"
+      ],
+      "english_leftover": false,
+      "status": "PASS"
+    },
+    "maintenance_clean_ac_filters": {
+      "task_name_it": "Pulisci i filtri del climatizzatore",
+      "checklist_steps_verified": [
+        "Spegni l'unità (step_0) - PASS",
+        "Rimuovi i filtri (step_1) - PASS",
+        "Lava e asciuga (step_2) - PASS",
+        "Rimonta (step_3) - PASS"
+      ],
+      "english_leftover": false,
+      "status": "PASS"
+    },
+    "mop_floors_regression": {
+      "task_name_it": "Lavare i pavimenti",
+      "checklist_steps_verified": [
+        "Sposta le sedie - PASS",
+        "Aspira prima - PASS",
+        "Prepara il mop con il detergente corretto - PASS",
+        "Passa il mop seguendo la direzione del pavimento - PASS",
+        "Lascia asciugare completamente - PASS",
+        "Ripone l'attrezzatura (opzionale) - PASS"
+      ],
+      "english_leftover": false,
+      "status": "PASS"
+    },
+    "robot_mode_selector": {
+      "note": "Il selettore robot mode non e' testabile in questo scenario perche' l'onboarding demo usa solo l'appliance 'ac' (nessun robot_vacuum). Comportamento atteso: selettore assente quando non c'e' robot_vacuum. Non e' una regressione."
+    }
+  },
+  "test_report_links": [
+    "/tmp/litter_it.png",
+    "/tmp/ac_it.png",
+    "/tmp/mop_it.png"
+  ],
+  "action_items": [
+    "Nessuna azione richiesta per il P0 - fix verificato. OPZIONALE (minor): il file /app/frontend/src/i18n/locales/it.json contiene una chiave 'wipe_edges' duplicata (linea 308 'Asciuga i bordi' e linea 319 'Pulisci i bordi della lettiera'). JSON tiene solo l'ultima, quindi qualunque altra task che riusi 'wipe_edges' (es. pulizia finestre) mostrera' 'Pulisci i bordi della lettiera'. Considerare rinominare la chiave della lettiera in 'litter_wipe_edges' o simile per evitare collisione semantica."
+  ],
+  "critical_code_review_comments": [
+    "Fix in /app/frontend/app/task/[id].tsx:250 e' corretto: usa translateChecklistLabel(task.key, item) che gestisce sia le chiavi preset (presets.checklist.<key>) sia le chiavi maintenance (maintenance.<preset>.step_N con lookup nell'array checklist). Coerente con il pattern usato da translateTaskName / translatePresetStringList.",
+    "Duplicate key 'wipe_edges' in it.json (linee 308 e 319) - vedi action_items. Non blocca P0 ma introduce potenziale collisione."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (non testato in iter8b)", "frontend": "100% (3/3 task checklist tradotti correttamente)"},
+  "seed_data_creation": "Riutilizzato POST /api/onboarding/apply per assicurare presenza di pet(cats:1) + appliance ac. Tasks totali dopo apply: 11. Lingua UI impostata via localStorage 'homeflow.language'='it' (AsyncStorage web fallback).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Il fix checklist i18n e' stabile. Per prossime iterazioni: se si aggiungono nuovi task preset/maintenance, verificare che 1) checklist step abbiano chiavi ('key' popolato dal backend), 2) le chiavi esistano in presets.checklist.<key> o presets.maintenance.<preset>.checklist[idx] in ogni locale, 3) evitare chiavi duplicate in JSON. Test rapido: apri task e confronta step con locale it.json.",
+  "rca_of_issue": "N/A - retest positivo, nessun bug residuo."
+}
