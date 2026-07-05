@@ -82,9 +82,9 @@ export default function TaskDetail() {
     } catch (e: any) {
       const msg = String(e?.response?.data?.detail || e?.message || '');
       if (msg.toLowerCase().includes('budget')) {
-        setTipsError('Your Emergent Universal Key balance is empty. Add balance in Profile → Universal Key to enable AI tips.');
+        setTipsError(t('tasks.ai_budget_error'));
       } else {
-        setTipsError('Could not fetch tips right now. Please try again.');
+        setTipsError(t('tasks.ai_generic_error'));
       }
     } finally { setTipsLoading(false); }
   };
@@ -118,7 +118,7 @@ export default function TaskDetail() {
         <View style={[styles.iconLarge, { backgroundColor: colors.brandSecondary }]}>
           <Ionicons name={task.icon as any} size={30} color={colors.onBrandSecondary} />
         </View>
-        <Text style={[styles.title, { color: colors.onSurface }]}>{task.name}</Text>
+        <Text style={[styles.title, { color: colors.onSurface }]}>{translateTaskName(task)}</Text>
         <Text style={[styles.subtitle, { color: colors.onSurfaceTertiary }]}>
           {localizedFrequencyLabel(task.recurrence, task.frequency_label)} · {task.estimated_duration_min} min · {t(`tasks.difficulty_${task.difficulty}`)}
         </Text>
@@ -189,16 +189,16 @@ export default function TaskDetail() {
         <View style={[styles.aiBlock, { backgroundColor: colors.surfaceSecondary }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Ionicons name="sparkles" size={18} color={colors.brandPrimary} />
-            <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '700' }}>AI Assistant</Text>
+            <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '700' }}>{t('tasks.ai_assistant_title')}</Text>
           </View>
-          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginTop: 4 }}>Get smart tips for this task, powered by Claude.</Text>
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginTop: 4 }}>{t('tasks.ai_assistant_body')}</Text>
           <Pressable
             testID="ai-tips-btn"
             onPress={fetchTips}
             style={({ pressed }) => [styles.aiBtn, { backgroundColor: colors.brandPrimary, opacity: pressed ? 0.85 : 1 }]}
           >
             {tipsLoading ? <ActivityIndicator color={colors.onBrandPrimary} /> :
-              <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{tips ? 'Refresh tips' : 'Get tips'}</Text>}
+              <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{tips ? t('tasks.ai_refresh_tips') : t('tasks.ai_get_tips')}</Text>}
           </Pressable>
           {tipsError && (
             <View style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.error }} testID="ai-tips-error">
@@ -210,11 +210,11 @@ export default function TaskDetail() {
           )}
           {tips && (
             <View style={{ marginTop: spacing.md, gap: spacing.sm }} testID="ai-tips-content">
-              {!!tips.detergent && <TipRow colors={colors} icon="flask-outline" label="Detergent" value={tips.detergent} />}
-              {!!tips.equipment && <TipRow colors={colors} icon="construct-outline" label="Equipment" value={tips.equipment} />}
-              {!!tips.estimated_time && <TipRow colors={colors} icon="time-outline" label="Time" value={tips.estimated_time} />}
-              {(tips.tips || []).map((t: string, i: number) => <TipRow key={`t${i}`} colors={colors} icon="bulb-outline" label="Tip" value={t} />)}
-              {(tips.mistakes || []).map((t: string, i: number) => <TipRow key={`m${i}`} colors={colors} icon="close-circle-outline" label="Avoid" value={t} tone={colors.error} />)}
+              {!!tips.detergent && <TipRow colors={colors} icon="flask-outline" label={t('tasks.detergent_label')} value={tips.detergent} />}
+              {!!tips.equipment && <TipRow colors={colors} icon="construct-outline" label={t('tasks.equipment_label')} value={tips.equipment} />}
+              {!!tips.estimated_time && <TipRow colors={colors} icon="time-outline" label={t('tasks.time_label')} value={tips.estimated_time} />}
+              {(tips.tips || []).map((tp: string, i: number) => <TipRow key={`t${i}`} colors={colors} icon="bulb-outline" label={t('tasks.tip_label')} value={tp} />)}
+              {(tips.mistakes || []).map((tp: string, i: number) => <TipRow key={`m${i}`} colors={colors} icon="close-circle-outline" label={t('tasks.avoid_label')} value={tp} tone={colors.error} />)}
             </View>
           )}
         </View>
