@@ -106,7 +106,7 @@ export default function MyHomeScreen() {
           <View style={{ alignItems: 'center', paddingVertical: spacing.xxxl }}>
             <Ionicons name="hardware-chip-outline" size={44} color={colors.onSurfaceTertiary} />
             <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '600', marginTop: spacing.md }}>
-              {appliances.length === 0 ? t('appliance.categories.other') : `${appliances.length}`}
+              {t('my_home.segment_appliances')}
             </Text>
             <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.xs, textAlign: 'center', paddingHorizontal: spacing.lg }}>
               {t('health.tip.add_appliance')}

@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { spacing, radius } from '../theme';
 import { useTheme } from '../theme-context';
-import { Task } from '../api';
+import { Task, localizedFrequencyLabel } from '../api';
 
 function statusColor(task: Task, colors: any) {
   const due = new Date(task.next_due).getTime();

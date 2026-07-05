@@ -120,7 +120,7 @@ export default function TaskDetail() {
         </View>
         <Text style={[styles.title, { color: colors.onSurface }]}>{task.name}</Text>
         <Text style={[styles.subtitle, { color: colors.onSurfaceTertiary }]}>
-          {task.frequency_label} · {task.estimated_duration_min} min · {task.difficulty}
+          {localizedFrequencyLabel(task.recurrence, task.frequency_label)} · {task.estimated_duration_min} min · {t(`tasks.difficulty_${task.difficulty}`)}
         </Text>
 
         {/* Progress */}

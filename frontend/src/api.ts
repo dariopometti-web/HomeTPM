@@ -137,3 +137,16 @@ export function translateRoomName(room: Pick<Room, 'name' | 'key'> | undefined |
   }
   return room.name;
 }
+
+// Build a localized frequency label from a recurrence rule. Falls back to the stored label.
+export function localizedFrequencyLabel(rec: RecurrenceRule | undefined | null, fallback?: string): string {
+  if (!rec) return fallback || '';
+  const int = Math.max(1, rec.interval || 1);
+  const f = rec.frequency;
+  if (int === 1) return i18n.t(`tasks.freq.${f}`, { defaultValue: fallback || '' });
+  if (f === 'daily' || f === 'custom_days') return i18n.t('tasks.freq.every_n_days', { n: int });
+  if (f === 'weekly') return i18n.t('tasks.freq.every_n_weeks', { n: int });
+  if (f === 'monthly') return i18n.t('tasks.freq.every_n_months', { n: int });
+  if (f === 'yearly') return i18n.t('tasks.freq.every_n_years', { n: int });
+  return fallback || '';
+}
