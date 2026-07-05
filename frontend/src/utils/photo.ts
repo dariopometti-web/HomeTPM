@@ -4,7 +4,7 @@
 //   - Never throws — all errors surface as null.
 //   - Requests permissions contextually and follows the handle_permissions_contract.
 
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import i18n from '@/src/i18n';
 
@@ -74,8 +74,13 @@ async function launch(source: PhotoSource): Promise<string | null> {
 
 /**
  * Presents a small dialog to choose Camera or Library, then returns a base64 data URL.
+ * On web the native Alert with 3 buttons does not resolve callbacks reliably,
+ * so we skip the picker and jump straight to the library.
  */
 export function pickCompletionPhoto(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return launch('library');
+  }
   return new Promise((resolve) => {
     Alert.alert(
       i18n.t('photo.pick_title'),
