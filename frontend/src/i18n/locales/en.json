@@ -239,6 +239,96 @@
     "tomorrow": "Tomorrow",
     "open": "Open"
   },
+  "presets": {
+    "tasks": {
+      "vacuum_living_room": {
+        "name": "Vacuum Living Room",
+        "products": [],
+        "tools": ["Vacuum cleaner"],
+        "safety_tips": ["Unplug electronics before vacuuming near them"]
+      },
+      "mop_floors": {
+        "name": "Mop Floors",
+        "products": ["Neutral floor detergent"],
+        "tools": ["Bucket", "Microfiber mop"],
+        "safety_tips": ["Place wet-floor sign", "Rinse mop after use"]
+      },
+      "deep_clean_bathroom": {
+        "name": "Deep Clean Bathroom",
+        "products": ["Bathroom disinfectant", "Limescale remover"],
+        "tools": ["Rubber gloves", "Scrub brush", "Microfiber cloths"],
+        "safety_tips": ["Ventilate the room", "Wear gloves", "Never mix bleach and ammonia"]
+      },
+      "change_bed_sheets": {
+        "name": "Change Bed Sheets",
+        "products": [], "tools": [], "safety_tips": []
+      },
+      "clean_windows": {
+        "name": "Clean Windows",
+        "products": ["Glass cleaner"],
+        "tools": ["Squeegee", "Microfiber cloth"],
+        "safety_tips": ["Do not lean out of windows"]
+      },
+      "replace_hvac_filter": {
+        "name": "Replace HVAC Filter",
+        "products": ["Replacement filter"], "tools": ["Screwdriver"],
+        "safety_tips": ["Turn off HVAC before service"]
+      },
+      "wipe_kitchen_counters": {
+        "name": "Wipe Kitchen Counters",
+        "products": ["Kitchen degreaser"], "tools": ["Microfiber cloth"], "safety_tips": []
+      }
+    },
+    "checklist": {
+      "move_furniture": "Move chairs and small furniture",
+      "vacuum_skirting": "Vacuum along skirting boards",
+      "vacuum_floor": "Vacuum open floor area",
+      "empty_dust": "Empty dust container",
+      "move_chairs": "Move chairs",
+      "vacuum_first": "Vacuum first",
+      "prepare_mop": "Prepare mop with correct detergent",
+      "mop_direction": "Mop following floor direction",
+      "let_dry": "Let dry fully",
+      "store_equipment": "Store equipment",
+      "ventilate": "Ventilate the room",
+      "clean_toilet": "Clean toilet bowl and seat",
+      "scrub_shower": "Scrub shower and tub",
+      "clean_sink": "Clean sink and faucet",
+      "wipe_mirror": "Wipe mirror",
+      "mop_floor": "Mop floor",
+      "strip_sheets": "Strip old sheets",
+      "put_fresh": "Put on fresh sheets",
+      "change_pillowcases": "Change pillowcases",
+      "dust_frames": "Dust window frames",
+      "spray_glass": "Spray glass cleaner",
+      "squeegee": "Squeegee top to bottom",
+      "wipe_edges": "Wipe edges dry",
+      "turn_off_hvac": "Turn off HVAC unit",
+      "remove_filter": "Remove old filter",
+      "insert_filter": "Insert new filter matching airflow arrow",
+      "turn_on_hvac": "Turn HVAC back on",
+      "clear_counters": "Clear counters",
+      "spray_degreaser": "Spray degreaser",
+      "wipe_surfaces": "Wipe surfaces",
+      "dry_cloth": "Dry with clean cloth"
+    },
+    "maintenance": {
+      "clean_ac_filters": { "name": "Clean AC filters", "checklist": ["Turn off the unit", "Remove the filters", "Wash and dry", "Reinstall"] },
+      "sanitize_ac": { "name": "Sanitize AC coils", "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"] },
+      "wash_drum_clean": { "name": "Drum self-clean cycle", "checklist": ["Empty drum", "Add drum cleaner", "Run hot self-clean cycle"] },
+      "clean_lint_filter": { "name": "Clean lint / pump filter", "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"] },
+      "clean_lint_dryer": { "name": "Clean lint trap", "checklist": ["Remove lint trap", "Clear the lint", "Reinstall"] },
+      "clean_fridge_coils": { "name": "Clean condenser coils", "checklist": ["Unplug fridge", "Vacuum coils", "Wipe down", "Plug back in"] },
+      "clean_fridge_interior": { "name": "Deep clean interior", "checklist": ["Empty shelves", "Wash with mild soap", "Dry and restock"] },
+      "clean_oven": { "name": "Clean oven interior", "checklist": ["Remove racks", "Apply oven cleaner", "Wipe interior", "Reinstall racks"] },
+      "clean_dishwasher_filter": { "name": "Clean dishwasher filter", "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"] },
+      "descale_coffee": { "name": "Descale coffee machine", "checklist": ["Add descaler", "Run descale cycle", "Rinse twice"] },
+      "clean_robot_brushes": { "name": "Clean brushes and rollers", "checklist": ["Turn off", "Remove main brush", "Clear hair", "Reinstall"] },
+      "replace_hepa": { "name": "Replace HEPA filter", "checklist": ["Open filter compartment", "Replace filter", "Close"] },
+      "clean_tv_screen": { "name": "Clean TV screen", "checklist": ["Turn off TV", "Use microfiber cloth", "Wipe gently"] },
+      "boiler_service": { "name": "Annual boiler service", "checklist": ["Book qualified technician", "Perform service", "Store certificate"] }
+    }
+  },
   "rooms": {
     "kitchen": "Kitchen",
     "bathroom": "Bathroom",

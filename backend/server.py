@@ -59,6 +59,7 @@ class ChecklistItem(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     label: str
     mandatory: bool = True
+    key: Optional[str] = None  # i18n preset key, e.g. "move_chairs"
 
 
 TaskCategory = Literal["cleaning", "maintenance"]
@@ -67,6 +68,7 @@ TaskCategory = Literal["cleaning", "maintenance"]
 class Task(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
+    key: Optional[str] = None  # i18n preset key, e.g. "vacuum_living_room"; None for user-created tasks
     room_id: Optional[str] = None
     appliance_id: Optional[str] = None
     category: TaskCategory = "cleaning"
@@ -269,83 +271,83 @@ DEFAULT_ROOMS = [
 ]
 
 DEFAULT_TASKS = [
-    {"name": "Vacuum Living Room", "room": "Living Room", "category": "cleaning", "icon": "sparkles-outline",
+    {"key": "vacuum_living_room", "name": "Vacuum Living Room", "room": "Living Room", "category": "cleaning", "icon": "sparkles-outline",
      "frequency_label": "Every 2 days", "recurrence": {"frequency": "custom_days", "interval": 2},
      "estimated_duration_min": 15, "difficulty": "easy",
      "products": [], "tools": ["Vacuum cleaner"],
      "safety_tips": ["Unplug electronics before vacuuming near them"],
      "checklist": [
-        {"label": "Move chairs and small furniture", "mandatory": True},
-        {"label": "Vacuum along skirting boards", "mandatory": True},
-        {"label": "Vacuum open floor area", "mandatory": True},
-        {"label": "Empty dust container", "mandatory": False},
+        {"key": "move_furniture", "label": "Move chairs and small furniture", "mandatory": True},
+        {"key": "vacuum_skirting", "label": "Vacuum along skirting boards", "mandatory": True},
+        {"key": "vacuum_floor", "label": "Vacuum open floor area", "mandatory": True},
+        {"key": "empty_dust", "label": "Empty dust container", "mandatory": False},
      ], "next_due_offset_days": 0},
-    {"name": "Mop Floors", "room": "Kitchen", "category": "cleaning", "icon": "water-outline",
+    {"key": "mop_floors", "name": "Mop Floors", "room": "Kitchen", "category": "cleaning", "icon": "water-outline",
      "frequency_label": "Twice a week", "recurrence": {"frequency": "custom_days", "interval": 3},
      "estimated_duration_min": 20, "difficulty": "medium",
      "products": ["Neutral floor detergent"], "tools": ["Bucket", "Microfiber mop"],
      "safety_tips": ["Place wet-floor sign", "Rinse mop after use"],
      "checklist": [
-        {"label": "Move chairs", "mandatory": True},
-        {"label": "Vacuum first", "mandatory": True},
-        {"label": "Prepare mop with correct detergent", "mandatory": True},
-        {"label": "Mop following floor direction", "mandatory": True},
-        {"label": "Let dry fully", "mandatory": True},
-        {"label": "Store equipment", "mandatory": False},
+        {"key": "move_chairs", "label": "Move chairs", "mandatory": True},
+        {"key": "vacuum_first", "label": "Vacuum first", "mandatory": True},
+        {"key": "prepare_mop", "label": "Prepare mop with correct detergent", "mandatory": True},
+        {"key": "mop_direction", "label": "Mop following floor direction", "mandatory": True},
+        {"key": "let_dry", "label": "Let dry fully", "mandatory": True},
+        {"key": "store_equipment", "label": "Store equipment", "mandatory": False},
      ], "next_due_offset_days": 1},
-    {"name": "Deep Clean Bathroom", "room": "Bathroom", "category": "cleaning", "icon": "sparkles-outline",
+    {"key": "deep_clean_bathroom", "name": "Deep Clean Bathroom", "room": "Bathroom", "category": "cleaning", "icon": "sparkles-outline",
      "frequency_label": "Every Sunday", "recurrence": {"frequency": "weekly", "interval": 1},
      "estimated_duration_min": 40, "difficulty": "hard",
      "products": ["Bathroom disinfectant", "Limescale remover"],
      "tools": ["Rubber gloves", "Scrub brush", "Microfiber cloths"],
      "safety_tips": ["Ventilate the room", "Wear gloves", "Never mix bleach and ammonia"],
      "checklist": [
-        {"label": "Ventilate the room", "mandatory": True},
-        {"label": "Clean toilet bowl and seat", "mandatory": True},
-        {"label": "Scrub shower and tub", "mandatory": True},
-        {"label": "Clean sink and faucet", "mandatory": True},
-        {"label": "Wipe mirror", "mandatory": True},
-        {"label": "Mop floor", "mandatory": True},
+        {"key": "ventilate", "label": "Ventilate the room", "mandatory": True},
+        {"key": "clean_toilet", "label": "Clean toilet bowl and seat", "mandatory": True},
+        {"key": "scrub_shower", "label": "Scrub shower and tub", "mandatory": True},
+        {"key": "clean_sink", "label": "Clean sink and faucet", "mandatory": True},
+        {"key": "wipe_mirror", "label": "Wipe mirror", "mandatory": True},
+        {"key": "mop_floor", "label": "Mop floor", "mandatory": True},
      ], "next_due_offset_days": 2},
-    {"name": "Change Bed Sheets", "room": "Bedroom", "category": "cleaning", "icon": "bed-outline",
+    {"key": "change_bed_sheets", "name": "Change Bed Sheets", "room": "Bedroom", "category": "cleaning", "icon": "bed-outline",
      "frequency_label": "Every 14 days", "recurrence": {"frequency": "custom_days", "interval": 14},
      "estimated_duration_min": 10, "difficulty": "easy",
      "checklist": [
-        {"label": "Strip old sheets", "mandatory": True},
-        {"label": "Put on fresh sheets", "mandatory": True},
-        {"label": "Change pillowcases", "mandatory": True},
+        {"key": "strip_sheets", "label": "Strip old sheets", "mandatory": True},
+        {"key": "put_fresh", "label": "Put on fresh sheets", "mandatory": True},
+        {"key": "change_pillowcases", "label": "Change pillowcases", "mandatory": True},
      ], "next_due_offset_days": 3},
-    {"name": "Clean Windows", "room": "Living Room", "category": "cleaning", "icon": "browsers-outline",
+    {"key": "clean_windows", "name": "Clean Windows", "room": "Living Room", "category": "cleaning", "icon": "browsers-outline",
      "frequency_label": "Every 3 months", "recurrence": {"frequency": "monthly", "interval": 3},
      "estimated_duration_min": 45, "difficulty": "medium",
      "products": ["Glass cleaner"], "tools": ["Squeegee", "Microfiber cloth"],
      "safety_tips": ["Do not lean out of windows"],
      "checklist": [
-        {"label": "Dust window frames", "mandatory": True},
-        {"label": "Spray glass cleaner", "mandatory": True},
-        {"label": "Squeegee top to bottom", "mandatory": True},
-        {"label": "Wipe edges dry", "mandatory": True},
+        {"key": "dust_frames", "label": "Dust window frames", "mandatory": True},
+        {"key": "spray_glass", "label": "Spray glass cleaner", "mandatory": True},
+        {"key": "squeegee", "label": "Squeegee top to bottom", "mandatory": True},
+        {"key": "wipe_edges", "label": "Wipe edges dry", "mandatory": True},
      ], "next_due_offset_days": 10},
-    {"name": "Replace HVAC Filter", "room": "Living Room", "category": "maintenance", "icon": "cog-outline",
+    {"key": "replace_hvac_filter", "name": "Replace HVAC Filter", "room": "Living Room", "category": "maintenance", "icon": "cog-outline",
      "frequency_label": "Every 6 months", "recurrence": {"frequency": "monthly", "interval": 6},
      "estimated_duration_min": 15, "difficulty": "medium",
      "products": ["Replacement filter"], "tools": ["Screwdriver"],
      "safety_tips": ["Turn off HVAC before service"],
      "checklist": [
-        {"label": "Turn off HVAC unit", "mandatory": True},
-        {"label": "Remove old filter", "mandatory": True},
-        {"label": "Insert new filter matching airflow arrow", "mandatory": True},
-        {"label": "Turn HVAC back on", "mandatory": True},
+        {"key": "turn_off_hvac", "label": "Turn off HVAC unit", "mandatory": True},
+        {"key": "remove_filter", "label": "Remove old filter", "mandatory": True},
+        {"key": "insert_filter", "label": "Insert new filter matching airflow arrow", "mandatory": True},
+        {"key": "turn_on_hvac", "label": "Turn HVAC back on", "mandatory": True},
      ], "next_due_offset_days": 30},
-    {"name": "Wipe Kitchen Counters", "room": "Kitchen", "category": "cleaning", "icon": "restaurant-outline",
+    {"key": "wipe_kitchen_counters", "name": "Wipe Kitchen Counters", "room": "Kitchen", "category": "cleaning", "icon": "restaurant-outline",
      "frequency_label": "Daily", "recurrence": {"frequency": "daily", "interval": 1},
      "estimated_duration_min": 5, "difficulty": "easy",
      "products": ["Kitchen degreaser"], "tools": ["Microfiber cloth"],
      "checklist": [
-        {"label": "Clear counters", "mandatory": True},
-        {"label": "Spray degreaser", "mandatory": True},
-        {"label": "Wipe surfaces", "mandatory": True},
-        {"label": "Dry with clean cloth", "mandatory": False},
+        {"key": "clear_counters", "label": "Clear counters", "mandatory": True},
+        {"key": "spray_degreaser", "label": "Spray degreaser", "mandatory": True},
+        {"key": "wipe_surfaces", "label": "Wipe surfaces", "mandatory": True},
+        {"key": "dry_cloth", "label": "Dry with clean cloth", "mandatory": False},
      ], "next_due_offset_days": 0},
 ]
 
@@ -365,6 +367,7 @@ async def seed_if_empty():
                 room_name = data.pop("room", None)
                 room_id = rooms_by_name.get(room_name) if room_name else None
                 task = Task(
+                    key=data.get("key"),
                     name=data["name"],
                     room_id=room_id,
                     category=data.get("category", "cleaning"),
@@ -613,7 +616,9 @@ async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
         s = catalog[idx]
         rule = RecurrenceRule(**s["recurrence"])
         first_due = advance_next_due(now, rule, from_date=now)
+        preset_key = s.get("name_key")
         task = Task(
+            key=f"maintenance.{preset_key}" if preset_key else None,
             name=s["default_name"],
             room_id=appliance.get("room_id"),
             appliance_id=app_id,
@@ -623,7 +628,8 @@ async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
             recurrence=rule,
             estimated_duration_min=s.get("duration", 15),
             difficulty=s.get("difficulty", "easy"),
-            checklist=[ChecklistItem(label=c, mandatory=True) for c in s.get("checklist", [])],
+            checklist=[ChecklistItem(key=f"maintenance.{preset_key}.step_{i}" if preset_key else None, label=c, mandatory=True)
+                       for i, c in enumerate(s.get("checklist", []))],
             next_due=first_due,
         )
         await db.tasks.insert_one(task.model_dump())
@@ -1000,6 +1006,7 @@ async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200)
             "date": c["completed_at"],
             "task_id": c["task_id"],
             "task_name": t["name"] if t else "Task",
+            "task_key": (t or {}).get("key"),
             "task_icon": t.get("icon") if t else "checkmark-done-outline",
             "task_category": t.get("category", "cleaning") if t else "cleaning",
             "appliance_id": t.get("appliance_id") if t else None,
@@ -1032,6 +1039,7 @@ async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200)
                 "date": t["next_due"],
                 "task_id": t["id"],
                 "task_name": t["name"],
+                "task_key": t.get("key"),
                 "task_icon": t.get("icon", "sparkles-outline"),
                 "task_category": t.get("category", "cleaning"),
                 "appliance_id": t.get("appliance_id"),

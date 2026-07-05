@@ -1,0 +1,55 @@
+{
+  "summary": "Iteration 4 — Localization audit + full click-crash regression. BACKEND: new test file test_i18n_keys.py — 6/6 pass. Confirmed: (1) All 7 seeded tasks carry the expected i18n keys (vacuum_living_room, mop_floors, deep_clean_bathroom, change_bed_sheets, clean_windows, replace_hvac_filter, wipe_kitchen_counters); (2) every seeded checklist item carries its own preset key (move_chairs, vacuum_first, prepare_mop, ventilate, clean_toilet, strip_sheets, …); (3) POST /api/tasks with no key returns key=null (user-created tasks preserved); (4) POST /appliances/{id}/apply-suggestions creates tasks with key='maintenance.<name_key>' and checklist item keys 'maintenance.<name_key>.step_<idx>' — verified across the full 'washer' catalog; (5) POST /admin/reset-demo re-seeds tasks WITH the keys (regression); (6) GET /api/tasks?room_id=<Bathroom>&category=cleaning returns the deep_clean_bathroom task (object-form query params work). FRONTEND (mobile 390x844 viewport, Expo web preview): full click audit run — health-ring → navigates to /health-detail; task cards on Home & Tasks tabs (12 rows) open task detail; Mop Floors tap now opens /task/<id> cleanly (previous 'localizedFrequencyLabel is not defined' + 'target must be an object' crashes are GONE — 0 pageerror events, 0 console errors during the entire flow); Bathroom room card, settings gear (settings-btn), tab-tasks, tab-my-home, tab-insights, tab-home all navigate without errors. Language switch EN→IT via Settings → Italian is fully wired: task names ('Aspirare il soggiorno', 'Lavare i pavimenti', 'Pulizia profonda del bagno', 'Cambiare le lenzuola', 'Pulire le finestre', 'Sostituire il filtro HVAC', 'Pulire i piani della cucina'), frequency labels ('Ogni 2 giorni', 'Giornaliera', 'Ogni 3 giorni', 'Settimanale', 'Ogni 14 giorni', 'Ogni 3 mesi', 'Ogni 6 mesi'), room names ('Cucina', 'Bagno', 'Camera', 'Soggiorno'), room filter chips, overdue label ('in ritardo'), difficulty ('facile'), Settings screen ('Impostazioni'/'Lingua'/'Aspetto'/'Tema'/'Ripristina dati demo'), tab labels ('Attività', 'La mia casa', 'Statistiche') — all correctly translated. Checklist items translated inside task detail ('Rimuovi le vecchie lenzuola', 'Metti lenzuola pulite', 'Cambia le federe'). Notes placeholder + '3 passaggi rimasti' translated. TWO CONTENT-LOCALIZATION MISSES (see frontend_issues below): task detail H1 shows raw task.name (not translateTaskName), and the AI Assistant block ('AI Assistant', 'Get smart tips for this task, powered by Claude.', 'Get tips'/'Refresh tips') is hard-coded English.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "task detail H1",
+        "issue": "In IT the task title stays English ('Change Bed Sheets' instead of 'Cambiare le lenzuola'). The rest of the screen IS translated. Fix: replace `{task.name}` with `{translateTaskName(task)}` at line 121 of /app/frontend/app/task/[id].tsx",
+        "testID": "n/a (h1 in task detail)",
+        "priority": "HIGH"
+      },
+      {
+        "component": "AI Assistant block in task detail",
+        "issue": "Hard-coded English strings not localized: 'AI Assistant' (line 192), 'Get smart tips for this task, powered by Claude.' (line 194), 'Refresh tips'/'Get tips' (line 201) in /app/frontend/app/task/[id].tsx. Add i18n keys and t() calls.",
+        "testID": "n/a",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_i18n_keys.py",
+    "/app/test_reports/pytest/iter4_i18n_keys.xml"
+  ],
+  "action_items": [
+    "Fix task detail H1: change `{task.name}` → `{translateTaskName(task)}` at /app/frontend/app/task/[id].tsx:121 so preset tasks (which have a `key`) display the Italian name.",
+    "Localize the AI Assistant card in task detail: replace the hard-coded 'AI Assistant', 'Get smart tips for this task, powered by Claude.', 'Refresh tips', 'Get tips' with i18n keys (e.g. task_detail.ai.title / .subtitle / .refresh / .get).",
+    "(Optional polish) Consider translating the 'Checklist', 'Notes', 'History' section labels in /app/frontend/app/task/[id].tsx if not already keyed — quick check shows placeholder & step counter are localized, but section headers should be verified.",
+    "No backend changes required — task.key, checklist item.key, maintenance.<name_key>.step_<idx> conventions are all in place and covered by test_i18n_keys.py."
+  ],
+  "critical_code_review_comments": [
+    "server.py: 1077 lines, still monolithic. Split into routers (rooms/tasks/appliances/timeline/health/ai) for maintainability — non-blocking.",
+    "Frontend api.ts is a nice single-source-of-truth for translators (translateTaskName / translateChecklistLabel / translatePresetStringList / translateRoomName / localizedFrequencyLabel). Only one caller in /app/frontend/app/task/[id].tsx uses raw task.name for the H1 — inconsistent with the pattern used everywhere else.",
+    "translatePresetStringList early-returns fallback for keys starting with 'maintenance.' — this means product/tool/safety_tips arrays cannot be translated for maintenance-preset tasks. Acceptable today (the maintenance seed doesn't ship those lists), but document the limitation."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_i18n_keys.py (created)",
+    "/app/test_reports/pytest/iter4_i18n_keys.xml (generated)",
+    "/app/test_reports/iteration_4.json (created)"
+  ],
+  "success_rate": {
+    "backend": "100% (6/6 new i18n-key tests + 19/19 previous block2 + 16/16 block1 = 41/41)",
+    "frontend": "90% — all crash regressions verified fixed (0 runtime errors), all listed IT translations verified; 2 hard-coded English strings remain in task-detail (title + AI block)"
+  },
+  "seed_data_creation": "Tests run POST /api/admin/reset-demo at fixture setup and again inside test_reset_demo_reseeds_with_keys. All TEST_* appliances and tasks created by the apply-suggestions test are cleaned up in the same test. Left DB in a clean seeded state.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL: https://homepm-pro.preview.emergentagent.com. Run: `EXPO_PUBLIC_BACKEND_URL=<url> pytest /app/backend/tests/test_i18n_keys.py -v`. Frontend audit uses testIDs: tab-home, tab-tasks, tab-my-home, tab-insights, settings-btn, health-ring, timeline-btn, task-row-<idx>, room-card-<id>, appliance-card-<id>, back-btn, complete-btn, delete-btn, lang-it, lang-en. To re-verify the two remaining bugs after main agent fixes: switch to IT in /settings and open Change Bed Sheets from Tasks — the h1 should read 'Cambiare le lenzuola' and the AI card labels should be Italian.",
+  "rca_of_issue": "Prior 'localizedFrequencyLabel is not defined' + 'target must be an object' crashes on Mop Floors and Bathroom taps: root cause was (a) missing import of localizedFrequencyLabel in TaskRow.tsx / task detail, and (b) HomePM.tasks() being called with a positional string ('room_id') instead of an object, causing axios params serialization to fail with 'target must be an object'. Both are fixed in the current codebase (verified imports at TaskRow.tsx:7, task/[id].tsx:12, and object-form calls at my-home.tsx:44, tasks.tsx:30, room/[id].tsx:24, appliance/[id].tsx:29). Regression covered by the full-click audit (0 pageerror events). The two remaining bugs are content-localization misses, not crashes."
+}

@@ -12,13 +12,14 @@ export type RecurrenceRule = {
   interval: number;
 };
 
-export type ChecklistItem = { id: string; label: string; mandatory: boolean };
+export type ChecklistItem = { id: string; label: string; mandatory: boolean; key?: string | null };
 
 export type TaskCategory = 'cleaning' | 'maintenance';
 
 export type Task = {
   id: string;
   name: string;
+  key?: string | null;
   room_id?: string | null;
   appliance_id?: string | null;
   category: TaskCategory;
@@ -73,6 +74,7 @@ export type TimelineEntry = {
   date: string;
   task_id?: string;
   task_name?: string;
+  task_key?: string | null;
   task_icon?: string;
   task_category?: 'cleaning' | 'maintenance';
   appliance_id?: string | null;
@@ -181,4 +183,39 @@ export function localizedFrequencyLabel(rec: RecurrenceRule | undefined | null, 
   if (f === 'monthly') return i18n.t('tasks.freq.every_n_months', { n: int });
   if (f === 'yearly') return i18n.t('tasks.freq.every_n_years', { n: int });
   return fallback || '';
+}
+
+// Translate a preset task's name. User-created tasks (no key) return their raw name.
+export function translateTaskName(task: Pick<Task, 'name' | 'key'> | null | undefined): string {
+  if (!task) return '';
+  if (!task.key) return task.name;
+  // Handle "maintenance.<preset>" convention for appliance-linked tasks
+  if (task.key.startsWith('maintenance.')) {
+    const preset = task.key.slice('maintenance.'.length);
+    return i18n.t(`presets.maintenance.${preset}.name`, { defaultValue: task.name });
+  }
+  return i18n.t(`presets.tasks.${task.key}.name`, { defaultValue: task.name });
+}
+
+// Translate a checklist item label. If it has a key, look it up.
+export function translateChecklistLabel(taskKey: string | null | undefined, item: ChecklistItem): string {
+  if (!item.key) return item.label;
+  // Maintenance preset step keys like "maintenance.clean_ac_filters.step_0"
+  if (item.key.startsWith('maintenance.')) {
+    const parts = item.key.split('.');
+    if (parts.length === 3 && parts[2].startsWith('step_')) {
+      const idx = parseInt(parts[2].slice('step_'.length), 10);
+      const arr = i18n.t(`presets.maintenance.${parts[1]}.checklist`, { returnObjects: true, defaultValue: [] }) as any;
+      if (Array.isArray(arr) && arr[idx]) return String(arr[idx]);
+    }
+    return item.label;
+  }
+  return i18n.t(`presets.checklist.${item.key}`, { defaultValue: item.label });
+}
+
+// Translate one of the string lists (products/tools/safety_tips) for a preset task.
+export function translatePresetStringList(task: Pick<Task, 'key'>, listKey: 'products' | 'tools' | 'safety_tips', fallback: string[]): string[] {
+  if (!task.key || task.key.startsWith('maintenance.')) return fallback;
+  const val = i18n.t(`presets.tasks.${task.key}.${listKey}`, { returnObjects: true, defaultValue: fallback }) as any;
+  return Array.isArray(val) ? val.map(String) : fallback;
 }

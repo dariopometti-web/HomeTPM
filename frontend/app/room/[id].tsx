@@ -21,7 +21,7 @@ export default function RoomDetail() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [rooms, ts] = await Promise.all([HomePM.rooms(), HomePM.tasks(id)]);
+    const [rooms, ts] = await Promise.all([HomePM.rooms(), HomePM.tasks({ room_id: id })]);
     setRoom(rooms.find(r => r.id === id) ?? null);
     setTasks(ts);
     setLoading(false);

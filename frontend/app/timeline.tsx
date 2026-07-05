@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, TimelineEntry } from '@/src/api';
+import { HomePM, TimelineEntry, translateTaskName } from '@/src/api';
 
 export default function Timeline() {
   const { colors } = useTheme();
@@ -87,7 +87,7 @@ function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors:
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>
-          {isApp ? entry.appliance_name : entry.task_name}
+          {isApp ? entry.appliance_name : translateTaskName({ name: entry.task_name || '', key: entry.task_key })}
         </Text>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
           {label} · {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

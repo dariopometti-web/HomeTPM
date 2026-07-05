@@ -8,6 +8,7 @@ import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomePM, Stats, Completion } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
+import { translateTaskName } from '@/src/api';
 import { useTranslation } from 'react-i18next';
 
 export default function InsightsScreen() {
@@ -63,7 +64,7 @@ export default function InsightsScreen() {
                 <Ionicons name={stats.most_delayed_task.icon as any} size={20} color={colors.onBrandSecondary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.taskName, { color: colors.onSurface }]}>{stats.most_delayed_task.name}</Text>
+                <Text style={[styles.taskName, { color: colors.onSurface }]}>{translateTaskName(stats.most_delayed_task)}</Text>
                 <Text style={{ color: colors.error, marginTop: 2, fontSize: 12, fontWeight: '600' }}>
                   {stats.most_delayed_days === 1 ? t('insights.days_overdue_one') : t('insights.days_overdue_other', { n: stats.most_delayed_days })}
                 </Text>

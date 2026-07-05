@@ -172,6 +172,96 @@
     "tomorrow": "Domani",
     "open": "Apri"
   },
+  "presets": {
+    "tasks": {
+      "vacuum_living_room": {
+        "name": "Aspirare il soggiorno",
+        "products": [],
+        "tools": ["Aspirapolvere"],
+        "safety_tips": ["Scollega gli elettronici prima di aspirare vicino a essi"]
+      },
+      "mop_floors": {
+        "name": "Lavare i pavimenti",
+        "products": ["Detergente neutro per pavimenti"],
+        "tools": ["Secchio", "Mop in microfibra"],
+        "safety_tips": ["Metti il cartello di pavimento bagnato", "Sciacqua il mop dopo l'uso"]
+      },
+      "deep_clean_bathroom": {
+        "name": "Pulizia profonda del bagno",
+        "products": ["Disinfettante per bagno", "Anticalcare"],
+        "tools": ["Guanti in gomma", "Spazzola", "Panni in microfibra"],
+        "safety_tips": ["Areare la stanza", "Indossa i guanti", "Non mescolare mai candeggina e ammoniaca"]
+      },
+      "change_bed_sheets": {
+        "name": "Cambiare le lenzuola",
+        "products": [], "tools": [], "safety_tips": []
+      },
+      "clean_windows": {
+        "name": "Pulire le finestre",
+        "products": ["Detergente per vetri"],
+        "tools": ["Tergivetro", "Panno in microfibra"],
+        "safety_tips": ["Non sporgerti dalle finestre"]
+      },
+      "replace_hvac_filter": {
+        "name": "Sostituire il filtro HVAC",
+        "products": ["Filtro di ricambio"], "tools": ["Cacciavite"],
+        "safety_tips": ["Spegni l'HVAC prima dell'intervento"]
+      },
+      "wipe_kitchen_counters": {
+        "name": "Pulire i piani della cucina",
+        "products": ["Sgrassatore per cucina"], "tools": ["Panno in microfibra"], "safety_tips": []
+      }
+    },
+    "checklist": {
+      "move_furniture": "Sposta sedie e piccoli mobili",
+      "vacuum_skirting": "Aspira lungo i battiscopa",
+      "vacuum_floor": "Aspira l'area del pavimento",
+      "empty_dust": "Svuota il contenitore della polvere",
+      "move_chairs": "Sposta le sedie",
+      "vacuum_first": "Aspira prima",
+      "prepare_mop": "Prepara il mop con il detergente corretto",
+      "mop_direction": "Passa il mop seguendo la direzione del pavimento",
+      "let_dry": "Lascia asciugare completamente",
+      "store_equipment": "Ripone l'attrezzatura",
+      "ventilate": "Aera la stanza",
+      "clean_toilet": "Pulisci tazza e sedile del WC",
+      "scrub_shower": "Sfrega doccia e vasca",
+      "clean_sink": "Pulisci lavandino e rubinetto",
+      "wipe_mirror": "Pulisci lo specchio",
+      "mop_floor": "Lava il pavimento",
+      "strip_sheets": "Rimuovi le vecchie lenzuola",
+      "put_fresh": "Metti lenzuola pulite",
+      "change_pillowcases": "Cambia le federe",
+      "dust_frames": "Spolvera i telai delle finestre",
+      "spray_glass": "Spruzza il detergente per vetri",
+      "squeegee": "Passa il tergivetro dall'alto in basso",
+      "wipe_edges": "Asciuga i bordi",
+      "turn_off_hvac": "Spegni l'unità HVAC",
+      "remove_filter": "Rimuovi il vecchio filtro",
+      "insert_filter": "Inserisci il nuovo filtro seguendo la freccia del flusso",
+      "turn_on_hvac": "Riaccendi l'HVAC",
+      "clear_counters": "Libera i piani",
+      "spray_degreaser": "Spruzza lo sgrassatore",
+      "wipe_surfaces": "Pulisci le superfici",
+      "dry_cloth": "Asciuga con un panno pulito"
+    },
+    "maintenance": {
+      "clean_ac_filters": { "name": "Pulisci i filtri del climatizzatore", "checklist": ["Spegni l'unità", "Rimuovi i filtri", "Lava e asciuga", "Rimonta"] },
+      "sanitize_ac": { "name": "Sanifica le batterie del climatizzatore", "checklist": ["Stacca il salvavita", "Accedi alle batterie", "Applica il sanificante", "Sciacqua e asciuga"] },
+      "wash_drum_clean": { "name": "Ciclo autopulente del cestello", "checklist": ["Svuota il cestello", "Aggiungi il pulitore per cestello", "Avvia il ciclo autopulente a caldo"] },
+      "clean_lint_filter": { "name": "Pulisci il filtro pompa/lanugine", "checklist": ["Metti un panno sotto", "Svita il filtro", "Sciacqua e rimonta"] },
+      "clean_lint_dryer": { "name": "Pulisci il filtro lanugine", "checklist": ["Rimuovi il filtro", "Elimina la lanugine", "Rimonta"] },
+      "clean_fridge_coils": { "name": "Pulisci le serpentine del frigo", "checklist": ["Stacca il frigo", "Aspira le serpentine", "Passa un panno", "Ricollega"] },
+      "clean_fridge_interior": { "name": "Pulizia profonda dell'interno", "checklist": ["Svuota i ripiani", "Lava con sapone delicato", "Asciuga e riponi"] },
+      "clean_oven": { "name": "Pulisci l'interno del forno", "checklist": ["Rimuovi le griglie", "Applica il detergente per forno", "Pulisci l'interno", "Rimonta le griglie"] },
+      "clean_dishwasher_filter": { "name": "Pulisci il filtro della lavastoviglie", "checklist": ["Estrai il cestello inferiore", "Svita il filtro", "Sciacqua", "Rimonta"] },
+      "descale_coffee": { "name": "Decalcifica la macchina del caffè", "checklist": ["Aggiungi il decalcificante", "Avvia il ciclo di decalcificazione", "Sciacqua due volte"] },
+      "clean_robot_brushes": { "name": "Pulisci spazzole e rulli", "checklist": ["Spegni", "Rimuovi la spazzola principale", "Rimuovi capelli e peli", "Rimonta"] },
+      "replace_hepa": { "name": "Sostituisci il filtro HEPA", "checklist": ["Apri il vano filtro", "Sostituisci il filtro", "Chiudi"] },
+      "clean_tv_screen": { "name": "Pulisci lo schermo TV", "checklist": ["Spegni la TV", "Usa un panno in microfibra", "Passa delicatamente"] },
+      "boiler_service": { "name": "Manutenzione annuale caldaia", "checklist": ["Prenota un tecnico qualificato", "Esegui il servizio", "Conserva il certificato"] }
+    }
+  },
   "rooms": {
     "kitchen": "Cucina", "bathroom": "Bagno", "bedroom": "Camera",
     "living_room": "Soggiorno", "laundry": "Lavanderia",

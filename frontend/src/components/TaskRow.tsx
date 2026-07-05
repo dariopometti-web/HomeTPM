@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { spacing, radius } from '../theme';
 import { useTheme } from '../theme-context';
-import { Task, localizedFrequencyLabel } from '../api';
+import { Task, localizedFrequencyLabel, translateTaskName } from '../api';
 
 function statusColor(task: Task, colors: any) {
   const due = new Date(task.next_due).getTime();
@@ -49,11 +49,11 @@ export default function TaskRow({ task, onPress, roomName }: { task: Task; onPre
         <Ionicons name={task.icon as any} size={20} color={colors.onBrandSecondary} />
       </View>
       <View style={styles.body}>
-        <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>{task.name}</Text>
+        <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>{translateTaskName(task)}</Text>
         <View style={styles.metaRow}>
           <View style={[styles.dot, { backgroundColor: dot }]} />
           <Text style={[styles.meta, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
-            {relative(task.next_due)} · {task.frequency_label}{roomName ? ` · ${roomName}` : ''}
+            {relative(task.next_due)} · {localizedFrequencyLabel(task.recurrence, task.frequency_label)}{roomName ? ` · ${roomName}` : ''}
           </Text>
         </View>
       </View>

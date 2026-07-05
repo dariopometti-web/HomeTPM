@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Task, Completion, localizedFrequencyLabel } from '@/src/api';
+import { HomePM, Task, Completion, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -149,7 +149,7 @@ export default function TaskDetail() {
                 {isOn && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
               </View>
               <Text style={[styles.checkLabel, { color: colors.onSurface, textDecorationLine: isOn ? 'line-through' : 'none', opacity: isOn ? 0.6 : 1 }]}>
-                {item.label}
+                {translateChecklistLabel(task.key, item)}
               </Text>
               {!item.mandatory && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>{t('common.optional')}</Text>}
             </Pressable>
@@ -157,33 +157,33 @@ export default function TaskDetail() {
         })}
 
         {/* Products & Tools */}
-        {task.products.length > 0 && (
+        {(() => { const arr = translatePresetStringList(task, 'products', task.products); return arr.length > 0 ? (
           <>
             <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.products')}</Text>
             <View style={styles.chipRow}>
-              {task.products.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.brandSecondary }]}><Text style={{ color: colors.onBrandSecondary, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
+              {arr.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.brandSecondary }]}><Text style={{ color: colors.onBrandSecondary, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
             </View>
           </>
-        )}
-        {task.tools.length > 0 && (
+        ) : null; })()}
+        {(() => { const arr = translatePresetStringList(task, 'tools', task.tools); return arr.length > 0 ? (
           <>
             <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.tools')}</Text>
             <View style={styles.chipRow}>
-              {task.tools.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.surfaceSecondary }]}><Text style={{ color: colors.onSurface, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
+              {arr.map((p, i) => <View key={i} style={[styles.pill, { backgroundColor: colors.surfaceSecondary }]}><Text style={{ color: colors.onSurface, fontSize: 13, fontWeight: '500' }}>{p}</Text></View>)}
             </View>
           </>
-        )}
-        {task.safety_tips.length > 0 && (
+        ) : null; })()}
+        {(() => { const arr = translatePresetStringList(task, 'safety_tips', task.safety_tips); return arr.length > 0 ? (
           <>
             <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.safety')}</Text>
-            {task.safety_tips.map((tip, i) => (
+            {arr.map((tip, i) => (
               <View key={i} style={styles.tipRow}>
                 <Ionicons name="shield-checkmark-outline" size={16} color={colors.warning} />
                 <Text style={{ color: colors.onSurfaceSecondary, flex: 1, fontSize: 14 }}>{tip}</Text>
               </View>
             ))}
           </>
-        )}
+        ) : null; })()}
 
         {/* AI Assistant */}
         <View style={[styles.aiBlock, { backgroundColor: colors.surfaceSecondary }]}>

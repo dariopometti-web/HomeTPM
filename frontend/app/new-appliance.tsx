@@ -284,6 +284,9 @@ export default function NewAppliance() {
               <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
                 {suggestList.map((s, i) => {
                   const selected = suggestSelected.has(i);
+                  const localizedName = s.name_key
+                    ? (t(`presets.maintenance.${s.name_key}.name`, { defaultValue: s.default_name }) as string)
+                    : s.default_name;
                   return (
                     <Pressable
                       key={i}
@@ -295,7 +298,7 @@ export default function NewAppliance() {
                         {selected && <Ionicons name="checkmark" size={14} color={colors.onBrandPrimary} />}
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }}>{s.default_name}</Text>
+                        <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }}>{localizedName}</Text>
                         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
                           {t(`tasks.freq.${s.recurrence.frequency}`)} · {s.duration} min · {t(`tasks.difficulty_${s.difficulty}`)}
                         </Text>
