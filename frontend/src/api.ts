@@ -110,8 +110,10 @@ export type OnboardingApplyPayload = {
   house_profile: HouseProfile;
   daily_time_budget_min: number;
   household_size: number;
-  has_pets: boolean;
-  room_keys: string[];
+  pet_counts?: { cats: number; dogs: number };
+  has_pets?: boolean; // legacy
+  room_counts?: Record<string, number>;
+  room_keys?: string[]; // legacy
   appliance_keys: string[];
   language?: string;
 };
@@ -155,6 +157,7 @@ export const HomeFlow = {
   stats: () => api.get<Stats>('/stats').then(r => r.data),
   rooms: () => api.get<Room[]>('/rooms').then(r => r.data),
   createRoom: (data: Partial<Room>) => api.post<Room>('/rooms', data).then(r => r.data),
+  updateRoom: (id: string, data: Partial<Room>) => api.patch<Room>(`/rooms/${id}`, data).then(r => r.data),
   deleteRoom: (id: string) => api.delete(`/rooms/${id}`),
   tasks: (opts?: { room_id?: string; appliance_id?: string; category?: string }) =>
     api.get<Task[]>('/tasks', { params: opts || {} }).then(r => r.data),
@@ -190,13 +193,47 @@ export const HomeFlow = {
   skipOnboarding: () => api.post<{ ok: boolean }>('/onboarding/skip').then(r => r.data),
 };
 
+// Translate a preset appliance-category key (e.g. "robot_vacuum") to a localized label.
+export function translateApplianceCategory(categoryKey: string | undefined | null): string {
+  if (!categoryKey) return '';
+  return i18n.t(`appliance.categories.${categoryKey}`, { defaultValue: categoryKey });
+}
+
+// Compute the best display name for an appliance:
+//   1. If the user set a custom name that differs from the raw category_key,   → use it verbatim
+//   2. Else if brand+model are known                                            → "Brand Model"
+//   3. Else if brand alone is known                                             → "Category · Brand"
+//   4. Else                                                                     → translated category
+export function getApplianceDisplayName(a: Pick<Appliance, 'name' | 'category_key' | 'brand' | 'model'>): string {
+  if (!a) return '';
+  const brand = (a.brand || '').trim();
+  const model = (a.model || '').trim();
+  const rawName = (a.name || '').trim();
+  const cat = (a.category_key || '').trim();
+
+  // Onboarding stores name === category_key (e.g. "robot_vacuum"), so we treat those
+  // as "no custom name" and localise the category instead.
+  const looksLikeCategory = rawName && rawName === cat;
+  const hasCustomName = !!rawName && !looksLikeCategory;
+
+  if (brand && model) return `${brand} ${model}`.trim();
+  if (hasCustomName) return rawName;
+  const localizedCategory = translateApplianceCategory(cat);
+  if (brand) return `${localizedCategory} · ${brand}`;
+  return localizedCategory || rawName;
+}
+
 // Translate a room name: if room has an i18n `key`, use it; otherwise show the raw name.
 export function translateRoomName(room: Pick<Room, 'name' | 'key'> | undefined | null): string {
   if (!room) return '';
   const key = (room as any).key as string | undefined;
   if (key) {
-    const localized = i18n.t(`rooms.${key}`, { defaultValue: room.name });
-    return localized;
+    // "Bedroom 2" → localise base name and append the numeric suffix as-is.
+    const raw = room.name || '';
+    const m = raw.match(/\s(\d+)$/);
+    const suffix = m ? m[0] : '';
+    const localizedBase = i18n.t(`rooms.${key}`, { defaultValue: raw });
+    return `${localizedBase}${suffix}`;
   }
   return room.name;
 }

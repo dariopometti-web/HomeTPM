@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, Switch } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -59,14 +59,24 @@ export default function OnboardingScreen() {
 
   const [step, setStep] = useState(0);
   const [household, setHousehold] = useState<number>(1);
-  const [hasPets, setHasPets] = useState<boolean>(false);
-  const [roomKeys, setRoomKeys] = useState<Set<string>>(new Set(['kitchen', 'bathroom', 'bedroom', 'living_room']));
+  const [cats, setCats] = useState<number>(0);
+  const [dogs, setDogs] = useState<number>(0);
+  const [roomCounts, setRoomCounts] = useState<Record<string, number>>({
+    kitchen: 1, bathroom: 1, bedroom: 1, living_room: 1,
+    laundry: 0, garage: 0, garden: 0, balcony: 0,
+  });
   const [applianceKeys, setApplianceKeys] = useState<Set<string>>(new Set());
   const [profile, setProfile] = useState<HouseProfile>('balanced');
   const [timeIndex, setTimeIndex] = useState<number>(1);
   const [busy, setBusy] = useState<boolean>(false);
 
   const progress = (step + 1) / TOTAL_STEPS;
+  const totalRooms = Object.values(roomCounts).reduce((a, b) => a + Math.max(0, b), 0);
+
+  const bumpRoom = (key: string, delta: number) => {
+    Haptics.selectionAsync();
+    setRoomCounts(rc => ({ ...rc, [key]: Math.max(0, Math.min(9, (rc[key] || 0) + delta)) }));
+  };
 
   const toggle = (setter: (v: Set<string>) => void, current: Set<string>, key: string) => {
     Haptics.selectionAsync();
@@ -88,12 +98,16 @@ export default function OnboardingScreen() {
     setBusy(true);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try {
+      // Drop 0-count entries so the backend gets a compact payload.
+      const compactRoomCounts: Record<string, number> = {};
+      for (const [k, v] of Object.entries(roomCounts)) if (v > 0) compactRoomCounts[k] = v;
       await HomeFlow.applyOnboarding({
         house_profile: profile,
         daily_time_budget_min: TIME_OPTIONS[timeIndex].value,
         household_size: household,
-        has_pets: hasPets,
-        room_keys: Array.from(roomKeys),
+        pet_counts: { cats, dogs },
+        has_pets: (cats + dogs) > 0,
+        room_counts: compactRoomCounts,
         appliance_keys: Array.from(applianceKeys),
         language: i18n.language,
       });
@@ -119,15 +133,15 @@ export default function OnboardingScreen() {
   };
 
   const estimatedTasks = useMemo(() => {
-    // Base cleaning tasks per selected room (approx) + appliance maintenance ratios.
-    const cleanings = roomKeys.size * 2.5;
+    const cleanings = totalRooms * 2.5;
     const maints = applianceKeys.size * 1.8;
+    const petTasks = (cats > 0 ? 1 : 0) + (dogs > 0 ? 1 : 0) + ((cats > 0 || dogs > 0) ? 1 : 0);
     const mult = { relax: 0.7, balanced: 1.0, premium: 1.4 }[profile];
-    return Math.round((cleanings + maints) * mult);
-  }, [roomKeys, applianceKeys, profile]);
+    return Math.round((cleanings + maints + petTasks) * mult);
+  }, [totalRooms, applianceKeys, profile, cats, dogs]);
 
   const canNext = (() => {
-    if (step === 2 && roomKeys.size === 0) return false;
+    if (step === 2 && totalRooms === 0) return false;
     return true;
   })();
 
@@ -186,11 +200,26 @@ export default function OnboardingScreen() {
                 </Pressable>
               </View>
 
-              <View style={[styles.petsRow, { backgroundColor: colors.surfaceSecondary }]}>
-                <Ionicons name="paw-outline" size={22} color={colors.brandPrimary} />
-                <Text style={{ color: colors.onSurface, flex: 1, marginLeft: spacing.md, fontWeight: '600' }}>{t('onboarding.household.pets_label')}</Text>
-                <Switch testID="pets-toggle" value={hasPets} onValueChange={(v) => { Haptics.selectionAsync(); setHasPets(v); }} trackColor={{ false: colors.surfaceTertiary, true: colors.brandPrimary }} thumbColor="#fff" />
-              </View>
+              <Text style={[styles.section, { color: colors.onSurface, marginTop: spacing.xl }]}>
+                {t('onboarding.household.pets_label')}
+              </Text>
+              <PetCounter
+                testID="cats"
+                icon="paw-outline"
+                label={t('onboarding.household.cats')}
+                value={cats}
+                onChange={setCats}
+                colors={colors}
+              />
+              <View style={{ height: spacing.sm }} />
+              <PetCounter
+                testID="dogs"
+                icon="paw-outline"
+                label={t('onboarding.household.dogs')}
+                value={dogs}
+                onChange={setDogs}
+                colors={colors}
+              />
             </View>
           )}
 
@@ -198,21 +227,32 @@ export default function OnboardingScreen() {
             <View>
               <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.rooms.title')}</Text>
               <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.rooms.body')}</Text>
-              <View style={styles.chipGrid}>
-                {ROOM_OPTIONS.map(r => {
-                  const active = roomKeys.has(r.key);
-                  return (
+              <View style={{ marginTop: spacing.xl, gap: spacing.sm }}>
+                {ROOM_OPTIONS.map(r => (
+                  <View key={r.key} style={[styles.roomCounterRow, { backgroundColor: colors.surfaceSecondary }]}>
+                    <Ionicons name={r.icon} size={20} color={colors.brandPrimary} />
+                    <Text style={{ color: colors.onSurface, fontWeight: '600', flex: 1, marginLeft: spacing.md }}>
+                      {t(r.nameKey)}
+                    </Text>
                     <Pressable
-                      key={r.key}
-                      testID={`room-chip-${r.key}`}
-                      onPress={() => toggle(setRoomKeys, roomKeys, r.key)}
-                      style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                      testID={`room-minus-${r.key}`}
+                      onPress={() => bumpRoom(r.key, -1)}
+                      style={[styles.smallBtn, { backgroundColor: colors.surface }]}
                     >
-                      <Ionicons name={r.icon} size={18} color={active ? colors.onBrandPrimary : colors.onSurface} />
-                      <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>{t(r.nameKey)}</Text>
+                      <Ionicons name="remove" size={16} color={roomCounts[r.key] > 0 ? colors.onSurface : colors.onSurfaceTertiary} />
                     </Pressable>
-                  );
-                })}
+                    <Text testID={`room-value-${r.key}`} style={{ color: colors.onSurface, fontWeight: '700', minWidth: 24, textAlign: 'center' }}>
+                      {roomCounts[r.key] || 0}
+                    </Text>
+                    <Pressable
+                      testID={`room-plus-${r.key}`}
+                      onPress={() => bumpRoom(r.key, 1)}
+                      style={[styles.smallBtn, { backgroundColor: colors.brandPrimary }]}
+                    >
+                      <Ionicons name="add" size={16} color={colors.onBrandPrimary} />
+                    </Pressable>
+                  </View>
+                ))}
               </View>
             </View>
           )}
@@ -299,7 +339,11 @@ export default function OnboardingScreen() {
               <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.summary.title')}</Text>
               <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.summary.body')}</Text>
               <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
-                <SummaryRow icon="home-outline" label={t('onboarding.summary.rooms_count', { count: roomKeys.size })} colors={colors} />
+                <SummaryRow icon="home-outline" label={t('onboarding.summary.rooms_count', { count: totalRooms })} colors={colors} />
+                <SummaryRow icon="people-outline" label={t('onboarding.summary.people_count', { count: household })} colors={colors} />
+                {(cats + dogs) > 0 && (
+                  <SummaryRow icon="paw-outline" label={t('onboarding.summary.pets_line', { cats, dogs })} colors={colors} />
+                )}
                 <SummaryRow icon="cube-outline" label={t('onboarding.summary.appliances_count', { count: applianceKeys.size })} colors={colors} />
                 <SummaryRow icon="pulse-outline" label={t(`onboarding.profile.${profile}.title`)} colors={colors} />
                 <SummaryRow icon="time-outline" label={t(`onboarding.time.option_${TIME_OPTIONS[timeIndex].key}`)} colors={colors} />
@@ -350,6 +394,30 @@ function SummaryRow({ icon, label, colors }: { icon: any; label: string; colors:
   );
 }
 
+function PetCounter({ testID, icon, label, value, onChange, colors }: { testID: string; icon: any; label: string; value: number; onChange: (n: number) => void; colors: any }) {
+  return (
+    <View style={[stylesRow.row, { backgroundColor: colors.surfaceSecondary }]}>
+      <Ionicons name={icon} size={20} color={colors.brandPrimary} />
+      <Text style={{ color: colors.onSurface, fontWeight: '600', flex: 1, marginLeft: spacing.md }}>{label}</Text>
+      <Pressable
+        testID={`pet-${testID}-minus`}
+        onPress={() => { Haptics.selectionAsync(); onChange(Math.max(0, value - 1)); }}
+        style={[styles.smallBtn, { backgroundColor: colors.surface }]}
+      >
+        <Ionicons name="remove" size={16} color={value > 0 ? colors.onSurface : colors.onSurfaceTertiary} />
+      </Pressable>
+      <Text testID={`pet-${testID}-value`} style={{ color: colors.onSurface, fontWeight: '700', minWidth: 24, textAlign: 'center' }}>{value}</Text>
+      <Pressable
+        testID={`pet-${testID}-plus`}
+        onPress={() => { Haptics.selectionAsync(); onChange(Math.min(5, value + 1)); }}
+        style={[styles.smallBtn, { backgroundColor: colors.brandPrimary }]}
+      >
+        <Ionicons name="add" size={16} color={colors.onBrandPrimary} />
+      </Pressable>
+    </View>
+  );
+}
+
 const stylesRow = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md },
 });
@@ -371,6 +439,8 @@ const styles = StyleSheet.create({
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl },
   chip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 1 },
   profileCard: { flexDirection: 'row', alignItems: 'center', padding: spacing.lg, borderRadius: radius.md, borderWidth: 1 },
+  roomCounterRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: spacing.md, borderRadius: radius.md, gap: 8 },
+  smallBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 8 },
   primaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: 14, borderRadius: radius.pill },

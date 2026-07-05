@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Modal, TextInput, Alert } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +9,8 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Room, Task, Appliance, translateRoomName } from '@/src/api';
+import { HomeFlow, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
+import { confirm } from '@/src/utils/confirm';
 
 type Segment = 'rooms' | 'appliances';
 
@@ -38,6 +39,12 @@ export default function MyHomeScreen() {
   const [appliances, setAppliances] = useState<Appliance[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  // Room CRUD modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'create' | 'rename'>('create');
+  const [modalRoomId, setModalRoomId] = useState<string | null>(null);
+  const [modalName, setModalName] = useState('');
+  const [modalBusy, setModalBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +63,53 @@ export default function MyHomeScreen() {
     const total = Math.max(1, roomTasks.length);
     const score = Math.round(Math.max(0, 1 - overdue / total) * 100);
     return { total: roomTasks.length, overdue, score };
+  };
+
+  const openCreateRoom = () => {
+    Haptics.selectionAsync();
+    setModalMode('create');
+    setModalRoomId(null);
+    setModalName('');
+    setModalOpen(true);
+  };
+
+  const openRenameRoom = (r: Room) => {
+    Haptics.selectionAsync();
+    setModalMode('rename');
+    setModalRoomId(r.id);
+    setModalName(translateRoomName(r));
+    setModalOpen(true);
+  };
+
+  const submitRoom = async () => {
+    const name = modalName.trim();
+    if (!name) return;
+    setModalBusy(true);
+    try {
+      if (modalMode === 'create') {
+        await HomeFlow.createRoom({ name, icon: 'home-outline', color: '#248A59' });
+      } else if (modalRoomId) {
+        await HomeFlow.updateRoom(modalRoomId, { name });
+      }
+      setModalOpen(false);
+      await load();
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    } finally { setModalBusy(false); }
+  };
+
+  const deleteRoom = async (r: Room) => {
+    const ok = await confirm({
+      title: t('my_home.delete_room_title'),
+      message: t('my_home.delete_room_body'),
+      confirmText: t('common.delete'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await HomeFlow.deleteRoom(r.id);
+      await load();
+    } catch (e) { Alert.alert(t('common.retry')); }
   };
 
   if (loading) {
@@ -89,31 +143,50 @@ export default function MyHomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brandPrimary} />}
       >
         {segment === 'rooms' && (
-          <View style={styles.grid}>
-            {rooms.map(r => {
-              const s = roomStats(r.id);
-              const overdueLabel = s.overdue > 0 ? t('my_home.overdue_count', { count: s.overdue }) : '';
-              return (
-                <Pressable
-                  key={r.id} testID={`room-card-${r.id}`}
-                  onPress={() => { Haptics.selectionAsync(); router.push(`/room/${r.id}`); }}
-                  style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
-                >
-                  <View style={[styles.icon, { backgroundColor: r.color + '22' }]}>
-                    <Ionicons name={r.icon as any} size={22} color={r.color} />
-                  </View>
-                  <Text style={[styles.name, { color: colors.onSurface }]}>{translateRoomName(r)}</Text>
-                  <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]}>
-                    {t('my_home.tasks_count', { count: s.total })}{overdueLabel}
-                  </Text>
-                  <View style={[styles.bar, { backgroundColor: colors.surfaceTertiary }]}>
-                    <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? colors.brandPrimary : s.score > 40 ? colors.warning : colors.error }]} />
-                  </View>
-                  <Text style={[styles.score, { color: colors.onSurfaceSecondary }]}>{t('my_home.health_label', { n: s.score })}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <>
+            <View style={styles.grid}>
+              {rooms.map(r => {
+                const s = roomStats(r.id);
+                const overdueLabel = s.overdue > 0 ? t('my_home.overdue_count', { count: s.overdue }) : '';
+                return (
+                  <Pressable
+                    key={r.id} testID={`room-card-${r.id}`}
+                    onPress={() => { Haptics.selectionAsync(); router.push(`/room/${r.id}`); }}
+                    onLongPress={() => {
+                      Haptics.selectionAsync();
+                      Alert.alert(translateRoomName(r), undefined, [
+                        { text: t('common.cancel'), style: 'cancel' },
+                        { text: t('my_home.rename'), onPress: () => openRenameRoom(r) },
+                        { text: t('common.delete'), style: 'destructive', onPress: () => deleteRoom(r) },
+                      ]);
+                    }}
+                    style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
+                  >
+                    <View style={[styles.icon, { backgroundColor: (r.color || '#248A59') + '22' }]}>
+                      <Ionicons name={r.icon as any} size={22} color={r.color || '#248A59'} />
+                    </View>
+                    <Text style={[styles.name, { color: colors.onSurface }]}>{translateRoomName(r)}</Text>
+                    <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]}>
+                      {t('my_home.tasks_count', { count: s.total })}{overdueLabel}
+                    </Text>
+                    <View style={[styles.bar, { backgroundColor: colors.surfaceTertiary }]}>
+                      <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? colors.brandPrimary : s.score > 40 ? colors.warning : colors.error }]} />
+                    </View>
+                    <Text style={[styles.score, { color: colors.onSurfaceSecondary }]}>{t('my_home.health_label', { n: s.score })}</Text>
+                  </Pressable>
+                );
+              })}
+              {/* Add room card */}
+              <Pressable
+                testID="add-room-btn"
+                onPress={openCreateRoom}
+                style={({ pressed }) => [styles.card, styles.addCard, { borderColor: colors.border, opacity: pressed ? 0.8 : 1 }]}
+              >
+                <Ionicons name="add-circle-outline" size={32} color={colors.brandPrimary} />
+                <Text style={{ color: colors.brandPrimary, fontWeight: '700', marginTop: 6 }}>{t('my_home.add_room')}</Text>
+              </Pressable>
+            </View>
+          </>
         )}
 
         {segment === 'appliances' && (
@@ -146,9 +219,9 @@ export default function MyHomeScreen() {
                         <Ionicons name={cat.icon as any} size={22} color={cat.color} />
                       </View>
                     )}
-                    <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>{a.name}</Text>
+                    <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>{getApplianceDisplayName(a)}</Text>
                     <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
-                      {t(`appliance.categories.${a.category_key}`)}{a.brand ? ` · ${a.brand}` : ''}
+                      {translateApplianceCategory(a.category_key)}{a.brand && !a.model ? ` · ${a.brand}` : ''}
                     </Text>
                     {warrantyDate && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}>
@@ -175,6 +248,46 @@ export default function MyHomeScreen() {
           <Ionicons name="add" size={28} color={colors.onBrandPrimary} />
         </Pressable>
       )}
+
+      {/* Room create/rename modal */}
+      <Modal visible={modalOpen} transparent animationType="fade" onRequestClose={() => setModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+            <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: '700' }}>
+              {modalMode === 'create' ? t('my_home.new_room_title') : t('my_home.rename_room')}
+            </Text>
+            <TextInput
+              testID="room-name-input"
+              value={modalName}
+              onChangeText={setModalName}
+              placeholder={t('my_home.new_room_placeholder')}
+              placeholderTextColor={colors.onSurfaceTertiary}
+              autoFocus
+              style={[styles.modalInput, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
+            />
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+              <Pressable
+                onPress={() => setModalOpen(false)}
+                style={[styles.modalBtn, { backgroundColor: colors.surfaceSecondary, flex: 1 }]}
+              >
+                <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('common.cancel')}</Text>
+              </Pressable>
+              <Pressable
+                testID="room-save-btn"
+                onPress={submitRoom}
+                disabled={modalBusy || !modalName.trim()}
+                style={[styles.modalBtn, { backgroundColor: colors.brandPrimary, flex: 1, opacity: modalBusy || !modalName.trim() ? 0.6 : 1 }]}
+              >
+                {modalBusy ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+                  <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>
+                    {modalMode === 'create' ? t('common.confirm') : t('my_home.rename')}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -196,4 +309,9 @@ const styles = StyleSheet.create({
   barFill: { height: '100%', borderRadius: 3 },
   score: { fontSize: 12, marginTop: 6, fontWeight: '600' },
   fab: { position: 'absolute', right: spacing.xl, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  addCard: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  modalCard: { width: '100%', maxWidth: 360, borderRadius: radius.lg, padding: spacing.xl },
+  modalInput: { padding: spacing.md, borderRadius: radius.md, fontSize: 16, marginTop: spacing.md },
+  modalBtn: { paddingVertical: 12, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });

@@ -50,6 +50,12 @@ class RoomCreate(BaseModel):
     key: Optional[str] = None
 
 
+class RoomUpdate(BaseModel):
+    name: Optional[str] = None
+    icon: Optional[str] = None
+    color: Optional[str] = None
+
+
 class RecurrenceRule(BaseModel):
     frequency: Literal["daily", "weekly", "monthly", "yearly", "custom_days"]
     interval: int = 1
@@ -219,9 +225,11 @@ class OnboardingApply(BaseModel):
     house_profile: HouseProfile = "balanced"
     daily_time_budget_min: int = 20
     household_size: int = 1
-    has_pets: bool = False
-    room_keys: List[str] = []          # subset of DEFAULT_ROOMS keys
-    appliance_keys: List[str] = []     # subset of PRESET_MAINTENANCE keys (category_key)
+    has_pets: bool = False               # deprecated (kept for backward compat)
+    pet_counts: Optional[Dict[str, int]] = None  # {cats: N, dogs: N}
+    room_keys: List[str] = []            # deprecated (kept for backward compat)
+    room_counts: Optional[Dict[str, int]] = None  # {kitchen: 1, bedroom: 2, bathroom: 2, ...}
+    appliance_keys: List[str] = []       # subset of PRESET_MAINTENANCE keys
     language: Optional[str] = None
 
 
@@ -510,6 +518,22 @@ async def create_room(payload: RoomCreate):
     room = Room(**payload.model_dump())
     await db.rooms.insert_one(room.model_dump())
     return serialize_room(room.model_dump())
+
+
+@api_router.patch("/rooms/{room_id}")
+async def update_room(room_id: str, payload: RoomUpdate):
+    updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No updates provided")
+    # If the user renames a room, it's no longer a "default" — drop the i18n key
+    # so the raw name is used verbatim on all languages.
+    if "name" in updates:
+        updates["key"] = None
+    await db.rooms.update_one({"id": room_id}, {"$set": updates})
+    doc = await db.rooms.find_one({"id": room_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Room not found")
+    return serialize_room(doc)
 
 
 @api_router.delete("/rooms/{room_id}")
@@ -966,6 +990,29 @@ async def stats():
     }
 
 
+# ---------- Pet-specific task templates ----------
+PET_TASKS: Dict[str, List[Dict[str, Any]]] = {
+    "cat": [
+        {"key": "clean_litter_box", "default_name": "Clean litter box", "icon": "paw-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 2}, "duration": 5, "difficulty": "easy",
+         "room_key": "bathroom",
+         "checklist_keys": ["scoop_waste", "replace_liner", "wipe_edges"]},
+    ],
+    "dog": [
+        {"key": "clean_dog_bed", "default_name": "Clean dog bed", "icon": "paw-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 10}, "duration": 15, "difficulty": "easy",
+         "room_key": "living_room",
+         "checklist_keys": ["remove_cover", "wash_cover", "vacuum_pad", "put_back"]},
+    ],
+    "shared": [
+        {"key": "wash_pet_bowls", "default_name": "Wash pet bowls", "icon": "restaurant-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "room_key": "kitchen",
+         "checklist_keys": ["empty_bowls", "wash_soap", "dry_replace"]},
+    ],
+}
+
+
 # ---------- Preferences (single-user MVP) ----------
 PREFS_ID = "singleton"
 
@@ -1060,16 +1107,28 @@ def _distribute_next_due(tasks_with_duration: List[Dict[str, Any]], daily_budget
 async def onboarding_apply(payload: OnboardingApply):
     """Wipe-and-rebuild the home from the wizard answers.
 
-    We intentionally destroy previously seeded demo data because the wizard is
-    designed to run as the very first user action and we want a clean, coherent
-    starting state that matches the user's answers.
+    The wizard sends per-room counts (e.g. {"bedroom":2,"bathroom":2}) so we can
+    create multiple physical rooms of the same category, and per-pet counts to
+    trigger pet-specific maintenance and adjust vacuum/mop frequencies.
     """
     # 1. Wipe existing content (but preserve completions history if any).
     await db.tasks.delete_many({})
     await db.appliances.delete_many({})
     await db.rooms.delete_many({})
 
-    # 2. Persist preferences.
+    # 2. Normalise inputs (support both new and legacy payloads).
+    room_counts_in = payload.room_counts or {}
+    if not room_counts_in and payload.room_keys:
+        room_counts_in = {k: 1 for k in payload.room_keys}
+    if not room_counts_in:
+        room_counts_in = {"kitchen": 1, "bathroom": 1, "bedroom": 1, "living_room": 1}
+
+    pet_counts = payload.pet_counts or ({"cats": 0, "dogs": 1} if payload.has_pets else {"cats": 0, "dogs": 0})
+    cats = max(0, int(pet_counts.get("cats", 0)))
+    dogs = max(0, int(pet_counts.get("dogs", 0)))
+    total_pets = cats + dogs
+
+    # 3. Persist preferences.
     await db.preferences.update_one(
         {"id": PREFS_ID},
         {"$set": {
@@ -1079,58 +1138,101 @@ async def onboarding_apply(payload: OnboardingApply):
             "onboarding_completed": True,
             "updated_at": now_utc(),
             "household_size": max(1, int(payload.household_size)),
-            "has_pets": bool(payload.has_pets),
+            "has_pets": total_pets > 0,
+            "pet_counts": {"cats": cats, "dogs": dogs},
+            "room_counts": {k: max(0, int(v)) for k, v in room_counts_in.items()},
         }},
         upsert=True,
     )
 
-    # 3. Create rooms (only those the user picked, always keep at least kitchen).
-    picked_keys = list(dict.fromkeys(payload.room_keys)) if payload.room_keys else ["kitchen", "bathroom", "bedroom", "living_room"]
-    if "kitchen" not in picked_keys:
-        picked_keys.insert(0, "kitchen")
-    rooms_by_key: Dict[str, str] = {}
-    for k in picked_keys:
-        seed = DEFAULT_ROOMS_BY_KEY.get(k)
+    # 4. Create rooms. For each key with count>=1, create N rooms named "Base" or
+    #    "Base 1"/"Base 2" etc. Kitchen is guaranteed even if the user didn't select it.
+    if room_counts_in.get("kitchen", 0) < 1:
+        room_counts_in["kitchen"] = 1
+    # We keep a mapping key → list of room_ids, so we can spread tasks over the
+    # physical rooms of that category.
+    rooms_by_key: Dict[str, List[str]] = {}
+    for key, count in room_counts_in.items():
+        seed = DEFAULT_ROOMS_BY_KEY.get(key)
         if not seed:
             continue
-        room = Room(name=seed["name"], key=seed["key"], icon=seed["icon"], color=seed["color"])
-        await db.rooms.insert_one(room.model_dump())
-        rooms_by_key[k] = room.id
+        for i in range(max(0, int(count))):
+            suffix = f" {i + 1}" if count > 1 else ""
+            room = Room(
+                name=f"{seed['name']}{suffix}",
+                key=seed["key"],
+                icon=seed["icon"],
+                color=seed["color"],
+            )
+            await db.rooms.insert_one(room.model_dump())
+            rooms_by_key.setdefault(key, []).append(room.id)
 
-    # 4. Create cleaning tasks from DEFAULT_TASKS (with profile-scaled recurrence).
-    daily_budget = max(5, int(payload.daily_time_budget_min))
+    # 5. Compute duration & frequency bumps from household + pets.
     profile = payload.house_profile
+    daily_budget = max(5, int(payload.daily_time_budget_min))
+    hh_bump = 1.0 + 0.15 * max(0, payload.household_size - 1)
+    if total_pets > 0:
+        hh_bump += 0.10 * min(3, total_pets)  # cap so 5 pets don't triple the time
+    # Pets → more frequent floor cleaning. Reduce interval on vacuum/mop by factor.
+    pet_freq_factor = 1.0 if total_pets == 0 else max(0.55, 1.0 - 0.15 * total_pets)
 
-    # Filter default tasks by rooms actually present, and bump duration by household size.
-    hh_bump = 1.0 + 0.15 * max(0, payload.household_size - 1)  # 1 → 1.0; 3 → 1.30; 5 → 1.60
-    if payload.has_pets:
-        hh_bump += 0.10
-
+    # 6. Create cleaning tasks. One task per (preset × matching room instance).
     filtered_tasks: List[Dict[str, Any]] = []
     for t in DEFAULT_TASKS:
+        # Reverse map "Living Room" → living_room, etc.
         room_key = None
-        # Reverse map "Living Room" → living_room, "Kitchen" → kitchen …
         for rk, seed in DEFAULT_ROOMS_BY_KEY.items():
             if seed["name"] == t.get("room"):
                 room_key = rk
                 break
-        if room_key and room_key not in rooms_by_key:
+        target_room_ids = rooms_by_key.get(room_key, []) if room_key else [None]
+        if not target_room_ids:
             continue
-        clone = dict(t)
-        clone["_room_key"] = room_key
-        clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
-        clone["recurrence"] = scaled_recurrence(clone.get("recurrence", {}), profile)
-        filtered_tasks.append(clone)
+        for room_id in target_room_ids:
+            clone = dict(t)
+            clone["_room_id"] = room_id
+            clone["_room_key"] = room_key
+            clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
+            base_rec = dict(clone.get("recurrence", {}))
+            # Apply pet freq factor to vacuum + mop.
+            if t.get("key") in ("vacuum_living_room", "mop_floors", "vacuum_floor"):
+                base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
+            clone["recurrence"] = scaled_recurrence(base_rec, profile)
+            filtered_tasks.append(clone)
 
+    # 7. Add pet-specific tasks (once per relevant pet category — not per animal).
+    if cats > 0:
+        for tpl in PET_TASKS["cat"]:
+            _push_pet_task(tpl, rooms_by_key, profile, hh_bump, cats, filtered_tasks, quantity_multiplier=cats)
+    if dogs > 0:
+        for tpl in PET_TASKS["dog"]:
+            _push_pet_task(tpl, rooms_by_key, profile, hh_bump, dogs, filtered_tasks)
+    if cats > 0 or dogs > 0:
+        for tpl in PET_TASKS["shared"]:
+            _push_pet_task(tpl, rooms_by_key, profile, hh_bump, total_pets, filtered_tasks)
+
+    # 8. Distribute across days respecting the daily budget.
     offsets = _distribute_next_due(filtered_tasks, daily_budget)
     today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
     for i, t in enumerate(filtered_tasks):
-        room_id = rooms_by_key.get(t.get("_room_key")) if t.get("_room_key") else None
-        checklist = [ChecklistItem(**c) for c in t.get("checklist", [])]
+        checklist_items: List[ChecklistItem] = []
+        # Preset cleaning checklists carry {key,label,mandatory}
+        for c in t.get("checklist", []):
+            checklist_items.append(ChecklistItem(**c))
+        # Pet-task checklists are declared as `checklist_keys`
+        if t.get("checklist_keys"):
+            checklist_items = [
+                ChecklistItem(
+                    key=f"pet_{t['key'].replace('pet_','')}_{ck}",
+                    label=ck.replace("_", " ").capitalize(),
+                    mandatory=True,
+                )
+                for ck in t["checklist_keys"]
+            ]
         task = Task(
             key=t.get("key"),
             name=t["name"],
-            room_id=room_id,
+            room_id=t.get("_room_id"),
             category=t.get("category", "cleaning"),
             icon=t.get("icon", "sparkles-outline"),
             frequency_label=t.get("frequency_label", "Weekly"),
@@ -1140,31 +1242,31 @@ async def onboarding_apply(payload: OnboardingApply):
             products=t.get("products", []),
             tools=t.get("tools", []),
             safety_tips=t.get("safety_tips", []),
-            checklist=checklist,
+            checklist=checklist_items,
             next_due=today + timedelta(days=offsets[i]),
         )
         await db.tasks.insert_one(task.model_dump())
 
-    # 5. Create appliances the user selected, then auto-attach maintenance suggestions
-    #    (all of them by default — the user can trim later).
+    # 9. Create appliances + maintenance tasks (all suggestions, profile-scaled).
     for cat_key in payload.appliance_keys or []:
-        # Guess a default name from category and a default room.
-        room_id = None
-        # Sensible room defaults per appliance type.
         default_room_key = {
             "washer": "laundry", "dryer": "laundry", "fridge": "kitchen", "oven": "kitchen",
             "dishwasher": "kitchen", "coffee": "kitchen", "robot_vacuum": "living_room",
             "ac": "living_room", "tv": "living_room", "boiler": "laundry",
         }.get(cat_key)
-        if default_room_key and default_room_key in rooms_by_key:
-            room_id = rooms_by_key[default_room_key]
-        appliance = Appliance(name=cat_key.replace("_", " ").title(), category_key=cat_key, room_id=room_id)
+        room_ids_for_cat = rooms_by_key.get(default_room_key, []) if default_room_key else []
+        room_id = room_ids_for_cat[0] if room_ids_for_cat else None
+        # We deliberately use the CATEGORY KEY itself as the name for now — the client
+        # will translate it via `appliance.categories.<key>` so it appears localized.
+        appliance = Appliance(name=cat_key, category_key=cat_key, room_id=room_id)
         await db.appliances.insert_one(appliance.model_dump())
-        # Attach maintenance tasks (all suggestions, profile-scaled)
         for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
             recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
-            checklist_items = [ChecklistItem(label=str(x), mandatory=True) for x in s.get("checklist", [])]
-            offset_days = 3 + (hash(s["name_key"]) % 7)  # spread across the first week+
+            checklist_items = [
+                ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
+                for i, x in enumerate(s.get("checklist", []))
+            ]
+            offset_days = 3 + (hash(s["name_key"]) % 7)
             task = Task(
                 key=f"maintenance.{s['name_key']}",
                 name=s["default_name"],
@@ -1181,7 +1283,7 @@ async def onboarding_apply(payload: OnboardingApply):
             )
             await db.tasks.insert_one(task.model_dump())
 
-    # 6. Return final snapshot for the client.
+    # 10. Return final snapshot for the client.
     prefs = await get_prefs()
     return {
         "ok": True,
@@ -1190,6 +1292,37 @@ async def onboarding_apply(payload: OnboardingApply):
         "tasks_count": await db.tasks.count_documents({}),
         "appliances_count": await db.appliances.count_documents({}),
     }
+
+
+def _push_pet_task(
+    tpl: Dict[str, Any],
+    rooms_by_key: Dict[str, List[str]],
+    profile: str,
+    hh_bump: float,
+    animal_count: int,
+    filtered_tasks: List[Dict[str, Any]],
+    quantity_multiplier: int = 1,
+) -> None:
+    """Adds a pet task to the queue, scaled by quantity and profile."""
+    room_ids = rooms_by_key.get(tpl.get("room_key") or "", [])
+    room_id = room_ids[0] if room_ids else None
+    # More cats = more frequent litter cleaning. We divide interval by count for `cat` tasks.
+    base_rec = dict(tpl["recurrence"])
+    if quantity_multiplier > 1:
+        base_rec["interval"] = max(1, int(round(base_rec["interval"] / quantity_multiplier)))
+    clone = {
+        "key": f"pet_{tpl['key']}",
+        "name": tpl["default_name"],
+        "category": "cleaning",
+        "icon": tpl.get("icon", "paw-outline"),
+        "recurrence": scaled_recurrence(base_rec, profile),
+        "estimated_duration_min": max(3, int(round(tpl["duration"] * hh_bump))),
+        "difficulty": tpl.get("difficulty", "easy"),
+        "checklist_keys": tpl["checklist_keys"],
+        "_room_id": room_id,
+        "_room_key": tpl.get("room_key"),
+    }
+    filtered_tasks.append(clone)
 
 
 @api_router.post("/onboarding/skip")

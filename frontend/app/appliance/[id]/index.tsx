@@ -9,7 +9,7 @@ import QRCode from 'react-native-qrcode-svg';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Appliance, Task, Completion, Room, translateRoomName } from '@/src/api';
+import { HomeFlow, Appliance, Task, Completion, Room, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import { confirm } from '@/src/utils/confirm';
 
@@ -91,6 +91,9 @@ export default function ApplianceDetail() {
             <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
           </Pressable>
           <View style={{ flexDirection: 'row' }}>
+            <Pressable testID="edit-btn" onPress={() => router.push(`/appliance/${appliance.id}/edit`)} style={styles.iconBtn}>
+              <Ionicons name="create-outline" size={22} color={colors.onSurface} />
+            </Pressable>
             <Pressable testID="qr-btn" onPress={() => setQrOpen(true)} style={styles.iconBtn}>
               <Ionicons name="qr-code-outline" size={22} color={colors.onSurface} />
             </Pressable>
@@ -112,9 +115,9 @@ export default function ApplianceDetail() {
           </View>
         )}
 
-        <Text style={[styles.title, { color: colors.onSurface }]}>{appliance.name}</Text>
+        <Text style={[styles.title, { color: colors.onSurface }]}>{getApplianceDisplayName(appliance)}</Text>
         <Text style={[styles.subtitle, { color: colors.onSurfaceTertiary }]}>
-          {t(`appliance.categories.${appliance.category_key}`)}{room ? ` · ${translateRoomName(room)}` : ''}
+          {translateApplianceCategory(appliance.category_key)}{room ? ` · ${translateRoomName(room)}` : ''}
         </Text>
 
         {/* Warranty banner */}

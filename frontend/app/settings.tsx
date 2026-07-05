@@ -10,6 +10,20 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius } from '@/src/theme';
 import { useTheme, useThemeCtx, ThemePref } from '@/src/theme-context';
 import { setLanguage, getStoredLangPreference, SUPPORTED_LANGS, SupportedLang } from '@/src/i18n';
+
+// Native names of the supported languages — always shown in the language's own tongue
+// so foreign users can spot their language even if the app is currently in another one.
+const NATIVE_LANG_NAMES: Record<SupportedLang, string> = {
+  en: 'English',
+  it: 'Italiano',
+  de: 'Deutsch',
+  fr: 'Français',
+  es: 'Español',
+  pt: 'Português',
+};
+function nativeLangName(l: SupportedLang): string {
+  return NATIVE_LANG_NAMES[l] || l;
+}
 import { HomeFlow, HouseProfile, Preferences } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 import { confirm } from '@/src/utils/confirm';
@@ -168,7 +182,7 @@ export default function SettingsScreen() {
             {langs.map(l => (
               <Chip
                 key={l}
-                label={l === 'system' ? t('language.system') : t(`language.${l}`)}
+                label={l === 'system' ? t('language.system') : nativeLangName(l)}
                 active={currentLangActive(l)}
                 onPress={() => onPickLang(l)}
                 colors={colors}

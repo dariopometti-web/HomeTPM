@@ -207,6 +207,138 @@ agent_communication:
   - agent: "main"
     message: "Blocco 3 completato: notifiche multi-tier, foto opzionale, QR generator, i18n DE/FR/ES/PT completo, toggle notifiche in Settings, fix graceful errore AI 402. Test env: single-user, MongoDB seed automatico. Testare BOTH backend (nuovi status code AI + regression completa) e frontend (photo picker, QR modal, notif toggle, lingua switch — l'app deve non crashare mai). LIMITAZIONE NOTA: expo-notifications richiede dev build per il fire effettivo; sull'app in preview verificare solo che syncSchedule non generi errori bloccanti (i log console.warn sono attesi e non-fatali)."
 
+# ---- Iteration 7: Multi-room onboarding + Pet-aware tasks + Room mgmt + Appliance edit ----
+
+user_problem_statement: "Onboarding più flessibile: counter per stanza (2 bagni, 3 camere, ecc.) e counter per animali (gatti/cani con quantità). Gestione casa post-onboarding: aggiungi/rinomina/elimina stanze da My Home. Traduzioni checklist: tutti gli step di manutenzione devono essere tradotti. Selettore lingua nei nomi nativi (English, Italiano, Deutsch, Français, Español, Português). Appliance con nome intelligente (brand+model se disponibili, altrimenti categoria localizzata) e schermata Edit per modificare tutti i campi."
+
+backend:
+  - task: "Onboarding multi-room + pet-aware tasks"
+    implemented: true
+    working: "NA"
+    file: "server.py:onboarding_apply + PET_TASKS"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "OnboardingApply ora accetta room_counts (dict k→n) e pet_counts {cats,dogs}. onboarding_apply crea N stanze per categoria (Bedroom, Bedroom 2, Bedroom 3), 1 task per (preset × room_instance) per i cleaning preset room-specific, e pet-tasks (clean_litter_box scalato per numero gatti, clean_dog_bed per cani, wash_pet_bowls condiviso). Interval di vacuum/mop ridotto proporzionalmente se ci sono pet. Test: POST /api/onboarding/apply {room_counts:{kitchen:1,bathroom:2,bedroom:3,living_room:1}, pet_counts:{cats:2,dogs:1}, appliance_keys:['robot_vacuum','washer']} → tasks_count > default con task pet_clean_litter_box, appliances_count=2, rooms=7."
+  - task: "Room CRUD: PATCH /rooms/{id}"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuovo endpoint PATCH /api/rooms/{id} accetta {name, icon, color}. Quando il name viene aggiornato, il campo key viene resettato a null (la stanza non è più 'default', evitando che translateRoomName sovrascriva il nome utente)."
+  - task: "Preferences persistono pet_counts, room_counts"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Onboarding scrive pet_counts e room_counts nelle preferences (single doc). Test: GET /api/preferences dopo onboarding_apply → include pet_counts.cats/dogs e room_counts.kitchen/bedroom ecc."
+
+frontend:
+  - task: "Onboarding: counter per stanza + counter per pet (gatti/cani)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/onboarding.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Step 1 Household ora ha 3 counter (persone, gatti 🐈, cani 🐕) via componente PetCounter. Step 2 Rooms ora è una lista di righe {icon, label, - N +} per ogni categoria di stanza (kitchen, bathroom, bedroom, living_room preselezionati a 1; laundry, garage, garden, balcony a 0). Max 9 per categoria. Il totale stanze è validato > 0 per procedere. Il payload usa room_counts e pet_counts (mantiene backward compat). Summary aggiornato: mostra people, pets (🐈 X · 🐕 Y) se >0, appliances, profilo, tempo, task stimati."
+  - task: "Room management: add/rename/delete da My Home"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/my-home.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nella segment 'Rooms' di My Home: (a) card 'Aggiungi stanza' con Ionicons add-circle-outline apre modal con TextInput per il nome; (b) long-press su una room card apre Alert con opzioni Rinomina/Elimina; (c) rename apre stesso modal in mode 'rename' con nome pre-compilato; (d) delete usa confirm() cross-platform e chiama DELETE /api/rooms/{id}. Il modal ha testID 'room-name-input' e 'room-save-btn'."
+  - task: "Appliance Edit page /appliance/[id]/edit"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/appliance/[id]/edit.tsx (nuova), appliance/[id]/index.tsx (spostato da [id].tsx)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuova pagina full-screen per modificare tutti i campi appliance: nome custom, brand, model, serial, room (chip), purchase_date, warranty_expiry, notes, foto (con photo picker). Category è read-only mostrata tradotta. Il bottone Edit (create-outline) è stato aggiunto in appliance/[id]/index.tsx nell'header. Nome vuoto → fallback su category_key per il display. Test: aprire appliance, toccare 'create-outline', modificare nome+brand+model, tap Salva → ritorno al detail con nuovo titolo Brand Model, sottotitolo Categoria localizzata."
+  - task: "Appliance display name intelligente"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/api.ts:getApplianceDisplayName + translateApplianceCategory"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuove funzioni helper: getApplianceDisplayName(a) restituisce 'Brand Model' se entrambi presenti, altrimenti il nome custom, altrimenti la categoria localizzata; translateApplianceCategory(cat_key) mappa robot_vacuum → 'Robot aspirapolvere' (o corrispettivo lingua). Applicate in my-home cards e appliance detail. I 3 appliance auto-generati dall'onboarding con name=category_key vengono ora localizzati automaticamente."
+  - task: "Language selector nei nomi nativi"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/settings.tsx"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Mappa NATIVE_LANG_NAMES = { en: 'English', it: 'Italiano', de: 'Deutsch', fr: 'Français', es: 'Español', pt: 'Português' }. Il chip 'System' resta tradotto perché è più informativo. Test: cambiare la lingua in DE, tornare in Settings → i chip mostrano ancora 'English', 'Italiano' ecc., NON 'Englisch', 'Italienisch'."
+  - task: "i18n: pet preset tasks + checklist + appliance edit strings"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/i18n/locales/en.json + it.json"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Aggiunte: onboarding.household.cats/dogs, onboarding.summary.people_count/pets_line, appliance.edit/edit_title/save/custom_name_placeholder/hint/brand_placeholder/model_placeholder/serial_placeholder/notes_placeholder/no_room, my_home.add_room/new_room_title/rename_room/delete_room_*, presets.tasks.pet_clean_litter_box/pet_clean_dog_bed/pet_wash_pet_bowls, presets.checklist.{scoop_waste,replace_liner,wipe_edges,empty_bowls,wash_soap,dry_replace,remove_cover,wash_cover,vacuum_pad,put_back}. DE/FR/ES/PT usano fallback a EN (accettabile per MVP)."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.2"
+  test_sequence: 7
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Onboarding multi-room + pet-aware tasks"
+    - "Onboarding: counter per stanza + counter per pet (gatti/cani)"
+    - "Room management: add/rename/delete da My Home"
+    - "Appliance Edit page /appliance/[id]/edit"
+    - "Appliance display name intelligente"
+    - "Room CRUD: PATCH /rooms/{id}"
+    - "Language selector nei nomi nativi"
+    - "i18n: pet preset tasks + checklist + appliance edit strings"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 7: onboarding con multi-room counter + pet counter, gestione stanze CRUD post-onboarding, appliance edit page completa con photo picker, appliance display name intelligente. IMPORTANTE: prima dei test frontend, resettare preferences con PUT /api/preferences {onboarding_completed:false} per triggerare il wizard aggiornato. La casa demo di default (senza onboarding) potrebbe non avere robot_vacuum, quindi per il test Robot Mode nel task detail eseguire prima onboarding con appliance_keys:['robot_vacuum']. LIMITAZIONE NOTA: le altre 4 lingue (DE/FR/ES/PT) usano fallback EN per le stringhe onboarding-nuove e per pet_* task — è intenzionale e accettabile per MVP."
+
+
 # ---- Iteration 6: Rebranding + Onboarding + Robot Mode + Health Score v3 ----
 
 user_problem_statement: "Rebrand HomePM→HomeFlow. Fix delete task bug. Re-design Home Health Score to be motivating (small wins, grace period, floor at 30, dynamic weights when no maintenance). Add Robot Mode for floor-cleaning tasks (chip selector + alternate checklist, saved on completion, badge in history). Full onboarding wizard (7 steps: welcome, household size + pets, rooms multi-select, appliances multi-select, house profile relax/balanced/premium, daily time budget short/medium/long, summary). Onboarding flag stored ONLY on client (AsyncStorage) but backend also persists for cross-device consistency. House profile is persistent — Settings section lets user change it any time and re-scales all preset recurrences (POST /preferences/rescale-recurrence). Daily time budget also persistent."

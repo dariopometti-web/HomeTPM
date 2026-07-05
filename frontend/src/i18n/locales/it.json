@@ -97,7 +97,14 @@
     "tasks_count_one": "1 attività", "tasks_count_other": "{{count}} attività",
     "overdue_count": " · {{count}} in ritardo",
     "no_tasks_room": "Nessuna attività per questa stanza.",
-    "health_label": "{{n}}% di salute"
+    "health_label": "{{n}}% di salute",
+    "add_room": "Aggiungi stanza",
+    "new_room_title": "Nuova stanza",
+    "new_room_placeholder": "es. Camera matrimoniale",
+    "rename_room": "Rinomina stanza",
+    "delete_room_title": "Eliminare la stanza?",
+    "delete_room_body": "La stanza verrà rimossa. Le attività e gli elettrodomestici collegati resteranno ma senza stanza assegnata.",
+    "rename": "Rinomina"
   },
   "insights": {
     "title": "Statistiche",
@@ -198,6 +205,16 @@
     "qr_body": "Stampa questo codice e attaccalo sull'elettrodomestico per aprire i dettagli con qualsiasi lettore QR compatibile con i link.",
     "qr_none": "Nessun QR code ancora.",
     "qr_regenerate": "Rigenera codice",
+    "edit": "Modifica",
+    "edit_title": "Modifica elettrodomestico",
+    "save": "Salva",
+    "custom_name_placeholder": "es. Climatizzatore soggiorno",
+    "custom_name_hint": "Assegna un nome personale (lascia vuoto per usare la categoria).",
+    "brand_placeholder": "es. Daikin",
+    "model_placeholder": "es. Perfera 12000 BTU",
+    "serial_placeholder": "Numero di serie",
+    "notes_placeholder": "Note personali su questo elettrodomestico…",
+    "no_room": "Nessuna stanza",
     "categories": {
       "ac": "Climatizzatore", "washer": "Lavatrice", "dryer": "Asciugatrice",
       "fridge": "Frigorifero", "oven": "Forno", "dishwasher": "Lavastoviglie",
@@ -255,7 +272,10 @@
       "wipe_kitchen_counters": {
         "name": "Pulire i piani della cucina",
         "products": ["Sgrassatore per cucina"], "tools": ["Panno in microfibra"], "safety_tips": []
-      }
+      },
+      "pet_clean_litter_box": { "name": "Pulire la lettiera", "products": [], "tools": ["Paletta"], "safety_tips": ["Lava le mani dopo l'uso"] },
+      "pet_clean_dog_bed": { "name": "Pulire la cuccia", "products": ["Detergente pet-safe"], "tools": [], "safety_tips": [] },
+      "pet_wash_pet_bowls": { "name": "Lavare le ciotole degli animali", "products": ["Sapone neutro"], "tools": [], "safety_tips": [] }
     },
     "checklist": {
       "move_furniture": "Sposta sedie e piccoli mobili",
@@ -288,7 +308,17 @@
       "clear_counters": "Libera i piani",
       "spray_degreaser": "Spruzza lo sgrassatore",
       "wipe_surfaces": "Pulisci le superfici",
-      "dry_cloth": "Asciuga con un panno pulito"
+      "dry_cloth": "Asciuga con un panno pulito",
+      "scoop_waste": "Rimuovi i rifiuti dalla lettiera",
+      "replace_liner": "Sostituisci il sacchetto se necessario",
+      "wipe_edges": "Pulisci i bordi della lettiera",
+      "empty_bowls": "Svuota le ciotole",
+      "wash_soap": "Lava con sapone neutro",
+      "dry_replace": "Asciuga e riposiziona",
+      "remove_cover": "Togli la fodera",
+      "wash_cover": "Lava la fodera a ciclo delicato",
+      "vacuum_pad": "Aspira l'imbottitura",
+      "put_back": "Rimonta tutto"
     },
     "maintenance": {
       "clean_ac_filters": { "name": "Pulisci i filtri del climatizzatore", "checklist": ["Spegni l'unità", "Rimuovi i filtri", "Lava e asciuga", "Rimonta"] },
@@ -346,12 +376,14 @@
       "title": "Chi vive con te?",
       "body": "Più persone (e animali) in casa, più spesso ti suggeriamo di pulire.",
       "people_label": "Persone in casa",
-      "pets_label": "Ci sono animali?"
+      "pets_label": "Animali domestici",
+      "cats": "Gatti 🐈",
+      "dogs": "Cani 🐕"
     },
     "rooms": {
       "title": "Quali stanze hai?",
-      "body": "Scegli tutte le stanze che vuoi tenere in ordine. Potrai modificarle in ogni momento.",
-      "hint": "Tocca per selezionare"
+      "body": "Imposta quante ce ne sono per categoria. Hai più camere o bagni? Aumenta il numero.",
+      "hint": "Tocca +/- per regolare"
     },
     "appliances": {
       "title": "Cosa c'è nella tua casa?",
@@ -380,6 +412,9 @@
       "body": "Ecco il piano che prepareremo per te.",
       "rooms_count_one": "{{count}} stanza",
       "rooms_count_other": "{{count}} stanze",
+      "people_count_one": "{{count}} persona",
+      "people_count_other": "{{count}} persone",
+      "pets_line": "🐈 {{cats}} · 🐕 {{dogs}}",
       "appliances_count_one": "{{count}} elettrodomestico",
       "appliances_count_other": "{{count}} elettrodomestici",
       "estimated_tasks": "~{{n}} task / mese",
