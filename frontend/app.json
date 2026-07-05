@@ -10,7 +10,11 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.homepmpro.yjsasl"
+      "bundleIdentifier": "com.emergent.homepmpro.yjsasl",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos of completed tasks and appliances.",
+        "NSPhotoLibraryUsageDescription": "Attach photos of completed tasks and appliances."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +22,12 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.homepmpro.yjsasl"
+      "package": "com.emergent.homepmpro.yjsasl",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -36,7 +45,21 @@
           "backgroundColor": "#000000"
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "color": "#248A59",
+          "defaultChannel": "homepm-reminders"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Attach photos of completed tasks and appliances.",
+          "cameraPermission": "Take photos of completed tasks and appliances."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

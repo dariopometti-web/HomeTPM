@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator, Switch, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +11,13 @@ import { spacing, radius } from '@/src/theme';
 import { useTheme, useThemeCtx, ThemePref } from '@/src/theme-context';
 import { setLanguage, getStoredLangPreference, SUPPORTED_LANGS, SupportedLang } from '@/src/i18n';
 import { HomePM } from '@/src/api';
+import {
+  areNotificationsEnabled,
+  setNotificationsEnabled,
+  ensurePermissions,
+  cancelAllHomePMNotifications,
+  syncSchedule,
+} from '@/src/notifications';
 
 export default function SettingsScreen() {
   const { colors } = useTheme();
@@ -20,8 +27,18 @@ export default function SettingsScreen() {
 
   const [langPref, setLangPref] = useState<'system' | SupportedLang>('system');
   const [busyReset, setBusyReset] = useState(false);
+  const [notifOn, setNotifOn] = useState<boolean>(true);
+  const [notifPermGranted, setNotifPermGranted] = useState<boolean>(false);
+  const [notifBusy, setNotifBusy] = useState<boolean>(false);
 
-  useEffect(() => { getStoredLangPreference().then(setLangPref); }, []);
+  useEffect(() => {
+    getStoredLangPreference().then(setLangPref);
+    (async () => {
+      setNotifOn(await areNotificationsEnabled());
+      const perm = await ensurePermissions(false);
+      setNotifPermGranted(perm.granted);
+    })();
+  }, []);
 
   const onPickLang = async (l: 'system' | SupportedLang) => {
     Haptics.selectionAsync();
@@ -50,6 +67,37 @@ export default function SettingsScreen() {
         }
       },
     ]);
+  };
+
+  const onToggleNotif = async (value: boolean) => {
+    Haptics.selectionAsync();
+    setNotifBusy(true);
+    try {
+      if (value) {
+        const perm = await ensurePermissions(true);
+        setNotifPermGranted(perm.granted);
+        if (!perm.granted) {
+          setNotifOn(false);
+          if (!perm.canAskAgain) {
+            Alert.alert(t('settings.notif_denied_title'), t('settings.notif_denied_body'), [
+              { text: t('common.cancel'), style: 'cancel' },
+              { text: t('photo.open_settings'), onPress: () => Linking.openSettings().catch(() => {}) },
+            ]);
+          }
+          return;
+        }
+        await setNotificationsEnabled(true);
+        setNotifOn(true);
+        try {
+          const all = await HomePM.tasks();
+          await syncSchedule(all);
+        } catch {}
+      } else {
+        await setNotificationsEnabled(false);
+        await cancelAllHomePMNotifications();
+        setNotifOn(false);
+      }
+    } finally { setNotifBusy(false); }
   };
 
   const themes: ThemePref[] = ['system', 'light', 'dark'];
@@ -101,6 +149,27 @@ export default function SettingsScreen() {
               />
             ))}
           </View>
+        </View>
+
+        {/* Notifications */}
+        <SectionTitle text={t('settings.notifications')} colors={colors} />
+        <View style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center' }]}>
+          <Ionicons name="notifications-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('settings.notif_enable')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }} numberOfLines={2}>
+              {notifOn && notifPermGranted ? t('settings.notif_active_hint') : t('settings.notif_inactive_hint')}
+            </Text>
+          </View>
+          {notifBusy ? <ActivityIndicator color={colors.brandPrimary} /> : (
+            <Switch
+              testID="notif-toggle"
+              value={notifOn && notifPermGranted}
+              onValueChange={onToggleNotif}
+              trackColor={{ false: colors.surfaceTertiary, true: colors.brandPrimary }}
+              thumbColor={'#fff'}
+            />
+          )}
         </View>
 
         {/* Data */}

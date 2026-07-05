@@ -55,6 +55,9 @@
     "ai_refresh_tips": "Aggiorna consigli",
     "ai_budget_error": "Il credito Emergent Universal Key è esaurito. Ricarica da Profilo → Universal Key per attivare i consigli AI.",
     "ai_generic_error": "Impossibile ottenere i consigli ora. Riprova più tardi.",
+    "ai_key_error": "Il servizio AI non è configurato. Contatta l'assistenza.",
+    "completion_photo": "Foto di completamento",
+    "add_photo": "Aggiungi foto",
     "tip_label": "Consiglio",
     "avoid_label": "Evita",
     "detergent_label": "Detergente",
@@ -99,7 +102,13 @@
     "reset_demo": "Ripristina dati demo",
     "reset_demo_body": "Verranno rimosse tutte le attività, stanze e lo storico, e reinseriti gli esempi iniziali.",
     "reset_success": "Dati demo ripristinati.",
-    "about": "Informazioni", "version": "Versione"
+    "about": "Informazioni", "version": "Versione",
+    "notifications": "Notifiche",
+    "notif_enable": "Promemoria attività",
+    "notif_active_hint": "Ti ricorderemo 3 giorni, 1 giorno e 3 ore prima della scadenza di ogni attività.",
+    "notif_inactive_hint": "Ricevi un promemoria prima della scadenza di ogni attività.",
+    "notif_denied_title": "Notifiche disabilitate",
+    "notif_denied_body": "Le notifiche sono bloccate. Abilitale dalle impostazioni di sistema."
   },
   "health": {
     "title": "Salute della casa", "score_label": "Punteggio Salute Casa",
@@ -164,6 +173,10 @@
     "suggest_add_selected": "Aggiungi selezionate",
     "suggest_skip": "Salta",
     "suggest_added": "{{count}} manutenzione/i aggiunta/e",
+    "qr_title": "QR code dell'elettrodomestico",
+    "qr_body": "Stampa questo codice e attaccalo sull'elettrodomestico per aprire i dettagli con qualsiasi lettore QR compatibile con i link.",
+    "qr_none": "Nessun QR code ancora.",
+    "qr_regenerate": "Rigenera codice",
     "categories": {
       "ac": "Climatizzatore", "washer": "Lavatrice", "dryer": "Asciugatrice",
       "fridge": "Frigorifero", "oven": "Forno", "dishwasher": "Lavastoviglie",
@@ -277,5 +290,22 @@
     "kitchen": "Cucina", "bathroom": "Bagno", "bedroom": "Camera",
     "living_room": "Soggiorno", "laundry": "Lavanderia",
     "garage": "Garage", "garden": "Giardino", "balcony": "Balcone"
+  },
+  "photo": {
+    "pick_title": "Aggiungi una foto",
+    "pick_body": "Mostra il tuo lavoro — allega una foto.",
+    "pick_camera": "Scatta foto",
+    "pick_library": "Scegli dalla libreria",
+    "camera_denied_title": "Fotocamera non disponibile",
+    "camera_denied_body": "HomePM ha bisogno dell'accesso alla fotocamera. Abilitalo nelle impostazioni.",
+    "library_denied_title": "Foto non disponibili",
+    "library_denied_body": "HomePM ha bisogno dell'accesso alle foto. Abilitalo nelle impostazioni.",
+    "open_settings": "Apri Impostazioni"
+  },
+  "notifications": {
+    "title_days_ahead": "In arrivo tra {{n}} giorni",
+    "title_hours_ahead": "In scadenza tra {{n}} ore",
+    "title_due": "È ora di prenderti cura della tua casa",
+    "body": "{{task}}"
   }
 }

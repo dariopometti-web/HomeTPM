@@ -1,10 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, Linking, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
+import QRCode from 'react-native-qrcode-svg';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
@@ -22,6 +23,8 @@ export default function ApplianceDetail() {
   const [completions, setCompletions] = useState<Completion[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [regenBusy, setRegenBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -54,6 +57,17 @@ export default function ApplianceDetail() {
     try { await Linking.openURL(dataUri); } catch { Alert.alert(t('common.retry')); }
   };
 
+  const onRegenerateQr = async () => {
+    if (!appliance) return;
+    setRegenBusy(true);
+    try {
+      const res = await HomePM.regenerateQr(appliance.id);
+      setAppliance({ ...appliance, qr_token: res.qr_token });
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    } finally { setRegenBusy(false); }
+  };
+
   if (loading || !appliance) {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
   }
@@ -69,9 +83,14 @@ export default function ApplianceDetail() {
           <Pressable testID="back-btn" onPress={() => router.back()} style={styles.iconBtn}>
             <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
           </Pressable>
-          <Pressable testID="delete-btn" onPress={onDelete} style={styles.iconBtn}>
-            <Ionicons name="trash-outline" size={22} color={colors.error} />
-          </Pressable>
+          <View style={{ flexDirection: 'row' }}>
+            <Pressable testID="qr-btn" onPress={() => setQrOpen(true)} style={styles.iconBtn}>
+              <Ionicons name="qr-code-outline" size={22} color={colors.onSurface} />
+            </Pressable>
+            <Pressable testID="delete-btn" onPress={onDelete} style={styles.iconBtn}>
+              <Ionicons name="trash-outline" size={22} color={colors.error} />
+            </Pressable>
+          </View>
         </View>
       </SafeAreaView>
 
@@ -170,6 +189,51 @@ export default function ApplianceDetail() {
           </>
         )}
       </ScrollView>
+
+      {/* QR Modal */}
+      <Modal visible={qrOpen} animationType="fade" transparent onRequestClose={() => setQrOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.qrCard, { backgroundColor: colors.surface }]} testID="qr-modal">
+            <View style={styles.qrHeader}>
+              <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: '700' }}>{t('appliance.qr_title')}</Text>
+              <Pressable onPress={() => setQrOpen(false)} testID="qr-close-btn" style={{ padding: spacing.sm }}>
+                <Ionicons name="close" size={22} color={colors.onSurface} />
+              </Pressable>
+            </View>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginBottom: spacing.md }}>
+              {t('appliance.qr_body')}
+            </Text>
+            <View style={[styles.qrBox, { backgroundColor: '#FFFFFF' }]}>
+              {appliance.qr_token ? (
+                <QRCode
+                  value={`homepm://appliance/${appliance.qr_token}`}
+                  size={220}
+                  backgroundColor="#FFFFFF"
+                  color="#111111"
+                />
+              ) : (
+                <Text style={{ color: '#111', textAlign: 'center' }}>{t('appliance.qr_none')}</Text>
+              )}
+            </View>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginTop: spacing.sm, textAlign: 'center' }} numberOfLines={1}>
+              {appliance.qr_token ? `homepm://appliance/${appliance.qr_token}` : ''}
+            </Text>
+            <Pressable
+              testID="qr-regen-btn"
+              onPress={onRegenerateQr}
+              disabled={regenBusy}
+              style={({ pressed }) => [styles.qrBtn, { backgroundColor: colors.brandPrimary, opacity: pressed ? 0.85 : 1 }]}
+            >
+              {regenBusy ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+                <>
+                  <Ionicons name="refresh-outline" size={16} color={colors.onBrandPrimary} />
+                  <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{t('appliance.qr_regenerate')}</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -198,4 +262,9 @@ const styles = StyleSheet.create({
   section: { fontSize: 16, fontWeight: '700', marginTop: spacing.xl, marginBottom: spacing.sm, letterSpacing: -0.2 },
   fileRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.md, borderRadius: radius.md },
   histRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.md, borderRadius: radius.md, marginTop: spacing.sm },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  qrCard: { width: '100%', maxWidth: 360, borderRadius: radius.lg, padding: spacing.xl },
+  qrHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+  qrBox: { padding: spacing.md, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  qrBtn: { marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: radius.md },
 });

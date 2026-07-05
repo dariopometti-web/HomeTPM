@@ -940,7 +940,15 @@ async def ai_tips(payload: AiTipsRequest):
         }
     except Exception as e:
         logging.exception("AI tips error")
-        raise HTTPException(status_code=500, detail=f"AI error: {e}")
+        msg = str(e)
+        low = msg.lower()
+        # Detect budget exhaustion from Emergent Universal Key
+        if any(x in low for x in ("budget", "insufficient", "quota", "credit")):
+            raise HTTPException(status_code=402, detail="budget_exhausted")
+        # Detect network/auth issues distinctly
+        if "unauthorized" in low or "invalid api key" in low or "api key" in low:
+            raise HTTPException(status_code=401, detail="ai_key_invalid")
+        raise HTTPException(status_code=503, detail="ai_unavailable")
 
 
 # Floor recommendations

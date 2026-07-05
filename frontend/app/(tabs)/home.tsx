@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -13,6 +13,7 @@ import { useTheme } from '@/src/theme-context';
 import { HomePM, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
+import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 const HERO_IMG = 'https://images.unsplash.com/photo-1609081144289-eacc3108cd03?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwyfHxtaW5pbWFsaXN0JTIwY2xlYW4lMjBtb2Rlcm4lMjBsaXZpbmclMjByb29tJTIwc3VubGlnaHR8ZW58MHx8fHwxNzgzMjM5MTk5fDA&ixlib=rb-4.1.0&q=85';
 
@@ -25,12 +26,28 @@ export default function HomeScreen() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const lastNotifSyncRef = useRef<number>(0);
 
   const load = useCallback(async () => {
     try {
       const [d, r] = await Promise.all([HomePM.dashboard(), HomePM.rooms()]);
       setData(d);
       setRooms(r);
+      // Fire-and-forget notification sync (never blocks UI). Debounced to once/5 min.
+      (async () => {
+        try {
+          const now = Date.now();
+          if (now - lastNotifSyncRef.current < 5 * 60_000) return;
+          if (!(await areNotificationsEnabled())) return;
+          await ensurePermissions(true);
+          const all = await HomePM.tasks();
+          await syncSchedule(all);
+          lastNotifSyncRef.current = now;
+        } catch (e) {
+          // Non-fatal — notifications are a UX enhancement.
+          console.log('notif sync error', e);
+        }
+      })();
     } catch (e) {
       console.log('dashboard error', e);
     } finally {

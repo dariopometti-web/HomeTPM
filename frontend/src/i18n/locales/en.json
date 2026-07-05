@@ -91,6 +91,9 @@
     "ai_refresh_tips": "Refresh tips",
     "ai_budget_error": "Your Emergent Universal Key balance is empty. Add balance in Profile → Universal Key to enable AI tips.",
     "ai_generic_error": "Could not fetch tips right now. Please try again.",
+    "ai_key_error": "AI service is not configured. Please contact support.",
+    "completion_photo": "Completion photo",
+    "add_photo": "Add photo",
     "tip_label": "Tip",
     "avoid_label": "Avoid",
     "detergent_label": "Detergent",
@@ -155,7 +158,13 @@
     "reset_demo_body": "This will remove all your tasks, rooms and history, and reseed the starter examples.",
     "reset_success": "Demo data reset.",
     "about": "About",
-    "version": "Version"
+    "version": "Version",
+    "notifications": "Notifications",
+    "notif_enable": "Task reminders",
+    "notif_active_hint": "You'll be reminded 3 days, 1 day and 3 hours before each task is due.",
+    "notif_inactive_hint": "Get reminded before each task is due.",
+    "notif_denied_title": "Notifications disabled",
+    "notif_denied_body": "Notifications are blocked. Please enable them in the system settings."
   },
   "health": {
     "title": "Home Health",
@@ -224,6 +233,10 @@
     "suggest_add_selected": "Add selected",
     "suggest_skip": "Skip",
     "suggest_added": "{{count}} maintenance task(s) added",
+    "qr_title": "Appliance QR code",
+    "qr_body": "Print this code and stick it on the appliance to open its details instantly with any QR reader that supports links.",
+    "qr_none": "No QR code yet.",
+    "qr_regenerate": "Regenerate code",
     "categories": {
       "ac": "Air conditioner",
       "washer": "Washing machine",
@@ -349,5 +362,22 @@
     "garage": "Garage",
     "garden": "Garden",
     "balcony": "Balcony"
+  },
+  "photo": {
+    "pick_title": "Add a photo",
+    "pick_body": "Show your work — attach a quick photo.",
+    "pick_camera": "Take photo",
+    "pick_library": "Choose from library",
+    "camera_denied_title": "Camera unavailable",
+    "camera_denied_body": "HomePM needs camera access. Enable it in the system settings.",
+    "library_denied_title": "Photos unavailable",
+    "library_denied_body": "HomePM needs access to your photos. Enable it in the system settings.",
+    "open_settings": "Open Settings"
+  },
+  "notifications": {
+    "title_days_ahead": "Coming up in {{n}} days",
+    "title_hours_ahead": "Due in {{n}} hours",
+    "title_due": "Time to take care of your home",
+    "body": "{{task}}"
   }
 }

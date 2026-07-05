@@ -10,6 +10,9 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomePM, Task, Completion, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
+import { cancelForTask, scheduleForTask } from '@/src/notifications';
+import { pickCompletionPhoto } from '@/src/utils/photo';
+import { Image } from 'expo-image';
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,6 +30,8 @@ export default function TaskDetail() {
   const [tipsLoading, setTipsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [startedAt] = useState<number>(Date.now());
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -62,14 +67,28 @@ export default function TaskDetail() {
         task_id: task.id,
         time_spent_min: minutes,
         notes: notes || undefined,
+        photo_base64: photo || undefined,
         completed_steps: Array.from(checked),
       });
+      // Reschedule notifications on the new next_due — best effort.
+      try {
+        const fresh = await HomePM.task(task.id);
+        await scheduleForTask(fresh);
+      } catch {}
       router.back();
     } catch (e) {
       Alert.alert('Error', 'Could not save completion.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const onPickPhoto = async () => {
+    setPhotoBusy(true);
+    try {
+      const uri = await pickCompletionPhoto();
+      if (uri) setPhoto(uri);
+    } finally { setPhotoBusy(false); }
   };
 
   const fetchTips = async () => {
@@ -80,9 +99,12 @@ export default function TaskDetail() {
       const data = await HomePM.aiTips({ task_id: task.id });
       setTips(data);
     } catch (e: any) {
-      const msg = String(e?.response?.data?.detail || e?.message || '');
-      if (msg.toLowerCase().includes('budget')) {
+      const detail = String(e?.response?.data?.detail || '').toLowerCase();
+      const status = e?.response?.status;
+      if (status === 402 || detail.includes('budget')) {
         setTipsError(t('tasks.ai_budget_error'));
+      } else if (status === 401 || detail.includes('key')) {
+        setTipsError(t('tasks.ai_key_error'));
       } else {
         setTipsError(t('tasks.ai_generic_error'));
       }
@@ -93,7 +115,11 @@ export default function TaskDetail() {
     if (!task) return;
     Alert.alert(t('tasks.delete_confirm_title'), t('tasks.delete_confirm_body'), [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: async () => { await HomePM.deleteTask(task.id); router.back(); } },
+      { text: t('common.delete'), style: 'destructive', onPress: async () => {
+        try { await cancelForTask(task.id); } catch {}
+        await HomePM.deleteTask(task.id);
+        router.back();
+      } },
     ]);
   };
 
@@ -231,6 +257,37 @@ export default function TaskDetail() {
           style={[styles.notes, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
         />
 
+        {/* Optional completion photo */}
+        <Text style={[styles.section, { color: colors.onSurface }]}>
+          {t('tasks.completion_photo')} <Text style={{ color: colors.onSurfaceTertiary, fontWeight: '400', fontSize: 13 }}>· {t('common.optional')}</Text>
+        </Text>
+        {photo ? (
+          <View testID="completion-photo-preview" style={[styles.photoPreview, { backgroundColor: colors.surfaceSecondary }]}>
+            <Image source={{ uri: photo }} style={StyleSheet.absoluteFill as any} contentFit="cover" />
+            <Pressable
+              testID="remove-photo-btn"
+              onPress={() => setPhoto(null)}
+              style={[styles.photoRemove, { backgroundColor: colors.surface }]}
+            >
+              <Ionicons name="close" size={16} color={colors.onSurface} />
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            testID="pick-photo-btn"
+            onPress={onPickPhoto}
+            disabled={photoBusy}
+            style={({ pressed }) => [styles.photoCta, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
+          >
+            {photoBusy ? <ActivityIndicator color={colors.brandPrimary} /> : (
+              <>
+                <Ionicons name="camera-outline" size={18} color={colors.brandPrimary} />
+                <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('tasks.add_photo')}</Text>
+              </>
+            )}
+          </Pressable>
+        )}
+
         {/* History */}
         <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.history')}</Text>
         {completions.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>{t('tasks.no_history')}</Text>}
@@ -241,6 +298,11 @@ export default function TaskDetail() {
               <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{new Date(c.completed_at).toLocaleString()}</Text>
               {!!c.time_spent_min && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('insights.minutes_short', { n: c.time_spent_min })}</Text>}
               {!!c.notes && <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4 }}>{c.notes}</Text>}
+              {!!c.photo_base64 && (
+                <View style={styles.historyPhoto}>
+                  <Image source={{ uri: c.photo_base64 }} style={StyleSheet.absoluteFill as any} contentFit="cover" />
+                </View>
+              )}
             </View>
           </View>
         ))}
@@ -310,6 +372,10 @@ const styles = StyleSheet.create({
   aiBlock: { padding: spacing.lg, borderRadius: radius.md, marginTop: spacing.xl },
   aiBtn: { marginTop: spacing.md, paddingVertical: 12, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   notes: { minHeight: 80, borderRadius: radius.md, padding: spacing.md, fontSize: 15, textAlignVertical: 'top' },
+  photoCta: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed' },
+  photoPreview: { height: 200, borderRadius: radius.md, overflow: 'hidden' },
+  photoRemove: { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  historyPhoto: { marginTop: spacing.sm, height: 120, borderRadius: radius.sm, overflow: 'hidden' },
   historyRow: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
   ctaWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(120,120,120,0.2)' },
   cta: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: radius.md },

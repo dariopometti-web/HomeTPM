@@ -101,3 +101,108 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Blocco 3 di HomePM: notifiche locali multi-tier basate su next_due, upload foto opzionale nel completamento task, generatore QR Code negli appliance details, traduzioni preset complete DE/FR/ES/PT. Bug fix: gestione elegante errore 500 AI Tips quando la Universal Key è esaurita."
+
+backend:
+  - task: "AI tips graceful error handling"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "POST /api/ai/tips ora restituisce 402 con detail='budget_exhausted' se la Universal Key è a zero, 401 con 'ai_key_invalid' se la chiave non è valida, 503 con 'ai_unavailable' per altri errori. Da testare: (1) chiamata normale con task_id valido — deve rispondere 200 se ci sono crediti, oppure 402 se sono esauriti; (2) chiamata con language IT/DE — deve restituire testo nella lingua corretta se ci sono crediti."
+  - task: "Existing endpoints regression (tasks, completions, appliances, timeline, dashboard, health-score, QR)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Nessuna modifica strutturale, solo il branch di errore dell'endpoint /api/ai/tips. Verificare che POST /api/completions accetti photo_base64 (già supportato dal modello CompletionCreate). Verificare che GET /api/appliances/{id} e POST /api/appliances/{id}/qr/regenerate rispondano correttamente per il flusso QR."
+
+frontend:
+  - task: "Local notifications (multi-tier reminders)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/notifications/index.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuovo modulo /app/frontend/src/notifications/index.ts con scheduleForTask/syncSchedule/cancelForTask. Strategia: cleaning=24h+3h prima, maintenance=72h+24h+3h+due-time. Sync automatica su focus della Home (debounced 5min). Toggle in Settings con handle_permissions_contract. NOTA IMPORTANTE: expo-notifications non funziona su Expo Go SDK 53+, richiede dev build per la validazione completa. Sul web/preview verificare solo che non ci siano errori runtime durante la sync (log warn è OK)."
+  - task: "Photo upload on task completion (base64, optional)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/task/[id].tsx, /app/frontend/src/utils/photo.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Aggiunto blocco 'Foto di completamento' (opzionale) in task/[id].tsx. Pulsante 'Aggiungi foto' apre Alert nativo con opzioni Camera/Libreria. Utility /app/frontend/src/utils/photo.ts gestisce permessi seguendo handle_permissions_contract con fallback openSettings. La foto è mostrata come preview con bottone di rimozione. Lo storico completamenti mostra thumbnail se photo_base64 è presente. Test cases: (1) aprire task, toccare 'Aggiungi foto' -> Alert visibile con 3 opzioni; (2) selezionare 'Choose from library' -> se permessi non concessi mostra Alert con Open Settings; (3) completare senza foto -> deve funzionare normalmente."
+  - task: "QR code generator (appliance detail)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/appliance/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Aggiunto pulsante QR in header dell'appliance detail. Toccandolo apre un Modal con QR SVG (react-native-qrcode-svg) che codifica homepm://appliance/<token>. Bottone 'Rigenera codice' chiama POST /appliances/{id}/qr/regenerate e aggiorna il token in-place. Testare (1) aprire appliance, toccare icona QR nell'header, il modal deve mostrarsi con QR visibile; (2) toccare Rigenera codice -> il QR si aggiorna."
+  - task: "Full i18n parity DE/FR/ES/PT (settings, notifications, photo, QR, presets)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/i18n/locales/*.json"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Estese le traduzioni di de/fr/es/pt a piena parità con en/it: appliance.qr_*, settings.notifications*, photo.*, notifications.*, presets.tasks/checklist/maintenance completi, timeline.*. Testare (1) cambio lingua in Settings tra tutte e 6 le lingue -> nessun placeholder in inglese visibile nella Home/Tasks/My Home/Insights/Settings; (2) i preset (es. 'Mop Floors') appaiono tradotti nel task detail."
+  - task: "Settings notifications toggle"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/settings.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuova sezione 'Notifiche' in Settings con Switch. Se acceso: richiesta permessi contestualizzata + sync completo di tutti i task. Se spento: cancella tutte le notifiche schedulate. Testare (1) aprire Settings, sezione Notifiche visibile con hint testuale; (2) toggle on/off funziona senza errori."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 5
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "AI tips graceful error handling"
+    - "Photo upload on task completion (base64, optional)"
+    - "QR code generator (appliance detail)"
+    - "Full i18n parity DE/FR/ES/PT (settings, notifications, photo, QR, presets)"
+    - "Settings notifications toggle"
+    - "Local notifications (multi-tier reminders)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Blocco 3 completato: notifiche multi-tier, foto opzionale, QR generator, i18n DE/FR/ES/PT completo, toggle notifiche in Settings, fix graceful errore AI 402. Test env: single-user, MongoDB seed automatico. Testare BOTH backend (nuovi status code AI + regression completa) e frontend (photo picker, QR modal, notif toggle, lingua switch — l'app deve non crashare mai). LIMITAZIONE NOTA: expo-notifications richiede dev build per il fire effettivo; sull'app in preview verificare solo che syncSchedule non generi errori bloccanti (i log console.warn sono attesi e non-fatali)."
