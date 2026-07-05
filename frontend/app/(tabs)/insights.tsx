@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Stats, Completion } from '@/src/api';
+import { HomeFlow, Stats, Completion } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import { translateTaskName } from '@/src/api';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +21,7 @@ export default function InsightsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [s, c] = await Promise.all([HomePM.stats(), HomePM.completions()]);
+      const [s, c] = await Promise.all([HomeFlow.stats(), HomeFlow.completions()]);
       setStats(s); setCompletions(c);
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }

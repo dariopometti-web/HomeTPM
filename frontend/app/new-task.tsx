@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Room, RecurrenceRule, TaskCategory, translateRoomName } from '@/src/api';
+import { HomeFlow, Room, RecurrenceRule, TaskCategory, translateRoomName } from '@/src/api';
 
 const FREQS: RecurrenceRule['frequency'][] = ['daily', 'weekly', 'monthly', 'yearly', 'custom_days'];
 const DIFFS: ('easy' | 'medium' | 'hard')[] = ['easy', 'medium', 'hard'];
@@ -30,7 +30,7 @@ export default function NewTask() {
   const [steps, setSteps] = useState<string[]>(['']);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { HomePM.rooms().then(setRooms).catch(() => {}); }, []);
+  useEffect(() => { HomeFlow.rooms().then(setRooms).catch(() => {}); }, []);
 
   const addStep = () => setSteps(prev => [...prev, '']);
   const setStep = (i: number, v: string) => setSteps(prev => prev.map((s, idx) => idx === i ? v : s));
@@ -55,7 +55,7 @@ export default function NewTask() {
     try {
       const int = Math.max(1, parseInt(interval || '1', 10));
       const checklist = steps.map(s => s.trim()).filter(Boolean).map(label => ({ label, mandatory: true }));
-      await HomePM.createTask({
+      await HomeFlow.createTask({
         name: name.trim(),
         room_id: roomId,
         category,

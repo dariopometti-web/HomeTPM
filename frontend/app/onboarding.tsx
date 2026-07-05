@@ -1,0 +1,377 @@
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, Switch } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useTranslation } from 'react-i18next';
+import Animated, { SlideInRight, SlideOutLeft } from 'react-native-reanimated';
+
+import { spacing, radius } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
+import { HomeFlow, HouseProfile } from '@/src/api';
+import { storage } from '@/src/utils/storage';
+
+const ONBOARDING_KEY = 'homeflow.onboarding.completed.v1';
+
+const ROOM_OPTIONS: { key: string; nameKey: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'kitchen', nameKey: 'rooms.kitchen', icon: 'restaurant-outline' },
+  { key: 'bathroom', nameKey: 'rooms.bathroom', icon: 'water-outline' },
+  { key: 'bedroom', nameKey: 'rooms.bedroom', icon: 'bed-outline' },
+  { key: 'living_room', nameKey: 'rooms.living_room', icon: 'tv-outline' },
+  { key: 'laundry', nameKey: 'rooms.laundry', icon: 'shirt-outline' },
+  { key: 'garage', nameKey: 'rooms.garage', icon: 'car-outline' },
+  { key: 'garden', nameKey: 'rooms.garden', icon: 'leaf-outline' },
+  { key: 'balcony', nameKey: 'rooms.balcony', icon: 'sunny-outline' },
+];
+
+const APPLIANCE_OPTIONS: { key: string; nameKey: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'ac', nameKey: 'appliance.categories.ac', icon: 'snow-outline' },
+  { key: 'washer', nameKey: 'appliance.categories.washer', icon: 'water-outline' },
+  { key: 'dryer', nameKey: 'appliance.categories.dryer', icon: 'thermometer-outline' },
+  { key: 'fridge', nameKey: 'appliance.categories.fridge', icon: 'cube-outline' },
+  { key: 'oven', nameKey: 'appliance.categories.oven', icon: 'flame-outline' },
+  { key: 'dishwasher', nameKey: 'appliance.categories.dishwasher', icon: 'restaurant-outline' },
+  { key: 'coffee', nameKey: 'appliance.categories.coffee', icon: 'cafe-outline' },
+  { key: 'robot_vacuum', nameKey: 'appliance.categories.robot_vacuum', icon: 'hardware-chip-outline' },
+  { key: 'tv', nameKey: 'appliance.categories.tv', icon: 'tv-outline' },
+  { key: 'boiler', nameKey: 'appliance.categories.boiler', icon: 'flame-outline' },
+];
+
+const PROFILE_OPTIONS: { key: HouseProfile; emoji: string; color: string }[] = [
+  { key: 'relax', emoji: '🟢', color: '#34C759' },
+  { key: 'balanced', emoji: '🔵', color: '#0A84FF' },
+  { key: 'premium', emoji: '🟣', color: '#AF52DE' },
+];
+
+const TIME_OPTIONS: { key: 'short' | 'medium' | 'long'; value: number; emoji: string }[] = [
+  { key: 'short', value: 12, emoji: '🟢' },
+  { key: 'medium', value: 25, emoji: '🟡' },
+  { key: 'long', value: 50, emoji: '🔴' },
+];
+
+const TOTAL_STEPS = 7;
+
+export default function OnboardingScreen() {
+  const router = useRouter();
+  const { t, i18n } = useTranslation();
+  const { colors } = useTheme();
+
+  const [step, setStep] = useState(0);
+  const [household, setHousehold] = useState<number>(1);
+  const [hasPets, setHasPets] = useState<boolean>(false);
+  const [roomKeys, setRoomKeys] = useState<Set<string>>(new Set(['kitchen', 'bathroom', 'bedroom', 'living_room']));
+  const [applianceKeys, setApplianceKeys] = useState<Set<string>>(new Set());
+  const [profile, setProfile] = useState<HouseProfile>('balanced');
+  const [timeIndex, setTimeIndex] = useState<number>(1);
+  const [busy, setBusy] = useState<boolean>(false);
+
+  const progress = (step + 1) / TOTAL_STEPS;
+
+  const toggle = (setter: (v: Set<string>) => void, current: Set<string>, key: string) => {
+    Haptics.selectionAsync();
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    setter(next);
+  };
+
+  const goNext = () => {
+    Haptics.selectionAsync();
+    if (step < TOTAL_STEPS - 1) setStep(step + 1);
+  };
+  const goBack = () => {
+    Haptics.selectionAsync();
+    if (step > 0) setStep(step - 1);
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try {
+      await HomeFlow.applyOnboarding({
+        house_profile: profile,
+        daily_time_budget_min: TIME_OPTIONS[timeIndex].value,
+        household_size: household,
+        has_pets: hasPets,
+        room_keys: Array.from(roomKeys),
+        appliance_keys: Array.from(applianceKeys),
+        language: i18n.language,
+      });
+      try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
+      router.replace('/(tabs)/home');
+    } catch (e) {
+      Alert.alert(t('common.retry'), String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const skip = async () => {
+    setBusy(true);
+    try {
+      await HomeFlow.skipOnboarding();
+      try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
+      router.replace('/(tabs)/home');
+    } catch (e) {
+      // fail-open: still let the user in
+      router.replace('/(tabs)/home');
+    }
+  };
+
+  const estimatedTasks = useMemo(() => {
+    // Base cleaning tasks per selected room (approx) + appliance maintenance ratios.
+    const cleanings = roomKeys.size * 2.5;
+    const maints = applianceKeys.size * 1.8;
+    const mult = { relax: 0.7, balanced: 1.0, premium: 1.4 }[profile];
+    return Math.round((cleanings + maints) * mult);
+  }, [roomKeys, applianceKeys, profile]);
+
+  const canNext = (() => {
+    if (step === 2 && roomKeys.size === 0) return false;
+    return true;
+  })();
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.surface }} testID="onboarding-screen">
+      <SafeAreaView edges={['top']}>
+        <View style={styles.header}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <View style={[styles.dot, { backgroundColor: colors.brandPrimary }]} />
+            <Text style={{ color: colors.onSurface, fontWeight: '700' }}>HomeFlow</Text>
+          </View>
+          {step > 0 && step < TOTAL_STEPS - 1 && (
+            <Pressable testID="onboarding-skip" onPress={skip} hitSlop={12}>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13 }}>{t('onboarding.skip')}</Text>
+            </Pressable>
+          )}
+        </View>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${progress * 100}%`, backgroundColor: colors.brandPrimary }]} />
+        </View>
+      </SafeAreaView>
+
+      <Animated.View key={step} entering={SlideInRight.duration(220)} exiting={SlideOutLeft.duration(160)} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+          {step === 0 && (
+            <View style={{ marginTop: spacing.xl * 2 }}>
+              <Text style={[styles.eyebrow, { color: colors.brandPrimary }]}>{t('onboarding.welcome.eyebrow')}</Text>
+              <Text style={[styles.heroTitle, { color: colors.onSurface }]}>{t('onboarding.welcome.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceSecondary, marginTop: spacing.lg }]}>
+                {t('onboarding.welcome.body')}
+              </Text>
+            </View>
+          )}
+
+          {step === 1 && (
+            <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.household.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.household.body')}</Text>
+
+              <Text style={[styles.section, { color: colors.onSurface, marginTop: spacing.xl }]}>{t('onboarding.household.people_label')}</Text>
+              <View style={styles.counterRow}>
+                <Pressable
+                  testID="hh-minus"
+                  onPress={() => { Haptics.selectionAsync(); setHousehold(Math.max(1, household - 1)); }}
+                  style={[styles.counterBtn, { backgroundColor: colors.surfaceSecondary }]}
+                >
+                  <Ionicons name="remove" size={22} color={colors.onSurface} />
+                </Pressable>
+                <Text style={[styles.counterValue, { color: colors.onSurface }]}>{household}</Text>
+                <Pressable
+                  testID="hh-plus"
+                  onPress={() => { Haptics.selectionAsync(); setHousehold(Math.min(10, household + 1)); }}
+                  style={[styles.counterBtn, { backgroundColor: colors.surfaceSecondary }]}
+                >
+                  <Ionicons name="add" size={22} color={colors.onSurface} />
+                </Pressable>
+              </View>
+
+              <View style={[styles.petsRow, { backgroundColor: colors.surfaceSecondary }]}>
+                <Ionicons name="paw-outline" size={22} color={colors.brandPrimary} />
+                <Text style={{ color: colors.onSurface, flex: 1, marginLeft: spacing.md, fontWeight: '600' }}>{t('onboarding.household.pets_label')}</Text>
+                <Switch testID="pets-toggle" value={hasPets} onValueChange={(v) => { Haptics.selectionAsync(); setHasPets(v); }} trackColor={{ false: colors.surfaceTertiary, true: colors.brandPrimary }} thumbColor="#fff" />
+              </View>
+            </View>
+          )}
+
+          {step === 2 && (
+            <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.rooms.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.rooms.body')}</Text>
+              <View style={styles.chipGrid}>
+                {ROOM_OPTIONS.map(r => {
+                  const active = roomKeys.has(r.key);
+                  return (
+                    <Pressable
+                      key={r.key}
+                      testID={`room-chip-${r.key}`}
+                      onPress={() => toggle(setRoomKeys, roomKeys, r.key)}
+                      style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                    >
+                      <Ionicons name={r.icon} size={18} color={active ? colors.onBrandPrimary : colors.onSurface} />
+                      <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>{t(r.nameKey)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 3 && (
+            <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.appliances.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.appliances.body')}</Text>
+              <View style={styles.chipGrid}>
+                {APPLIANCE_OPTIONS.map(a => {
+                  const active = applianceKeys.has(a.key);
+                  return (
+                    <Pressable
+                      key={a.key}
+                      testID={`appliance-chip-${a.key}`}
+                      onPress={() => toggle(setApplianceKeys, applianceKeys, a.key)}
+                      style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                    >
+                      <Ionicons name={a.icon} size={18} color={active ? colors.onBrandPrimary : colors.onSurface} />
+                      <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>{t(a.nameKey)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 4 && (
+            <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.profile.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.profile.body')}</Text>
+              <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                {PROFILE_OPTIONS.map(p => {
+                  const active = profile === p.key;
+                  return (
+                    <Pressable
+                      key={p.key}
+                      testID={`profile-${p.key}`}
+                      onPress={() => { Haptics.selectionAsync(); setProfile(p.key); }}
+                      style={[styles.profileCard, { backgroundColor: active ? colors.brandPrimary + '15' : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                    >
+                      <Text style={{ fontSize: 24 }}>{p.emoji}</Text>
+                      <View style={{ flex: 1, marginLeft: spacing.md }}>
+                        <Text style={{ color: colors.onSurface, fontSize: 17, fontWeight: '700' }}>{t(`onboarding.profile.${p.key}.title`)}</Text>
+                        <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 2 }}>{t(`onboarding.profile.${p.key}.desc`)}</Text>
+                      </View>
+                      {active && <Ionicons name="checkmark-circle" size={22} color={colors.brandPrimary} />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 5 && (
+            <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.time.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.time.body')}</Text>
+              <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                {TIME_OPTIONS.map((opt, idx) => {
+                  const active = timeIndex === idx;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      testID={`time-${opt.key}`}
+                      onPress={() => { Haptics.selectionAsync(); setTimeIndex(idx); }}
+                      style={[styles.profileCard, { backgroundColor: active ? colors.brandPrimary + '15' : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                    >
+                      <Text style={{ fontSize: 24 }}>{opt.emoji}</Text>
+                      <View style={{ flex: 1, marginLeft: spacing.md }}>
+                        <Text style={{ color: colors.onSurface, fontSize: 17, fontWeight: '700' }}>{t(`onboarding.time.option_${opt.key}`)}</Text>
+                        <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 2 }}>{t(`onboarding.time.value_${opt.key}`)}</Text>
+                      </View>
+                      {active && <Ionicons name="checkmark-circle" size={22} color={colors.brandPrimary} />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 6 && (
+            <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.summary.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.summary.body')}</Text>
+              <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                <SummaryRow icon="home-outline" label={t('onboarding.summary.rooms_count', { count: roomKeys.size })} colors={colors} />
+                <SummaryRow icon="cube-outline" label={t('onboarding.summary.appliances_count', { count: applianceKeys.size })} colors={colors} />
+                <SummaryRow icon="pulse-outline" label={t(`onboarding.profile.${profile}.title`)} colors={colors} />
+                <SummaryRow icon="time-outline" label={t(`onboarding.time.option_${TIME_OPTIONS[timeIndex].key}`)} colors={colors} />
+                <SummaryRow icon="checkmark-done-outline" label={t('onboarding.summary.estimated_tasks', { n: estimatedTasks })} colors={colors} />
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
+
+      {/* Footer CTAs */}
+      <SafeAreaView edges={['bottom']} style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+        {step > 0 && (
+          <Pressable testID="onboarding-back" onPress={goBack} disabled={busy} style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('onboarding.back')}</Text>
+          </Pressable>
+        )}
+        <Pressable
+          testID="onboarding-next"
+          onPress={step === TOTAL_STEPS - 1 ? submit : goNext}
+          disabled={busy || !canNext}
+          style={({ pressed }) => [
+            styles.primaryBtn,
+            { backgroundColor: canNext ? colors.brandPrimary : colors.surfaceTertiary, opacity: pressed || busy ? 0.75 : 1 },
+          ]}
+        >
+          {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+            <>
+              <Text style={{ color: colors.onBrandPrimary, fontWeight: '700', fontSize: 16 }}>
+                {step === 0 ? t('onboarding.welcome.cta') : step === TOTAL_STEPS - 1 ? t('onboarding.generate') : t('onboarding.next')}
+              </Text>
+              <Ionicons name="arrow-forward" size={18} color={colors.onBrandPrimary} />
+            </>
+          )}
+        </Pressable>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+function SummaryRow({ icon, label, colors }: { icon: any; label: string; colors: any }) {
+  return (
+    <View style={[stylesRow.row, { backgroundColor: colors.surfaceSecondary }]}>
+      <Ionicons name={icon} size={18} color={colors.brandPrimary} />
+      <Text style={{ color: colors.onSurface, fontWeight: '600', flex: 1, marginLeft: spacing.md }}>{label}</Text>
+    </View>
+  );
+}
+
+const stylesRow = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md },
+});
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl, paddingVertical: spacing.md },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  progressTrack: { height: 3, backgroundColor: 'rgba(120,120,128,0.15)', marginHorizontal: spacing.xl, borderRadius: 999, overflow: 'hidden' },
+  progressFill: { height: 3, borderRadius: 999 },
+  eyebrow: { fontSize: 13, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
+  heroTitle: { fontSize: 34, fontWeight: '800', lineHeight: 40, marginTop: spacing.md },
+  title: { fontSize: 24, fontWeight: '800', marginTop: spacing.lg },
+  body: { fontSize: 15, lineHeight: 22, marginTop: spacing.sm },
+  section: { fontSize: 13, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: spacing.md },
+  counterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xl },
+  counterBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  counterValue: { fontSize: 32, fontWeight: '800', minWidth: 60, textAlign: 'center' },
+  petsRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md, marginTop: spacing.xl },
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 1 },
+  profileCard: { flexDirection: 'row', alignItems: 'center', padding: spacing.lg, borderRadius: radius.md, borderWidth: 1 },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 8 },
+  primaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: 14, borderRadius: radius.pill },
+});

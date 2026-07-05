@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Room, Task, translateRoomName } from '@/src/api';
+import { HomeFlow, Room, Task, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import { useTranslation } from 'react-i18next';
 
@@ -21,7 +21,7 @@ export default function RoomDetail() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [rooms, ts] = await Promise.all([HomePM.rooms(), HomePM.tasks({ room_id: id })]);
+    const [rooms, ts] = await Promise.all([HomeFlow.rooms(), HomeFlow.tasks({ room_id: id })]);
     setRoom(rooms.find(r => r.id === id) ?? null);
     setTasks(ts);
     setLoading(false);

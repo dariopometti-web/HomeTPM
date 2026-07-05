@@ -12,7 +12,7 @@ import pt from './locales/pt.json';
 
 export const SUPPORTED_LANGS = ['en', 'it', 'de', 'fr', 'es', 'pt'] as const;
 export type SupportedLang = typeof SUPPORTED_LANGS[number];
-export const LANG_STORAGE_KEY = 'homepm.language';
+export const LANG_STORAGE_KEY = 'homeflow.language';
 
 const resources = {
   en: { translation: en },

@@ -94,6 +94,20 @@
     "ai_key_error": "AI service is not configured. Please contact support.",
     "completion_photo": "Completion photo",
     "add_photo": "Add photo",
+    "mode_selector_title": "How will you do it?",
+    "mode_manual": "By hand",
+    "mode_robot": "With robot",
+    "mode_helper": "This task can be done with your {{appliance}}.",
+    "history_mode_robot": "Done with robot",
+    "history_mode_manual": "Done manually",
+    "robot_checklist": {
+      "lift_chairs": "Lift up chairs and small furniture",
+      "clear_floor": "Clear objects from the floor",
+      "clear_cables": "Move any cables out of the way",
+      "start_robot": "Start the robot",
+      "spot_clean": "Spot-clean areas the robot can't reach",
+      "check_robot": "Empty and clean the robot when finished"
+    },
     "tip_label": "Tip",
     "avoid_label": "Avoid",
     "detergent_label": "Detergent",
@@ -164,7 +178,14 @@
     "notif_active_hint": "You'll be reminded 3 days, 1 day and 3 hours before each task is due.",
     "notif_inactive_hint": "Get reminded before each task is due.",
     "notif_denied_title": "Notifications disabled",
-    "notif_denied_body": "Notifications are blocked. Please enable them in the system settings."
+    "notif_denied_body": "Notifications are blocked. Please enable them in the system settings.",
+    "house_profile": "Home style",
+    "house_profile_hint": "How often should things get done? Changes will rescale suggested frequencies.",
+    "time_budget": "Daily time budget",
+    "time_budget_hint": "How much time you want to spend each day on your home.",
+    "rescale_success": "Frequencies updated · {{n}} tasks rebalanced",
+    "restart_onboarding": "Rebuild home from scratch",
+    "restart_onboarding_body": "This restarts the setup wizard. Your history is preserved but rooms, appliances and tasks will be replaced."
   },
   "health": {
     "title": "Home Health",
@@ -369,9 +390,9 @@
     "pick_camera": "Take photo",
     "pick_library": "Choose from library",
     "camera_denied_title": "Camera unavailable",
-    "camera_denied_body": "HomePM needs camera access. Enable it in the system settings.",
+    "camera_denied_body": "HomeFlow needs camera access. Enable it in the system settings.",
     "library_denied_title": "Photos unavailable",
-    "library_denied_body": "HomePM needs access to your photos. Enable it in the system settings.",
+    "library_denied_body": "HomeFlow needs access to your photos. Enable it in the system settings.",
     "open_settings": "Open Settings"
   },
   "notifications": {
@@ -379,5 +400,64 @@
     "title_hours_ahead": "Due in {{n}} hours",
     "title_due": "Time to take care of your home",
     "body": "{{task}}"
+  },
+  "onboarding": {
+    "skip": "Skip for now",
+    "next": "Next",
+    "back": "Back",
+    "start": "Let's begin",
+    "generate": "Create my plan",
+    "step_indicator": "Step {{n}} of {{total}}",
+    "welcome": {
+      "eyebrow": "Welcome to HomeFlow",
+      "title": "Your home,\nquietly taking care of itself.",
+      "body": "In under two minutes, we'll build a personalised plan of cleaning and maintenance that fits YOUR home — not a generic checklist.",
+      "cta": "Let's begin"
+    },
+    "household": {
+      "title": "Who lives with you?",
+      "body": "The more people (and pets) in the house, the more often we suggest cleaning.",
+      "people_label": "People in the household",
+      "pets_label": "Any pets?"
+    },
+    "rooms": {
+      "title": "Which rooms do you have?",
+      "body": "Pick every room you'd like to keep on track. You can always change this later.",
+      "hint": "Tap to toggle"
+    },
+    "appliances": {
+      "title": "What's in your home?",
+      "body": "Tell us the appliances you own — we'll automatically add the right maintenance for each one.",
+      "hint": "Tap to add / remove"
+    },
+    "profile": {
+      "title": "Choose your home style",
+      "body": "This decides HOW OFTEN things get done. You can change it any time in Settings.",
+      "relax": { "title": "Relax", "desc": "Essential cleaning, low effort." },
+      "balanced": { "title": "Balanced", "desc": "A tidy home, without obsessing." },
+      "premium": { "title": "Premium", "desc": "Always spotless, always fresh." }
+    },
+    "time": {
+      "title": "How much time per day?",
+      "body": "HomeFlow will spread your tasks across the week so you never get an overwhelming Saturday.",
+      "option_short": "10–15 min",
+      "option_medium": "20–30 min",
+      "option_long": "45–60 min",
+      "value_short": "Quick daily touches",
+      "value_medium": "Steady rhythm",
+      "value_long": "Deep and thorough"
+    },
+    "summary": {
+      "title": "Almost done!",
+      "body": "Here's the plan we'll set up for you.",
+      "rooms_count_one": "{{count}} room",
+      "rooms_count_other": "{{count}} rooms",
+      "appliances_count_one": "{{count}} appliance",
+      "appliances_count_other": "{{count}} appliances",
+      "estimated_tasks": "~{{n}} tasks / month",
+      "creating": "Creating your home…",
+      "success": "You're all set!",
+      "success_body": "We've created a plan with {{tasks}} tasks and {{appliances}} appliances. Ready when you are."
+    }
   }
 }

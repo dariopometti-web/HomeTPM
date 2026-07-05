@@ -10,12 +10,14 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius } from '@/src/theme';
 import { useTheme, useThemeCtx, ThemePref } from '@/src/theme-context';
 import { setLanguage, getStoredLangPreference, SUPPORTED_LANGS, SupportedLang } from '@/src/i18n';
-import { HomePM } from '@/src/api';
+import { HomeFlow, HouseProfile, Preferences } from '@/src/api';
+import { storage } from '@/src/utils/storage';
+import { confirm } from '@/src/utils/confirm';
 import {
   areNotificationsEnabled,
   setNotificationsEnabled,
   ensurePermissions,
-  cancelAllHomePMNotifications,
+  cancelAllHomeFlowNotifications,
   syncSchedule,
 } from '@/src/notifications';
 
@@ -30,6 +32,8 @@ export default function SettingsScreen() {
   const [notifOn, setNotifOn] = useState<boolean>(true);
   const [notifPermGranted, setNotifPermGranted] = useState<boolean>(false);
   const [notifBusy, setNotifBusy] = useState<boolean>(false);
+  const [prefs, setPrefs] = useState<Preferences | null>(null);
+  const [busyProfile, setBusyProfile] = useState(false);
 
   useEffect(() => {
     getStoredLangPreference().then(setLangPref);
@@ -37,8 +41,47 @@ export default function SettingsScreen() {
       setNotifOn(await areNotificationsEnabled());
       const perm = await ensurePermissions(false);
       setNotifPermGranted(perm.granted);
+      try { setPrefs(await HomeFlow.preferences()); } catch {}
     })();
   }, []);
+
+  const onPickProfile = async (p: HouseProfile) => {
+    if (!prefs || busyProfile || prefs.house_profile === p) return;
+    Haptics.selectionAsync();
+    setBusyProfile(true);
+    try {
+      const res = await HomeFlow.rescaleRecurrence(p);
+      setPrefs({ ...prefs, house_profile: p });
+      if (res.changed > 0) {
+        // Small toast-like feedback (Alert is fine here — user is on a settings page).
+        Alert.alert(t('settings.rescale_success', { n: res.changed }));
+      }
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    } finally { setBusyProfile(false); }
+  };
+
+  const onPickBudget = async (min: number) => {
+    if (!prefs || prefs.daily_time_budget_min === min) return;
+    Haptics.selectionAsync();
+    try {
+      const updated = await HomeFlow.updatePreferences({ daily_time_budget_min: min });
+      setPrefs(updated);
+    } catch { Alert.alert(t('common.retry')); }
+  };
+
+  const onRestartOnboarding = async () => {
+    const ok = await confirm({
+      title: t('settings.restart_onboarding'),
+      message: t('settings.restart_onboarding_body'),
+      confirmText: t('common.confirm'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try { await storage.setItem('homeflow.onboarding.completed.v1', ''); } catch {}
+    try { await HomeFlow.updatePreferences({ onboarding_completed: false }); } catch {}
+    router.replace('/onboarding');
+  };
 
   const onPickLang = async (l: 'system' | SupportedLang) => {
     Haptics.selectionAsync();
@@ -58,7 +101,7 @@ export default function SettingsScreen() {
         text: t('common.confirm'), style: 'destructive', onPress: async () => {
           setBusyReset(true);
           try {
-            await HomePM.resetDemo();
+            await HomeFlow.resetDemo();
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             Alert.alert(t('settings.reset_success'));
           } catch (e) {
@@ -89,12 +132,12 @@ export default function SettingsScreen() {
         await setNotificationsEnabled(true);
         setNotifOn(true);
         try {
-          const all = await HomePM.tasks();
+          const all = await HomeFlow.tasks();
           await syncSchedule(all);
         } catch {}
       } else {
         await setNotificationsEnabled(false);
-        await cancelAllHomePMNotifications();
+        await cancelAllHomeFlowNotifications();
         setNotifOn(false);
       }
     } finally { setNotifBusy(false); }
@@ -151,6 +194,57 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* Home style */}
+        <SectionTitle text={t('settings.house_profile')} colors={colors} />
+        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
+          {t('settings.house_profile_hint')}
+        </Text>
+        <View style={styles.chipRow}>
+          {(['relax', 'balanced', 'premium'] as const).map(p => {
+            const active = prefs?.house_profile === p;
+            return (
+              <Pressable
+                key={p}
+                testID={`house-profile-${p}`}
+                disabled={busyProfile}
+                onPress={() => onPickProfile(p)}
+                style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent', opacity: busyProfile ? 0.6 : 1 }]}
+              >
+                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>
+                  {t(`onboarding.profile.${p}.title`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Daily time budget */}
+        <SectionTitle text={t('settings.time_budget')} colors={colors} />
+        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
+          {t('settings.time_budget_hint')}
+        </Text>
+        <View style={styles.chipRow}>
+          {[
+            { key: 'short', value: 12 },
+            { key: 'medium', value: 25 },
+            { key: 'long', value: 50 },
+          ].map(opt => {
+            const active = prefs?.daily_time_budget_min === opt.value;
+            return (
+              <Pressable
+                key={opt.key}
+                testID={`time-budget-${opt.key}`}
+                onPress={() => onPickBudget(opt.value)}
+                style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+              >
+                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>
+                  {t(`onboarding.time.option_${opt.key}`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {/* Notifications */}
         <SectionTitle text={t('settings.notifications')} colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center' }]}>
@@ -185,6 +279,16 @@ export default function SettingsScreen() {
           {busyReset ? <ActivityIndicator color={colors.error} /> : <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />}
         </Pressable>
 
+        <Pressable
+          testID="restart-onboarding-btn"
+          onPress={onRestartOnboarding}
+          style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center', opacity: pressed ? 0.7 : 1, marginTop: spacing.sm }]}
+        >
+          <Ionicons name="sparkles-outline" size={20} color={colors.brandPrimary} />
+          <Text style={{ color: colors.onSurface, fontWeight: '600', marginLeft: spacing.md, flex: 1 }}>{t('settings.restart_onboarding')}</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
         {/* About */}
         <SectionTitle text={t('settings.about')} colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
@@ -192,7 +296,7 @@ export default function SettingsScreen() {
           <Text style={{ color: colors.onSurfaceTertiary }}>{Constants.expoConfig?.version ?? '1.0.0'}</Text>
         </View>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, textAlign: 'center', marginTop: spacing.lg }}>
-          HomePM · {i18n.language.toUpperCase()}
+          HomeFlow · {i18n.language.toUpperCase()}
         </Text>
       </ScrollView>
     </View>
@@ -230,4 +334,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700' },
   card: { borderRadius: radius.md, padding: spacing.lg },
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  chipRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  chip: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, minWidth: 90 },
 });

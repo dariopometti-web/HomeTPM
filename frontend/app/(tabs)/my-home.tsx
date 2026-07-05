@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Room, Task, Appliance, translateRoomName } from '@/src/api';
+import { HomeFlow, Room, Task, Appliance, translateRoomName } from '@/src/api';
 
 type Segment = 'rooms' | 'appliances';
 
@@ -41,7 +41,7 @@ export default function MyHomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [r, ts, a] = await Promise.all([HomePM.rooms(), HomePM.tasks(), HomePM.appliances()]);
+      const [r, ts, a] = await Promise.all([HomeFlow.rooms(), HomeFlow.tasks(), HomeFlow.appliances()]);
       setRooms(r); setTasks(ts); setAppliances(a);
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }

@@ -9,8 +9,9 @@ import QRCode from 'react-native-qrcode-svg';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Appliance, Task, Completion, Room, translateRoomName } from '@/src/api';
+import { HomeFlow, Appliance, Task, Completion, Room, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
+import { confirm } from '@/src/utils/confirm';
 
 export default function ApplianceDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,10 +30,10 @@ export default function ApplianceDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [a, ts, rs] = await Promise.all([HomePM.appliance(id), HomePM.tasks({ appliance_id: id }), HomePM.rooms()]);
+      const [a, ts, rs] = await Promise.all([HomeFlow.appliance(id), HomeFlow.tasks({ appliance_id: id }), HomeFlow.rooms()]);
       setAppliance(a); setTasks(ts); setRooms(rs);
       // gather all completions of those tasks
-      const results = await Promise.all(ts.map(t => HomePM.completions(t.id)));
+      const results = await Promise.all(ts.map(t => HomeFlow.completions(t.id)));
       setCompletions(results.flat().sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime()));
     } catch (e) {
       console.log(e);
@@ -41,15 +42,21 @@ export default function ApplianceDetail() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const onDelete = () => {
+  const onDelete = async () => {
     if (!appliance) return;
-    Alert.alert(t('appliance.delete_confirm_title'), t('appliance.delete_confirm_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: async () => {
-        await HomePM.deleteAppliance(appliance.id);
-        router.back();
-      }}
-    ]);
+    const ok = await confirm({
+      title: t('appliance.delete_confirm_title'),
+      message: t('appliance.delete_confirm_body'),
+      confirmText: t('common.delete'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await HomeFlow.deleteAppliance(appliance.id);
+      router.back();
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    }
   };
 
   const openFile = async (dataUri: string | null | undefined) => {
@@ -61,7 +68,7 @@ export default function ApplianceDetail() {
     if (!appliance) return;
     setRegenBusy(true);
     try {
-      const res = await HomePM.regenerateQr(appliance.id);
+      const res = await HomeFlow.regenerateQr(appliance.id);
       setAppliance({ ...appliance, qr_token: res.qr_token });
     } catch (e) {
       Alert.alert(t('common.retry'));
@@ -206,7 +213,7 @@ export default function ApplianceDetail() {
             <View style={[styles.qrBox, { backgroundColor: '#FFFFFF' }]}>
               {appliance.qr_token ? (
                 <QRCode
-                  value={`homepm://appliance/${appliance.qr_token}`}
+                  value={`homeflow://appliance/${appliance.qr_token}`}
                   size={220}
                   backgroundColor="#FFFFFF"
                   color="#111111"
@@ -216,7 +223,7 @@ export default function ApplianceDetail() {
               )}
             </View>
             <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginTop: spacing.sm, textAlign: 'center' }} numberOfLines={1}>
-              {appliance.qr_token ? `homepm://appliance/${appliance.qr_token}` : ''}
+              {appliance.qr_token ? `homeflow://appliance/${appliance.qr_token}` : ''}
             </Text>
             <Pressable
               testID="qr-regen-btn"

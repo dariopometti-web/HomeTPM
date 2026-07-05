@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.homepmpro.yjsasl",
+      "bundleIdentifier": "com.emergent.homeflowpro.yjsasl",
       "infoPlist": {
         "NSCameraUsageDescription": "Take photos of completed tasks and appliances.",
         "NSPhotoLibraryUsageDescription": "Attach photos of completed tasks and appliances."
@@ -22,7 +22,7 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.homepmpro.yjsasl",
+      "package": "com.emergent.homeflowpro.yjsasl",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
@@ -50,7 +50,7 @@
         "expo-notifications",
         {
           "color": "#248A59",
-          "defaultChannel": "homepm-reminders"
+          "defaultChannel": "homeflow-reminders"
         }
       ],
       [

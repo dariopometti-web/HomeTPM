@@ -30,6 +30,8 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="onboarding" options={{ presentation: "card" }} />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="task/[id]" options={{ presentation: "card" }} />
             <Stack.Screen name="new-task" options={{ presentation: "modal" }} />

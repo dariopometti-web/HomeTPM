@@ -1,4 +1,4 @@
-// HomePM local notifications helper.
+// HomeFlow local notifications helper.
 // Schedules multi-tier reminders for a task based on its next_due date and category.
 // Strategy (in hours before the task is due):
 //   - Maintenance:  72h (3d), 24h (1d), 3h  + a "due now" ping at due time
@@ -28,9 +28,9 @@ const CLEANING_TIERS: ReminderTier[] = [
   { hoursBefore: 3, kind: 'ahead' },
 ];
 
-const SCHED_MAP_KEY = 'homepm.notifications.map.v1';
-const ENABLED_KEY = 'homepm.notifications.enabled';
-const PERM_ASKED_KEY = 'homepm.notifications.perm_asked';
+const SCHED_MAP_KEY = 'homeflow.notifications.map.v1';
+const ENABLED_KEY = 'homeflow.notifications.enabled';
+const PERM_ASKED_KEY = 'homeflow.notifications.perm_asked';
 
 // ---------- Foreground display handler ----------
 Notifications.setNotificationHandler({
@@ -79,7 +79,7 @@ export async function setNotificationsEnabled(on: boolean): Promise<void> {
   try { await storage.setItem(ENABLED_KEY, on ? 'true' : 'false'); } catch {}
   if (!on) {
     // Cancel everything we scheduled.
-    await cancelAllHomePMNotifications();
+    await cancelAllHomeFlowNotifications();
   }
 }
 
@@ -109,7 +109,7 @@ export async function ensurePermissions(promptIfUndetermined = true): Promise<{
     }
     if (Platform.OS === 'android' && status === 'granted') {
       try {
-        await Notifications.setNotificationChannelAsync('homepm-reminders', {
+        await Notifications.setNotificationChannelAsync('homeflow-reminders', {
           name: 'Home reminders',
           importance: Notifications.AndroidImportance.HIGH,
           vibrationPattern: [0, 200, 100, 200],
@@ -133,7 +133,7 @@ export async function cancelForTask(taskId: string): Promise<void> {
   await setScheduleMap(map);
 }
 
-export async function cancelAllHomePMNotifications(): Promise<void> {
+export async function cancelAllHomeFlowNotifications(): Promise<void> {
   const map = await getScheduleMap();
   for (const ids of Object.values(map)) {
     for (const id of ids) {
@@ -195,7 +195,7 @@ export async function scheduleForTask(task: Task): Promise<number> {
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
           seconds: secondsFromNow,
-          channelId: Platform.OS === 'android' ? 'homepm-reminders' : undefined,
+          channelId: Platform.OS === 'android' ? 'homeflow-reminders' : undefined,
         } as any,
       });
       ids.push(id);
@@ -226,7 +226,7 @@ export async function syncSchedule(tasks: Task[]): Promise<{ scheduled: number; 
   if (!perm.granted) return { scheduled: 0, skipped: tasks.length };
 
   // Cancel & wipe existing schedule to avoid orphan reminders after deletions.
-  await cancelAllHomePMNotifications();
+  await cancelAllHomeFlowNotifications();
   let scheduled = 0;
   let skipped = 0;
   for (const t of tasks) {

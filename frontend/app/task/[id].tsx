@@ -9,9 +9,10 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Task, Completion, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
+import { HomeFlow, Task, Appliance, Completion, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
 import { cancelForTask, scheduleForTask } from '@/src/notifications';
 import { pickCompletionPhoto } from '@/src/utils/photo';
+import { confirm } from '@/src/utils/confirm';
 import { Image } from 'expo-image';
 
 export default function TaskDetail() {
@@ -32,11 +33,14 @@ export default function TaskDetail() {
   const [startedAt] = useState<number>(Date.now());
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [mode, setMode] = useState<'manual' | 'robot'>('manual');
+  const [robots, setRobots] = useState<Appliance[]>([]);
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [t, c] = await Promise.all([HomePM.task(id), HomePM.completions(id)]);
+    const [t, c, apps] = await Promise.all([HomeFlow.task(id), HomeFlow.completions(id), HomeFlow.appliances()]);
     setTask(t); setCompletions(c);
+    setRobots(apps.filter(a => a.category_key === 'robot_vacuum'));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -54,8 +58,35 @@ export default function TaskDetail() {
   const canComplete = mandatoryIds.every(id => checked.has(id));
   const progress = task && task.checklist.length > 0 ? checked.size / task.checklist.length : 0;
 
+  // Robot mode is offered when the task key is a floor-cleaning preset AND the
+  // user has at least one robot vacuum on their appliances list.
+  const ROBOT_TASK_KEYS = new Set(['vacuum_living_room', 'mop_floors', 'vacuum_floor']);
+  const supportsRobotMode = !!task?.key && ROBOT_TASK_KEYS.has(task.key) && robots.length > 0;
+
+  const ROBOT_CHECKLIST: { id: string; labelKey: string; mandatory: boolean }[] = [
+    { id: 'robot:lift_chairs', labelKey: 'tasks.robot_checklist.lift_chairs', mandatory: true },
+    { id: 'robot:clear_floor', labelKey: 'tasks.robot_checklist.clear_floor', mandatory: true },
+    { id: 'robot:clear_cables', labelKey: 'tasks.robot_checklist.clear_cables', mandatory: true },
+    { id: 'robot:start_robot', labelKey: 'tasks.robot_checklist.start_robot', mandatory: true },
+    { id: 'robot:spot_clean', labelKey: 'tasks.robot_checklist.spot_clean', mandatory: false },
+    { id: 'robot:check_robot', labelKey: 'tasks.robot_checklist.check_robot', mandatory: false },
+  ];
+
+  const activeChecklist = supportsRobotMode && mode === 'robot'
+    ? ROBOT_CHECKLIST.map(r => ({ id: r.id, label: t(r.labelKey), mandatory: r.mandatory, key: r.id }))
+    : task?.checklist || [];
+
+  const activeMandatoryIds = activeChecklist.filter(c => c.mandatory).map(c => c.id);
+  const activeCanComplete = activeMandatoryIds.every(id => checked.has(id));
+  const activeProgress = activeChecklist.length > 0 ? checked.size / activeChecklist.length : 0;
+
+  // Reset checked when switching mode (different item ids).
+  useEffect(() => {
+    setChecked(new Set());
+  }, [mode, task?.id]);
+
   const onComplete = async () => {
-    if (!task || !canComplete) {
+    if (!task || !activeCanComplete) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       return;
     }
@@ -63,16 +94,17 @@ export default function TaskDetail() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try {
       const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
-      await HomePM.complete({
+      await HomeFlow.complete({
         task_id: task.id,
         time_spent_min: minutes,
         notes: notes || undefined,
         photo_base64: photo || undefined,
         completed_steps: Array.from(checked),
+        mode: supportsRobotMode ? mode : undefined,
       });
       // Reschedule notifications on the new next_due — best effort.
       try {
-        const fresh = await HomePM.task(task.id);
+        const fresh = await HomeFlow.task(task.id);
         await scheduleForTask(fresh);
       } catch {}
       router.back();
@@ -96,7 +128,7 @@ export default function TaskDetail() {
     setTipsLoading(true);
     setTipsError(null);
     try {
-      const data = await HomePM.aiTips({ task_id: task.id });
+      const data = await HomeFlow.aiTips({ task_id: task.id });
       setTips(data);
     } catch (e: any) {
       const detail = String(e?.response?.data?.detail || '').toLowerCase();
@@ -111,16 +143,22 @@ export default function TaskDetail() {
     } finally { setTipsLoading(false); }
   };
 
-  const onDelete = () => {
+  const onDelete = async () => {
     if (!task) return;
-    Alert.alert(t('tasks.delete_confirm_title'), t('tasks.delete_confirm_body'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: async () => {
-        try { await cancelForTask(task.id); } catch {}
-        await HomePM.deleteTask(task.id);
-        router.back();
-      } },
-    ]);
+    const ok = await confirm({
+      title: t('tasks.delete_confirm_title'),
+      message: t('tasks.delete_confirm_body'),
+      confirmText: t('common.delete'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try { await cancelForTask(task.id); } catch {}
+    try {
+      await HomeFlow.deleteTask(task.id);
+      router.back();
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    }
   };
 
   if (!task) {
@@ -149,20 +187,54 @@ export default function TaskDetail() {
           {localizedFrequencyLabel(task.recurrence, task.frequency_label)} · {task.estimated_duration_min} min · {t(`tasks.difficulty_${task.difficulty}`)}
         </Text>
 
+        {/* Mode selector — visible only if the task supports robot mode and a robot is present */}
+        {supportsRobotMode && (
+          <View style={{ marginTop: spacing.xl }}>
+            <Text style={[styles.section, { color: colors.onSurface, marginTop: 0 }]}>
+              {t('tasks.mode_selector_title')}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginBottom: spacing.md }}>
+              {t('tasks.mode_helper', { appliance: robots[0]?.name || t('appliance.categories.robot_vacuum') })}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {(['manual', 'robot'] as const).map(m => {
+                const active = mode === m;
+                return (
+                  <Pressable
+                    key={m}
+                    testID={`mode-${m}`}
+                    onPress={() => { Haptics.selectionAsync(); setMode(m); }}
+                    style={[styles.modeChip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                  >
+                    <Ionicons
+                      name={m === 'robot' ? 'hardware-chip-outline' : 'hand-left-outline'}
+                      size={16}
+                      color={active ? colors.onBrandPrimary : colors.onSurface}
+                    />
+                    <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>
+                      {t(m === 'robot' ? 'tasks.mode_robot' : 'tasks.mode_manual')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
         {/* Progress */}
         <View style={{ marginTop: spacing.xl }}>
           <View style={[styles.progressBar, { backgroundColor: colors.surfaceTertiary }]}>
-            <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%`, backgroundColor: colors.brandPrimary }]} />
+            <View style={[styles.progressFill, { width: `${Math.round(activeProgress * 100)}%`, backgroundColor: colors.brandPrimary }]} />
           </View>
           <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.sm, fontSize: 12 }}>
-            {t('tasks.steps_progress', { done: checked.size, total: task.checklist.length })}
+            {t('tasks.steps_progress', { done: checked.size, total: activeChecklist.length })}
           </Text>
         </View>
 
         {/* Checklist */}
         <Text style={[styles.section, { color: colors.onSurface }]}>{t('tasks.checklist')}</Text>
-        {task.checklist.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>{t('tasks.no_checklist')}</Text>}
-        {task.checklist.map(item => {
+        {activeChecklist.length === 0 && <Text style={{ color: colors.onSurfaceTertiary }}>{t('tasks.no_checklist')}</Text>}
+        {activeChecklist.map(item => {
           const isOn = checked.has(item.id);
           return (
             <Pressable
@@ -175,7 +247,7 @@ export default function TaskDetail() {
                 {isOn && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
               </View>
               <Text style={[styles.checkLabel, { color: colors.onSurface, textDecorationLine: isOn ? 'line-through' : 'none', opacity: isOn ? 0.6 : 1 }]}>
-                {translateChecklistLabel(task.key, item)}
+                {(item as any).label ? (item as any).label : translateChecklistLabel(task.key, item as any)}
               </Text>
               {!item.mandatory && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>{t('common.optional')}</Text>}
             </Pressable>
@@ -296,6 +368,14 @@ export default function TaskDetail() {
             <Ionicons name="checkmark-circle" size={18} color={colors.brandPrimary} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{new Date(c.completed_at).toLocaleString()}</Text>
+              {!!c.mode && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                  <Ionicons name={c.mode === 'robot' ? 'hardware-chip-outline' : 'hand-left-outline'} size={12} color={colors.brandPrimary} />
+                  <Text style={{ color: colors.brandPrimary, fontSize: 11, fontWeight: '600' }}>
+                    {c.mode === 'robot' ? t('tasks.history_mode_robot') : t('tasks.history_mode_manual')}
+                  </Text>
+                </View>
+              )}
               {!!c.time_spent_min && <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('insights.minutes_short', { n: c.time_spent_min })}</Text>}
               {!!c.notes && <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4 }}>{c.notes}</Text>}
               {!!c.photo_base64 && (
@@ -312,24 +392,24 @@ export default function TaskDetail() {
       <BlurView intensity={dark ? 40 : 60} tint={dark ? 'dark' : 'light'} style={[styles.ctaWrap, { paddingBottom: spacing.md + insets.bottom }]}>
         <Pressable
           testID="complete-btn"
-          disabled={!canComplete || saving}
+          disabled={!activeCanComplete || saving}
           onPress={onComplete}
           style={({ pressed }) => [
             styles.cta,
             {
-              backgroundColor: canComplete ? colors.brandPrimary : colors.surfaceTertiary,
+              backgroundColor: activeCanComplete ? colors.brandPrimary : colors.surfaceTertiary,
               opacity: pressed ? 0.9 : 1,
             },
           ]}
         >
           {saving ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
             <>
-              <Ionicons name="checkmark-done" size={20} color={canComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary} />
-              <Text style={{ color: canComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary, fontWeight: '700', fontSize: 16 }}>
-                {canComplete
+              <Ionicons name="checkmark-done" size={20} color={activeCanComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary} />
+              <Text style={{ color: activeCanComplete ? colors.onBrandPrimary : colors.onSurfaceTertiary, fontWeight: '700', fontSize: 16 }}>
+                {activeCanComplete
                   ? t('tasks.complete_task')
                   : (() => {
-                      const n = mandatoryIds.filter(m => !checked.has(m)).length;
+                      const n = activeMandatoryIds.filter(m => !checked.has(m)).length;
                       return n === 1 ? t('tasks.steps_left_one', { count: n }) : t('tasks.steps_left_other', { count: n });
                     })()}
               </Text>
@@ -376,6 +456,7 @@ const styles = StyleSheet.create({
   photoPreview: { height: 200, borderRadius: radius.md, overflow: 'hidden' },
   photoRemove: { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   historyPhoto: { marginTop: spacing.sm, height: 120, borderRadius: radius.sm, overflow: 'hidden' },
+  modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 1, flex: 1, justifyContent: 'center' },
   historyRow: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
   ctaWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(120,120,120,0.2)' },
   cta: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: radius.md },

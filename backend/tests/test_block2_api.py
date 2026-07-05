@@ -1,4 +1,4 @@
-"""HomePM Block 2: Appliance QR, Timeline, Apply suggestions, PATCH filenames, route ordering."""
+"""HomeFlow Block 2: Appliance QR, Timeline, Apply suggestions, PATCH filenames, route ordering."""
 import os
 import pytest
 import requests

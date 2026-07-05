@@ -19,7 +19,7 @@ db = client[os.environ['DB_NAME']]
 
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
 
-app = FastAPI(title="HomePM API")
+app = FastAPI(title="HomeFlow API")
 api_router = APIRouter(prefix="/api")
 
 
@@ -185,6 +185,7 @@ class Completion(BaseModel):
     notes: Optional[str] = None
     photo_base64: Optional[str] = None
     completed_steps: List[str] = []
+    mode: Optional[Literal["manual", "robot"]] = None  # for tasks with robot alternative
 
 
 class CompletionCreate(BaseModel):
@@ -193,6 +194,35 @@ class CompletionCreate(BaseModel):
     notes: Optional[str] = None
     photo_base64: Optional[str] = None
     completed_steps: List[str] = []
+    mode: Optional[Literal["manual", "robot"]] = None
+
+
+# ---------- Preferences (single-user, single row in "preferences" collection) ----------
+HouseProfile = Literal["relax", "balanced", "premium"]
+
+
+class Preferences(BaseModel):
+    house_profile: HouseProfile = "balanced"
+    daily_time_budget_min: int = 20   # 10, 20, 45 typical presets, but free-form
+    onboarding_completed: bool = False
+    updated_at: datetime = Field(default_factory=now_utc)
+
+
+class PreferencesUpdate(BaseModel):
+    house_profile: Optional[HouseProfile] = None
+    daily_time_budget_min: Optional[int] = None
+    onboarding_completed: Optional[bool] = None
+
+
+# Onboarding payload — client sends this after the wizard to bootstrap the account.
+class OnboardingApply(BaseModel):
+    house_profile: HouseProfile = "balanced"
+    daily_time_budget_min: int = 20
+    household_size: int = 1
+    has_pets: bool = False
+    room_keys: List[str] = []          # subset of DEFAULT_ROOMS keys
+    appliance_keys: List[str] = []     # subset of PRESET_MAINTENANCE keys (category_key)
+    language: Optional[str] = None
 
 
 # ---------- Helpers ----------
@@ -465,7 +495,7 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
 # ---------- Endpoints ----------
 @api_router.get("/")
 async def root():
-    return {"message": "HomePM API"}
+    return {"message": "HomeFlow API"}
 
 
 # Rooms
@@ -722,6 +752,22 @@ async def dashboard():
 # ---------- Home Health Score v2 ----------
 # Weights: cleaning 40 · maintenance 40 · consistency 20
 async def compute_health_score() -> Dict[str, Any]:
+    """Motivating health score (v3).
+
+    Design goals (per product spec — June 2026):
+    - Small wins ⇒ visible score increase (completing 1–2 tasks moves the needle).
+    - Slow decay ⇒ skipping a day or two barely dents the score.
+    - Never goes below a positive floor (min 30) so the "home is dead" feeling is impossible.
+    - Streak bonus is linear, not step-wise.
+    - Maintenance sub-score is neutral (weight 0) when no appliances exist yet.
+
+    The base metric is a weighted average of:
+        cleaning    (dynamic 45-55%)
+        maintenance (dynamic 25-40% if any, 0% otherwise)
+        consistency (20-25%)
+    Weights are rebalanced when a section is missing so we never bake in a
+    "you have no appliances" penalty that the user can't easily fix.
+    """
     tasks = await db.tasks.find({}, {"_id": 0}).to_list(2000)
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -729,53 +775,55 @@ async def compute_health_score() -> Dict[str, Any]:
     cleaning = [t for t in tasks if t.get("category", "cleaning") == "cleaning"]
     maintenance = [t for t in tasks if t.get("category") == "maintenance"]
 
+    # ---- Grace curve for overdue days ------------------------------------
+    # 0–1 days   -> penalty 0 (grace period, motivational)
+    # 2–4 days   -> penalty 1..3 (mild)
+    # 5–7 days   -> penalty 4..7 (noticeable but recoverable)
+    # 8+ days    -> saturates at 12 per task
+    def overdue_penalty(days: int) -> float:
+        if days <= 1:
+            return 0.0
+        if days <= 4:
+            return (days - 1) * 1.0            # 1, 2, 3
+        if days <= 7:
+            return 3.0 + (days - 4) * 1.3      # 4.3, 5.6, 6.9
+        return min(12.0, 7.0 + (days - 7) * 0.7)
+
     def sub_score(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         if not items:
-            # Different semantics per category: handled by caller
-            return {"score": 100, "overdue": 0, "count": 0}
-        overdue_total_days = 0
+            return {"score": 100, "overdue": 0, "count": 0, "penalty": 0.0}
+        total_penalty = 0.0
         overdue_count = 0
         for t in items:
             nd = parse_dt(t.get("next_due"))
             if nd and nd < today_start:
                 days = (today_start - nd).days
-                overdue_total_days += min(days, 30)  # cap penalty per task
+                total_penalty += overdue_penalty(days)
                 overdue_count += 1
-        # Penalty scales with total overdue-days relative to items count.
-        # Perfect = 100. Every overdue-day averages 3 points, capped.
-        penalty = min(100, (overdue_total_days / max(1, len(items))) * 8 + overdue_count * 3)
-        return {"score": int(max(0, 100 - penalty)), "overdue": overdue_count, "count": len(items)}
+        # Normalise per task so many tasks don't create disproportionate pain.
+        avg_penalty = total_penalty / max(1, len(items))
+        raw = 100 - avg_penalty * 3.0  # tuned so ~2 tasks 5d overdue ≈ 82
+        # Floor at 40 per sub-section — no single area collapses to zero.
+        return {"score": int(max(40, min(100, round(raw)))), "overdue": overdue_count, "count": len(items), "penalty": avg_penalty}
 
     cleaning_stats = sub_score(cleaning)
-    if maintenance:
+    maintenance_defined = len(maintenance) > 0
+    if maintenance_defined:
         maintenance_stats = sub_score(maintenance)
-        maintenance_defined = True
     else:
-        # No maintenance yet → treat as neutral 60 (encourages adding appliances)
-        maintenance_stats = {"score": 60, "overdue": 0, "count": 0}
-        maintenance_defined = False
+        # Neutral value that will be excluded from the weighted average via w=0.
+        maintenance_stats = {"score": 100, "overdue": 0, "count": 0, "penalty": 0.0}
 
-    # Consistency: last 30 days — completions ratio vs scheduled cadence expectation
-    completions = await db.completions.find({"completed_at": {"$gte": now - timedelta(days=30)}}, {"_id": 0}).to_list(2000)
-    # Expectation: for each task, expected completions in 30d = 30 / avg_interval_days
-    expected = 0.0
-    for t in tasks:
-        rule = t.get("recurrence", {})
-        f = rule.get("frequency", "weekly")
-        it = max(1, int(rule.get("interval", 1)))
-        avg_days = {"daily": 1, "custom_days": it, "weekly": 7 * it, "monthly": 30 * it, "yearly": 365 * it}.get(f, 7 * it)
-        expected += 30.0 / avg_days
-    if expected <= 0:
-        consistency_score = 100
-    else:
-        ratio = min(1.0, len(completions) / expected)
-        consistency_score = int(round(ratio * 100))
+    # ---- Consistency ------------------------------------------------------
+    completions_30d = await db.completions.find({"completed_at": {"$gte": now - timedelta(days=30)}}, {"_id": 0}).to_list(4000)
+    completions_7d = [c for c in completions_30d if (parse_dt(c.get("completed_at")) or now) >= now - timedelta(days=7)]
 
-    # Streak calculation (consecutive days with at least one completion, ending today or yesterday)
+    # Streak (consecutive days with ≥1 completion, ending today or yesterday).
     day_set = set()
-    for c in completions:
+    for c in completions_30d:
         dt = parse_dt(c.get("completed_at"))
-        if dt: day_set.add(dt.date())
+        if dt:
+            day_set.add(dt.date())
     streak = 0
     cursor = today_start.date()
     if cursor not in day_set:
@@ -784,32 +832,62 @@ async def compute_health_score() -> Dict[str, Any]:
         streak += 1
         cursor -= timedelta(days=1)
 
-    weighted = round(cleaning_stats["score"] * 0.4 + maintenance_stats["score"] * 0.4 + consistency_score * 0.2)
+    # Motivating baseline: any activity in the last 7 days already earns 55.
+    # Then each completed day in the last 7 adds ~4 points, capped at 100.
+    days_active_7 = len({(parse_dt(c.get("completed_at")) or now).date() for c in completions_7d})
+    completions_7d_count = len(completions_7d)
 
-    # Reasons (i18n keys → resolved on client)
+    if completions_7d_count == 0 and streak == 0:
+        # First-run / long inactive: soft baseline so the score isn't demotivating.
+        consistency_score = 55
+    else:
+        base = 55 + days_active_7 * 5           # 60..90
+        streak_bonus = min(15, streak * 1.5)    # linear, cap 15
+        volume_bonus = min(10, completions_7d_count * 1.5)
+        consistency_score = int(max(40, min(100, round(base + streak_bonus + volume_bonus))))
+
+    # ---- Dynamic weights --------------------------------------------------
+    # If no maintenance defined: cleaning 60%, consistency 40%.
+    # Else: cleaning 50%, maintenance 30%, consistency 20%.
+    if maintenance_defined:
+        w = {"cleaning": 50, "maintenance": 30, "consistency": 20}
+    else:
+        w = {"cleaning": 60, "maintenance": 0, "consistency": 40}
+
+    weighted = (
+        cleaning_stats["score"] * w["cleaning"]
+        + maintenance_stats["score"] * w["maintenance"]
+        + consistency_score * w["consistency"]
+    ) / 100.0
+
+    # Global floor: the home is never below 30.
+    final_score = int(max(30, min(100, round(weighted))))
+
+    # ---- Reasons & tips ---------------------------------------------------
     reasons_down: List[Dict[str, Any]] = []
     reasons_up: List[Dict[str, Any]] = []
     tips: List[str] = []
 
-    if cleaning_stats["overdue"] == 0 and cleaning_stats["count"] > 0:
+    if cleaning_stats["count"] == 0:
+        pass
+    elif cleaning_stats["overdue"] == 0:
         reasons_up.append({"key": "cleaning_good"})
     elif cleaning_stats["overdue"] >= 3:
         reasons_down.append({"key": "cleaning_many_overdue"})
-    elif cleaning_stats["overdue"] > 0:
+    else:
         reasons_down.append({"key": "cleaning_some_overdue", "n": cleaning_stats["overdue"]})
 
     if not maintenance_defined:
-        reasons_down.append({"key": "maintenance_none"})
+        # Not a penalty anymore — it's a nudge.
         tips.append("add_appliance")
     elif maintenance_stats["overdue"] == 0:
         reasons_up.append({"key": "maintenance_good"})
     else:
         reasons_down.append({"key": "maintenance_some_overdue", "n": maintenance_stats["overdue"]})
 
-    if consistency_score >= 70:
+    if consistency_score >= 75:
         reasons_up.append({"key": "consistency_good"})
-    else:
-        reasons_down.append({"key": "consistency_low"})
+    elif completions_7d_count == 0:
         tips.append("keep_streak")
 
     if streak > 0:
@@ -819,12 +897,12 @@ async def compute_health_score() -> Dict[str, Any]:
         tips.append("clear_overdue")
 
     return {
-        "score": int(max(0, min(100, weighted))),
-        "weights": {"cleaning": 40, "maintenance": 40, "consistency": 20},
+        "score": final_score,
+        "weights": w,
         "breakdown": {
             "cleaning": {"score": cleaning_stats["score"], "overdue": cleaning_stats["overdue"], "count": cleaning_stats["count"]},
             "maintenance": {"score": maintenance_stats["score"], "overdue": maintenance_stats["overdue"], "count": maintenance_stats["count"], "defined": maintenance_defined},
-            "consistency": {"score": consistency_score, "streak": streak, "completions_30d": len(completions), "expected_30d": round(expected, 1)},
+            "consistency": {"score": consistency_score, "streak": streak, "completions_30d": len(completions_30d), "completions_7d": completions_7d_count, "days_active_7": days_active_7},
         },
         "reasons_up": reasons_up,
         "reasons_down": reasons_down,
@@ -879,6 +957,275 @@ async def stats():
     }
 
 
+# ---------- Preferences (single-user MVP) ----------
+PREFS_ID = "singleton"
+
+
+def _prefs_defaults() -> Dict[str, Any]:
+    return Preferences().model_dump()
+
+
+async def get_prefs() -> Dict[str, Any]:
+    doc = await db.preferences.find_one({"id": PREFS_ID}, {"_id": 0})
+    if not doc:
+        doc = _prefs_defaults()
+        doc["id"] = PREFS_ID
+        await db.preferences.insert_one(doc)
+    # Ensure defaults are present for older docs.
+    for k, v in _prefs_defaults().items():
+        doc.setdefault(k, v)
+    return doc
+
+
+def _serialize_prefs(d: Dict[str, Any]) -> Dict[str, Any]:
+    d = strip_id(dict(d))
+    if isinstance(d.get("updated_at"), datetime):
+        d["updated_at"] = iso(d["updated_at"])
+    d.pop("id", None)
+    return d
+
+
+# House-profile → recurrence multiplier applied when we (re)generate frequencies.
+#   relax    = do things less often (×1.5)
+#   balanced = as-designed (×1.0)
+#   premium  = do things more often (×0.7)
+HOUSE_PROFILE_MULTIPLIER: Dict[str, float] = {
+    "relax": 1.5,
+    "balanced": 1.0,
+    "premium": 0.7,
+}
+
+
+def scaled_recurrence(base: Dict[str, Any], profile: str) -> Dict[str, Any]:
+    mult = HOUSE_PROFILE_MULTIPLIER.get(profile, 1.0)
+    interval = max(1, int(round(base.get("interval", 1) * mult)))
+    return {"frequency": base.get("frequency", "weekly"), "interval": interval}
+
+
+@api_router.get("/preferences")
+async def read_preferences():
+    return _serialize_prefs(await get_prefs())
+
+
+@api_router.put("/preferences")
+async def update_preferences(payload: PreferencesUpdate):
+    current = await get_prefs()
+    update = payload.model_dump(exclude_unset=True)
+    if not update:
+        return _serialize_prefs(current)
+    update["updated_at"] = now_utc()
+    await db.preferences.update_one({"id": PREFS_ID}, {"$set": update}, upsert=True)
+    current.update(update)
+    return _serialize_prefs(current)
+
+
+# ---------- Onboarding ----------
+# Preset room/appliance keys are those used in DEFAULT_ROOMS and MAINTENANCE_SUGGESTIONS.
+DEFAULT_ROOMS_BY_KEY = {r["key"]: r for r in DEFAULT_ROOMS}
+
+
+def _distribute_next_due(tasks_with_duration: List[Dict[str, Any]], daily_budget_min: int) -> List[int]:
+    """Greedy schedule that spreads offset_days so no single day exceeds the budget.
+
+    Returns a list of offset-days (integer >= 0) parallel to the input.
+    Simple, deterministic, avoids ballooning "day 0" with everything at once.
+    """
+    days_load: Dict[int, int] = {}
+    offsets: List[int] = []
+    max_day = 14  # spread across 2 weeks max
+    for idx, t in enumerate(tasks_with_duration):
+        dur = max(1, int(t.get("estimated_duration_min", 15)))
+        # Search from day 0 for the first day that fits the daily budget.
+        chosen = 0
+        for d in range(max_day):
+            if days_load.get(d, 0) + dur <= max(daily_budget_min, dur):
+                chosen = d
+                break
+            chosen = d
+        days_load[chosen] = days_load.get(chosen, 0) + dur
+        offsets.append(chosen)
+    return offsets
+
+
+@api_router.post("/onboarding/apply")
+async def onboarding_apply(payload: OnboardingApply):
+    """Wipe-and-rebuild the home from the wizard answers.
+
+    We intentionally destroy previously seeded demo data because the wizard is
+    designed to run as the very first user action and we want a clean, coherent
+    starting state that matches the user's answers.
+    """
+    # 1. Wipe existing content (but preserve completions history if any).
+    await db.tasks.delete_many({})
+    await db.appliances.delete_many({})
+    await db.rooms.delete_many({})
+
+    # 2. Persist preferences.
+    await db.preferences.update_one(
+        {"id": PREFS_ID},
+        {"$set": {
+            "id": PREFS_ID,
+            "house_profile": payload.house_profile,
+            "daily_time_budget_min": max(5, int(payload.daily_time_budget_min)),
+            "onboarding_completed": True,
+            "updated_at": now_utc(),
+            "household_size": max(1, int(payload.household_size)),
+            "has_pets": bool(payload.has_pets),
+        }},
+        upsert=True,
+    )
+
+    # 3. Create rooms (only those the user picked, always keep at least kitchen).
+    picked_keys = list(dict.fromkeys(payload.room_keys)) if payload.room_keys else ["kitchen", "bathroom", "bedroom", "living_room"]
+    if "kitchen" not in picked_keys:
+        picked_keys.insert(0, "kitchen")
+    rooms_by_key: Dict[str, str] = {}
+    for k in picked_keys:
+        seed = DEFAULT_ROOMS_BY_KEY.get(k)
+        if not seed:
+            continue
+        room = Room(name=seed["name"], key=seed["key"], icon=seed["icon"], color=seed["color"])
+        await db.rooms.insert_one(room.model_dump())
+        rooms_by_key[k] = room.id
+
+    # 4. Create cleaning tasks from DEFAULT_TASKS (with profile-scaled recurrence).
+    daily_budget = max(5, int(payload.daily_time_budget_min))
+    profile = payload.house_profile
+
+    # Filter default tasks by rooms actually present, and bump duration by household size.
+    hh_bump = 1.0 + 0.15 * max(0, payload.household_size - 1)  # 1 → 1.0; 3 → 1.30; 5 → 1.60
+    if payload.has_pets:
+        hh_bump += 0.10
+
+    filtered_tasks: List[Dict[str, Any]] = []
+    for t in DEFAULT_TASKS:
+        room_key = None
+        # Reverse map "Living Room" → living_room, "Kitchen" → kitchen …
+        for rk, seed in DEFAULT_ROOMS_BY_KEY.items():
+            if seed["name"] == t.get("room"):
+                room_key = rk
+                break
+        if room_key and room_key not in rooms_by_key:
+            continue
+        clone = dict(t)
+        clone["_room_key"] = room_key
+        clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
+        clone["recurrence"] = scaled_recurrence(clone.get("recurrence", {}), profile)
+        filtered_tasks.append(clone)
+
+    offsets = _distribute_next_due(filtered_tasks, daily_budget)
+    today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
+    for i, t in enumerate(filtered_tasks):
+        room_id = rooms_by_key.get(t.get("_room_key")) if t.get("_room_key") else None
+        checklist = [ChecklistItem(**c) for c in t.get("checklist", [])]
+        task = Task(
+            key=t.get("key"),
+            name=t["name"],
+            room_id=room_id,
+            category=t.get("category", "cleaning"),
+            icon=t.get("icon", "sparkles-outline"),
+            frequency_label=t.get("frequency_label", "Weekly"),
+            recurrence=RecurrenceRule(**t["recurrence"]),
+            estimated_duration_min=t["estimated_duration_min"],
+            difficulty=t.get("difficulty", "easy"),
+            products=t.get("products", []),
+            tools=t.get("tools", []),
+            safety_tips=t.get("safety_tips", []),
+            checklist=checklist,
+            next_due=today + timedelta(days=offsets[i]),
+        )
+        await db.tasks.insert_one(task.model_dump())
+
+    # 5. Create appliances the user selected, then auto-attach maintenance suggestions
+    #    (all of them by default — the user can trim later).
+    for cat_key in payload.appliance_keys or []:
+        # Guess a default name from category and a default room.
+        room_id = None
+        # Sensible room defaults per appliance type.
+        default_room_key = {
+            "washer": "laundry", "dryer": "laundry", "fridge": "kitchen", "oven": "kitchen",
+            "dishwasher": "kitchen", "coffee": "kitchen", "robot_vacuum": "living_room",
+            "ac": "living_room", "tv": "living_room", "boiler": "laundry",
+        }.get(cat_key)
+        if default_room_key and default_room_key in rooms_by_key:
+            room_id = rooms_by_key[default_room_key]
+        appliance = Appliance(name=cat_key.replace("_", " ").title(), category_key=cat_key, room_id=room_id)
+        await db.appliances.insert_one(appliance.model_dump())
+        # Attach maintenance tasks (all suggestions, profile-scaled)
+        for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
+            recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
+            checklist_items = [ChecklistItem(label=str(x), mandatory=True) for x in s.get("checklist", [])]
+            offset_days = 3 + (hash(s["name_key"]) % 7)  # spread across the first week+
+            task = Task(
+                key=f"maintenance.{s['name_key']}",
+                name=s["default_name"],
+                room_id=room_id,
+                appliance_id=appliance.id,
+                category="maintenance",
+                icon="cog-outline",
+                frequency_label=f"{recurrence['frequency']} x{recurrence['interval']}",
+                recurrence=RecurrenceRule(**recurrence),
+                estimated_duration_min=int(s.get("duration", 15)),
+                difficulty=s.get("difficulty", "easy"),
+                checklist=checklist_items,
+                next_due=today + timedelta(days=offset_days),
+            )
+            await db.tasks.insert_one(task.model_dump())
+
+    # 6. Return final snapshot for the client.
+    prefs = await get_prefs()
+    return {
+        "ok": True,
+        "preferences": _serialize_prefs(prefs),
+        "rooms": [serialize_room(d) for d in await db.rooms.find({}, {"_id": 0}).to_list(500)],
+        "tasks_count": await db.tasks.count_documents({}),
+        "appliances_count": await db.appliances.count_documents({}),
+    }
+
+
+@api_router.post("/onboarding/skip")
+async def onboarding_skip():
+    """Marks onboarding as done without touching the seeded demo content.
+    The client can use this from a 'Skip for now' button in the wizard."""
+    await db.preferences.update_one(
+        {"id": PREFS_ID},
+        {"$set": {"id": PREFS_ID, "onboarding_completed": True, "updated_at": now_utc()}},
+        upsert=True,
+    )
+    return {"ok": True}
+
+
+@api_router.post("/preferences/rescale-recurrence")
+async def rescale_recurrence(payload: PreferencesUpdate):
+    """Applies the new house profile to all *auto-generated* task recurrences.
+    A task is considered auto-generated iff its `key` is not null and it has never been
+    manually edited (heuristic: locked flag would be needed for full precision — MVP).
+    """
+    if not payload.house_profile:
+        raise HTTPException(status_code=400, detail="house_profile is required")
+    new_profile = payload.house_profile
+    prev = await get_prefs()
+    prev_profile = prev.get("house_profile", "balanced")
+    if prev_profile == new_profile:
+        # Nothing to rescale, just persist.
+        await db.preferences.update_one({"id": PREFS_ID}, {"$set": {"house_profile": new_profile, "updated_at": now_utc()}}, upsert=True)
+        return {"ok": True, "changed": 0}
+
+    prev_mult = HOUSE_PROFILE_MULTIPLIER.get(prev_profile, 1.0)
+    new_mult = HOUSE_PROFILE_MULTIPLIER.get(new_profile, 1.0)
+    factor = new_mult / prev_mult if prev_mult else 1.0
+    changed = 0
+    async for t in db.tasks.find({"key": {"$ne": None}}, {"_id": 0}):
+        rule = t.get("recurrence") or {}
+        interval = max(1, int(rule.get("interval", 1)))
+        new_interval = max(1, int(round(interval * factor)))
+        if new_interval != interval:
+            await db.tasks.update_one({"id": t["id"]}, {"$set": {"recurrence.interval": new_interval}})
+            changed += 1
+    await db.preferences.update_one({"id": PREFS_ID}, {"$set": {"house_profile": new_profile, "updated_at": now_utc()}}, upsert=True)
+    return {"ok": True, "changed": changed}
+
+
 # AI Assistant
 class AiTipsRequest(BaseModel):
     task_id: Optional[str] = None
@@ -905,7 +1252,7 @@ async def ai_tips(payload: AiTipsRequest):
     lang_name = LANG_NAMES.get((payload.language or "en").lower(), "English")
 
     system = (
-        f"You are HomePM, an expert home maintenance assistant. Reply in {lang_name}. "
+        f"You are HomeFlow, an expert home maintenance assistant. Reply in {lang_name}. "
         "Give concise, practical, professional advice. "
         "Return JSON with keys: detergent, equipment, estimated_time, tips (array of short strings), mistakes (array of short strings). "
         "Keep each string under 100 characters. Do not include markdown fences."
@@ -919,7 +1266,7 @@ async def ai_tips(payload: AiTipsRequest):
         from emergentintegrations.llm.chat import LlmChat, UserMessage
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
-            session_id=f"homepm-{uuid.uuid4()}",
+            session_id=f"homeflow-{uuid.uuid4()}",
             system_message=system,
         ).with_model("anthropic", "claude-sonnet-4-5-20250929")
         response = await chat.send_message(UserMessage(text=user_text))

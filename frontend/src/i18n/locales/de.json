@@ -221,9 +221,9 @@
     "pick_camera": "Foto aufnehmen",
     "pick_library": "Aus Bibliothek wählen",
     "camera_denied_title": "Kamera nicht verfügbar",
-    "camera_denied_body": "HomePM benötigt Kamerazugriff. Aktiviere ihn in den Systemeinstellungen.",
+    "camera_denied_body": "HomeFlow benötigt Kamerazugriff. Aktiviere ihn in den Systemeinstellungen.",
     "library_denied_title": "Fotos nicht verfügbar",
-    "library_denied_body": "HomePM benötigt Zugriff auf deine Fotos. Aktiviere ihn in den Systemeinstellungen.",
+    "library_denied_body": "HomeFlow benötigt Zugriff auf deine Fotos. Aktiviere ihn in den Systemeinstellungen.",
     "open_settings": "Einstellungen öffnen"
   },
   "notifications": {

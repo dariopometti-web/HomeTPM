@@ -4,7 +4,7 @@ import { storage } from '@/src/utils/storage';
 import { lightColors, darkColors, ThemeColors } from '@/src/theme';
 
 export type ThemePref = 'system' | 'light' | 'dark';
-const THEME_KEY = 'homepm.theme';
+const THEME_KEY = 'homeflow.theme';
 
 type Ctx = {
   colors: ThemeColors;

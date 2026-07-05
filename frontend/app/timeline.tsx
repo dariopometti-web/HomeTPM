@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, TimelineEntry, translateTaskName } from '@/src/api';
+import { HomeFlow, TimelineEntry, translateTaskName } from '@/src/api';
 
 export default function Timeline() {
   const { colors } = useTheme();
@@ -18,7 +18,7 @@ export default function Timeline() {
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    try { setEntries(await HomePM.timeline({ days_past: 90, days_future: 30, limit: 200 })); }
+    try { setEntries(await HomeFlow.timeline({ days_past: 90, days_future: 30, limit: 200 })); }
     catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);

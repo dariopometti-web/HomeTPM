@@ -1,10 +1,10 @@
-"""HomePM API tests - covers rooms, tasks, completions, dashboard, stats, floor, AI."""
+"""HomeFlow API tests - covers rooms, tasks, completions, dashboard, stats, floor, AI."""
 import os
 import pytest
 import requests
 from datetime import datetime, timezone
 
-BASE = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "https://homepm-pro.preview.emergentagent.com").rstrip("/")
+BASE = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "https://homeflow-pro.preview.emergentagent.com").rstrip("/")
 API = f"{BASE}/api"
 
 

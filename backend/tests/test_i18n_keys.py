@@ -13,7 +13,7 @@ import os
 import pytest
 import requests
 
-BASE = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "https://homepm-pro.preview.emergentagent.com").rstrip("/")
+BASE = os.environ.get("EXPO_PUBLIC_BACKEND_URL", "https://homeflow-pro.preview.emergentagent.com").rstrip("/")
 API = f"{BASE}/api"
 
 EXPECTED_TASK_KEYS = {
@@ -136,7 +136,7 @@ def test_reset_demo_reseeds_with_keys(s):
     assert not missing, f"After reset-demo, missing seeded keys: {missing}"
 
 
-# --- HomePM.tasks() query filter regression (object form) ---
+# --- HomeFlow.tasks() query filter regression (object form) ---
 def test_tasks_filter_by_room_and_category(s):
     rooms = s.get(f"{API}/rooms", timeout=20).json()
     bath = next((x for x in rooms if x["name"] == "Bathroom"), None)

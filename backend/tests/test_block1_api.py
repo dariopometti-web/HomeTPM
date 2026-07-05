@@ -1,4 +1,4 @@
-"""HomePM Block 1: Health Score v2, Appliance CRUD, Maintenance suggestions, category, reset-demo."""
+"""HomeFlow Block 1: Health Score v2, Appliance CRUD, Maintenance suggestions, category, reset-demo."""
 import os
 import pytest
 import requests

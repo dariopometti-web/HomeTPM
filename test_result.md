@@ -206,3 +206,127 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Blocco 3 completato: notifiche multi-tier, foto opzionale, QR generator, i18n DE/FR/ES/PT completo, toggle notifiche in Settings, fix graceful errore AI 402. Test env: single-user, MongoDB seed automatico. Testare BOTH backend (nuovi status code AI + regression completa) e frontend (photo picker, QR modal, notif toggle, lingua switch — l'app deve non crashare mai). LIMITAZIONE NOTA: expo-notifications richiede dev build per il fire effettivo; sull'app in preview verificare solo che syncSchedule non generi errori bloccanti (i log console.warn sono attesi e non-fatali)."
+
+# ---- Iteration 6: Rebranding + Onboarding + Robot Mode + Health Score v3 ----
+
+user_problem_statement: "Rebrand HomePM→HomeFlow. Fix delete task bug. Re-design Home Health Score to be motivating (small wins, grace period, floor at 30, dynamic weights when no maintenance). Add Robot Mode for floor-cleaning tasks (chip selector + alternate checklist, saved on completion, badge in history). Full onboarding wizard (7 steps: welcome, household size + pets, rooms multi-select, appliances multi-select, house profile relax/balanced/premium, daily time budget short/medium/long, summary). Onboarding flag stored ONLY on client (AsyncStorage) but backend also persists for cross-device consistency. House profile is persistent — Settings section lets user change it any time and re-scales all preset recurrences (POST /preferences/rescale-recurrence). Daily time budget also persistent."
+
+backend:
+  - task: "Rebranding HomePM→HomeFlow across code + deep-link scheme homepm://→homeflow://"
+    implemented: true
+    working: "NA"
+    file: "server.py + tests + i18n JSON"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Sostituzione massiva HomePM→HomeFlow e homepm→homeflow in tutti i .ts/.tsx/.json/.py/.md non-node_modules. Verificare che root endpoint GET /api/ risponda 200 con message='HomeFlow API' e che nulla nel client faccia riferimento all'oggetto HomePM (ora HomeFlow)."
+  - task: "Health Score v3 motivante"
+    implemented: true
+    working: "NA"
+    file: "server.py:compute_health_score"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuovo algoritmo: grace period 0-1 giorno di scadenza = 0 penalità; overdue_penalty a curva progressiva capped a 12/task; sub_score floor a 40; global floor a 30; peso dinamico — se maintenance non definita ⇒ cleaning 60/consistency 40 (maintenance 0%). Consistency baseline motivante: 55 base + 5*days_active_7 + streak_bonus lineare + volume_bonus. Da testare che GET /api/health-score risponda 200 con nuova struttura (breakdown.consistency.completions_7d, days_active_7) e mai < 30."
+  - task: "Preferences + Onboarding + Rescale API"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuovi endpoint: GET /api/preferences (default balanced/20min/onboarding_completed=false), PUT /api/preferences (parziale, updated_at set server-side), POST /api/onboarding/apply {house_profile, daily_time_budget_min, household_size, has_pets, room_keys[], appliance_keys[]} wipa tasks/appliances/rooms e ricrea da zero applicando moltiplicatori profilo + household bump + greedy distribution offset_days rispetto al daily_budget. POST /api/onboarding/skip solo aggiorna onboarding_completed. POST /api/preferences/rescale-recurrence {house_profile} ricalcola interval di tutti i task con key non-null in base al rapporto tra il vecchio e nuovo moltiplicatore, restituisce {ok, changed}. Test cases: (1) GET preferences dopo restart backend → default; (2) POST onboarding/apply con rooms=[kitchen,bathroom] appliance=[robot_vacuum,washer] profile=relax time=12 → verifica tasks_count > 0, rooms cambiate, appliance_count=2; (3) POST rescale-recurrence house_profile=premium dopo apply(relax) → changed > 0."
+  - task: "Completion.mode field (manual|robot)"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "CompletionCreate + Completion accettano mode: Optional[Literal['manual','robot']]. Round-trip: POST /api/completions con mode='robot' → GET /api/completions?task_id=… deve restituire mode='robot'."
+
+frontend:
+  - task: "Bug fix delete task (cross-platform confirm)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/task/[id].tsx, /app/frontend/app/appliance/[id].tsx, /app/frontend/src/utils/confirm.ts"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "user"
+        comment: "Utente segnala: nel dettaglio task il cestino non elimina davvero."
+      - working: "NA"
+        agent: "main"
+        comment: "Root cause identificato: Alert.alert su react-native-web non fa fire delle callback destructive. Creata utility confirm() cross-platform (window.confirm su web, Alert.alert nativo su iOS/Android). Applicata a delete task e delete appliance. Da testare: (1) aprire task detail, toccare cestino, confermare → task eliminato E router.back() E lista tasks aggiornata; (2) stesso per appliance."
+  - task: "Onboarding wizard (7 step, animato, i18n)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/onboarding.tsx + /app/frontend/app/index.tsx + /app/frontend/app/_layout.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuovo /app/onboarding.tsx con 7 step: welcome, household (counter people + pets switch), rooms (chip grid multi-select con default kitchen/bathroom/bedroom/living_room), appliances (chip grid), house_profile (3 card relax/balanced/premium), daily time budget (3 card short/medium/long), summary con estimated_tasks stimati e generate CTA. Transizioni SlideInRight/SlideOutLeft con reanimated. Index.tsx ora è un gate: legge AsyncStorage homeflow.onboarding.completed.v1 e poi GET /api/preferences → redirect a /onboarding se non completato altrimenti a /(tabs)/home. Il Skip cliccabile chiama POST /api/onboarding/skip. Il Generate cliccabile chiama POST /api/onboarding/apply. Test: (1) reset backend prefs a onboarding_completed=false → l'app deve mostrare la welcome; (2) percorrere welcome→household→rooms(deseleziona/riseleziona)→appliances(robot_vacuum ON)→profile(relax)→time(medium)→summary→Generate → l'utente arriva alla Home con nuovi task e appliance robot_vacuum creato."
+  - task: "Robot Mode (task detail selector + alternate checklist + history badge)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/task/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "In task detail, quando task.key ∈ {vacuum_living_room, mop_floors, vacuum_floor} E l'utente ha almeno un appliance con category_key='robot_vacuum' → appare selettore Manuale/Robot subito prima della progress bar. Passando a Robot, la checklist viene sostituita con 6 step (lift_chairs, clear_floor, clear_cables, start_robot, spot_clean, check_robot). La modalità viene salvata in Completion.mode. Nello storico, ogni riga completion mostra badge 🤖 'Completato con robot' o 🖐️ 'Completato manualmente' se mode è presente. Test: (1) creare un appliance robot_vacuum via + su My Home; (2) aprire task 'Mop floors'; (3) verificare che appare selettore modalità; (4) toccare Robot → checklist cambia; (5) completare → tornare al task, storico mostra badge robot."
+  - task: "Settings: House profile + Daily time budget + Restart onboarding"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/settings.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuove sezioni: 'Stile della casa' con 3 chip (relax/balanced/premium) che chiama POST /preferences/rescale-recurrence e mostra Alert con n. task ricalcolati; 'Tempo giornaliero' con 3 chip (12/25/50 min) che chiama PUT /preferences. Nel blocco Data, nuovo bottone 'Ricostruisci la casa da zero' che chiede conferma, cancella flag AsyncStorage e prefs.onboarding_completed, router.replace('/onboarding'). Test: (1) aprire Settings, sezioni visibili con hint; (2) tap su house_profile Premium → mostra Alert di successo (o cambia comunque il selezionato); (3) tap Ricostruisci → apre onboarding."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.1"
+  test_sequence: 6
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Bug fix delete task (cross-platform confirm)"
+    - "Onboarding wizard (7 step, animato, i18n)"
+    - "Preferences + Onboarding + Rescale API"
+    - "Robot Mode (task detail selector + alternate checklist + history badge)"
+    - "Health Score v3 motivante"
+    - "Rebranding HomePM→HomeFlow across code + deep-link scheme homepm://→homeflow://"
+    - "Settings: House profile + Daily time budget + Restart onboarding"
+    - "Completion.mode field (manual|robot)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 6: rebranding completo a HomeFlow, fix delete task via confirm cross-platform, health score v3 motivante (mai <30, grace period, pesi dinamici), robot mode con checklist alternativa e badge storico, onboarding wizard 7-step con generazione piano personalizzato (POST /onboarding/apply cancella e ricrea rooms+tasks+appliances in base a house_profile+daily_budget+household_size+has_pets), Settings estese con profilo casa persistente (rescale-recurrence) e time budget. Test BOTH backend e frontend a fondo — l'utente ha richiesto QA esaustivo. Le preferences all'avvio della sessione di test sono onboarding_completed=false (per verificare il gate). Se il test agent completa l'onboarding, la home verrà popolata di conseguenza — questo è atteso. IMPORTANTE: dopo aver verificato l'onboarding, il test agent può fare PUT /api/preferences con onboarding_completed=false per re-testarlo."
+

@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Dashboard, Room, translateRoomName } from '@/src/api';
+import { HomeFlow, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
@@ -30,7 +30,7 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [d, r] = await Promise.all([HomePM.dashboard(), HomePM.rooms()]);
+      const [d, r] = await Promise.all([HomeFlow.dashboard(), HomeFlow.rooms()]);
       setData(d);
       setRooms(r);
       // Fire-and-forget notification sync (never blocks UI). Debounced to once/5 min.
@@ -40,7 +40,7 @@ export default function HomeScreen() {
           if (now - lastNotifSyncRef.current < 5 * 60_000) return;
           if (!(await areNotificationsEnabled())) return;
           await ensurePermissions(true);
-          const all = await HomePM.tasks();
+          const all = await HomeFlow.tasks();
           await syncSchedule(all);
           lastNotifSyncRef.current = now;
         } catch (e) {

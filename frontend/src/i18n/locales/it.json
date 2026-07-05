@@ -58,6 +58,20 @@
     "ai_key_error": "Il servizio AI non è configurato. Contatta l'assistenza.",
     "completion_photo": "Foto di completamento",
     "add_photo": "Aggiungi foto",
+    "mode_selector_title": "Come lo farai?",
+    "mode_manual": "A mano",
+    "mode_robot": "Con il robot",
+    "mode_helper": "Questo task può essere svolto dal tuo {{appliance}}.",
+    "history_mode_robot": "Completato con robot",
+    "history_mode_manual": "Completato manualmente",
+    "robot_checklist": {
+      "lift_chairs": "Solleva sedie e piccoli mobili",
+      "clear_floor": "Togli oggetti dal pavimento",
+      "clear_cables": "Sposta eventuali cavi",
+      "start_robot": "Avvia il robot",
+      "spot_clean": "Pulisci le zone dove il robot non arriva",
+      "check_robot": "Svuota e pulisci il robot al termine"
+    },
     "tip_label": "Consiglio",
     "avoid_label": "Evita",
     "detergent_label": "Detergente",
@@ -108,7 +122,14 @@
     "notif_active_hint": "Ti ricorderemo 3 giorni, 1 giorno e 3 ore prima della scadenza di ogni attività.",
     "notif_inactive_hint": "Ricevi un promemoria prima della scadenza di ogni attività.",
     "notif_denied_title": "Notifiche disabilitate",
-    "notif_denied_body": "Le notifiche sono bloccate. Abilitale dalle impostazioni di sistema."
+    "notif_denied_body": "Le notifiche sono bloccate. Abilitale dalle impostazioni di sistema.",
+    "house_profile": "Stile della casa",
+    "house_profile_hint": "Ogni quanto vengono fatte le cose? Ricalcoleremo le frequenze suggerite.",
+    "time_budget": "Tempo giornaliero",
+    "time_budget_hint": "Quanto tempo vuoi dedicare ogni giorno alla tua casa.",
+    "rescale_success": "Frequenze aggiornate · {{n}} attività ribilanciate",
+    "restart_onboarding": "Ricostruisci la casa da zero",
+    "restart_onboarding_body": "Riavvia la procedura guidata. Lo storico viene mantenuto ma stanze, elettrodomestici e attività verranno sostituiti."
   },
   "health": {
     "title": "Salute della casa", "score_label": "Punteggio Salute Casa",
@@ -297,9 +318,9 @@
     "pick_camera": "Scatta foto",
     "pick_library": "Scegli dalla libreria",
     "camera_denied_title": "Fotocamera non disponibile",
-    "camera_denied_body": "HomePM ha bisogno dell'accesso alla fotocamera. Abilitalo nelle impostazioni.",
+    "camera_denied_body": "HomeFlow ha bisogno dell'accesso alla fotocamera. Abilitalo nelle impostazioni.",
     "library_denied_title": "Foto non disponibili",
-    "library_denied_body": "HomePM ha bisogno dell'accesso alle foto. Abilitalo nelle impostazioni.",
+    "library_denied_body": "HomeFlow ha bisogno dell'accesso alle foto. Abilitalo nelle impostazioni.",
     "open_settings": "Apri Impostazioni"
   },
   "notifications": {
@@ -307,5 +328,64 @@
     "title_hours_ahead": "In scadenza tra {{n}} ore",
     "title_due": "È ora di prenderti cura della tua casa",
     "body": "{{task}}"
+  },
+  "onboarding": {
+    "skip": "Salta per ora",
+    "next": "Avanti",
+    "back": "Indietro",
+    "start": "Iniziamo",
+    "generate": "Crea il mio piano",
+    "step_indicator": "Passo {{n}} di {{total}}",
+    "welcome": {
+      "eyebrow": "Benvenuto in HomeFlow",
+      "title": "La tua casa,\nche si prende cura di sé.",
+      "body": "In meno di due minuti creiamo un piano personalizzato di pulizie e manutenzioni cucito sulla TUA casa, non una checklist generica.",
+      "cta": "Iniziamo"
+    },
+    "household": {
+      "title": "Chi vive con te?",
+      "body": "Più persone (e animali) in casa, più spesso ti suggeriamo di pulire.",
+      "people_label": "Persone in casa",
+      "pets_label": "Ci sono animali?"
+    },
+    "rooms": {
+      "title": "Quali stanze hai?",
+      "body": "Scegli tutte le stanze che vuoi tenere in ordine. Potrai modificarle in ogni momento.",
+      "hint": "Tocca per selezionare"
+    },
+    "appliances": {
+      "title": "Cosa c'è nella tua casa?",
+      "body": "Dicci quali elettrodomestici possiedi: aggiungeremo automaticamente le manutenzioni giuste per ciascuno.",
+      "hint": "Tocca per aggiungere / rimuovere"
+    },
+    "profile": {
+      "title": "Scegli lo stile della tua casa",
+      "body": "Questo definisce QUANTO SPESSO vengono fatte le cose. Puoi cambiarlo in qualsiasi momento nelle Impostazioni.",
+      "relax": { "title": "Relax", "desc": "Pulizie essenziali, poco impegno." },
+      "balanced": { "title": "Bilanciata", "desc": "Casa in ordine, senza fissarsi." },
+      "premium": { "title": "Premium", "desc": "Sempre impeccabile, sempre fresca." }
+    },
+    "time": {
+      "title": "Quanto tempo al giorno?",
+      "body": "HomeFlow distribuirà i task nella settimana, così non avrai mai un sabato ingestibile.",
+      "option_short": "10–15 min",
+      "option_medium": "20–30 min",
+      "option_long": "45–60 min",
+      "value_short": "Piccoli tocchi giornalieri",
+      "value_medium": "Ritmo costante",
+      "value_long": "Approfondito e completo"
+    },
+    "summary": {
+      "title": "Ci siamo quasi!",
+      "body": "Ecco il piano che prepareremo per te.",
+      "rooms_count_one": "{{count}} stanza",
+      "rooms_count_other": "{{count}} stanze",
+      "appliances_count_one": "{{count}} elettrodomestico",
+      "appliances_count_other": "{{count}} elettrodomestici",
+      "estimated_tasks": "~{{n}} task / mese",
+      "creating": "Sto creando la tua casa…",
+      "success": "Tutto pronto!",
+      "success_body": "Abbiamo creato un piano con {{tasks}} attività e {{appliances}} elettrodomestici. Quando vuoi, cominciamo."
+    }
   }
 }

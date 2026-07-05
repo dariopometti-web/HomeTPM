@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, Room, MaintenanceSuggestion, translateRoomName } from '@/src/api';
+import { HomeFlow, Room, MaintenanceSuggestion, translateRoomName } from '@/src/api';
 
 const CATEGORIES: { key: string; icon: string; color: string }[] = [
   { key: 'ac', icon: 'snow-outline', color: '#5AC8FA' },
@@ -57,7 +57,7 @@ export default function NewAppliance() {
   const [createdApplianceId, setCreatedApplianceId] = useState<string | null>(null);
   const [suggestBusy, setSuggestBusy] = useState(false);
 
-  useEffect(() => { HomePM.rooms().then(setRooms).catch(() => {}); }, []);
+  useEffect(() => { HomeFlow.rooms().then(setRooms).catch(() => {}); }, []);
 
   const pickPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -119,11 +119,11 @@ export default function NewAppliance() {
         invoice_filename: invoiceFilename,
         notes: notes || null,
       };
-      const created = await HomePM.createAppliance(payload);
+      const created = await HomeFlow.createAppliance(payload);
       setCreatedApplianceId(created.id);
 
       // Fetch suggestions for this category
-      const s = await HomePM.maintenanceSuggestions(categoryKey);
+      const s = await HomeFlow.maintenanceSuggestions(categoryKey);
       if (s.suggestions.length > 0) {
         setSuggestList(s.suggestions);
         setSuggestSelected(new Set(s.suggestions.map((_, i) => i))); // preselect all
@@ -144,7 +144,7 @@ export default function NewAppliance() {
     try {
       const indices = Array.from(suggestSelected);
       if (indices.length > 0) {
-        const result = await HomePM.applySuggestions(createdApplianceId, indices);
+        const result = await HomeFlow.applySuggestions(createdApplianceId, indices);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (Platform.OS !== 'web') Alert.alert(t('appliance.suggest_added', { count: result.count }));
       }

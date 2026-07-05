@@ -92,6 +92,28 @@ export type Completion = {
   notes?: string | null;
   photo_base64?: string | null;
   completed_steps: string[];
+  mode?: 'manual' | 'robot' | null;
+};
+
+export type HouseProfile = 'relax' | 'balanced' | 'premium';
+
+export type Preferences = {
+  house_profile: HouseProfile;
+  daily_time_budget_min: number;
+  onboarding_completed: boolean;
+  updated_at: string;
+  household_size?: number;
+  has_pets?: boolean;
+};
+
+export type OnboardingApplyPayload = {
+  house_profile: HouseProfile;
+  daily_time_budget_min: number;
+  household_size: number;
+  has_pets: boolean;
+  room_keys: string[];
+  appliance_keys: string[];
+  language?: string;
 };
 
 export type HealthReason = { key: string; n?: number };
@@ -127,7 +149,7 @@ export type Stats = {
   home_health_score: number;
 };
 
-export const HomePM = {
+export const HomeFlow = {
   dashboard: () => api.get<Dashboard>('/dashboard').then(r => r.data),
   healthScore: () => api.get<HealthBreakdown>('/health-score').then(r => r.data),
   stats: () => api.get<Stats>('/stats').then(r => r.data),
@@ -159,6 +181,13 @@ export const HomePM = {
     api.post('/ai/tips', { ...payload, language: payload.language || i18n.language || 'en' }).then(r => r.data),
   floorRec: (t: string) => api.get(`/floor-recommendations/${t}`).then(r => r.data),
   resetDemo: () => api.post('/admin/reset-demo').then(r => r.data),
+  preferences: () => api.get<Preferences>('/preferences').then(r => r.data),
+  updatePreferences: (data: Partial<Preferences>) => api.put<Preferences>('/preferences', data).then(r => r.data),
+  rescaleRecurrence: (house_profile: HouseProfile) =>
+    api.post<{ ok: boolean; changed: number }>('/preferences/rescale-recurrence', { house_profile }).then(r => r.data),
+  applyOnboarding: (data: OnboardingApplyPayload) =>
+    api.post<{ ok: boolean; preferences: Preferences; tasks_count: number; appliances_count: number }>('/onboarding/apply', data).then(r => r.data),
+  skipOnboarding: () => api.post<{ ok: boolean }>('/onboarding/skip').then(r => r.data),
 };
 
 // Translate a room name: if room has an i18n `key`, use it; otherwise show the raw name.

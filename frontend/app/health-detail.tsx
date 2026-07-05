@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomePM, HealthBreakdown, HealthReason } from '@/src/api';
+import { HomeFlow, HealthBreakdown, HealthReason } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 
 export default function HealthDetail() {
@@ -17,7 +17,7 @@ export default function HealthDetail() {
   const [data, setData] = useState<HealthBreakdown | null>(null);
 
   const load = useCallback(async () => {
-    try { setData(await HomePM.healthScore()); } catch (e) { console.log(e); }
+    try { setData(await HomeFlow.healthScore()); } catch (e) { console.log(e); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
