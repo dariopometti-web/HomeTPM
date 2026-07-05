@@ -207,6 +207,62 @@ agent_communication:
   - agent: "main"
     message: "Blocco 3 completato: notifiche multi-tier, foto opzionale, QR generator, i18n DE/FR/ES/PT completo, toggle notifiche in Settings, fix graceful errore AI 402. Test env: single-user, MongoDB seed automatico. Testare BOTH backend (nuovi status code AI + regression completa) e frontend (photo picker, QR modal, notif toggle, lingua switch — l'app deve non crashare mai). LIMITAZIONE NOTA: expo-notifications richiede dev build per il fire effettivo; sull'app in preview verificare solo che syncSchedule non generi errori bloccanti (i log console.warn sono attesi e non-fatali)."
 
+# ---- Iteration 8: Full IT translations + Premium Design Overhaul ----
+
+backend:
+  - task: "Fix pet checklist item keys (use base keys)"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Backend salva ChecklistItem.key = ck (es. 'scoop_waste') invece del prefisso pet_<task>_<ck>. Il frontend usa già presets.checklist.<key> per tradurre. Test: POST /api/onboarding/apply con pet_counts.cats>0 → GET /api/tasks?key=pet_clean_litter_box mostra checklist keys ['scoop_waste','replace_liner','wipe_edges']."
+
+frontend:
+  - task: "Premium design system + warm off-white background"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/theme.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Nuovo tema warm minimal: surface #FAF7F2 (light) / #0E1310 (dark), cards pure white con elevation.card shadow verde-warm morbida (0 4px 12px @6%), radii 8/16/22, spacing xl=24 xxl=36 xxxl=56. Aggiunte roomAccents (8 accenti per stanza) + accentForRoom() helper + categoryColors per per-category coloring. Home ridisegnata: hero senza foto, health ring 200px al centro con messaggio motivazionale dinamico (msg_excellent/great/good/catch_up/keep_going) basato su score e overdue count. Card stats con shadow. Rooms in My Home ora usano l'accent color per icon+bar."
+  - task: "Homepage motivational messages i18n"
+    implemented: true
+    working: "NA"
+    file: "en.json + it.json (home.msg_*)"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "5 messaggi motivazionali sul home ring in EN + IT. Fallback EN per DE/FR/ES/PT."
+
+metadata:
+  test_sequence: 8
+  version: "1.3"
+
+test_plan:
+  current_focus:
+    - "Fix pet checklist item keys (use base keys)"
+    - "Premium design system + warm off-white background"
+    - "Homepage motivational messages i18n"
+  stuck_tasks: []
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 8: fix bug traduzione checklist pet + design overhaul completo (warm minimal, sage green, card bianche, shadow soft, room accents, messaggi motivazionali dinamici). Design non stravolto, mantenuto pulito e minimal. Test: (1) verifica che la nuova home renderizzi senza crash su lingua IT; (2) task pet_clean_litter_box → checklist step tradotti in italiano ('Rimuovi i rifiuti dalla lettiera' invece di 'Scoop waste'); (3) card stanze usano accent colors diversi (kitchen ambra, bathroom blu, bedroom viola, living_room verde)."
+
+
 # ---- Iteration 7: Multi-room onboarding + Pet-aware tasks + Room mgmt + Appliance edit ----
 
 user_problem_statement: "Onboarding più flessibile: counter per stanza (2 bagni, 3 camere, ecc.) e counter per animali (gatti/cani con quantità). Gestione casa post-onboarding: aggiungi/rinomina/elimina stanze da My Home. Traduzioni checklist: tutti gli step di manutenzione devono essere tradotti. Selettore lingua nei nomi nativi (English, Italiano, Deutsch, Français, Español, Português). Appliance con nome intelligente (brand+model se disponibili, altrimenti categoria localizzata) e schermata Edit per modificare tutti i campi."

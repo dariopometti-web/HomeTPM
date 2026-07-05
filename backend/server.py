@@ -1223,7 +1223,7 @@ async def onboarding_apply(payload: OnboardingApply):
         if t.get("checklist_keys"):
             checklist_items = [
                 ChecklistItem(
-                    key=f"pet_{t['key'].replace('pet_','')}_{ck}",
+                    key=ck,
                     label=ck.replace("_", " ").capitalize(),
                     mandatory=True,
                 )

@@ -7,7 +7,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 
-import { spacing, radius } from '@/src/theme';
+import { spacing, radius, elevation, accentForRoom } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeFlow, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
@@ -29,7 +29,7 @@ const CATEGORY_ICONS: Record<string, { icon: string; color: string }> = {
 };
 
 export default function MyHomeScreen() {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -162,15 +162,15 @@ export default function MyHomeScreen() {
                     }}
                     style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
                   >
-                    <View style={[styles.icon, { backgroundColor: (r.color || '#248A59') + '22' }]}>
-                      <Ionicons name={r.icon as any} size={22} color={r.color || '#248A59'} />
+                    <View style={[styles.icon, { backgroundColor: accentForRoom(r.key, dark).bg }]}>
+                      <Ionicons name={r.icon as any} size={26} color={accentForRoom(r.key, dark).fg} />
                     </View>
                     <Text style={[styles.name, { color: colors.onSurface }]}>{translateRoomName(r)}</Text>
                     <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]}>
                       {t('my_home.tasks_count', { count: s.total })}{overdueLabel}
                     </Text>
                     <View style={[styles.bar, { backgroundColor: colors.surfaceTertiary }]}>
-                      <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? colors.brandPrimary : s.score > 40 ? colors.warning : colors.error }]} />
+                      <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? accentForRoom(r.key, dark).fg : s.score > 40 ? colors.warning : colors.error }]} />
                     </View>
                     <Text style={[styles.score, { color: colors.onSurfaceSecondary }]}>{t('my_home.health_label', { n: s.score })}</Text>
                   </Pressable>
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   segItem: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: radius.md - 3 },
   segText: { fontSize: 14, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  card: { width: '48%', borderRadius: radius.md, padding: spacing.lg, minHeight: 140 },
+  card: { width: '48%', borderRadius: radius.md, padding: spacing.lg, minHeight: 140, ...elevation.card },
   cardPhoto: { height: 60, borderRadius: radius.md, overflow: 'hidden', marginBottom: spacing.sm },
   icon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   name: { fontSize: 16, fontWeight: '700', letterSpacing: -0.3 },

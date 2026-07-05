@@ -46,7 +46,12 @@
     "empty_today": "Nothing scheduled today. Enjoy the calm.",
     "empty_upcoming": "No upcoming tasks.",
     "health_label": "Home Health",
-    "tap_score_hint": "Tap the score to see why"
+    "tap_score_hint": "Tap the score to see why",
+    "msg_excellent": "Your home is in wonderful shape. Well done. 🌿",
+    "msg_great": "Great rhythm — your home is thriving.",
+    "msg_good": "You're doing well. Just a few things to tidy up.",
+    "msg_catch_up": "A few things are waiting for you. One at a time.",
+    "msg_keep_going": "Every small task moves your home forward."
   },
   "tasks": {
     "title": "Tasks",

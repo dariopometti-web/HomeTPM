@@ -24,7 +24,12 @@
     "empty_today": "Niente in programma oggi. Goditi la calma.",
     "empty_upcoming": "Nessuna attività in arrivo.",
     "health_label": "Salute Casa",
-    "tap_score_hint": "Tocca il punteggio per capire perché"
+    "tap_score_hint": "Tocca il punteggio per capire perché",
+    "msg_excellent": "La tua casa è in splendida forma. Bravo. 🌿",
+    "msg_great": "Ottimo ritmo — la tua casa sta fiorendo.",
+    "msg_good": "Stai andando bene. Solo qualche piccolezza da sistemare.",
+    "msg_catch_up": "Alcune attività ti stanno aspettando. Una alla volta.",
+    "msg_keep_going": "Ogni piccolo gesto fa progredire la tua casa."
   },
   "tasks": {
     "title": "Attività",
