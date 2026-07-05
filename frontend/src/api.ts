@@ -50,10 +50,36 @@ export type Appliance = {
   purchase_date?: string | null;
   warranty_expiry?: string | null;
   manual_base64?: string | null;
+  manual_filename?: string | null;
   invoice_base64?: string | null;
+  invoice_filename?: string | null;
   photo_base64?: string | null;
   notes?: string | null;
+  qr_token?: string;
   created_at: string;
+};
+
+export type MaintenanceSuggestion = {
+  name_key: string;
+  default_name: string;
+  recurrence: RecurrenceRule;
+  duration: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  checklist: string[];
+};
+
+export type TimelineEntry = {
+  type: 'completion' | 'scheduled' | 'appliance_added';
+  date: string;
+  task_id?: string;
+  task_name?: string;
+  task_icon?: string;
+  task_category?: 'cleaning' | 'maintenance';
+  appliance_id?: string | null;
+  appliance_name?: string | null;
+  room_id?: string | null;
+  notes?: string | null;
+  time_spent_min?: number | null;
 };
 
 export type Completion = {
@@ -118,7 +144,13 @@ export const HomePM = {
   updateAppliance: (id: string, data: any) => api.patch<Appliance>(`/appliances/${id}`, data).then(r => r.data),
   deleteAppliance: (id: string) => api.delete(`/appliances/${id}`),
   maintenanceSuggestions: (category_key: string) =>
-    api.get<{ category_key: string; suggestions: any[] }>(`/maintenance-suggestions/${category_key}`).then(r => r.data),
+    api.get<{ category_key: string; suggestions: MaintenanceSuggestion[] }>(`/maintenance-suggestions/${category_key}`).then(r => r.data),
+  applySuggestions: (appId: string, indices: number[]) =>
+    api.post<{ created_task_ids: string[]; count: number }>(`/appliances/${appId}/apply-suggestions`, { indices }).then(r => r.data),
+  applianceByQr: (token: string) => api.get<Appliance>(`/appliances/by-qr/${token}`).then(r => r.data),
+  regenerateQr: (appId: string) => api.post<{ qr_token: string }>(`/appliances/${appId}/qr/regenerate`).then(r => r.data),
+  timeline: (opts?: { days_past?: number; days_future?: number; limit?: number }) =>
+    api.get<TimelineEntry[]>('/timeline', { params: opts || {} }).then(r => r.data),
   completions: (task_id?: string) => api.get<Completion[]>('/completions', { params: task_id ? { task_id } : {} }).then(r => r.data),
   complete: (data: any) => api.post<Completion>('/completions', data).then(r => r.data),
   aiTips: (payload: { task_id?: string; task_name?: string; context?: string; floor_type?: string; language?: string }) =>

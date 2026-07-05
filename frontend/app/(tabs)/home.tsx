@@ -92,6 +92,22 @@ export default function HomeScreen() {
           <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
         </View>
 
+        {/* Timeline quick access */}
+        <Pressable
+          testID="timeline-btn"
+          onPress={() => { Haptics.selectionAsync(); router.push('/timeline'); }}
+          style={({ pressed }) => [styles.timelineBtn, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
+        >
+          <View style={[styles.timelineIcon, { backgroundColor: colors.brandSecondary }]}>
+            <Ionicons name="time-outline" size={20} color={colors.onBrandSecondary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }}>{t('timeline.title')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('timeline.subtitle')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
         {/* Today */}
         <Section title={t('home.today')} colors={colors}>
           {data && data.today.length === 0 ? (
@@ -175,4 +191,6 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, marginTop: 2 },
   sectionTitle: { fontSize: 18, fontWeight: '700', marginBottom: spacing.md, letterSpacing: -0.3 },
   fab: { position: 'absolute', right: spacing.xl, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  timelineBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.xl, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md },
+  timelineIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });

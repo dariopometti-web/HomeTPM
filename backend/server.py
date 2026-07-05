@@ -132,9 +132,12 @@ class Appliance(BaseModel):
     purchase_date: Optional[datetime] = None
     warranty_expiry: Optional[datetime] = None
     manual_base64: Optional[str] = None
+    manual_filename: Optional[str] = None
     invoice_base64: Optional[str] = None
+    invoice_filename: Optional[str] = None
     photo_base64: Optional[str] = None
     notes: Optional[str] = None
+    qr_token: str = Field(default_factory=lambda: uuid.uuid4().hex)
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -148,7 +151,9 @@ class ApplianceCreate(BaseModel):
     purchase_date: Optional[datetime] = None
     warranty_expiry: Optional[datetime] = None
     manual_base64: Optional[str] = None
+    manual_filename: Optional[str] = None
     invoice_base64: Optional[str] = None
+    invoice_filename: Optional[str] = None
     photo_base64: Optional[str] = None
     notes: Optional[str] = None
 
@@ -163,7 +168,9 @@ class ApplianceUpdate(BaseModel):
     purchase_date: Optional[datetime] = None
     warranty_expiry: Optional[datetime] = None
     manual_base64: Optional[str] = None
+    manual_filename: Optional[str] = None
     invoice_base64: Optional[str] = None
+    invoice_filename: Optional[str] = None
     photo_base64: Optional[str] = None
     notes: Optional[str] = None
 
@@ -240,6 +247,13 @@ def serialize_task(d): return _serialize(d, ["next_due", "last_completed_at", "c
 def serialize_completion(d): return _serialize(d, ["completed_at"])
 def serialize_room(d): return _serialize(d, ["created_at"])
 def serialize_appliance(d): return _serialize(d, ["purchase_date", "warranty_expiry", "created_at"])
+
+
+def serialize_timeline_entry(d):
+    d = dict(d)
+    if isinstance(d.get("date"), datetime):
+        d["date"] = iso(d["date"])
+    return d
 
 
 # ---------- Seeding ----------
@@ -373,6 +387,8 @@ async def seed_if_empty():
     await db.tasks.create_index("appliance_id")
     await db.completions.create_index([("task_id", 1), ("completed_at", -1)])
     await db.appliances.create_index("room_id")
+    await db.appliances.create_index("qr_token", unique=True, sparse=True)
+    await db.appliances.create_index("created_at")
 
 
 # ---------- Maintenance suggestions catalog ----------
@@ -536,6 +552,15 @@ async def create_appliance(payload: ApplianceCreate):
     return serialize_appliance(app_.model_dump())
 
 
+# Static routes must come BEFORE parametric ones
+@api_router.get("/appliances/by-qr/{token}")
+async def appliance_by_qr(token: str):
+    doc = await db.appliances.find_one({"qr_token": token}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Appliance not found")
+    return serialize_appliance(doc)
+
+
 @api_router.get("/appliances/{app_id}")
 async def get_appliance(app_id: str):
     doc = await db.appliances.find_one({"id": app_id}, {"_id": 0})
@@ -568,6 +593,51 @@ async def delete_appliance(app_id: str):
 async def maintenance_suggestions(category_key: str):
     suggestions = MAINTENANCE_SUGGESTIONS.get(category_key, [])
     return {"category_key": category_key, "suggestions": suggestions}
+
+
+class ApplySuggestionsPayload(BaseModel):
+    indices: List[int]  # indices into MAINTENANCE_SUGGESTIONS[category_key]
+
+
+@api_router.post("/appliances/{app_id}/apply-suggestions")
+async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
+    appliance = await db.appliances.find_one({"id": app_id}, {"_id": 0})
+    if not appliance:
+        raise HTTPException(status_code=404, detail="Appliance not found")
+    catalog = MAINTENANCE_SUGGESTIONS.get(appliance["category_key"], [])
+    created_ids: List[str] = []
+    now = now_utc()
+    for idx in payload.indices:
+        if idx < 0 or idx >= len(catalog):
+            continue
+        s = catalog[idx]
+        rule = RecurrenceRule(**s["recurrence"])
+        first_due = advance_next_due(now, rule, from_date=now)
+        task = Task(
+            name=s["default_name"],
+            room_id=appliance.get("room_id"),
+            appliance_id=app_id,
+            category="maintenance",
+            icon="cog-outline",
+            frequency_label=s["default_name"],
+            recurrence=rule,
+            estimated_duration_min=s.get("duration", 15),
+            difficulty=s.get("difficulty", "easy"),
+            checklist=[ChecklistItem(label=c, mandatory=True) for c in s.get("checklist", [])],
+            next_due=first_due,
+        )
+        await db.tasks.insert_one(task.model_dump())
+        created_ids.append(task.id)
+    return {"created_task_ids": created_ids, "count": len(created_ids)}
+
+
+@api_router.post("/appliances/{app_id}/qr/regenerate")
+async def regenerate_qr(app_id: str):
+    new_token = uuid.uuid4().hex
+    result = await db.appliances.update_one({"id": app_id}, {"$set": {"qr_token": new_token}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Appliance not found")
+    return {"qr_token": new_token}
 
 
 # Completions
@@ -622,7 +692,8 @@ async def dashboard():
     completed_recent = await db.completions.count_documents({"completed_at": {"$gte": last_7}})
 
     health = await compute_health_score()
-    today_completed = await db.completions.count_documents({"completed_at": {"$gte": today_start}})
+    today_completed = await db.completions.count_documents({"completed_at": {"$gte": today_start, "$lte": today_end}})
+    # scheduled_today = tasks currently due today + tasks already completed today (which had advanced past today)
     scheduled_today = len(today) + today_completed
     completion_pct = int(round((today_completed / scheduled_today) * 100)) if scheduled_today > 0 else 100
 
@@ -899,6 +970,78 @@ async def reset_demo():
     await db.appliances.delete_many({})
     await seed_if_empty()
     return {"ok": True}
+
+
+# Timeline — unified history of the home
+@api_router.get("/timeline")
+async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200):
+    now = now_utc()
+    past_start = now - timedelta(days=max(0, days_past))
+    future_end = now + timedelta(days=max(0, days_future))
+
+    tasks_map: Dict[str, Dict[str, Any]] = {}
+    for t in await db.tasks.find({}, {"_id": 0}).to_list(2000):
+        tasks_map[t["id"]] = t
+
+    appliances_map: Dict[str, Dict[str, Any]] = {}
+    for a in await db.appliances.find({}, {"_id": 0}).to_list(500):
+        appliances_map[a["id"]] = a
+
+    entries: List[Dict[str, Any]] = []
+
+    # Past completions
+    completions = await db.completions.find(
+        {"completed_at": {"$gte": past_start}}, {"_id": 0}
+    ).sort("completed_at", -1).to_list(limit * 2)
+    for c in completions:
+        t = tasks_map.get(c["task_id"])
+        entries.append({
+            "type": "completion",
+            "date": c["completed_at"],
+            "task_id": c["task_id"],
+            "task_name": t["name"] if t else "Task",
+            "task_icon": t.get("icon") if t else "checkmark-done-outline",
+            "task_category": t.get("category", "cleaning") if t else "cleaning",
+            "appliance_id": t.get("appliance_id") if t else None,
+            "appliance_name": appliances_map.get((t or {}).get("appliance_id") or "", {}).get("name"),
+            "room_id": t.get("room_id") if t else None,
+            "notes": c.get("notes"),
+            "time_spent_min": c.get("time_spent_min"),
+        })
+
+    # Appliance additions
+    for a in appliances_map.values():
+        created = parse_dt(a.get("created_at"))
+        if created and created >= past_start:
+            entries.append({
+                "type": "appliance_added",
+                "date": a["created_at"],
+                "appliance_id": a["id"],
+                "appliance_name": a["name"],
+                "task_icon": "hardware-chip-outline",
+                "task_category": "maintenance",
+                "room_id": a.get("room_id"),
+            })
+
+    # Upcoming scheduled
+    for t in tasks_map.values():
+        nd = parse_dt(t.get("next_due"))
+        if nd and now <= nd <= future_end:
+            entries.append({
+                "type": "scheduled",
+                "date": t["next_due"],
+                "task_id": t["id"],
+                "task_name": t["name"],
+                "task_icon": t.get("icon", "sparkles-outline"),
+                "task_category": t.get("category", "cleaning"),
+                "appliance_id": t.get("appliance_id"),
+                "appliance_name": appliances_map.get(t.get("appliance_id") or "", {}).get("name"),
+                "room_id": t.get("room_id"),
+            })
+
+    entries.sort(key=lambda e: parse_dt(e["date"]) or now, reverse=True)
+    entries = entries[:limit]
+    return [serialize_timeline_entry(e) for e in entries]
 
 
 app.include_router(api_router)

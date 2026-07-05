@@ -1,0 +1,41 @@
+{
+  "summary": "HomePM Block 2 tested end-to-end. Backend: 19/19 pytest tests pass in test_block2_api.py — (a) Appliance create/get/list all return qr_token + manual_filename + invoice_filename; (b) GET /api/appliances/by-qr/{token} returns appliance, invalid token → 404; (c) POST /appliances/{id}/qr/regenerate returns new persisted token, old token becomes 404 via by-qr; (d) route ordering fixed — /appliances/by-qr/{token} is NOT shadowed by /appliances/{app_id}; (e) POST /appliances/{id}/apply-suggestions creates linked maintenance tasks (count matches, GET /tasks?appliance_id=<id> returns them with category='maintenance' and appliance_id set), invalid indices ignored, invalid appliance → 404; (f) PATCH /appliances/{id} accepts manual_filename + invoice_filename and persists; (g) GET /timeline returns list with entries {completion, scheduled, appliance_added}, iso date, task_id/appliance_id where applicable, days_past/days_future respected (0-future window returns 0 scheduled); (h) reset-demo clears appliances too (before>=1 → after=0). Frontend: full appliance CRUD + suggestions + timeline verified on mobile viewport. Home shows timeline-btn card that navigates to /timeline; Timeline screen shows day-grouped entries (TOMORROW label + date headings like 'TUESDAY, AUG 4') with clickable rows. My Home segments: FAB add-appliance-fab hidden on Rooms segment, visible on Appliances segment (as specified). New-appliance modal: Save button aria-disabled='true' when name empty; after entering name + selecting 'Washing machine' chip + save, suggestions modal opens with preselected items and Add-selected/Skip buttons; Add-selected creates linked tasks then closes back to list. Appliance detail (/appliance/[id]) shows photo placeholder, name, category subtitle, warranty banner ('No warranty date set' for empty case), Brand/Model/Serial/Purchase-date grid, 'Scheduled maintenance' section listing the auto-created maintenance task (proves apply-suggestions integration end-to-end). Delete button (trash icon) visible in detail header. No red screens, no runtime errors during flow.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Timeline day-group labels", "issues": ["Group headers use CSS text-transform:uppercase (e.g. 'TOMORROW', 'TUESDAY, AUG 4'). Purely stylistic — screenshots confirm 'Today/Yesterday/Tomorrow/date' logic works correctly. Consider surfacing the raw i18n string in innerText for easier a11y/testing, though this is not a defect."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_block2_api.py",
+    "/app/backend/tests/test_block1_api.py",
+    "/app/test_reports/pytest/block2_results.xml"
+  ],
+  "action_items": [
+    "No blocking action required for Block 2. All 19 backend endpoints and every specified UI flow verified.",
+    "(Carry-over, non-blocking) Persistent RN-Web console warnings from earlier iterations: 'shadow* deprecated → use boxShadow' and 'props.pointerEvents deprecated → style.pointerEvents'. Not new to Block 2."
+  ],
+  "critical_code_review_comments": [
+    "server.py now ~1050 lines — still a single file; splitting into routers (rooms/tasks/appliances/timeline/health/ai) would improve maintainability but is not blocking.",
+    "Timeline endpoint: entries always include 'date' as raw ISO string; consumer must format. Consider returning a 'group_key' (today/yesterday/tomorrow/date) precomputed server-side to keep client logic simpler across timezones.",
+    "advance_next_due(): for monthly/yearly the day-of-month is capped at 28. Correct against Feb-29 issues but silently loses precision for tasks scheduled on 29–31; document or clamp to end-of-month.",
+    "MAINTENANCE_SUGGESTIONS: 'other' returns empty list — frontend correctly skips the suggestions modal for 'other'; confirm the same for any unknown category_key (get() returns [] so it's already handled)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_block2_api.py (created)",
+    "/app/test_reports/pytest/block2_results.xml (generated)",
+    "/app/test_reports/iteration_3.json (created)"
+  ],
+  "success_rate": {"backend": "100% (19/19 Block 2 tests + 16/16 Block 1 previously)", "frontend": "100% — all 6 Block 2 UI acceptance items verified with screenshots"},
+  "seed_data_creation": "Tests run POST /api/admin/reset-demo at start; final Block 2 test also resets to a clean state. UI flow left one TEST_UI_Washer appliance + its auto-created maintenance task in DB. Main agent can hit reset-demo to wipe.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL: https://homepm-pro.preview.emergentagent.com. Run: `EXPO_PUBLIC_BACKEND_URL=<url> pytest /app/backend/tests/test_block2_api.py -v`. Block 2 testIDs: timeline-btn (home), timeline-screen, segment-rooms/segment-appliances, add-appliance-fab (only on Appliances segment), new-appliance-screen, name-input, cat-chip-<key> (e.g. cat-chip-washer), photo-picker, manual-picker, invoice-picker, save-btn (aria-disabled='true' when name empty), suggest-modal, suggest-<i>, suggest-skip, suggest-apply, appliance-card-<id>, appliance-detail, delete-btn. Suggestions modal will show only for categories in MAINTENANCE_SUGGESTIONS (skips 'other').",
+  "rca_of_issue": "No new bugs in Block 2. Route-ordering bug from the PR (by-qr previously shadowed by {app_id}) is verified fixed: `/api/appliances/by-qr/<token>` returns the appliance and after regenerate the old token becomes 404 while the new one resolves. Regression test test_route_order_by_qr_not_shadowed + test_by_qr_returns_appliance + test_qr_regenerate_persists locked in."
+}
