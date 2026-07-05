@@ -524,9 +524,12 @@ async def delete_room(room_id: str):
 @api_router.get("/tasks")
 async def list_tasks(room_id: Optional[str] = None, appliance_id: Optional[str] = None, category: Optional[str] = None):
     q: Dict[str, Any] = {}
-    if room_id: q["room_id"] = room_id
-    if appliance_id: q["appliance_id"] = appliance_id
-    if category: q["category"] = category
+    if room_id:
+        q["room_id"] = room_id
+    if appliance_id:
+        q["appliance_id"] = appliance_id
+    if category:
+        q["category"] = category
     docs = await db.tasks.find(q, {"_id": 0}).to_list(1000)
     return [serialize_task(d) for d in docs]
 
@@ -573,7 +576,8 @@ async def delete_task(task_id: str):
 @api_router.get("/appliances")
 async def list_appliances(room_id: Optional[str] = None):
     q: Dict[str, Any] = {}
-    if room_id: q["room_id"] = room_id
+    if room_id:
+        q["room_id"] = room_id
     docs = await db.appliances.find(q, {"_id": 0}).to_list(500)
     return [serialize_appliance(d) for d in docs]
 
@@ -696,7 +700,8 @@ async def create_completion(payload: CompletionCreate):
 @api_router.get("/completions")
 async def list_completions(task_id: Optional[str] = None, limit: int = 100):
     q: Dict[str, Any] = {}
-    if task_id: q["task_id"] = task_id
+    if task_id:
+        q["task_id"] = task_id
     docs = await db.completions.find(q, {"_id": 0}).sort("completed_at", -1).to_list(limit)
     return [serialize_completion(d) for d in docs]
 
@@ -715,11 +720,15 @@ async def dashboard():
     overdue: List[Dict[str, Any]] = []
     for t in tasks:
         nd = parse_dt(t.get("next_due"))
-        if not nd: continue
+        if not nd:
+            continue
         s = serialize_task(t)
-        if nd < today_start: overdue.append(s)
-        elif nd <= today_end: today.append(s)
-        elif nd <= week_end: upcoming.append(s)
+        if nd < today_start:
+            overdue.append(s)
+        elif nd <= today_end:
+            today.append(s)
+        elif nd <= week_end:
+            upcoming.append(s)
     today.sort(key=lambda x: x["next_due"])
     upcoming.sort(key=lambda x: x["next_due"])
     overdue.sort(key=lambda x: x["next_due"])
@@ -1258,8 +1267,10 @@ async def ai_tips(payload: AiTipsRequest):
         "Keep each string under 100 characters. Do not include markdown fences."
     )
     user_text = f"Task: {task_desc}."
-    if payload.floor_type: user_text += f" Floor type: {payload.floor_type}."
-    if payload.context: user_text += f" Context: {payload.context}."
+    if payload.floor_type:
+        user_text += f" Floor type: {payload.floor_type}."
+    if payload.context:
+        user_text += f" Context: {payload.context}."
     user_text += " Provide the JSON only."
 
     try:
