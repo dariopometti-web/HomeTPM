@@ -20,6 +20,7 @@ export default function TaskDetail() {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [notes, setNotes] = useState('');
   const [tips, setTips] = useState<any>(null);
+  const [tipsError, setTipsError] = useState<string | null>(null);
   const [tipsLoading, setTipsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [startedAt] = useState<number>(Date.now());
@@ -71,11 +72,17 @@ export default function TaskDetail() {
   const fetchTips = async () => {
     if (!task) return;
     setTipsLoading(true);
+    setTipsError(null);
     try {
       const data = await HomePM.aiTips({ task_id: task.id });
       setTips(data);
-    } catch (e) {
-      Alert.alert('AI Assistant', 'Could not fetch tips.');
+    } catch (e: any) {
+      const msg = String(e?.response?.data?.detail || e?.message || '');
+      if (msg.toLowerCase().includes('budget')) {
+        setTipsError('Your Emergent Universal Key balance is empty. Add balance in Profile → Universal Key to enable AI tips.');
+      } else {
+        setTipsError('Could not fetch tips right now. Please try again.');
+      }
     } finally { setTipsLoading(false); }
   };
 
@@ -190,6 +197,14 @@ export default function TaskDetail() {
             {tipsLoading ? <ActivityIndicator color={colors.onBrandPrimary} /> :
               <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{tips ? 'Refresh tips' : 'Get tips'}</Text>}
           </Pressable>
+          {tipsError && (
+            <View style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.error }} testID="ai-tips-error">
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
+                <Ionicons name="alert-circle" size={18} color={colors.error} style={{ marginTop: 1 }} />
+                <Text style={{ color: colors.onSurface, fontSize: 13, flex: 1 }}>{tipsError}</Text>
+              </View>
+            </View>
+          )}
           {tips && (
             <View style={{ marginTop: spacing.md, gap: spacing.sm }} testID="ai-tips-content">
               {!!tips.detergent && <TipRow colors={colors} icon="flask-outline" label="Detergent" value={tips.detergent} />}
