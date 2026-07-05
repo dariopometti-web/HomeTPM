@@ -25,7 +25,7 @@ api.interceptors.response.use(
       (status !== undefined && TRANSIENT_STATUSES.has(status)) || isNetwork;
     if (shouldRetry && cfg._retryCount < MAX_RETRIES) {
       cfg._retryCount++;
-      // Exponential backoff: 400ms, 900ms, 1600ms
+      // Exponential backoff: 700ms, 1900ms, 3900ms
       const delay = 300 + cfg._retryCount * cfg._retryCount * 400;
       await new Promise((res) => setTimeout(res, delay));
       return api.request(cfg);

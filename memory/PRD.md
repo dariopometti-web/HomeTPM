@@ -23,3 +23,9 @@ Before implementing any new feature, evaluate whether it truly increases value o
 5. Consumables (later)
 6. Widget iOS/Android (later)
 7. Family sharing (later)
+
+## Block 4 — Ambient Hero + Resilience (delivered)
+- **Hero Slideshow**: `HeroSlideshow` component renders 4 curated warm-minimal photos with a 1.2s cross-fade every 7s, layered behind the greeting and the circular Home Health Ring on the Home dashboard. Uses Reanimated `withTiming` + `runOnJS` for smooth transitions, `expo-image` with `memory-disk` cache, and a hex-to-rgba gradient that fades into the current theme surface color (light & dark safe).
+- **Legibility polish**: Health Ring now sits on a soft frosted white disc; greeting/tagline/motivational message have subtle white text shadows so text reads on any image. Settings icon has a matching floating pill background.
+- **AxiosError 520 resilience**: `axios` instance in `src/api.ts` has a response interceptor that retries automatically on transient gateway statuses (502/503/504/520/521/522/524) and pure network errors up to 3 times with exponential backoff (~700ms → 1.9s → 3.9s). Verified end-to-end by completing full onboarding + reset-demo flows without any error alert.
+
