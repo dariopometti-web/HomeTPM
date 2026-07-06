@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Task, Appliance, Completion, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
+import { HomeFlow, Task, Appliance, Completion, Preferences, RobotType, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
 import { cancelForTask, scheduleForTask } from '@/src/notifications';
 import { pickCompletionPhoto } from '@/src/utils/photo';
 import { confirm } from '@/src/utils/confirm';
@@ -35,12 +35,19 @@ export default function TaskDetail() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [mode, setMode] = useState<'manual' | 'robot'>('manual');
   const [robots, setRobots] = useState<Appliance[]>([]);
+  const [robotType, setRobotType] = useState<RobotType>('none');
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [t, c, apps] = await Promise.all([HomeFlow.task(id), HomeFlow.completions(id), HomeFlow.appliances()]);
+    const [t, c, apps, prefs] = await Promise.all([
+      HomeFlow.task(id),
+      HomeFlow.completions(id),
+      HomeFlow.appliances(),
+      HomeFlow.preferences().catch(() => null),
+    ]);
     setTask(t); setCompletions(c);
     setRobots(apps.filter(a => a.category_key === 'robot_vacuum'));
+    if (prefs) setRobotType((prefs.robot_type as RobotType) || 'none');
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -58,10 +65,22 @@ export default function TaskDetail() {
   const canComplete = mandatoryIds.every(id => checked.has(id));
   const progress = task && task.checklist.length > 0 ? checked.size / task.checklist.length : 0;
 
-  // Robot mode is offered when the task key is a floor-cleaning preset AND the
-  // user has at least one robot vacuum on their appliances list.
-  const ROBOT_TASK_KEYS = new Set(['vacuum_living_room', 'mop_floors', 'vacuum_floor']);
-  const supportsRobotMode = !!task?.key && ROBOT_TASK_KEYS.has(task.key) && robots.length > 0;
+  // Robot mode is offered when the task has a robot_capability that matches
+  // the user's configured robot_type. We also keep a legacy fallback for tasks
+  // seeded before June 2026 that only had a `key` but no `robot_capability`.
+  const LEGACY_VACUUM_KEYS = new Set(['vacuum_living_room', 'vacuum_bedroom', 'vacuum_floor']);
+  const LEGACY_MOP_KEYS = new Set(['mop_floors']);
+  const taskCapability: 'vacuum' | 'mop' | null = task?.robot_capability
+    ?? (task?.key && LEGACY_VACUUM_KEYS.has(task.key) ? 'vacuum'
+      : task?.key && LEGACY_MOP_KEYS.has(task.key) ? 'mop' : null);
+  const robotSupportsCapability = (
+    (taskCapability === 'vacuum' && (robotType === 'vacuum' || robotType === 'vacuum_mop')) ||
+    (taskCapability === 'mop' && robotType === 'vacuum_mop') ||
+    // Extra fallback: if user hasn't set robot_type yet but has a robot_vacuum
+    // appliance, still offer the toggle so onboarding progressively upgrades.
+    (taskCapability !== null && robotType === 'none' && robots.length > 0)
+  );
+  const supportsRobotMode = !!taskCapability && robotSupportsCapability;
 
   const ROBOT_CHECKLIST: { id: string; labelKey: string; mandatory: boolean }[] = [
     { id: 'robot:lift_chairs', labelKey: 'tasks.robot_checklist.lift_chairs', mandatory: true },

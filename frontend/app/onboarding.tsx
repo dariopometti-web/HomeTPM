@@ -9,7 +9,7 @@ import Animated, { SlideInRight, SlideOutLeft } from 'react-native-reanimated';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, HouseProfile } from '@/src/api';
+import { HomeFlow, HouseProfile, DailyPace, RobotType } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 
 const ONBOARDING_KEY = 'homeflow.onboarding.completed.v1';
@@ -38,19 +38,30 @@ const APPLIANCE_OPTIONS: { key: string; nameKey: string; icon: keyof typeof Ioni
   { key: 'boiler', nameKey: 'appliance.categories.boiler', icon: 'flame-outline' },
 ];
 
-const PROFILE_OPTIONS: { key: HouseProfile; emoji: string; color: string }[] = [
-  { key: 'relax', emoji: '🟢', color: '#34C759' },
-  { key: 'balanced', emoji: '🔵', color: '#0A84FF' },
-  { key: 'premium', emoji: '🟣', color: '#AF52DE' },
+// 4 elegant house profiles (June 2026 rebrand)
+const PROFILE_OPTIONS: { key: Exclude<HouseProfile, 'relax' | 'premium'>; emoji: string; color: string }[] = [
+  { key: 'minimalist', emoji: '🍃', color: '#9BB3A2' },
+  { key: 'relaxed', emoji: '🌿', color: '#34C759' },
+  { key: 'balanced', emoji: '✨', color: '#0A84FF' },
+  { key: 'impeccable', emoji: '💎', color: '#AF52DE' },
 ];
 
-const TIME_OPTIONS: { key: 'short' | 'medium' | 'long'; value: number; emoji: string }[] = [
-  { key: 'short', value: 12, emoji: '🟢' },
-  { key: 'medium', value: 25, emoji: '🟡' },
-  { key: 'long', value: 50, emoji: '🔴' },
+// 4 qualitative pace levels (replaces raw minute ranges)
+const PACE_OPTIONS: { key: DailyPace; emoji: string }[] = [
+  { key: 'minimum', emoji: '🌱' },
+  { key: 'light', emoji: '🌿' },
+  { key: 'steady', emoji: '⚡' },
+  { key: 'intense', emoji: '🔥' },
 ];
 
-const TOTAL_STEPS = 7;
+// Single robot question with 3 states
+const ROBOT_OPTIONS: { key: RobotType; emoji: string }[] = [
+  { key: 'none', emoji: '🚫' },
+  { key: 'vacuum', emoji: '🌀' },
+  { key: 'vacuum_mop', emoji: '💧' },
+];
+
+const TOTAL_STEPS = 8;
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -66,8 +77,9 @@ export default function OnboardingScreen() {
     laundry: 0, garage: 0, garden: 0, balcony: 0,
   });
   const [applianceKeys, setApplianceKeys] = useState<Set<string>>(new Set());
-  const [profile, setProfile] = useState<HouseProfile>('balanced');
-  const [timeIndex, setTimeIndex] = useState<number>(1);
+  const [robotType, setRobotType] = useState<RobotType>('none');
+  const [profile, setProfile] = useState<'minimalist' | 'relaxed' | 'balanced' | 'impeccable'>('balanced');
+  const [pace, setPace] = useState<DailyPace>('light');
   const [busy, setBusy] = useState<boolean>(false);
 
   const progress = (step + 1) / TOTAL_STEPS;
@@ -103,7 +115,8 @@ export default function OnboardingScreen() {
       for (const [k, v] of Object.entries(roomCounts)) if (v > 0) compactRoomCounts[k] = v;
       await HomeFlow.applyOnboarding({
         house_profile: profile,
-        daily_time_budget_min: TIME_OPTIONS[timeIndex].value,
+        daily_pace: pace,
+        robot_type: robotType,
         household_size: household,
         pet_counts: { cats, dogs },
         has_pets: (cats + dogs) > 0,
@@ -136,7 +149,7 @@ export default function OnboardingScreen() {
     const cleanings = totalRooms * 2.5;
     const maints = applianceKeys.size * 1.8;
     const petTasks = (cats > 0 ? 1 : 0) + (dogs > 0 ? 1 : 0) + ((cats > 0 || dogs > 0) ? 1 : 0);
-    const mult = { relax: 0.7, balanced: 1.0, premium: 1.4 }[profile];
+    const mult = { minimalist: 0.55, relaxed: 0.75, balanced: 1.0, impeccable: 1.35 }[profile];
     return Math.round((cleanings + maints + petTasks) * mult);
   }, [totalRooms, applianceKeys, profile, cats, dogs]);
 
@@ -282,6 +295,33 @@ export default function OnboardingScreen() {
 
           {step === 4 && (
             <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.robot.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.robot.body')}</Text>
+              <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                {ROBOT_OPTIONS.map(r => {
+                  const active = robotType === r.key;
+                  return (
+                    <Pressable
+                      key={r.key}
+                      testID={`robot-${r.key}`}
+                      onPress={() => { Haptics.selectionAsync(); setRobotType(r.key); }}
+                      style={[styles.profileCard, { backgroundColor: active ? colors.brandPrimary + '15' : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                    >
+                      <Text style={{ fontSize: 24 }}>{r.emoji}</Text>
+                      <View style={{ flex: 1, marginLeft: spacing.md }}>
+                        <Text style={{ color: colors.onSurface, fontSize: 17, fontWeight: '700' }}>{t(`onboarding.robot.${r.key}.title`)}</Text>
+                        <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 2 }}>{t(`onboarding.robot.${r.key}.desc`)}</Text>
+                      </View>
+                      {active && <Ionicons name="checkmark-circle" size={22} color={colors.brandPrimary} />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {step === 5 && (
+            <View>
               <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.profile.title')}</Text>
               <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.profile.body')}</Text>
               <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
@@ -307,24 +347,24 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {step === 5 && (
+          {step === 6 && (
             <View>
-              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.time.title')}</Text>
-              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.time.body')}</Text>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.pace.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.pace.body')}</Text>
               <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
-                {TIME_OPTIONS.map((opt, idx) => {
-                  const active = timeIndex === idx;
+                {PACE_OPTIONS.map(opt => {
+                  const active = pace === opt.key;
                   return (
                     <Pressable
                       key={opt.key}
-                      testID={`time-${opt.key}`}
-                      onPress={() => { Haptics.selectionAsync(); setTimeIndex(idx); }}
+                      testID={`pace-${opt.key}`}
+                      onPress={() => { Haptics.selectionAsync(); setPace(opt.key); }}
                       style={[styles.profileCard, { backgroundColor: active ? colors.brandPrimary + '15' : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
                     >
                       <Text style={{ fontSize: 24 }}>{opt.emoji}</Text>
                       <View style={{ flex: 1, marginLeft: spacing.md }}>
-                        <Text style={{ color: colors.onSurface, fontSize: 17, fontWeight: '700' }}>{t(`onboarding.time.option_${opt.key}`)}</Text>
-                        <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 2 }}>{t(`onboarding.time.value_${opt.key}`)}</Text>
+                        <Text style={{ color: colors.onSurface, fontSize: 17, fontWeight: '700' }}>{t(`onboarding.pace.${opt.key}.title`)}</Text>
+                        <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 2 }}>{t(`onboarding.pace.${opt.key}.desc`)}</Text>
                       </View>
                       {active && <Ionicons name="checkmark-circle" size={22} color={colors.brandPrimary} />}
                     </Pressable>
@@ -334,7 +374,7 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {step === 6 && (
+          {step === 7 && (
             <View>
               <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.summary.title')}</Text>
               <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.summary.body')}</Text>
@@ -345,8 +385,11 @@ export default function OnboardingScreen() {
                   <SummaryRow icon="paw-outline" label={t('onboarding.summary.pets_line', { cats, dogs })} colors={colors} />
                 )}
                 <SummaryRow icon="cube-outline" label={t('onboarding.summary.appliances_count', { count: applianceKeys.size })} colors={colors} />
+                {robotType !== 'none' && (
+                  <SummaryRow icon="hardware-chip-outline" label={t(`onboarding.robot.${robotType}.title`)} colors={colors} />
+                )}
                 <SummaryRow icon="pulse-outline" label={t(`onboarding.profile.${profile}.title`)} colors={colors} />
-                <SummaryRow icon="time-outline" label={t(`onboarding.time.option_${TIME_OPTIONS[timeIndex].key}`)} colors={colors} />
+                <SummaryRow icon="time-outline" label={t(`onboarding.pace.${pace}.title`)} colors={colors} />
                 <SummaryRow icon="checkmark-done-outline" label={t('onboarding.summary.estimated_tasks', { n: estimatedTasks })} colors={colors} />
               </View>
             </View>

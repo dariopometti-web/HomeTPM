@@ -24,7 +24,7 @@ const NATIVE_LANG_NAMES: Record<SupportedLang, string> = {
 function nativeLangName(l: SupportedLang): string {
   return NATIVE_LANG_NAMES[l] || l;
 }
-import { HomeFlow, HouseProfile, Preferences } from '@/src/api';
+import { HomeFlow, HouseProfile, DailyPace, RobotType, Preferences, normalizeHouseProfile } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 import { confirm } from '@/src/utils/confirm';
 import {
@@ -75,11 +75,20 @@ export default function SettingsScreen() {
     } finally { setBusyProfile(false); }
   };
 
-  const onPickBudget = async (min: number) => {
-    if (!prefs || prefs.daily_time_budget_min === min) return;
+  const onPickPace = async (p: DailyPace) => {
+    if (!prefs || prefs.daily_pace === p) return;
     Haptics.selectionAsync();
     try {
-      const updated = await HomeFlow.updatePreferences({ daily_time_budget_min: min });
+      const updated = await HomeFlow.updatePreferences({ daily_pace: p });
+      setPrefs(updated);
+    } catch { Alert.alert(t('common.retry')); }
+  };
+
+  const onPickRobot = async (r: RobotType) => {
+    if (!prefs || prefs.robot_type === r) return;
+    Haptics.selectionAsync();
+    try {
+      const updated = await HomeFlow.updatePreferences({ robot_type: r });
       setPrefs(updated);
     } catch { Alert.alert(t('common.retry')); }
   };
@@ -208,14 +217,14 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* Home style */}
+        {/* Home style — 4 elegant levels */}
         <SectionTitle text={t('settings.house_profile')} colors={colors} />
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
           {t('settings.house_profile_hint')}
         </Text>
         <View style={styles.chipRow}>
-          {(['relax', 'balanced', 'premium'] as const).map(p => {
-            const active = prefs?.house_profile === p;
+          {(['minimalist', 'relaxed', 'balanced', 'impeccable'] as const).map(p => {
+            const active = normalizeHouseProfile(prefs?.house_profile) === p;
             return (
               <Pressable
                 key={p}
@@ -232,27 +241,46 @@ export default function SettingsScreen() {
           })}
         </View>
 
-        {/* Daily time budget */}
-        <SectionTitle text={t('settings.time_budget')} colors={colors} />
+        {/* Daily pace — 4 qualitative levels (no more minute ranges) */}
+        <SectionTitle text={t('settings.daily_pace')} colors={colors} />
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
-          {t('settings.time_budget_hint')}
+          {t('settings.daily_pace_hint')}
         </Text>
         <View style={styles.chipRow}>
-          {[
-            { key: 'short', value: 12 },
-            { key: 'medium', value: 25 },
-            { key: 'long', value: 50 },
-          ].map(opt => {
-            const active = prefs?.daily_time_budget_min === opt.value;
+          {(['minimum', 'light', 'steady', 'intense'] as const).map(p => {
+            const active = (prefs?.daily_pace ?? 'light') === p;
             return (
               <Pressable
-                key={opt.key}
-                testID={`time-budget-${opt.key}`}
-                onPress={() => onPickBudget(opt.value)}
+                key={p}
+                testID={`pace-${p}`}
+                onPress={() => onPickPace(p)}
                 style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
               >
                 <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>
-                  {t(`onboarding.time.option_${opt.key}`)}
+                  {t(`onboarding.pace.${p}.title`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Robot config — single question, 3 options */}
+        <SectionTitle text={t('settings.robot_title')} colors={colors} />
+        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
+          {t('settings.robot_hint')}
+        </Text>
+        <View style={styles.chipRow}>
+          {(['none', 'vacuum', 'vacuum_mop'] as const).map(r => {
+            const active = (prefs?.robot_type ?? 'none') === r;
+            return (
+              <Pressable
+                key={r}
+                testID={`robot-cfg-${r}`}
+                onPress={() => onPickRobot(r)}
+                style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+              >
+                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>
+                  {t(`onboarding.robot.${r}.title`)}
                 </Text>
               </Pressable>
             );

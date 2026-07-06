@@ -192,9 +192,13 @@
     "notif_denied_title": "Notifications disabled",
     "notif_denied_body": "Notifications are blocked. Please enable them in the system settings.",
     "house_profile": "Home style",
-    "house_profile_hint": "How often should things get done? Changes will rescale suggested frequencies.",
+    "house_profile_hint": "Defines how often tasks are suggested. Frequencies will be recomputed.",
     "time_budget": "Daily time budget",
     "time_budget_hint": "How much time you want to spend each day on your home.",
+    "daily_pace": "Daily pace",
+    "daily_pace_hint": "The rhythm HomeFlow uses to distribute tasks across the week.",
+    "robot_title": "Cleaning robot",
+    "robot_hint": "Configure your robot to enable automatic mode on compatible tasks.",
     "rescale_success": "Frequencies updated · {{n}} tasks rebalanced",
     "restart_onboarding": "Rebuild home from scratch",
     "restart_onboarding_body": "This restarts the setup wizard. Your history is preserved but rooms, appliances and tasks will be replaced."
@@ -314,6 +318,12 @@
         "tools": ["Vacuum cleaner"],
         "safety_tips": ["Unplug electronics before vacuuming near them"]
       },
+      "vacuum_bedroom": {
+        "name": "Vacuum Bedroom",
+        "products": [],
+        "tools": ["Vacuum cleaner"],
+        "safety_tips": []
+      },
       "mop_floors": {
         "name": "Mop Floors",
         "products": ["Neutral floor detergent"],
@@ -353,6 +363,7 @@
       "move_furniture": "Move chairs and small furniture",
       "vacuum_skirting": "Vacuum along skirting boards",
       "vacuum_floor": "Vacuum open floor area",
+      "vacuum_under_bed": "Vacuum under the bed",
       "empty_dust": "Empty dust container",
       "move_chairs": "Move chairs",
       "vacuum_first": "Vacuum first",
@@ -469,10 +480,28 @@
     },
     "profile": {
       "title": "Choose your home style",
-      "body": "This decides HOW OFTEN things get done. You can change it any time in Settings.",
-      "relax": { "title": "Relax", "desc": "Essential cleaning, low effort." },
-      "balanced": { "title": "Balanced", "desc": "A tidy home, without obsessing." },
-      "premium": { "title": "Premium", "desc": "Always spotless, always fresh." }
+      "body": "This defines how often tasks are suggested. You can change it any time in Settings.",
+      "minimalist": { "title": "🍃 Minimalist", "desc": "Only the essentials, nothing more." },
+      "relaxed": { "title": "🌿 Relaxed", "desc": "Light rhythm, a lived-in home." },
+      "balanced": { "title": "✨ Balanced", "desc": "A tidy home, without stress." },
+      "impeccable": { "title": "💎 Impeccable", "desc": "Always at its best, full care." },
+      "relax": { "title": "🌿 Relaxed", "desc": "Light rhythm, a lived-in home." },
+      "premium": { "title": "💎 Impeccable", "desc": "Always at its best, full care." }
+    },
+    "pace": {
+      "title": "What pace do you want?",
+      "body": "HomeFlow will spread tasks across the week according to your rhythm. No minutes to hit — just a hint.",
+      "minimum": { "title": "🌱 Minimum", "desc": "Just the priorities, no pressure." },
+      "light": { "title": "🌿 Light", "desc": "A little each day, at ease." },
+      "steady": { "title": "⚡ Steady", "desc": "A regular rhythm, no slippage." },
+      "intense": { "title": "🔥 Intense", "desc": "Nothing left to chance." }
+    },
+    "robot": {
+      "title": "Do you have a cleaning robot?",
+      "body": "If you do, we'll adapt compatible tasks so you can choose between doing them by hand or by robot.",
+      "none": { "title": "🚫 No robot", "desc": "I do everything by hand." },
+      "vacuum": { "title": "🌀 Vacuum only", "desc": "My robot only vacuums." },
+      "vacuum_mop": { "title": "💧 Vacuum + Mop", "desc": "My robot vacuums and mops the floor." }
     },
     "time": {
       "title": "How much time per day?",

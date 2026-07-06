@@ -136,9 +136,13 @@
     "notif_denied_title": "Notifiche disabilitate",
     "notif_denied_body": "Le notifiche sono bloccate. Abilitale dalle impostazioni di sistema.",
     "house_profile": "Stile della casa",
-    "house_profile_hint": "Ogni quanto vengono fatte le cose? Ricalcoleremo le frequenze suggerite.",
+    "house_profile_hint": "Definisce quanto spesso vengono suggerite le attività. Ricalcoleremo le frequenze.",
     "time_budget": "Tempo giornaliero",
     "time_budget_hint": "Quanto tempo vuoi dedicare ogni giorno alla tua casa.",
+    "daily_pace": "Ritmo giornaliero",
+    "daily_pace_hint": "Il ritmo con cui HomeFlow distribuisce le attività nella settimana.",
+    "robot_title": "Robot pulizia",
+    "robot_hint": "Configura il tuo robot per abilitare la modalità automatica sulle attività compatibili.",
     "rescale_success": "Frequenze aggiornate · {{n}} attività ribilanciate",
     "restart_onboarding": "Ricostruisci la casa da zero",
     "restart_onboarding_body": "Riavvia la procedura guidata. Lo storico viene mantenuto ma stanze, elettrodomestici e attività verranno sostituiti."
@@ -247,6 +251,12 @@
         "tools": ["Aspirapolvere"],
         "safety_tips": ["Scollega gli elettronici prima di aspirare vicino a essi"]
       },
+      "vacuum_bedroom": {
+        "name": "Aspirare la camera",
+        "products": [],
+        "tools": ["Aspirapolvere"],
+        "safety_tips": []
+      },
       "mop_floors": {
         "name": "Lavare i pavimenti",
         "products": ["Detergente neutro per pavimenti"],
@@ -286,6 +296,8 @@
       "move_furniture": "Sposta sedie e piccoli mobili",
       "vacuum_skirting": "Aspira lungo i battiscopa",
       "vacuum_floor": "Aspira l'area del pavimento",
+      "vacuum_under_bed": "Aspira sotto il letto",
+      "clear_floor": "Libera il pavimento dagli oggetti",
       "empty_dust": "Svuota il contenitore della polvere",
       "move_chairs": "Sposta le sedie",
       "vacuum_first": "Aspira prima",
@@ -397,10 +409,28 @@
     },
     "profile": {
       "title": "Scegli lo stile della tua casa",
-      "body": "Questo definisce QUANTO SPESSO vengono fatte le cose. Puoi cambiarlo in qualsiasi momento nelle Impostazioni.",
-      "relax": { "title": "Relax", "desc": "Pulizie essenziali, poco impegno." },
-      "balanced": { "title": "Bilanciata", "desc": "Casa in ordine, senza fissarsi." },
-      "premium": { "title": "Premium", "desc": "Sempre impeccabile, sempre fresca." }
+      "body": "Definisce quanto spesso vengono suggerite le attività. Puoi cambiarlo quando vuoi dalle Impostazioni.",
+      "minimalist": { "title": "🍃 Minimalista", "desc": "Solo l'essenziale, niente di più." },
+      "relaxed": { "title": "🌿 Rilassato", "desc": "Ritmo leggero, casa vissuta." },
+      "balanced": { "title": "✨ Bilanciato", "desc": "Casa in ordine, senza stress." },
+      "impeccable": { "title": "💎 Impeccabile", "desc": "Sempre al meglio, cura completa." },
+      "relax": { "title": "🌿 Rilassato", "desc": "Ritmo leggero, casa vissuta." },
+      "premium": { "title": "💎 Impeccabile", "desc": "Sempre al meglio, cura completa." }
+    },
+    "pace": {
+      "title": "Che ritmo vuoi tenere?",
+      "body": "HomeFlow distribuirà le attività nella settimana in base al tuo ritmo. Nessun minuto da rispettare — è solo un'indicazione.",
+      "minimum": { "title": "🌱 Minimo", "desc": "Solo le priorità, senza pressione." },
+      "light": { "title": "🌿 Leggero", "desc": "Un po' ogni giorno, con calma." },
+      "steady": { "title": "⚡ Costante", "desc": "Ritmo regolare, senza cedimenti." },
+      "intense": { "title": "🔥 Intenso", "desc": "Non lascio niente al caso." }
+    },
+    "robot": {
+      "title": "Hai un robot pulizia?",
+      "body": "Se hai un robot, adatteremo automaticamente le attività compatibili così potrai scegliere se farle a mano o con il robot.",
+      "none": { "title": "🚫 Nessun robot", "desc": "Faccio tutto manualmente." },
+      "vacuum": { "title": "🌀 Solo aspirazione", "desc": "Il mio robot aspira soltanto." },
+      "vacuum_mop": { "title": "💧 Aspirazione + Lavaggio", "desc": "Il mio robot aspira e lava i pavimenti." }
     },
     "time": {
       "title": "Quanto tempo al giorno?",

@@ -90,6 +90,15 @@ class Task(BaseModel):
     notes: Optional[str] = None
     next_due: datetime = Field(default_factory=now_utc)
     last_completed_at: Optional[datetime] = None
+    # Robot Mode extension (June 2026):
+    # - `robot_capability`: the type of robot capability this task can be
+    #   performed with. `vacuum` covers dry vacuuming, `mop` covers wet mopping.
+    #   `None` means the task is manual only (e.g. cleaning windows).
+    # - `execution_mode`: how the *user* wants to complete this task.
+    #   `manual`: always by hand. `robot`: always by robot. `both`: pick each time.
+    #   Defaults to `manual` when robot_capability is None.
+    robot_capability: Optional[Literal["vacuum", "mop"]] = None
+    execution_mode: Literal["manual", "robot", "both"] = "manual"
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -109,6 +118,8 @@ class TaskCreate(BaseModel):
     checklist: Optional[List[ChecklistItem]] = []
     notes: Optional[str] = None
     next_due: Optional[datetime] = None
+    robot_capability: Optional[Literal["vacuum", "mop"]] = None
+    execution_mode: Optional[Literal["manual", "robot", "both"]] = "manual"
 
 
 class TaskUpdate(BaseModel):
@@ -127,6 +138,8 @@ class TaskUpdate(BaseModel):
     checklist: Optional[List[ChecklistItem]] = None
     notes: Optional[str] = None
     next_due: Optional[datetime] = None
+    robot_capability: Optional[Literal["vacuum", "mop"]] = None
+    execution_mode: Optional[Literal["manual", "robot", "both"]] = None
 
 
 class Appliance(BaseModel):
@@ -204,12 +217,70 @@ class CompletionCreate(BaseModel):
 
 
 # ---------- Preferences (single-user, single row in "preferences" collection) ----------
-HouseProfile = Literal["relax", "balanced", "premium"]
+# HouseProfile — 4 elegant levels (June 2026 rebrand)
+#   minimalist  — bare essentials
+#   relaxed     — light rhythm (was "relax")
+#   balanced    — default
+#   impeccable  — thorough (was "premium")
+# Legacy values `relax` and `premium` are still accepted and mapped internally
+# so existing accounts don't break.
+HouseProfile = Literal["minimalist", "relaxed", "balanced", "impeccable", "relax", "premium"]
+
+# DailyPace — 4 qualitative levels (replaces raw minute ranges)
+#   minimum  — only the priorities
+#   light    — a little each day
+#   steady   — consistent rhythm
+#   intense  — nothing left to chance
+DailyPace = Literal["minimum", "light", "steady", "intense"]
+
+# Robot config — single question with 3 states
+#   none         — no robot
+#   vacuum       — vacuum-only robot
+#   vacuum_mop   — combo vacuum + mop robot
+RobotType = Literal["none", "vacuum", "vacuum_mop"]
+
+# Mapping helpers
+def normalize_house_profile(v: Optional[str]) -> str:
+    """Legacy → new profile mapping. Keeps backward compat with older DBs."""
+    if v == "relax":
+        return "relaxed"
+    if v == "premium":
+        return "impeccable"
+    return v or "balanced"
+
+
+PACE_TO_MINUTES: Dict[str, int] = {
+    "minimum": 10,
+    "light": 20,
+    "steady": 35,
+    "intense": 55,
+}
+
+
+def pace_to_minutes(pace: Optional[str], legacy_minutes: Optional[int] = None) -> int:
+    if pace and pace in PACE_TO_MINUTES:
+        return PACE_TO_MINUTES[pace]
+    if legacy_minutes and legacy_minutes > 0:
+        return max(5, int(legacy_minutes))
+    return PACE_TO_MINUTES["steady"]
+
+
+def minutes_to_pace(minutes: Optional[int]) -> str:
+    m = int(minutes or 0)
+    if m <= 12:
+        return "minimum"
+    if m <= 25:
+        return "light"
+    if m <= 40:
+        return "steady"
+    return "intense"
 
 
 class Preferences(BaseModel):
     house_profile: HouseProfile = "balanced"
-    daily_time_budget_min: int = 20   # 10, 20, 45 typical presets, but free-form
+    daily_time_budget_min: int = 20   # legacy; kept for backward compat
+    daily_pace: DailyPace = "light"    # new — qualitative pace (June 2026)
+    robot_type: RobotType = "none"     # new — replaces has_robot flag
     onboarding_completed: bool = False
     updated_at: datetime = Field(default_factory=now_utc)
 
@@ -217,13 +288,17 @@ class Preferences(BaseModel):
 class PreferencesUpdate(BaseModel):
     house_profile: Optional[HouseProfile] = None
     daily_time_budget_min: Optional[int] = None
+    daily_pace: Optional[DailyPace] = None
+    robot_type: Optional[RobotType] = None
     onboarding_completed: Optional[bool] = None
 
 
 # Onboarding payload — client sends this after the wizard to bootstrap the account.
 class OnboardingApply(BaseModel):
     house_profile: HouseProfile = "balanced"
-    daily_time_budget_min: int = 20
+    daily_time_budget_min: int = 20              # legacy
+    daily_pace: Optional[DailyPace] = None       # preferred over daily_time_budget_min
+    robot_type: RobotType = "none"               # new
     household_size: int = 1
     has_pets: bool = False               # deprecated (kept for backward compat)
     pet_counts: Optional[Dict[str, int]] = None  # {cats: N, dogs: N}
@@ -310,6 +385,7 @@ DEFAULT_ROOMS = [
 
 DEFAULT_TASKS = [
     {"key": "vacuum_living_room", "name": "Vacuum Living Room", "room": "Living Room", "category": "cleaning", "icon": "sparkles-outline",
+     "robot_capability": "vacuum",
      "frequency_label": "Every 2 days", "recurrence": {"frequency": "custom_days", "interval": 2},
      "estimated_duration_min": 15, "difficulty": "easy",
      "products": [], "tools": ["Vacuum cleaner"],
@@ -320,7 +396,19 @@ DEFAULT_TASKS = [
         {"key": "vacuum_floor", "label": "Vacuum open floor area", "mandatory": True},
         {"key": "empty_dust", "label": "Empty dust container", "mandatory": False},
      ], "next_due_offset_days": 0},
+    {"key": "vacuum_bedroom", "name": "Vacuum Bedroom", "room": "Bedroom", "category": "cleaning", "icon": "bed-outline",
+     "robot_capability": "vacuum",
+     "frequency_label": "Weekly", "recurrence": {"frequency": "weekly", "interval": 1},
+     "estimated_duration_min": 10, "difficulty": "easy",
+     "products": [], "tools": ["Vacuum cleaner"],
+     "safety_tips": [],
+     "checklist": [
+        {"key": "clear_floor", "label": "Clear objects from the floor", "mandatory": True},
+        {"key": "vacuum_under_bed", "label": "Vacuum under the bed", "mandatory": True},
+        {"key": "vacuum_floor", "label": "Vacuum open floor area", "mandatory": True},
+     ], "next_due_offset_days": 2},
     {"key": "mop_floors", "name": "Mop Floors", "room": "Kitchen", "category": "cleaning", "icon": "water-outline",
+     "robot_capability": "mop",
      "frequency_label": "Twice a week", "recurrence": {"frequency": "custom_days", "interval": 3},
      "estimated_duration_min": 20, "difficulty": "medium",
      "products": ["Neutral floor detergent"], "tools": ["Bucket", "Microfiber mop"],
@@ -418,6 +506,8 @@ async def seed_if_empty():
                     tools=data.get("tools", []),
                     safety_tips=data.get("safety_tips", []),
                     checklist=[ChecklistItem(**c) for c in data.get("checklist", [])],
+                    robot_capability=data.get("robot_capability"),
+                    execution_mode="manual",
                     next_due=today + timedelta(days=offset),
                 )
                 await db.tasks.insert_one(task.model_dump())
@@ -1042,17 +1132,25 @@ def _serialize_prefs(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # House-profile → recurrence multiplier applied when we (re)generate frequencies.
-#   relax    = do things less often (×1.5)
-#   balanced = as-designed (×1.0)
-#   premium  = do things more often (×0.7)
+# 4 elegant levels (June 2026):
+#   minimalist  = only the essentials   (×1.8 — very sparse)
+#   relaxed     = light rhythm          (×1.35)
+#   balanced    = as-designed default   (×1.0)
+#   impeccable  = thorough              (×0.75 — more frequent)
+# Legacy `relax` / `premium` are mapped to the closest new level.
 HOUSE_PROFILE_MULTIPLIER: Dict[str, float] = {
-    "relax": 1.5,
+    "minimalist": 1.8,
+    "relaxed": 1.35,
     "balanced": 1.0,
-    "premium": 0.7,
+    "impeccable": 0.75,
+    # Legacy aliases (kept so older DBs still work)
+    "relax": 1.35,
+    "premium": 0.75,
 }
 
 
 def scaled_recurrence(base: Dict[str, Any], profile: str) -> Dict[str, Any]:
+    profile = normalize_house_profile(profile)
     mult = HOUSE_PROFILE_MULTIPLIER.get(profile, 1.0)
     interval = max(1, int(round(base.get("interval", 1) * mult)))
     return {"frequency": base.get("frequency", "weekly"), "interval": interval}
@@ -1128,13 +1226,20 @@ async def onboarding_apply(payload: OnboardingApply):
     dogs = max(0, int(pet_counts.get("dogs", 0)))
     total_pets = cats + dogs
 
+    # Normalise new-format fields
+    profile = normalize_house_profile(payload.house_profile)
+    daily_budget = pace_to_minutes(payload.daily_pace, payload.daily_time_budget_min)
+    robot_type = payload.robot_type or "none"
+
     # 3. Persist preferences.
     await db.preferences.update_one(
         {"id": PREFS_ID},
         {"$set": {
             "id": PREFS_ID,
-            "house_profile": payload.house_profile,
-            "daily_time_budget_min": max(5, int(payload.daily_time_budget_min)),
+            "house_profile": profile,
+            "daily_time_budget_min": daily_budget,
+            "daily_pace": payload.daily_pace or minutes_to_pace(daily_budget),
+            "robot_type": robot_type,
             "onboarding_completed": True,
             "updated_at": now_utc(),
             "household_size": max(1, int(payload.household_size)),
@@ -1168,8 +1273,6 @@ async def onboarding_apply(payload: OnboardingApply):
             rooms_by_key.setdefault(key, []).append(room.id)
 
     # 5. Compute duration & frequency bumps from household + pets.
-    profile = payload.house_profile
-    daily_budget = max(5, int(payload.daily_time_budget_min))
     hh_bump = 1.0 + 0.15 * max(0, payload.household_size - 1)
     if total_pets > 0:
         hh_bump += 0.10 * min(3, total_pets)  # cap so 5 pets don't triple the time
@@ -1195,9 +1298,19 @@ async def onboarding_apply(payload: OnboardingApply):
             clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
             base_rec = dict(clone.get("recurrence", {}))
             # Apply pet freq factor to vacuum + mop.
-            if t.get("key") in ("vacuum_living_room", "mop_floors", "vacuum_floor"):
+            if t.get("robot_capability") in ("vacuum", "mop") or t.get("key") in ("vacuum_living_room", "mop_floors", "vacuum_floor", "vacuum_bedroom"):
                 base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
             clone["recurrence"] = scaled_recurrence(base_rec, profile)
+            # Robot Mode integration: if the user has a compatible robot, mark
+            # matching tasks as `execution_mode='both'` so the user can choose
+            # method at completion time.
+            capability = t.get("robot_capability")
+            if capability == "vacuum" and robot_type in ("vacuum", "vacuum_mop"):
+                clone["_execution_mode"] = "both"
+            elif capability == "mop" and robot_type == "vacuum_mop":
+                clone["_execution_mode"] = "both"
+            else:
+                clone["_execution_mode"] = "manual"
             filtered_tasks.append(clone)
 
     # 7. Add pet-specific tasks (once per relevant pet category — not per animal).
@@ -1243,6 +1356,8 @@ async def onboarding_apply(payload: OnboardingApply):
             tools=t.get("tools", []),
             safety_tips=t.get("safety_tips", []),
             checklist=checklist_items,
+            robot_capability=t.get("robot_capability"),
+            execution_mode=t.get("_execution_mode", "manual"),
             next_due=today + timedelta(days=offsets[i]),
         )
         await db.tasks.insert_one(task.model_dump())
@@ -1345,9 +1460,9 @@ async def rescale_recurrence(payload: PreferencesUpdate):
     """
     if not payload.house_profile:
         raise HTTPException(status_code=400, detail="house_profile is required")
-    new_profile = payload.house_profile
+    new_profile = normalize_house_profile(payload.house_profile)
     prev = await get_prefs()
-    prev_profile = prev.get("house_profile", "balanced")
+    prev_profile = normalize_house_profile(prev.get("house_profile", "balanced"))
     if prev_profile == new_profile:
         # Nothing to rescale, just persist.
         await db.preferences.update_one({"id": PREFS_ID}, {"$set": {"house_profile": new_profile, "updated_at": now_utc()}}, upsert=True)

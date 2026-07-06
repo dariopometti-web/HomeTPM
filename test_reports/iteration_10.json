@@ -1,0 +1,33 @@
+{
+  "summary": "June 2026 personalisation update — ALL PASS (backend 11/11 + frontend 4/4 flows). (1) Onboarding UI: 8-step wizard renders and advances correctly; testIDs robot-{none,vacuum,vacuum_mop}, profile-{minimalist,relaxed,balanced,impeccable}, pace-{minimum,light,steady,intense} all present and tappable. Submit → navigates to /home. GET /api/preferences confirms house_profile=impeccable, daily_pace=intense, robot_type=vacuum_mop, daily_time_budget_min=55. (2) Task detail robot mode: for vacuum_living_room with robot=vacuum_mop, both mode-manual and mode-robot chips render; switching to robot swaps checklist to 6 robot: prefixed items; completing in robot mode persists Completion with mode='robot' (verified via GET /api/completions → 1 entry, mode=robot). For mop_floors with robot=vacuum_mop, mode selector also renders. (3) Settings: house-profile-*, pace-*, robot-cfg-* testIDs all present and pressable. Changed robot to vacuum-only → mop task correctly HIDES mode selector. (4) Backend regression: legacy `relax`/`premium` accepted, `daily_time_budget_min=45` (no pace) derives `daily_pace=intense`, vacuum tasks get execution_mode=both when robot=vacuum, mop tasks get manual when robot=vacuum, all tasks manual when robot=none. Deprecated RN-web style prop warnings persist (textShadow*, shadow*, pointerEvents) — non-blocking, pre-existing from previous iterations.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "onboarding/task styles", "issue": "props.pointerEvents / textShadow* / shadow* still emit RN-web deprecation warnings (pre-existing, unrelated to this iteration)"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_personalisation_iter10.py",
+    "/app/test_reports/pytest/iter10_results.xml",
+    "/tmp/onb_home.png",
+    "/tmp/task_after_complete.png"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "PUT /api/preferences does NOT normalize legacy house_profile values (only rescale-recurrence + onboarding_apply do). This means `PUT {house_profile: 'relax'}` stores literal 'relax' rather than 'relaxed'. UI normalizes via normalizeHouseProfile() before comparing, so no visible bug — but it's inconsistent. Consider normalizing in update_preferences too for cleanliness. Test accepts either value.",
+    "task/[id].tsx line 71-82: legacy fallback logic is sound — falls back to `robot_capability` inference from `key` when robot_capability is null, and also enables the toggle if the user has a robot_vacuum appliance but robot_type='none'. Good defensive behavior.",
+    "onboarding_apply mut-drops all existing tasks/appliances/rooms — completions history is preserved but orphaned (task_id points to deleted tasks). Consider surfacing this in UX or cleaning stale completions."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_personalisation_iter10.py (new)"
+  ],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% (4/4 flows)"},
+  "seed_data_creation": "Onboarding wizard was applied multiple times as part of test setup (final state: robot=vacuum, pace=steady, profile=impeccable, 4 rooms, 0 appliances). 1 robot-mode completion recorded for vacuum_living_room.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All new June 2026 fields (house_profile 4-levels, daily_pace, robot_type, robot_capability, execution_mode) are wired end-to-end. Backend test suite lives at /app/backend/tests/test_personalisation_iter10.py — reuse for regression. UI testIDs verified: robot-{none,vacuum,vacuum_mop}, profile-{minimalist,relaxed,balanced,impeccable}, pace-{minimum,light,steady,intense}, house-profile-*, robot-cfg-*, mode-{manual,robot}, checklist-robot:*. Router.back() from task/[id] fails when navigated directly (no history) — harmless dev warning.",
+  "rca_of_issue": "N/A — all items pass."
+}

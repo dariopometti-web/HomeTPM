@@ -62,6 +62,8 @@ export type Task = {
   notes?: string | null;
   next_due: string;
   last_completed_at?: string | null;
+  robot_capability?: 'vacuum' | 'mop' | null;
+  execution_mode?: 'manual' | 'robot' | 'both';
   created_at: string;
 };
 
@@ -122,11 +124,24 @@ export type Completion = {
   mode?: 'manual' | 'robot' | null;
 };
 
-export type HouseProfile = 'relax' | 'balanced' | 'premium';
+export type HouseProfile = 'minimalist' | 'relaxed' | 'balanced' | 'impeccable' | 'relax' | 'premium';
+export type DailyPace = 'minimum' | 'light' | 'steady' | 'intense';
+export type RobotType = 'none' | 'vacuum' | 'vacuum_mop';
+
+// Legacy → new mapping. Use this whenever the backend returns a legacy value
+// so the UI always sees the canonical 4-level identifier.
+export function normalizeHouseProfile(p?: string | null): 'minimalist' | 'relaxed' | 'balanced' | 'impeccable' {
+  if (p === 'relax') return 'relaxed';
+  if (p === 'premium') return 'impeccable';
+  if (p === 'minimalist' || p === 'relaxed' || p === 'balanced' || p === 'impeccable') return p;
+  return 'balanced';
+}
 
 export type Preferences = {
   house_profile: HouseProfile;
   daily_time_budget_min: number;
+  daily_pace?: DailyPace | null;
+  robot_type?: RobotType | null;
   onboarding_completed: boolean;
   updated_at: string;
   household_size?: number;
@@ -135,7 +150,9 @@ export type Preferences = {
 
 export type OnboardingApplyPayload = {
   house_profile: HouseProfile;
-  daily_time_budget_min: number;
+  daily_time_budget_min?: number; // legacy — still sent for backward compat
+  daily_pace?: DailyPace;
+  robot_type?: RobotType;
   household_size: number;
   pet_counts?: { cats: number; dogs: number };
   has_pets?: boolean; // legacy
