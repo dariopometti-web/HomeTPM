@@ -14,6 +14,28 @@ import { confirm } from '@/src/utils/confirm';
 
 type Segment = 'rooms' | 'appliances';
 
+// Room types available when creating a new room. Each entry maps to a preset
+// backend `key` that triggers auto-generation of default tasks for that type.
+// "custom" is a special value that sends no key → free-form empty room.
+const ROOM_TYPE_OPTIONS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
+  { key: 'kitchen', icon: 'restaurant-outline', color: '#FF9500' },
+  { key: 'bathroom', icon: 'water-outline', color: '#5AC8FA' },
+  { key: 'bedroom', icon: 'bed-outline', color: '#AF52DE' },
+  { key: 'living_room', icon: 'tv-outline', color: '#248A59' },
+  { key: 'dining', icon: 'restaurant-outline', color: '#DC2626' },
+  { key: 'laundry', icon: 'shirt-outline', color: '#FF3B30' },
+  { key: 'studio', icon: 'book-outline', color: '#5856D6' },
+  { key: 'entryway', icon: 'walk-outline', color: '#059669' },
+  { key: 'garage', icon: 'car-outline', color: '#8E8E93' },
+  { key: 'cellar', icon: 'wine-outline', color: '#8E8E93' },
+  { key: 'attic', icon: 'triangle-outline', color: '#A2845E' },
+  { key: 'storage', icon: 'cube-outline', color: '#78716C' },
+  { key: 'terrace', icon: 'sunny-outline', color: '#FFCC00' },
+  { key: 'balcony', icon: 'sunny-outline', color: '#FF9F0A' },
+  { key: 'garden', icon: 'leaf-outline', color: '#34C759' },
+  { key: 'custom', icon: 'add-circle-outline', color: '#636366' },
+];
+
 const CATEGORY_ICONS: Record<string, { icon: string; color: string }> = {
   ac: { icon: 'snow-outline', color: '#5AC8FA' },
   washer: { icon: 'water-outline', color: '#248A59' },
@@ -44,6 +66,7 @@ export default function MyHomeScreen() {
   const [modalMode, setModalMode] = useState<'create' | 'rename'>('create');
   const [modalRoomId, setModalRoomId] = useState<string | null>(null);
   const [modalName, setModalName] = useState('');
+  const [modalKey, setModalKey] = useState<string | null>(null); // preset key for auto-gen
   const [modalBusy, setModalBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -70,6 +93,7 @@ export default function MyHomeScreen() {
     setModalMode('create');
     setModalRoomId(null);
     setModalName('');
+    setModalKey(null);
     setModalOpen(true);
   };
 
@@ -78,7 +102,19 @@ export default function MyHomeScreen() {
     setModalMode('rename');
     setModalRoomId(r.id);
     setModalName(translateRoomName(r));
+    setModalKey(null);
     setModalOpen(true);
+  };
+
+  const pickRoomType = (key: string) => {
+    Haptics.selectionAsync();
+    setModalKey(key);
+    if (key === 'custom') {
+      setModalName('');
+    } else {
+      // Prefill name with the localised default so the user can just tap Save.
+      setModalName(t(`rooms.${key}`, { defaultValue: '' }));
+    }
   };
 
   const submitRoom = async () => {
@@ -87,7 +123,11 @@ export default function MyHomeScreen() {
     setModalBusy(true);
     try {
       if (modalMode === 'create') {
-        await HomeFlow.createRoom({ name, icon: 'home-outline', color: '#248A59' });
+        const opt = ROOM_TYPE_OPTIONS.find(o => o.key === modalKey);
+        const key = modalKey && modalKey !== 'custom' ? modalKey : undefined;
+        const icon = opt ? String(opt.icon) : 'home-outline';
+        const color = opt ? opt.color : '#248A59';
+        await HomeFlow.createRoom({ name, icon, color, key });
       } else if (modalRoomId) {
         await HomeFlow.updateRoom(modalRoomId, { name });
       }
@@ -249,22 +289,64 @@ export default function MyHomeScreen() {
         </Pressable>
       )}
 
-      {/* Room create/rename modal */}
+      {/* Room create/rename modal — the create flow shows a type picker so
+          each new room auto-generates a sensible default task list. */}
       <Modal visible={modalOpen} transparent animationType="fade" onRequestClose={() => setModalOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
             <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: '700' }}>
               {modalMode === 'create' ? t('my_home.new_room_title') : t('my_home.rename_room')}
             </Text>
+
+            {modalMode === 'create' && (
+              <>
+                <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 8 }}>
+                  {t('my_home.pick_room_type')}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.md }}
+                >
+                  {ROOM_TYPE_OPTIONS.map(opt => {
+                    const active = modalKey === opt.key;
+                    return (
+                      <Pressable
+                        key={opt.key}
+                        testID={`room-type-${opt.key}`}
+                        onPress={() => pickRoomType(opt.key)}
+                        style={[styles.typeChip, { backgroundColor: active ? opt.color + '22' : colors.surfaceSecondary, borderColor: active ? opt.color : 'transparent' }]}
+                      >
+                        <Ionicons name={opt.icon} size={18} color={opt.color} />
+                        <Text style={{ color: colors.onSurface, fontSize: 12, fontWeight: '600', marginTop: 4 }}>
+                          {opt.key === 'custom' ? t('my_home.type_custom') : t(`rooms.${opt.key}`, { defaultValue: opt.key })}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
+
             <TextInput
               testID="room-name-input"
               value={modalName}
               onChangeText={setModalName}
               placeholder={t('my_home.new_room_placeholder')}
               placeholderTextColor={colors.onSurfaceTertiary}
-              autoFocus
+              autoFocus={modalMode === 'rename'}
               style={[styles.modalInput, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
             />
+
+            {modalMode === 'create' && modalKey && modalKey !== 'custom' && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                <Ionicons name="sparkles-outline" size={14} color={colors.brandPrimary} />
+                <Text style={{ color: colors.brandPrimary, fontSize: 12, fontWeight: '600' }}>
+                  {t('my_home.autogen_hint')}
+                </Text>
+              </View>
+            )}
+
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
               <Pressable
                 onPress={() => setModalOpen(false)}
@@ -311,7 +393,8 @@ const styles = StyleSheet.create({
   fab: { position: 'absolute', right: spacing.xl, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   addCard: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  modalCard: { width: '100%', maxWidth: 360, borderRadius: radius.lg, padding: spacing.xl },
+  modalCard: { width: '100%', maxWidth: 400, borderRadius: radius.lg, padding: spacing.xl },
   modalInput: { padding: spacing.md, borderRadius: radius.md, fontSize: 16, marginTop: spacing.md },
   modalBtn: { paddingVertical: 12, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  typeChip: { width: 76, minHeight: 68, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1.5 },
 });

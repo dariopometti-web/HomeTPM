@@ -106,6 +106,9 @@
     "add_room": "Aggiungi stanza",
     "new_room_title": "Nuova stanza",
     "new_room_placeholder": "es. Camera matrimoniale",
+    "pick_room_type": "Che tipo di stanza è?",
+    "type_custom": "Personalizzata",
+    "autogen_hint": "Genereremo alcune attività iniziali per questa stanza.",
     "rename_room": "Rinomina stanza",
     "delete_room_title": "Eliminare la stanza?",
     "delete_room_body": "La stanza verrà rimossa. Le attività e gli elettrodomestici collegati resteranno ma senza stanza assegnata.",
@@ -113,6 +116,7 @@
   },
   "insights": {
     "title": "Statistiche",
+    "period_7d": "Settimana", "period_30d": "Mese", "period_1y": "Anno",
     "consistency": "Costanza", "completed_30d": "Completate · 30g",
     "completed_7d": "Completate · 7g", "missed_7d": "Saltate · 7g",
     "most_delayed": "Più in ritardo",
@@ -120,7 +124,22 @@
     "days_overdue_other": "{{n}} giorni in ritardo",
     "recent_history": "Storico recente", "nothing_completed": "Nulla completato ancora.",
     "task_completed": "Attività completata", "minutes_short": "{{n}} min",
-    "health_sub": "Punteggio ponderato tra pulizie, manutenzioni e costanza"
+    "health_sub": "Punteggio ponderato tra pulizie, manutenzioni e costanza",
+    "streak_current": "Giorni consecutivi",
+    "streak_best": "Miglior striscia",
+    "total_completions": "Totale attività",
+    "total_minutes": "Tempo dedicato",
+    "completions_chart_title": "Attività completate",
+    "completions_chart_sub_7d": "Ultimi 7 giorni",
+    "completions_chart_sub_30d": "Ultimi 30 giorni",
+    "completions_chart_sub_1y": "Ultimo anno (settimane)",
+    "momentum_chart_title": "Il tuo ritmo",
+    "momentum_chart_sub": "Totale progressivo — vedi come cresce",
+    "top_rooms": "Stanze più curate",
+    "top_rooms_empty": "Ancora nessuna attività registrata nelle stanze.",
+    "attention_rooms": "Stanze da rimettere in pari",
+    "n_completions": "{{n}} attività",
+    "n_overdue": "{{n}} in ritardo"
   },
   "settings": {
     "title": "Impostazioni", "appearance": "Aspetto",
@@ -220,6 +239,8 @@
     "custom_name_placeholder": "es. Climatizzatore soggiorno",
     "custom_name_hint": "Assegna un nome personale (lascia vuoto per usare la categoria).",
     "brand_placeholder": "es. Daikin",
+    "custom_brand": "Personalizzata",
+    "custom_model_hint": "Non trovi il tuo modello? Scrivilo qui sotto.",
     "model_placeholder": "es. Perfera 12000 BTU",
     "serial_placeholder": "Numero di serie",
     "notes_placeholder": "Note personali su questo elettrodomestico…",
@@ -357,7 +378,10 @@
   "rooms": {
     "kitchen": "Cucina", "bathroom": "Bagno", "bedroom": "Camera",
     "living_room": "Soggiorno", "laundry": "Lavanderia",
-    "garage": "Garage", "garden": "Giardino", "balcony": "Balcone"
+    "garage": "Garage", "garden": "Giardino", "balcony": "Balcone",
+    "studio": "Studio", "cellar": "Cantina", "attic": "Solaio",
+    "terrace": "Terrazza", "storage": "Ripostiglio", "entryway": "Ingresso",
+    "dining": "Sala da pranzo"
   },
   "photo": {
     "pick_title": "Aggiungi una foto",

@@ -59,6 +59,21 @@ export default function NewAppliance() {
 
   useEffect(() => { HomeFlow.rooms().then(setRooms).catch(() => {}); }, []);
 
+  // Brand / model smart-input catalog (June 2026 — Fase 3)
+  const [brandOptions, setBrandOptions] = useState<string[]>([]);
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [brandCustom, setBrandCustom] = useState(false);
+
+  useEffect(() => {
+    setBrand(''); setModel(''); setBrandCustom(false); setModelOptions([]);
+    HomeFlow.applianceBrands(categoryKey).then(setBrandOptions).catch(() => setBrandOptions([]));
+  }, [categoryKey]);
+
+  useEffect(() => {
+    if (!brand || brandCustom) { setModelOptions([]); return; }
+    HomeFlow.applianceModels(categoryKey, brand).then(setModelOptions).catch(() => setModelOptions([]));
+  }, [brand, categoryKey, brandCustom]);
+
   const pickPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (perm.status !== 'granted') return;
@@ -215,20 +230,83 @@ export default function NewAppliance() {
             style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]} />
         </Field>
 
-        <View style={{ flexDirection: 'row', gap: spacing.md }}>
-          <View style={{ flex: 1 }}>
-            <Field label={t('appliance.brand')} colors={colors}>
-              <TextInput value={brand} onChangeText={setBrand} placeholderTextColor={colors.onSurfaceTertiary}
-                style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]} />
-            </Field>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Field label={t('appliance.model')} colors={colors}>
-              <TextInput value={model} onChangeText={setModel} placeholderTextColor={colors.onSurfaceTertiary}
-                style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]} />
-            </Field>
-          </View>
-        </View>
+        {/* Brand — picker with popular brands + custom option */}
+        <Field label={t('appliance.brand')} colors={colors}>
+          {brandOptions.length > 0 && !brandCustom ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}>
+              {brandOptions.map(b => (
+                <SmallChip
+                  key={b}
+                  label={b}
+                  active={brand === b}
+                  onPress={() => { Haptics.selectionAsync(); setBrand(b); }}
+                  colors={colors}
+                />
+              ))}
+              <SmallChip
+                label={`＋ ${t('appliance.custom_brand')}`}
+                active={false}
+                onPress={() => { Haptics.selectionAsync(); setBrandCustom(true); setBrand(''); }}
+                colors={colors}
+              />
+            </ScrollView>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+              <TextInput
+                testID="brand-input"
+                value={brand}
+                onChangeText={setBrand}
+                placeholder={t('appliance.brand_placeholder')}
+                placeholderTextColor={colors.onSurfaceTertiary}
+                style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface, flex: 1 }]}
+              />
+              {brandOptions.length > 0 && (
+                <Pressable onPress={() => { setBrandCustom(false); setBrand(''); }} style={{ padding: 8 }}>
+                  <Ionicons name="arrow-undo" size={20} color={colors.onSurfaceTertiary} />
+                </Pressable>
+              )}
+            </View>
+          )}
+        </Field>
+
+        {/* Model — chips of common models for the selected brand + custom */}
+        <Field label={t('appliance.model')} colors={colors}>
+          {modelOptions.length > 0 ? (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}>
+                {modelOptions.map(m => (
+                  <SmallChip
+                    key={m}
+                    label={m}
+                    active={model === m}
+                    onPress={() => { Haptics.selectionAsync(); setModel(m); }}
+                    colors={colors}
+                  />
+                ))}
+              </ScrollView>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 6 }}>
+                {t('appliance.custom_model_hint')}
+              </Text>
+              <TextInput
+                testID="model-input"
+                value={model}
+                onChangeText={setModel}
+                placeholder={t('appliance.model_placeholder')}
+                placeholderTextColor={colors.onSurfaceTertiary}
+                style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface, marginTop: 6 }]}
+              />
+            </>
+          ) : (
+            <TextInput
+              testID="model-input"
+              value={model}
+              onChangeText={setModel}
+              placeholder={t('appliance.model_placeholder')}
+              placeholderTextColor={colors.onSurfaceTertiary}
+              style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
+            />
+          )}
+        </Field>
 
         <Field label={t('appliance.serial')} colors={colors}>
           <TextInput value={serial} onChangeText={setSerial} autoCapitalize="characters" placeholderTextColor={colors.onSurfaceTertiary}

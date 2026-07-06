@@ -381,7 +381,247 @@ DEFAULT_ROOMS = [
     {"name": "Garage", "key": "garage", "icon": "car-outline", "color": "#8E8E93"},
     {"name": "Garden", "key": "garden", "icon": "leaf-outline", "color": "#34C759"},
     {"name": "Balcony", "key": "balcony", "icon": "sunny-outline", "color": "#FF9F0A"},
+    # New room types (June 2026 — Block 6 "Smart Rooms")
+    {"name": "Studio", "key": "studio", "icon": "book-outline", "color": "#5856D6"},
+    {"name": "Cellar", "key": "cellar", "icon": "wine-outline", "color": "#8E8E93"},
+    {"name": "Attic", "key": "attic", "icon": "triangle-outline", "color": "#A2845E"},
+    {"name": "Terrace", "key": "terrace", "icon": "sunny-outline", "color": "#FFCC00"},
+    {"name": "Storage", "key": "storage", "icon": "cube-outline", "color": "#78716C"},
+    {"name": "Entryway", "key": "entryway", "icon": "walk-outline", "color": "#059669"},
+    {"name": "Dining Room", "key": "dining", "icon": "restaurant-outline", "color": "#DC2626"},
 ]
+
+# Room-type-specific task presets. When the user creates a NEW room via
+# POST /api/rooms and provides a matching `key`, we auto-generate these
+# tasks so the new room doesn't stay empty. Same pattern as onboarding but
+# scoped to a single room. Each task uses a preset `key` so labels + checklists
+# stay translatable via i18n.
+ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
+    "studio": [
+        {"key": "dust_studio_desk", "name": "Dust desk & shelves", "category": "cleaning", "icon": "book-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_desk", "label": "Clear the desk", "mandatory": True},
+             {"key": "dust_surfaces", "label": "Dust all surfaces", "mandatory": True},
+             {"key": "dust_shelves", "label": "Dust the shelves", "mandatory": True},
+         ]},
+        {"key": "vacuum_studio", "name": "Vacuum studio", "category": "cleaning", "icon": "sparkles-outline",
+         "robot_capability": "vacuum",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_floor", "label": "Clear the floor", "mandatory": True},
+             {"key": "vacuum_floor", "label": "Vacuum the floor", "mandatory": True},
+             {"key": "vacuum_under_desk", "label": "Vacuum under the desk", "mandatory": False},
+         ]},
+        {"key": "organize_papers", "name": "Organize papers", "category": "cleaning", "icon": "document-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "sort_papers", "label": "Sort papers", "mandatory": True},
+             {"key": "shred_confidential", "label": "Shred confidential", "mandatory": True},
+             {"key": "file_important", "label": "File the important ones", "mandatory": True},
+         ]},
+    ],
+    "cellar": [
+        {"key": "check_cellar_humidity", "name": "Check humidity level", "category": "maintenance", "icon": "water-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "read_hygrometer", "label": "Read the hygrometer", "mandatory": True},
+             {"key": "check_dampness", "label": "Check for dampness on walls", "mandatory": True},
+             {"key": "ventilate_cellar", "label": "Ventilate if needed", "mandatory": False},
+         ]},
+        {"key": "sweep_cellar", "name": "Sweep cellar floor", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_debris", "label": "Clear debris", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+             {"key": "empty_dustbin", "label": "Empty the dustbin", "mandatory": False},
+         ]},
+        {"key": "check_stored_items", "name": "Inspect stored items", "category": "maintenance", "icon": "cube-outline",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "estimated_duration_min": 20, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_moisture_damage", "label": "Check for moisture damage", "mandatory": True},
+             {"key": "check_pests", "label": "Look for pest signs", "mandatory": True},
+             {"key": "reorganize_boxes", "label": "Reorganize boxes if needed", "mandatory": False},
+         ]},
+    ],
+    "attic": [
+        {"key": "check_attic_ventilation", "name": "Check attic ventilation", "category": "maintenance", "icon": "cog-outline",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "estimated_duration_min": 15, "difficulty": "medium",
+         "checklist": [
+             {"key": "inspect_vents", "label": "Inspect vents", "mandatory": True},
+             {"key": "check_insulation", "label": "Check the insulation", "mandatory": True},
+             {"key": "look_for_leaks", "label": "Look for water leaks", "mandatory": True},
+         ]},
+        {"key": "dust_attic", "name": "Dust attic surfaces", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 20, "difficulty": "easy",
+         "checklist": [
+             {"key": "dust_beams", "label": "Dust the beams", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+         ]},
+    ],
+    "terrace": [
+        {"key": "sweep_terrace", "name": "Sweep terrace", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "collect_leaves", "label": "Collect leaves and debris", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+             {"key": "clean_drains", "label": "Clear the drains", "mandatory": False},
+         ]},
+        {"key": "clean_terrace_furniture", "name": "Clean outdoor furniture", "category": "cleaning", "icon": "cafe-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 20, "difficulty": "easy",
+         "checklist": [
+             {"key": "wipe_tables", "label": "Wipe tables", "mandatory": True},
+             {"key": "wipe_chairs", "label": "Wipe chairs", "mandatory": True},
+             {"key": "wash_cushions", "label": "Wash cushion covers", "mandatory": False},
+         ]},
+        {"key": "water_plants_terrace", "name": "Water plants", "category": "maintenance", "icon": "leaf-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_soil", "label": "Check soil moisture", "mandatory": True},
+             {"key": "water_plants", "label": "Water the plants", "mandatory": True},
+             {"key": "remove_dead_leaves", "label": "Remove dead leaves", "mandatory": False},
+         ]},
+    ],
+    "laundry": [
+        {"key": "clean_washer_gasket", "name": "Wipe washer gasket", "category": "maintenance", "icon": "water-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "wipe_gasket", "label": "Wipe the rubber gasket", "mandatory": True},
+             {"key": "leave_door_open", "label": "Leave the door open to dry", "mandatory": True},
+         ]},
+        {"key": "sweep_laundry", "name": "Sweep laundry floor", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_floor", "label": "Clear the floor", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+             {"key": "mop_floor", "label": "Mop the floor", "mandatory": False},
+         ]},
+    ],
+    "storage": [
+        {"key": "organize_storage", "name": "Organize storage", "category": "cleaning", "icon": "cube-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 30, "difficulty": "easy",
+         "checklist": [
+             {"key": "sort_items", "label": "Sort items by category", "mandatory": True},
+             {"key": "label_boxes", "label": "Label the boxes", "mandatory": False},
+             {"key": "donate_unused", "label": "Set aside what to donate", "mandatory": False},
+         ]},
+        {"key": "dust_storage_shelves", "name": "Dust shelves", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "empty_shelves", "label": "Empty each shelf", "mandatory": False},
+             {"key": "dust_shelves", "label": "Dust the shelves", "mandatory": True},
+             {"key": "put_back", "label": "Put items back", "mandatory": True},
+         ]},
+    ],
+    "entryway": [
+        {"key": "sweep_entryway", "name": "Sweep entryway", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "shake_doormat", "label": "Shake the doormat outside", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+         ]},
+        {"key": "clean_shoe_rack", "name": "Clean shoe rack", "category": "cleaning", "icon": "footsteps-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "empty_rack", "label": "Empty the rack", "mandatory": True},
+             {"key": "wipe_rack", "label": "Wipe the shelves", "mandatory": True},
+             {"key": "sort_shoes", "label": "Sort shoes by season", "mandatory": False},
+         ]},
+    ],
+    "dining": [
+        {"key": "polish_dining_table", "name": "Polish dining table", "category": "cleaning", "icon": "restaurant-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_table", "label": "Clear the table", "mandatory": True},
+             {"key": "wipe_table", "label": "Wipe the table", "mandatory": True},
+             {"key": "polish_wood", "label": "Polish if wooden", "mandatory": False},
+         ]},
+        {"key": "vacuum_dining", "name": "Vacuum dining area", "category": "cleaning", "icon": "sparkles-outline",
+         "robot_capability": "vacuum",
+         "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "move_chairs", "label": "Move the chairs", "mandatory": True},
+             {"key": "vacuum_floor", "label": "Vacuum the floor", "mandatory": True},
+             {"key": "vacuum_under_table", "label": "Vacuum under the table", "mandatory": False},
+         ]},
+    ],
+    "garage": [
+        {"key": "sweep_garage", "name": "Sweep garage floor", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_floor", "label": "Clear the floor", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+             {"key": "empty_dustbin", "label": "Empty the dustbin", "mandatory": False},
+         ]},
+        {"key": "check_car_tools", "name": "Check car tools", "category": "maintenance", "icon": "construct-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_tire_pressure", "label": "Check tire pressure gauge", "mandatory": False},
+             {"key": "check_jumper_cables", "label": "Verify jumper cables", "mandatory": True},
+             {"key": "check_first_aid", "label": "Check first-aid kit expiry", "mandatory": False},
+         ]},
+    ],
+    "garden": [
+        {"key": "water_garden", "name": "Water the garden", "category": "maintenance", "icon": "leaf-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_soil", "label": "Check soil moisture", "mandatory": True},
+             {"key": "water_plants", "label": "Water plants and lawn", "mandatory": True},
+         ]},
+        {"key": "trim_hedges", "name": "Trim hedges", "category": "maintenance", "icon": "cut-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 45, "difficulty": "medium",
+         "checklist": [
+             {"key": "check_hedges", "label": "Inspect hedges", "mandatory": True},
+             {"key": "trim_hedges", "label": "Trim overgrown branches", "mandatory": True},
+             {"key": "collect_clippings", "label": "Collect clippings", "mandatory": True},
+         ]},
+    ],
+    "balcony": [
+        {"key": "sweep_balcony", "name": "Sweep balcony", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "collect_leaves", "label": "Collect leaves and debris", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+         ]},
+        {"key": "water_plants_balcony", "name": "Water balcony plants", "category": "maintenance", "icon": "leaf-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_soil", "label": "Check soil moisture", "mandatory": True},
+             {"key": "water_plants", "label": "Water the plants", "mandatory": True},
+         ]},
+    ],
+}
+
+
+def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balanced") -> List[Dict[str, Any]]:
+    """Build (but don't persist) the initial task list for a new room based on
+    its type. The caller inserts them into the DB. Frequencies are scaled by
+    the current house profile so a brand-new room joins the household rhythm.
+    """
+    profile = normalize_house_profile(profile)
+    presets = ROOM_TASK_PRESETS.get(room_key, [])
+    tasks: List[Dict[str, Any]] = []
+    today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
+    for idx, p in enumerate(presets):
+        recurrence = scaled_recurrence(p["recurrence"], profile)
+        checklist = [ChecklistItem(**c) for c in p.get("checklist", [])]
+        task = Task(
+            key=p.get("key"),
+            name=p["name"],
+            room_id=room_id,
+            category=p.get("category", "cleaning"),
+            icon=p.get("icon", "sparkles-outline"),
+            frequency_label=f"{recurrence['frequency']} x{recurrence['interval']}",
+            recurrence=RecurrenceRule(**recurrence),
+            estimated_duration_min=p.get("estimated_duration_min", 15),
+            difficulty=p.get("difficulty", "easy"),
+            checklist=checklist,
+            robot_capability=p.get("robot_capability"),
+            execution_mode="manual",
+            next_due=today + timedelta(days=(idx + 1) * 2),
+        )
+        tasks.append(task.model_dump())
+    return tasks
 
 DEFAULT_TASKS = [
     {"key": "vacuum_living_room", "name": "Vacuum Living Room", "room": "Living Room", "category": "cleaning", "icon": "sparkles-outline",
@@ -607,7 +847,21 @@ async def list_rooms():
 async def create_room(payload: RoomCreate):
     room = Room(**payload.model_dump())
     await db.rooms.insert_one(room.model_dump())
-    return serialize_room(room.model_dump())
+    # Auto-generate default tasks based on the room type. If the user provided
+    # a preset `key` (e.g. "garage", "cellar") we spin up 2-3 relevant tasks
+    # so the room isn't empty on first open. If no key was provided, or the
+    # key isn't in our catalog, the room stays task-free (user can add them).
+    created_task_ids: List[str] = []
+    if payload.key:
+        prefs = await get_prefs()
+        profile = normalize_house_profile(prefs.get("house_profile", "balanced"))
+        tasks = generate_tasks_for_room(room.id, payload.key, profile)
+        for t in tasks:
+            await db.tasks.insert_one(t)
+            created_task_ids.append(t["id"])
+    result = serialize_room(room.model_dump())
+    result["generated_task_ids"] = created_task_ids
+    return result
 
 
 @api_router.patch("/rooms/{room_id}")
@@ -744,6 +998,92 @@ async def delete_appliance(app_id: str):
 async def maintenance_suggestions(category_key: str):
     suggestions = MAINTENANCE_SUGGESTIONS.get(category_key, [])
     return {"category_key": category_key, "suggestions": suggestions}
+
+
+# ---------- Appliance smart input catalog (Block 6 — June 2026) ----------
+# A curated, per-category list of popular brands + best-selling models. Fully
+# static — no external API. Users can always type a custom brand/model.
+APPLIANCE_BRANDS: Dict[str, List[str]] = {
+    "washer": ["Samsung", "LG", "Bosch", "Siemens", "Whirlpool", "Miele", "Electrolux", "Beko", "Indesit", "Hotpoint", "Candy", "AEG", "Haier"],
+    "dryer": ["Samsung", "LG", "Bosch", "Siemens", "Whirlpool", "Miele", "Electrolux", "Beko", "Indesit", "Hotpoint", "Candy", "AEG"],
+    "fridge": ["Samsung", "LG", "Bosch", "Siemens", "Whirlpool", "Miele", "Electrolux", "Beko", "Smeg", "Liebherr", "Haier", "Hisense"],
+    "oven": ["Bosch", "Siemens", "Miele", "Whirlpool", "Electrolux", "Smeg", "AEG", "De'Longhi", "Samsung", "LG"],
+    "dishwasher": ["Bosch", "Siemens", "Miele", "Whirlpool", "Electrolux", "Beko", "Smeg", "AEG", "Samsung", "LG"],
+    "coffee": ["De'Longhi", "Nespresso", "Lavazza", "Bialetti", "Philips", "Krups", "Jura", "Saeco", "Illy", "Nescafé Dolce Gusto"],
+    "ac": ["Daikin", "Mitsubishi", "Samsung", "LG", "Panasonic", "Toshiba", "Hitachi", "Fujitsu", "Hisense", "Ariston"],
+    "tv": ["Samsung", "LG", "Sony", "Philips", "Panasonic", "TCL", "Hisense", "Xiaomi", "Sharp"],
+    "robot_vacuum": ["iRobot", "Roborock", "Ecovacs", "Xiaomi", "Dreame", "Dyson", "Samsung", "LG", "Rowenta", "Cecotec"],
+    "boiler": ["Vaillant", "Bosch", "Ariston", "Baxi", "Ferroli", "Immergas", "Beretta", "Riello", "Junkers", "Viessmann"],
+    "other": [],
+}
+
+# For a handful of "high-model-recognition" categories we also keep a short
+# list of common model names per brand. It's intentionally not exhaustive —
+# just enough to save typing for the most popular products.
+APPLIANCE_MODELS: Dict[str, Dict[str, List[str]]] = {
+    "robot_vacuum": {
+        "iRobot": ["Roomba j7+", "Roomba j9+", "Roomba i7+", "Roomba Combo j9+", "Roomba i5", "Roomba 692"],
+        "Roborock": ["S8 Pro Ultra", "S8+", "S7 MaxV Ultra", "Q7 Max+", "Q5 Pro", "Qrevo"],
+        "Ecovacs": ["Deebot X2 Omni", "Deebot X1 Omni", "Deebot T20 Omni", "Deebot N10+", "Deebot N8 Pro"],
+        "Xiaomi": ["Robot Vacuum X10+", "Robot Vacuum X20+", "Mi Robot Vacuum-Mop 2 Pro", "Robot Vacuum S12"],
+        "Dreame": ["L20 Ultra", "L10s Ultra", "L10 Prime", "D10s Pro"],
+        "Dyson": ["360 Vis Nav", "360 Heurist"],
+        "Rowenta": ["X-Plorer Serie 40", "X-Plorer Serie 75"],
+    },
+    "washer": {
+        "Samsung": ["EcoBubble 8 kg", "EcoBubble 9 kg", "AI Ecobubble WW11", "QuickDrive"],
+        "LG": ["F4WV710P2E", "F4WV709P1E", "AI DD 9kg", "TurboWash"],
+        "Bosch": ["Serie 4 WAN24268II", "Serie 6 WAU28T64IT", "Serie 8 WAX32EH0IT"],
+        "Miele": ["W1 WCG370", "WSA023 WCS", "WEG365"],
+    },
+    "fridge": {
+        "Samsung": ["RB38T775CB1", "RS68A8842S9", "Family Hub"],
+        "LG": ["GBB92MCB1P", "InstaView Door-in-Door", "GBP62DSNCN1"],
+        "Bosch": ["Serie 4 KGN36VLEB", "Serie 6 KGN39AIDR"],
+        "Miele": ["KFN 4795 CD", "KFN 4795 DD"],
+    },
+    "coffee": {
+        "De'Longhi": ["Magnifica S ECAM 22.110", "Magnifica Evo", "Dinamica Plus", "Dedica EC685", "PrimaDonna Elite"],
+        "Nespresso": ["Vertuo Next", "Vertuo Pop", "Essenza Mini", "Creatista Plus"],
+        "Philips": ["3200 Series LatteGo", "4300 Series", "5400 Series"],
+        "Jura": ["E8", "S8", "Z8", "ENA 8"],
+    },
+    "dishwasher": {
+        "Bosch": ["Serie 4 SMS4HAI48E", "Serie 6 SMS6ZDW48E", "Serie 8"],
+        "Miele": ["G 5210 SC", "G 7000"],
+        "Siemens": ["iQ300 SN23HW00KE", "iQ500"],
+    },
+    "ac": {
+        "Daikin": ["Perfera 9000 BTU", "Perfera 12000 BTU", "Emura FTXJ", "Stylish"],
+        "Mitsubishi": ["MSZ-LN25VG", "MSZ-EF35VG"],
+        "Samsung": ["WindFree Comfort", "WindFree Pure"],
+        "LG": ["Dualcool Deluxe", "Artcool Mirror"],
+    },
+    "boiler": {
+        "Vaillant": ["ecoTEC pro", "ecoTEC plus", "ecoTEC exclusive"],
+        "Ariston": ["Cares X 24 FF", "Alteas ONE", "Genus One"],
+        "Baxi": ["Duo-tec Compact E", "Luna Duo-tec"],
+    },
+}
+
+
+@api_router.get("/appliance-brands/{category_key}")
+async def list_appliance_brands(category_key: str):
+    """Return a curated list of common brands for the given appliance category.
+    Frontend uses this to populate a picker with a search field + "Other…".
+    An empty list means the picker should immediately fall back to free-text."""
+    return {"category_key": category_key, "brands": APPLIANCE_BRANDS.get(category_key, [])}
+
+
+@api_router.get("/appliance-models/{category_key}")
+async def list_appliance_models(category_key: str, brand: Optional[str] = None):
+    """Return known model names for a (category, brand) pair. If we don't have
+    curated data for that pair, an empty list is returned — the frontend then
+    switches to free-text-only input for the model."""
+    catalog = APPLIANCE_MODELS.get(category_key, {})
+    if brand and brand in catalog:
+        return {"category_key": category_key, "brand": brand, "models": catalog[brand]}
+    return {"category_key": category_key, "brand": brand, "models": []}
 
 
 class ApplySuggestionsPayload(BaseModel):
@@ -1602,6 +1942,158 @@ async def reset_demo():
     await db.appliances.delete_many({})
     await seed_if_empty()
     return {"ok": True}
+
+
+# ---------- Insights timeseries (Block 6 — June 2026) ----------
+# Aggregates completion data over a rolling window so the Insights tab can
+# render line/bar charts showing progress over time. Fully computed from
+# completions + tasks — no historical health-score snapshot is kept in the DB.
+@api_router.get("/insights/timeseries")
+async def insights_timeseries(period: str = "30d"):
+    """Return day-by-day (or week-by-week for `1y`) aggregated stats.
+
+    Query: period=7d | 30d | 1y
+
+    Response shape:
+    {
+      "period": "30d",
+      "buckets": [{"date": iso, "completions": N, "minutes": M}, ...],
+      "streak_current": N,
+      "streak_best_30d": N,
+      "top_rooms": [{room_id, name, completions}, ...],
+      "attention_rooms": [{room_id, name, overdue}, ...],
+      "totals": {completions, minutes, active_days},
+    }
+    """
+    period = (period or "30d").lower()
+    if period == "7d":
+        days = 7
+        bucket_size_days = 1
+    elif period == "1y":
+        days = 365
+        bucket_size_days = 7  # weekly buckets for the year view
+    else:
+        period = "30d"
+        days = 30
+        bucket_size_days = 1
+
+    now = now_utc()
+    start = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    completions = await db.completions.find(
+        {"completed_at": {"$gte": start}}, {"_id": 0}
+    ).sort("completed_at", 1).to_list(5000)
+
+    # Build empty bucket skeleton so gaps in activity still show as zeros.
+    buckets_by_start: Dict[datetime, Dict[str, Any]] = {}
+    cursor = start
+    while cursor <= now:
+        buckets_by_start[cursor] = {"date": iso(cursor), "completions": 0, "minutes": 0}
+        cursor = cursor + timedelta(days=bucket_size_days)
+
+    def bucket_start_for(dt: datetime) -> datetime:
+        elapsed = (dt - start).days
+        idx = elapsed // bucket_size_days
+        return start + timedelta(days=idx * bucket_size_days)
+
+    total_min = 0
+    active_days: set = set()
+    per_room: Dict[str, int] = {}
+    tasks_by_id: Dict[str, Dict[str, Any]] = {}
+    for t in await db.tasks.find({}, {"_id": 0}).to_list(3000):
+        tasks_by_id[t["id"]] = t
+
+    for c in completions:
+        dt = parse_dt(c.get("completed_at")) or now
+        b_start = bucket_start_for(dt)
+        b = buckets_by_start.get(b_start)
+        if b is not None:
+            b["completions"] += 1
+            m = int(c.get("time_spent_min") or 0)
+            b["minutes"] += m
+            total_min += m
+        active_days.add(dt.date())
+        task = tasks_by_id.get(c.get("task_id") or "")
+        if task and task.get("room_id"):
+            per_room[task["room_id"]] = per_room.get(task["room_id"], 0) + 1
+
+    # Streak — consecutive days with ≥1 completion, ending today or yesterday.
+    day_set = active_days
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    cur = today_start.date()
+    if cur not in day_set:
+        cur = cur - timedelta(days=1)
+    streak = 0
+    while cur in day_set:
+        streak += 1
+        cur -= timedelta(days=1)
+
+    # Best 30d streak (used regardless of period)
+    best_streak = 0
+    if day_set:
+        sorted_days = sorted(day_set)
+        run = 1
+        for i in range(1, len(sorted_days)):
+            if (sorted_days[i] - sorted_days[i - 1]).days == 1:
+                run += 1
+                best_streak = max(best_streak, run)
+            else:
+                best_streak = max(best_streak, run)
+                run = 1
+        best_streak = max(best_streak, run)
+
+    # Top / attention rooms
+    all_rooms = await db.rooms.find({}, {"_id": 0}).to_list(200)
+    room_name_by_id = {r["id"]: r["name"] for r in all_rooms}
+    room_key_by_id = {r["id"]: r.get("key") for r in all_rooms}
+    top_rooms = sorted(
+        [
+            {
+                "room_id": rid,
+                "name": room_name_by_id.get(rid, "Room"),
+                "key": room_key_by_id.get(rid),
+                "completions": n,
+            }
+            for rid, n in per_room.items()
+        ],
+        key=lambda x: x["completions"],
+        reverse=True,
+    )[:5]
+
+    # Attention rooms = rooms with the most overdue tasks
+    overdue_per_room: Dict[str, int] = {}
+    for t in tasks_by_id.values():
+        nd = parse_dt(t.get("next_due"))
+        if nd and nd < today_start and t.get("room_id"):
+            overdue_per_room[t["room_id"]] = overdue_per_room.get(t["room_id"], 0) + 1
+    attention_rooms = sorted(
+        [
+            {
+                "room_id": rid,
+                "name": room_name_by_id.get(rid, "Room"),
+                "key": room_key_by_id.get(rid),
+                "overdue": n,
+            }
+            for rid, n in overdue_per_room.items()
+        ],
+        key=lambda x: x["overdue"],
+        reverse=True,
+    )[:5]
+
+    return {
+        "period": period,
+        "bucket_size_days": bucket_size_days,
+        "buckets": list(buckets_by_start.values()),
+        "streak_current": streak,
+        "streak_best": best_streak,
+        "top_rooms": top_rooms,
+        "attention_rooms": attention_rooms,
+        "totals": {
+            "completions": len(completions),
+            "minutes": total_min,
+            "active_days": len(active_days),
+        },
+    }
 
 
 # Timeline — unified history of the home

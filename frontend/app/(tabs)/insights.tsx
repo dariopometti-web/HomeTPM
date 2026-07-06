@@ -1,37 +1,101 @@
-import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, Pressable, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { BarChart, LineChart } from 'react-native-gifted-charts';
 
-import { spacing, radius } from '@/src/theme';
+import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Stats, Completion } from '@/src/api';
+import { HomeFlow, Stats, InsightsTimeseries } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
-import { translateTaskName } from '@/src/api';
 import { useTranslation } from 'react-i18next';
+
+type Period = '7d' | '30d' | '1y';
 
 export default function InsightsScreen() {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [stats, setStats] = useState<Stats | null>(null);
-  const [completions, setCompletions] = useState<Completion[]>([]);
+  const [ts, setTs] = useState<InsightsTimeseries | null>(null);
+  const [period, setPeriod] = useState<Period>('30d');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (p: Period = period) => {
     try {
-      const [s, c] = await Promise.all([HomeFlow.stats(), HomeFlow.completions()]);
-      setStats(s); setCompletions(c);
+      const [s, tt] = await Promise.all([HomeFlow.stats(), HomeFlow.insightsTimeseries(p)]);
+      setStats(s); setTs(tt);
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }
-  }, []);
+  }, [period]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { load(period); }, [period, load]));
 
-  if (loading) {
+  const width = Dimensions.get('window').width;
+  const chartWidth = width - spacing.xl * 4;
+
+  const barData = useMemo(() => {
+    if (!ts) return [];
+    // Only label a few ticks to avoid crowding.
+    const step = Math.max(1, Math.floor(ts.buckets.length / 6));
+    return ts.buckets.map((b, i) => {
+      const d = new Date(b.date);
+      let label = '';
+      if (i % step === 0) {
+        if (period === '1y') {
+          // Show short month name for weekly buckets across the year.
+          label = d.toLocaleDateString(i18n.language, { month: 'short' });
+        } else {
+          label = d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
+        }
+      }
+      return {
+        value: b.completions,
+        label,
+        labelTextStyle: { color: colors.onSurfaceTertiary, fontSize: 9 },
+        frontColor: b.completions > 0 ? colors.brandPrimary : colors.surfaceTertiary,
+        topLabelComponent: b.completions > 0
+          ? () => (
+              <Text style={{ color: colors.onSurfaceSecondary, fontSize: 9, fontWeight: '600' }}>
+                {b.completions}
+              </Text>
+            )
+          : undefined,
+      };
+    });
+  }, [ts, period, colors, i18n.language]);
+
+  const lineData = useMemo(() => {
+    if (!ts) return [];
+    // Cumulative "momentum" curve — completions running total. Visually much
+    // more satisfying than raw daily counts.
+    let cum = 0;
+    return ts.buckets.map(b => {
+      cum += b.completions;
+      return { value: cum, dataPointRadius: 3, dataPointColor: colors.brandPrimary };
+    });
+  }, [ts, colors]);
+
+  const maxBar = Math.max(1, ...(ts?.buckets.map(b => b.completions) ?? [1]));
+
+  if (loading || !ts) {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
   }
+
+  const PERIODS: { key: Period; label: string }[] = [
+    { key: '7d', label: t('insights.period_7d') },
+    { key: '30d', label: t('insights.period_30d') },
+    { key: '1y', label: t('insights.period_1y') },
+  ];
+
+  const pickPeriod = (p: Period) => {
+    if (p === period) return;
+    Haptics.selectionAsync();
+    setPeriod(p);
+    setLoading(true);
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="insights-screen">
@@ -42,63 +106,201 @@ export default function InsightsScreen() {
       </SafeAreaView>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brandPrimary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(period); }} tintColor={colors.brandPrimary} />}
       >
+        {/* Period selector — replaces the old static view */}
+        <View style={[styles.periodRow, { backgroundColor: colors.surfaceSecondary }]}>
+          {PERIODS.map(p => {
+            const active = period === p.key;
+            return (
+              <Pressable
+                key={p.key}
+                testID={`period-${p.key}`}
+                onPress={() => pickPeriod(p.key)}
+                style={[styles.periodChip, { backgroundColor: active ? colors.brandPrimary : 'transparent' }]}
+              >
+                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '700', fontSize: 13 }}>
+                  {p.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Health ring — center stage */}
         <View style={[styles.ringCard, { backgroundColor: colors.surfaceSecondary }]}>
           <HealthRing value={stats?.home_health_score ?? 0} label={t('home.health_label')} size={170} stroke={14} />
           <Text style={[styles.ringSub, { color: colors.onSurfaceTertiary }]}>{t('insights.health_sub')}</Text>
         </View>
 
-        <View style={styles.grid}>
-          <MetricCard colors={colors} label={t('insights.consistency')} value={`${stats?.consistency_pct ?? 0}%`} icon="pulse-outline" />
-          <MetricCard colors={colors} label={t('insights.completed_30d')} value={String(stats?.completed_last_30_days ?? 0)} icon="checkmark-done-outline" />
-          <MetricCard colors={colors} label={t('insights.completed_7d')} value={String(stats?.completed_last_7_days ?? 0)} icon="calendar-outline" />
-          <MetricCard colors={colors} label={t('insights.missed_7d')} value={String(stats?.missed_last_7_days ?? 0)} icon="alert-circle-outline" tone={colors.error} />
+        {/* Hero streak & totals block — soul of the insights tab */}
+        <View style={styles.heroRow}>
+          <StatBig
+            testID="streak-current"
+            colors={colors}
+            emoji="🔥"
+            value={String(ts.streak_current)}
+            label={t('insights.streak_current')}
+          />
+          <StatBig
+            testID="streak-best"
+            colors={colors}
+            emoji="🏆"
+            value={String(ts.streak_best)}
+            label={t('insights.streak_best')}
+          />
+        </View>
+        <View style={styles.heroRow}>
+          <StatBig
+            testID="totals-completions"
+            colors={colors}
+            emoji="✅"
+            value={String(ts.totals.completions)}
+            label={t('insights.total_completions')}
+          />
+          <StatBig
+            testID="totals-minutes"
+            colors={colors}
+            emoji="⏱️"
+            value={humanMinutes(ts.totals.minutes, t)}
+            label={t('insights.total_minutes')}
+          />
         </View>
 
-        {stats?.most_delayed_task && (
-          <View style={[styles.delayCard, { backgroundColor: colors.surfaceSecondary }]} testID="most-delayed">
-            <Text style={[styles.sectionTitle, { color: colors.onSurface }]}>{t('insights.most_delayed')}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm }}>
-              <View style={[styles.icon, { backgroundColor: colors.brandSecondary }]}>
-                <Ionicons name={stats.most_delayed_task.icon as any} size={20} color={colors.onBrandSecondary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.taskName, { color: colors.onSurface }]}>{translateTaskName(stats.most_delayed_task)}</Text>
-                <Text style={{ color: colors.error, marginTop: 2, fontSize: 12, fontWeight: '600' }}>
-                  {stats.most_delayed_days === 1 ? t('insights.days_overdue_one') : t('insights.days_overdue_other', { n: stats.most_delayed_days })}
-                </Text>
-              </View>
-            </View>
+        {/* Bar chart — daily / weekly completions */}
+        <SectionTitle text={t('insights.completions_chart_title')} colors={colors} />
+        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.md }}>
+          {t(`insights.completions_chart_sub_${period}`)}
+        </Text>
+        <View style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}>
+          <BarChart
+            data={barData}
+            barWidth={period === '7d' ? 26 : period === '30d' ? 8 : 12}
+            spacing={period === '7d' ? 14 : 4}
+            noOfSections={4}
+            maxValue={Math.max(4, Math.ceil(maxBar * 1.15))}
+            hideRules={false}
+            rulesType="dashed"
+            rulesColor={colors.surfaceTertiary}
+            xAxisColor={colors.surfaceTertiary}
+            yAxisColor={'transparent'}
+            yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
+            width={chartWidth}
+            height={160}
+            initialSpacing={8}
+            hideYAxisText={false}
+            disableScroll={period === '7d'}
+          />
+        </View>
+
+        {/* Line chart — cumulative momentum */}
+        <SectionTitle text={t('insights.momentum_chart_title')} colors={colors} />
+        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.md }}>
+          {t('insights.momentum_chart_sub')}
+        </Text>
+        <View style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}>
+          <LineChart
+            data={lineData}
+            width={chartWidth}
+            height={140}
+            hideDataPoints={lineData.length > 30}
+            color={colors.brandPrimary}
+            thickness={2.5}
+            areaChart
+            startFillColor={colors.brandPrimary}
+            endFillColor={colors.brandPrimary}
+            startOpacity={0.25}
+            endOpacity={0.02}
+            noOfSections={3}
+            hideRules={false}
+            rulesType="dashed"
+            rulesColor={colors.surfaceTertiary}
+            xAxisColor={colors.surfaceTertiary}
+            yAxisColor={'transparent'}
+            yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
+            initialSpacing={8}
+            disableScroll
+          />
+        </View>
+
+        {/* Top rooms */}
+        <SectionTitle text={t('insights.top_rooms')} colors={colors} />
+        {ts.top_rooms.length === 0 ? (
+          <EmptyLine colors={colors} label={t('insights.top_rooms_empty')} />
+        ) : (
+          <View style={{ gap: spacing.sm }}>
+            {ts.top_rooms.map((r, i) => {
+              const localized = r.key ? t(`rooms.${r.key}`, { defaultValue: r.name }) : r.name;
+              return (
+                <View key={r.room_id} style={[styles.roomRow, { backgroundColor: colors.surfaceSecondary }]}>
+                  <View style={[styles.rank, { backgroundColor: i === 0 ? '#FFD60A22' : colors.surfaceTertiary }]}>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: colors.onSurface }}>{i + 1}</Text>
+                  </View>
+                  <Text style={{ color: colors.onSurface, flex: 1, fontWeight: '600' }}>{localized}</Text>
+                  <Text style={{ color: colors.brandPrimary, fontWeight: '700' }}>
+                    {t('insights.n_completions', { n: r.completions })}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
         )}
 
-        <Text style={[styles.sectionTitle, { color: colors.onSurface, marginTop: spacing.xl }]}>{t('insights.recent_history')}</Text>
-        {completions.length === 0 && (
-          <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.md }}>{t('insights.nothing_completed')}</Text>
-        )}
-        {completions.slice(0, 20).map(c => (
-          <View key={c.id} style={[styles.historyRow, { backgroundColor: colors.surfaceSecondary }]}>
-            <Ionicons name="checkmark-circle" size={18} color={colors.brandPrimary} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.onSurface, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>{t('insights.task_completed')}</Text>
-              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
-                {new Date(c.completed_at).toLocaleString()}{c.time_spent_min ? ` · ${t('insights.minutes_short', { n: c.time_spent_min })}` : ''}
-              </Text>
+        {/* Attention rooms */}
+        {ts.attention_rooms.length > 0 && (
+          <>
+            <SectionTitle text={t('insights.attention_rooms')} colors={colors} tone={colors.error} />
+            <View style={{ gap: spacing.sm }}>
+              {ts.attention_rooms.map((r, i) => {
+                const localized = r.key ? t(`rooms.${r.key}`, { defaultValue: r.name }) : r.name;
+                return (
+                  <View key={r.room_id} style={[styles.roomRow, { backgroundColor: colors.surfaceSecondary }]}>
+                    <View style={[styles.rank, { backgroundColor: colors.error + '22' }]}>
+                      <Ionicons name="alert-circle" size={16} color={colors.error} />
+                    </View>
+                    <Text style={{ color: colors.onSurface, flex: 1, fontWeight: '600' }}>{localized}</Text>
+                    <Text style={{ color: colors.error, fontWeight: '700' }}>
+                      {t('insights.n_overdue', { n: r.overdue })}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
-          </View>
-        ))}
+          </>
+        )}
       </ScrollView>
     </View>
   );
 }
 
-function MetricCard({ colors, label, value, icon, tone }: { colors: any; label: string; value: string; icon: any; tone?: string }) {
+function humanMinutes(min: number, t: any): string {
+  if (min < 60) return t('insights.minutes_short', { n: min });
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+function StatBig({ colors, emoji, value, label, testID }: { colors: any; emoji: string; value: string; label: string; testID?: string }) {
   return (
-    <View style={[styles.metricCard, { backgroundColor: colors.surfaceSecondary }]}>
-      <Ionicons name={icon} size={18} color={tone ?? colors.onSurfaceTertiary} />
-      <Text style={[styles.metricValue, { color: tone ?? colors.onSurface }]}>{value}</Text>
-      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{label}</Text>
+    <View testID={testID} style={[styles.statBig, { backgroundColor: colors.surfaceSecondary }]}>
+      <Text style={{ fontSize: 22 }}>{emoji}</Text>
+      <Text style={[styles.statBigValue, { color: colors.onSurface }]}>{value}</Text>
+      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, fontWeight: '500' }}>{label}</Text>
+    </View>
+  );
+}
+
+function SectionTitle({ text, tone, colors }: { text: string; tone?: string; colors: any }) {
+  return (
+    <Text style={[styles.sectionTitle, { color: tone ?? colors.onSurface }]}>{text}</Text>
+  );
+}
+
+function EmptyLine({ colors, label }: { colors: any; label: string }) {
+  return (
+    <View style={{ paddingVertical: spacing.lg, alignItems: 'center' }}>
+      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13 }}>{label}</Text>
     </View>
   );
 }
@@ -106,14 +308,15 @@ function MetricCard({ colors, label, value, icon, tone }: { colors: any; label: 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   h1: { fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
-  ringCard: { alignItems: 'center', padding: spacing.xl, borderRadius: radius.lg, marginTop: spacing.sm },
+  periodRow: { flexDirection: 'row', padding: 4, borderRadius: 999, marginTop: spacing.sm, gap: 2 },
+  periodChip: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: 999 },
+  ringCard: { alignItems: 'center', padding: spacing.xl, borderRadius: radius.lg, marginTop: spacing.lg },
   ringSub: { marginTop: spacing.sm, fontSize: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.lg },
-  metricCard: { minWidth: '46%', flexGrow: 1, borderRadius: radius.md, padding: spacing.lg },
-  metricValue: { fontSize: 24, fontWeight: '700', marginTop: 6, letterSpacing: -0.4 },
-  delayCard: { marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md },
-  sectionTitle: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3 },
-  icon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  taskName: { fontSize: 16, fontWeight: '600' },
-  historyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginTop: spacing.sm },
+  heroRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+  statBig: { flex: 1, borderRadius: radius.md, padding: spacing.lg, alignItems: 'flex-start', ...elevation.card },
+  statBigValue: { fontSize: 26, fontWeight: '800', marginTop: 6, letterSpacing: -0.5 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', marginTop: spacing.xl, marginBottom: spacing.md, letterSpacing: 0.3, textTransform: 'uppercase' },
+  chartCard: { borderRadius: radius.lg, paddingVertical: spacing.md, paddingRight: spacing.md, ...elevation.card, alignItems: 'center' },
+  roomRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md },
+  rank: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
 });

@@ -235,6 +235,25 @@ export const HomeFlow = {
   applyOnboarding: (data: OnboardingApplyPayload) =>
     api.post<{ ok: boolean; preferences: Preferences; tasks_count: number; appliances_count: number }>('/onboarding/apply', data).then(r => r.data),
   skipOnboarding: () => api.post<{ ok: boolean }>('/onboarding/skip').then(r => r.data),
+  // Appliance smart-input catalog (June 2026)
+  applianceBrands: (category_key: string) =>
+    api.get<{ category_key: string; brands: string[] }>(`/appliance-brands/${category_key}`).then(r => r.data.brands),
+  applianceModels: (category_key: string, brand?: string) =>
+    api.get<{ models: string[] }>(`/appliance-models/${category_key}`, { params: brand ? { brand } : {} }).then(r => r.data.models),
+  // Insights timeseries
+  insightsTimeseries: (period: '7d' | '30d' | '1y') =>
+    api.get<InsightsTimeseries>('/insights/timeseries', { params: { period } }).then(r => r.data),
+};
+
+export type InsightsTimeseries = {
+  period: '7d' | '30d' | '1y';
+  bucket_size_days: number;
+  buckets: { date: string; completions: number; minutes: number }[];
+  streak_current: number;
+  streak_best: number;
+  top_rooms: { room_id: string; name: string; key?: string | null; completions: number }[];
+  attention_rooms: { room_id: string; name: string; key?: string | null; overdue: number }[];
+  totals: { completions: number; minutes: number; active_days: number };
 };
 
 // Translate a preset appliance-category key (e.g. "robot_vacuum") to a localized label.
