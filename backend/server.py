@@ -1167,6 +1167,18 @@ async def update_preferences(payload: PreferencesUpdate):
     update = payload.model_dump(exclude_unset=True)
     if not update:
         return _serialize_prefs(current)
+    # Normalise legacy profile identifiers on the way in so the DB always
+    # stores one of the 4 canonical values.
+    if "house_profile" in update and update["house_profile"]:
+        update["house_profile"] = normalize_house_profile(update["house_profile"])
+    # If the caller passed a legacy daily_time_budget_min without a pace,
+    # auto-derive the pace so both fields stay in sync.
+    if "daily_time_budget_min" in update and "daily_pace" not in update:
+        update["daily_pace"] = minutes_to_pace(update["daily_time_budget_min"])
+    # And vice versa: passing a pace also updates the derived minutes for
+    # legacy consumers (dashboard distribution logic).
+    if "daily_pace" in update and "daily_time_budget_min" not in update:
+        update["daily_time_budget_min"] = pace_to_minutes(update["daily_pace"])
     update["updated_at"] = now_utc()
     await db.preferences.update_one({"id": PREFS_ID}, {"$set": update}, upsert=True)
     current.update(update)
