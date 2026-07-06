@@ -1978,18 +1978,19 @@ async def insights_timeseries(period: str = "30d"):
         bucket_size_days = 1
 
     now = now_utc()
-    start = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
     completions = await db.completions.find(
         {"completed_at": {"$gte": start}}, {"_id": 0}
     ).sort("completed_at", 1).to_list(5000)
 
     # Build empty bucket skeleton so gaps in activity still show as zeros.
+    # We create exactly ceil(days / bucket_size_days) buckets.
     buckets_by_start: Dict[datetime, Dict[str, Any]] = {}
-    cursor = start
-    while cursor <= now:
-        buckets_by_start[cursor] = {"date": iso(cursor), "completions": 0, "minutes": 0}
-        cursor = cursor + timedelta(days=bucket_size_days)
+    total_buckets = (days + bucket_size_days - 1) // bucket_size_days
+    for i in range(total_buckets):
+        b_start = start + timedelta(days=i * bucket_size_days)
+        buckets_by_start[b_start] = {"date": iso(b_start), "completions": 0, "minutes": 0}
 
     def bucket_start_for(dt: datetime) -> datetime:
         elapsed = (dt - start).days

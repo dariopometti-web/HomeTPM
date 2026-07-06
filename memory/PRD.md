@@ -61,3 +61,30 @@ Before implementing any new feature, evaluate whether it truly increases value o
 Iteration 10 tests: 11/11 backend pytest PASS + 4/4 frontend UI flows PASS.
 Feature is production-ready.
 
+
+## Block 6 — Smart Rooms + Insights + Appliance Smart Input (delivered — June 2026)
+
+### Smart Rooms (Fase 2)
+- `DEFAULT_ROOMS` extended with 7 new room types: **Studio · Cellar · Attic · Terrace · Storage · Entryway · Dining Room**.
+- New `ROOM_TASK_PRESETS` dict (studio 3 · cellar 3 · attic 2 · terrace 3 · laundry 2 · storage 2 · entryway 2 · dining 2 · garage 2 · garden 2 · balcony 2). Presets are frequency-scaled by the current house profile via `generate_tasks_for_room()`.
+- `POST /api/rooms` now optionally accepts `key` and auto-generates the preset tasks; response includes `generated_task_ids[]`.
+- Frontend `my-home.tsx` room-creation modal shows a horizontal `ROOM_TYPE_OPTIONS` picker (16 chips including "Custom"). Selecting a type prefills the localised name and shows an "autogen_hint" line.
+
+### Appliance Smart Input (Fase 3)
+- Static per-category `APPLIANCE_BRANDS` catalog (11 categories × ~10 top brands).
+- Static per-brand `APPLIANCE_MODELS` catalog for high-recognition categories (robot_vacuum, washer, fridge, coffee, dishwasher, ac, boiler).
+- New endpoints `GET /api/appliance-brands/{category_key}` and `GET /api/appliance-models/{category_key}?brand=X`.
+- Frontend `new-appliance.tsx`: brand chip picker with "＋ Custom brand" fallback, model chip picker with free-text override. UX is now type-once-only for common products.
+
+### Insights Timeseries (Fase 4)
+- New endpoint `GET /api/insights/timeseries?period=7d|30d|1y` returns day/week buckets (7d→daily, 30d→daily, 1y→weekly), `streak_current`, `streak_best`, `top_rooms` (top 5 by completions), `attention_rooms` (top 5 by overdue tasks), and totals (completions, minutes, active_days).
+- Frontend `insights.tsx` fully rewritten using `react-native-gifted-charts`: period selector, big Health Ring, 🔥 current-streak · 🏆 best-streak · ✅ total-done · ⏱️ time-spent cards, BarChart of completions per bucket, LineChart of cumulative momentum, top-rooms and attention-rooms lists with localised room names.
+- Boundary fix: `7d` returns exactly 7 buckets regardless of time-of-day.
+
+### i18n
+- Added `rooms.{studio,cellar,attic,terrace,storage,entryway,dining}` in EN + IT.
+- Added `my_home.{pick_room_type,type_custom,autogen_hint}`, `appliance.{custom_brand,custom_model_hint}`, `insights.{period_7d,30d,1y,streak_current,streak_best,total_completions,total_minutes,completions_chart_title,completions_chart_sub_*,momentum_chart_title,momentum_chart_sub,top_rooms,attention_rooms,n_completions,n_overdue}` in EN + IT.
+
+### Verified
+Iteration 11 tests: 23/23 backend pytest PASS + all frontend UI flows PASS. Feature is production-ready.
+
