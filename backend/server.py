@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Body
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -397,6 +397,70 @@ DEFAULT_ROOMS = [
 # scoped to a single room. Each task uses a preset `key` so labels + checklists
 # stay translatable via i18n.
 ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
+    "kitchen": [
+        {"key": "wipe_kitchen_counters", "name": "Wipe Kitchen Counters", "category": "cleaning", "icon": "restaurant-outline",
+         "recurrence": {"frequency": "daily", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_counters", "label": "Clear counters", "mandatory": True},
+             {"key": "spray_degreaser", "label": "Spray degreaser", "mandatory": True},
+             {"key": "wipe_surfaces", "label": "Wipe surfaces", "mandatory": True},
+         ]},
+        {"key": "mop_floors", "name": "Mop Floors", "category": "cleaning", "icon": "water-outline",
+         "robot_capability": "mop",
+         "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 20, "difficulty": "medium",
+         "checklist": [
+             {"key": "move_chairs", "label": "Move chairs", "mandatory": True},
+             {"key": "vacuum_first", "label": "Vacuum first", "mandatory": True},
+             {"key": "mop_direction", "label": "Mop following floor direction", "mandatory": True},
+             {"key": "let_dry", "label": "Let dry fully", "mandatory": True},
+         ]},
+    ],
+    "bathroom": [
+        {"key": "deep_clean_bathroom", "name": "Deep Clean Bathroom", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 40, "difficulty": "hard",
+         "checklist": [
+             {"key": "ventilate", "label": "Ventilate the room", "mandatory": True},
+             {"key": "clean_toilet", "label": "Clean toilet bowl and seat", "mandatory": True},
+             {"key": "scrub_shower", "label": "Scrub shower and tub", "mandatory": True},
+             {"key": "clean_sink", "label": "Clean sink and faucet", "mandatory": True},
+             {"key": "wipe_mirror", "label": "Wipe mirror", "mandatory": True},
+             {"key": "mop_floor", "label": "Mop floor", "mandatory": True},
+         ]},
+    ],
+    "bedroom": [
+        {"key": "vacuum_bedroom", "name": "Vacuum Bedroom", "category": "cleaning", "icon": "bed-outline",
+         "robot_capability": "vacuum",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_floor", "label": "Clear the floor", "mandatory": True},
+             {"key": "vacuum_under_bed", "label": "Vacuum under the bed", "mandatory": True},
+             {"key": "vacuum_floor", "label": "Vacuum the floor", "mandatory": True},
+         ]},
+        {"key": "change_bed_sheets", "name": "Change Bed Sheets", "category": "cleaning", "icon": "bed-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 14}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "strip_sheets", "label": "Strip old sheets", "mandatory": True},
+             {"key": "put_fresh", "label": "Put on fresh sheets", "mandatory": True},
+             {"key": "change_pillowcases", "label": "Change pillowcases", "mandatory": True},
+         ]},
+    ],
+    "living_room": [
+        {"key": "vacuum_living_room", "name": "Vacuum Living Room", "category": "cleaning", "icon": "sparkles-outline",
+         "robot_capability": "vacuum",
+         "recurrence": {"frequency": "custom_days", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "move_furniture", "label": "Move chairs and small furniture", "mandatory": True},
+             {"key": "vacuum_skirting", "label": "Vacuum along skirting boards", "mandatory": True},
+             {"key": "vacuum_floor", "label": "Vacuum open floor area", "mandatory": True},
+         ]},
+        {"key": "clean_windows", "name": "Clean Windows", "category": "cleaning", "icon": "browsers-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 45, "difficulty": "medium",
+         "checklist": [
+             {"key": "dust_frames", "label": "Dust window frames", "mandatory": True},
+             {"key": "spray_glass", "label": "Spray glass cleaner", "mandatory": True},
+             {"key": "squeegee", "label": "Squeegee top to bottom", "mandatory": True},
+         ]},
+    ],
     "studio": [
         {"key": "dust_studio_desk", "name": "Dust desk & shelves", "category": "cleaning", "icon": "book-outline",
          "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
@@ -1948,6 +2012,77 @@ async def reset_demo():
 # Aggregates completion data over a rolling window so the Insights tab can
 # render line/bar charts showing progress over time. Fully computed from
 # completions + tasks — no historical health-score snapshot is kept in the DB.
+@api_router.get("/room-presets/{room_key}")
+async def get_room_presets(room_key: str):
+    """Return the raw preset templates for a given room type. Used by the
+    Room Detail screen to show "Suggested activities" the user can add with
+    one tap. The response is a lightweight projection — no ids, no next_due
+    — just enough to let the frontend render an add-list.
+    """
+    presets = ROOM_TASK_PRESETS.get(room_key, [])
+    out = []
+    for p in presets:
+        out.append({
+            "key": p.get("key"),
+            "name": p.get("name"),
+            "category": p.get("category", "cleaning"),
+            "icon": p.get("icon", "sparkles-outline"),
+            "recurrence": p.get("recurrence"),
+            "estimated_duration_min": p.get("estimated_duration_min", 15),
+            "difficulty": p.get("difficulty", "easy"),
+            "robot_capability": p.get("robot_capability"),
+            "checklist": p.get("checklist", []),
+        })
+    return {"room_key": room_key, "presets": out}
+
+
+@api_router.post("/rooms/{room_id}/add-preset")
+async def add_preset_to_room(room_id: str, payload: Dict[str, Any] = Body(...)):
+    """Add one preset task (by its preset `key`) to an existing room. Frontend
+    uses this from the "Suggested" section in Room Detail. Frequencies are
+    scaled by the current house profile so the new task joins the rhythm.
+    """
+    preset_key = (payload or {}).get("key")
+    if not preset_key:
+        raise HTTPException(status_code=400, detail="key is required")
+    room = await db.rooms.find_one({"id": room_id}, {"_id": 0})
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+    # Find the preset in any of the room-type buckets so users can also cross-
+    # apply presets (e.g. add "clean windows" style task to a custom room).
+    preset = None
+    for _room_key, presets in ROOM_TASK_PRESETS.items():
+        for p in presets:
+            if p.get("key") == preset_key:
+                preset = p
+                break
+        if preset:
+            break
+    if not preset:
+        raise HTTPException(status_code=404, detail=f"Preset {preset_key} not found")
+    prefs = await get_prefs()
+    profile = normalize_house_profile(prefs.get("house_profile", "balanced"))
+    rec = scaled_recurrence(preset["recurrence"], profile)
+    checklist = [ChecklistItem(**c) for c in preset.get("checklist", [])]
+    task = Task(
+        key=preset.get("key"),
+        name=preset["name"],
+        room_id=room_id,
+        category=preset.get("category", "cleaning"),
+        icon=preset.get("icon", "sparkles-outline"),
+        frequency_label=f"{rec['frequency']} x{rec['interval']}",
+        recurrence=RecurrenceRule(**rec),
+        estimated_duration_min=preset.get("estimated_duration_min", 15),
+        difficulty=preset.get("difficulty", "easy"),
+        checklist=checklist,
+        robot_capability=preset.get("robot_capability"),
+        execution_mode="manual",
+        next_due=now_utc() + timedelta(days=1),
+    )
+    await db.tasks.insert_one(task.model_dump())
+    return task.model_dump()
+
+
 @api_router.get("/insights/timeseries")
 async def insights_timeseries(period: str = "30d"):
     """Return day-by-day (or week-by-week for `1y`) aggregated stats.

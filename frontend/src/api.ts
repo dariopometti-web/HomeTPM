@@ -243,6 +243,22 @@ export const HomeFlow = {
   // Insights timeseries
   insightsTimeseries: (period: '7d' | '30d' | '1y') =>
     api.get<InsightsTimeseries>('/insights/timeseries', { params: { period } }).then(r => r.data),
+  // Room presets — used by Room Detail "Suggested" section
+  roomPresets: (room_key: string) =>
+    api.get<{ presets: RoomPreset[] }>(`/room-presets/${room_key}`).then(r => r.data.presets),
+  addPresetToRoom: (room_id: string, key: string) =>
+    api.post<Task>(`/rooms/${room_id}/add-preset`, { key }).then(r => r.data),
+};
+
+export type RoomPreset = {
+  key: string;
+  name: string;
+  category: string;
+  icon: string;
+  estimated_duration_min: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  robot_capability?: 'vacuum' | 'mop' | null;
+  checklist: { key?: string; label: string; mandatory: boolean }[];
 };
 
 export type InsightsTimeseries = {

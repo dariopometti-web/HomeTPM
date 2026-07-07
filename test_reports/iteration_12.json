@@ -1,0 +1,43 @@
+{
+  "summary": "Fase 5 — Room Detail Editor + Preset Translations: BACKEND 27/28 PASS · FRONTEND 100% PASS · i18n MOSTLY OK with 1 missing EN key. (1) Room Edit Modal: /room/<id> renders header with testID edit-room-btn (top-right create-outline icon); tapping opens a fade Modal with testID edit-room-name pre-filled with translateRoomName(room) (verified 'Studio' for a studio room), a 4x4 icon grid (exactly 16 tiles, all testIDs icon-<iconName> present including icon-bed-outline, icon-restaurant-outline, icon-brush-outline...), and a Cancel + edit-room-save button pair. Tapping icon-bed-outline highlights the tile (border + tinted background via active state on editIcon/editColor). Editing name to 'Cucina Test F5' + save fires PATCH /api/rooms/{id} with {name,icon,color}; modal closes, header title updates to 'Cucina Test F5', bed icon appears in the summary card. GET /api/rooms confirms persistence: {name:'Cucina Test F5', icon:'bed-outline', color:'#AF52DE', key:null (dropped on rename)}. (2) Suggested Activities: GET /api/room-presets/studio returns {presets:[dust_studio_desk, vacuum_studio, organize_papers]}; GET /api/room-presets/cellar returns {check_cellar_humidity, sweep_cellar, check_stored_items}; GET /api/room-presets/unknown_type returns presets=[]. All 15 room types (kitchen/bathroom/bedroom/living_room + 11 new: studio/cellar/attic/terrace/laundry/storage/entryway/dining/garage/garden/balcony) have >=1 preset. UI: created a bare studio room (auto-generates 3 tasks); deleted 'organize_papers' via API; opened /room/<id> and 'Suggested activities' section appeared with a single add-preset-organize_papers row (correctly filtered out the 2 already added). Tapping the + button fired POST /api/rooms/{id}/add-preset {key:'organize_papers'}, refreshed the page — the row disappeared from Suggested and appeared under Tasks with its translated name ('Organize papers', frequency 'Monthly'). POST /api/rooms/{id}/add-preset returns 400 on missing key, 404 on unknown key, 404 on unknown room. (3) i18n Preset Translations: All 26 preset task keys (dust_studio_desk, vacuum_studio, organize_papers, check_cellar_humidity, sweep_cellar, check_stored_items, check_attic_ventilation, dust_attic, sweep_terrace, clean_terrace_furniture, water_plants_terrace, clean_washer_gasket, sweep_laundry, organize_storage, dust_storage_shelves, sweep_entryway, clean_shoe_rack, polish_dining_table, vacuum_dining, sweep_garage, check_car_tools, water_garden, trim_hedges, sweep_balcony, water_plants_balcony + core presets) have presets.tasks.<key>.name entries in BOTH it.json + en.json. All new room.* keys (edit_title, name_label, icon_label, suggested_activities, suggested_activities_sub, est_min) present in IT + EN. Checklist coverage: IT complete (91 keys); EN is missing exactly 1 shared key — 'presets.checklist.clear_floor' — used by 4 presets (sweep_garage, sweep_laundry, vacuum_bedroom, vacuum_studio). IT value: 'Libera il pavimento dagli oggetti'. Suggested EN value: 'Clear the floor'. (4) Regression: /api/dashboard, /api/insights/timeseries?period=7d, /api/appliance-brands/washer all still 200. Home page loads with 'Home Health' ring 96, all 4 tabs mount, previous iterations' features unaffected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "root", "issue": "Pre-existing (unchanged from iter 11) — deprecated RN-web style warnings on load: 'textShadow*' style props deprecated (use 'textShadow'), 'shadow*' style props deprecated (use 'boxShadow'), props.pointerEvents deprecated (use style.pointerEvents). Not blocking; unrelated to this iteration."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter12_fase5.py",
+    "/app/test_reports/pytest/iter12_fase5_results.xml",
+    "/tmp/f5_room.png",
+    "/tmp/f5_edit_open.png",
+    "/tmp/f5_after_save.png",
+    "/tmp/f5_suggested.png"
+  ],
+  "action_items": [
+    "TRIVIAL i18n GAP — add missing EN key 'presets.checklist.clear_floor' to /app/frontend/src/i18n/locales/en.json. IT already has it ('Libera il pavimento dagli oggetti'). Suggested EN value: 'Clear the floor' (matches the raw label in server.py checklist for vacuum_bedroom / vacuum_studio / sweep_laundry / sweep_garage). This falls back to the raw English label today so UI still reads sensibly, but the i18n contract is technically broken."
+  ],
+  "critical_code_review_comments": [
+    "app/room/[id].tsx: The Modal is `transparent animationType='fade'` — good. Save button uses opacity 0.6 + disabled when name is empty ✓. However there is NO error surface displayed on save failure — only Alert(t('common.retry')) which shows a modal-over-modal. Acceptable for MVP.",
+    "server.py add-preset endpoint: uses Body(...) with Dict[str, Any] instead of a Pydantic model — works but loses schema validation & OpenAPI documentation. Consider a small AddPresetPayload BaseModel with just `key: str`.",
+    "server.py add-preset: silently allows cross-type preset addition (comment says this is intentional). Since the frontend only surfaces presets matching room.key, this only matters via direct API calls — fine."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter12_fase5.py (new — 28 pytest cases across 5 classes)"
+  ],
+  "success_rate": {
+    "backend": "96% (27/28 — the 1 failure is a legitimate missing EN i18n key, not an API bug)",
+    "frontend": "100% — all 3 feature blocks verified end-to-end via Playwright"
+  },
+  "seed_data_creation": "Backend tests create + tear down ~6 rooms (TEST_Fase5_*). Frontend test created 1 studio room (TEST_UI_S2_F5) then deleted it; it also renamed the seeded 'Studio' room to 'Cucina Test F5' during the edit-modal test then reset it back to 'Studio' with icon=book-outline color=#5856D6 during cleanup. Net Mongo state: no residual data.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Fase 5 backend suite: /app/backend/tests/test_iter12_fase5.py — reuse for regression. All 28 tests idempotent (rooms teardown per-class). Only known failure is the EN 'presets.checklist.clear_floor' missing key which needs a 1-line addition to en.json. Frontend edit modal is opened by tapping the create-outline icon in the room detail header (top-right, testID edit-room-btn). Icon grid has exactly 16 hardcoded testIDs (see ICON_CHOICES in app/room/[id].tsx). Suggested activities section only renders when room.key is set AND at least 1 preset is not yet on the room; add-preset-<key> testID is exposed on the + button. PATCH /api/rooms sets key=null when name changes — this is intentional. When adding a preset via the UI, useFocusEffect reloads tasks+presets so the row disappears from Suggested and appears in Tasks.",
+  "rca_of_issue": "Missing EN key 'presets.checklist.clear_floor' — during Fase 5 i18n expansion the shared preset checklist key was added under IT but the corresponding EN entry was overlooked. Reproduction: `python3 -c \"import json; d=json.load(open('/app/frontend/src/i18n/locales/en.json')); print(d['presets']['checklist'].get('clear_floor'))\"` → None. Mitigation: add `\"clear_floor\": \"Clear the floor\"` next to the sibling entries in en.json under presets.checklist. IT counterpart is at it.json line 345: `\"clear_floor\": \"Libera il pavimento dagli oggetti\"`."
+}
