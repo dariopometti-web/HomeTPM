@@ -88,3 +88,27 @@ Feature is production-ready.
 ### Verified
 Iteration 11 tests: 23/23 backend pytest PASS + all frontend UI flows PASS. Feature is production-ready.
 
+
+## Block 7 — Room Detail Editor + Preset Translations (delivered — June 2026)
+
+### Room Detail Editor
+- `/app/frontend/app/room/[id].tsx` fully rewritten. New pencil icon in the header opens an Edit modal with:
+  - Name TextInput (pre-filled with the localised name).
+  - 16-tile icon grid (each with a coordinated color) — tap to preview, tap Save to PATCH `/api/rooms/{id}` with `{name, icon, color}`.
+- Modal closes on save/cancel; changes persist and reflect immediately on the page.
+
+### Suggested Activities
+- New endpoint `GET /api/room-presets/{room_key}` returns preset templates for that room type.
+- New endpoint `POST /api/rooms/{room_id}/add-preset` with `{key}` creates one preset task on the given room (frequency scaled by current house profile).
+- `ROOM_TASK_PRESETS` extended to cover core rooms too (kitchen, bathroom, bedroom, living_room) so every room type has at least 1 suggestion.
+- Room Detail shows a "Suggested activities" section with `add-preset-<key>` rows for presets not yet added. Tap `+` → task moves from suggested to the Tasks list.
+
+### Preset Translations (IT + EN)
+- Added ~26 new preset task names (dust_studio_desk, vacuum_studio, organize_papers, check_cellar_humidity, sweep_cellar, check_stored_items, check_attic_ventilation, dust_attic, sweep_terrace, clean_terrace_furniture, water_plants_terrace, clean_washer_gasket, sweep_laundry, organize_storage, dust_storage_shelves, sweep_entryway, clean_shoe_rack, polish_dining_table, vacuum_dining, sweep_garage, check_car_tools, water_garden, trim_hedges, sweep_balcony, water_plants_balcony).
+- Added ~52 new checklist labels covering every checklist item across the new presets — under `presets.checklist.*` in both IT and EN.
+- New room-editor keys: `room.edit_title`, `room.name_label`, `room.icon_label`, `room.suggested_activities`, `room.suggested_activities_sub`, `room.est_min` in IT + EN.
+- Fixed missing `presets.checklist.clear_floor` in en.json (was only under `robot_checklist`).
+
+### Verified
+Iteration 12 tests: 27/28 pytest PASS + 100% frontend UI PASS. The 1 missing translation flagged by the testing agent was fixed in a follow-up patch. Feature is production-ready.
+
