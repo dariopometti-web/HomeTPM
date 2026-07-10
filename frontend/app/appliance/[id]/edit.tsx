@@ -34,6 +34,13 @@ export default function EditAppliance() {
   // Draft state (single object so we can compute a "dirty" flag cheaply).
   const [draft, setDraft] = useState<Partial<Appliance>>({});
 
+  // Smart-input catalog (brand + model pickers) — same UX as new-appliance.tsx.
+  // If the loaded appliance already has a brand not in the picker list, we
+  // start in "custom" mode so the user still sees their existing value.
+  const [brandOptions, setBrandOptions] = useState<string[]>([]);
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
+  const [brandCustom, setBrandCustom] = useState(false);
+
   useEffect(() => {
     (async () => {
       if (!id) return;
@@ -56,11 +63,27 @@ export default function EditAppliance() {
           notes: a.notes || '',
           photo_base64: a.photo_base64 || null,
         });
+        // Fetch brand catalog for the appliance's category. If the current
+        // brand isn't in the catalog we start in custom mode.
+        try {
+          const brands = await HomeFlow.applianceBrands(a.category_key);
+          setBrandOptions(brands);
+          if (a.brand && !brands.includes(a.brand)) setBrandCustom(true);
+        } catch { setBrandOptions([]); }
       } finally {
         setLoading(false);
       }
     })();
   }, [id]);
+
+  // Refresh model catalog whenever the selected brand changes (unless the
+  // user is typing a custom brand — then there's no catalog to look up).
+  useEffect(() => {
+    if (!appliance || !draft.brand || brandCustom) { setModelOptions([]); return; }
+    HomeFlow.applianceModels(appliance.category_key, draft.brand)
+      .then(setModelOptions)
+      .catch(() => setModelOptions([]));
+  }, [appliance, draft.brand, brandCustom]);
 
   const onSave = async () => {
     if (!appliance) return;
@@ -159,25 +182,83 @@ export default function EditAppliance() {
         </Field>
 
         <Field label={t('appliance.brand')} colors={colors}>
-          <TextInput
-            testID="edit-brand"
-            value={draft.brand || ''}
-            onChangeText={v => setDraft(d => ({ ...d, brand: v }))}
-            placeholder={t('appliance.brand_placeholder')}
-            placeholderTextColor={colors.onSurfaceTertiary}
-            style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
-          />
+          {brandOptions.length > 0 && !brandCustom ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}>
+              {brandOptions.map(b => {
+                const active = draft.brand === b;
+                return (
+                  <Pressable
+                    key={b}
+                    onPress={() => { Haptics.selectionAsync(); setDraft(d => ({ ...d, brand: b, model: '' })); }}
+                    style={[styles.smallChip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                  >
+                    <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontSize: 13, fontWeight: '600' }}>{b}</Text>
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                onPress={() => { Haptics.selectionAsync(); setBrandCustom(true); setDraft(d => ({ ...d, brand: '' })); }}
+                style={[styles.smallChip, { backgroundColor: colors.surfaceSecondary, borderColor: 'transparent' }]}
+              >
+                <Text style={{ color: colors.onSurface, fontSize: 13, fontWeight: '600' }}>{`＋ ${t('appliance.custom_brand')}`}</Text>
+              </Pressable>
+            </ScrollView>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+              <TextInput
+                testID="edit-brand"
+                value={draft.brand || ''}
+                onChangeText={v => setDraft(d => ({ ...d, brand: v }))}
+                placeholder={t('appliance.brand_placeholder')}
+                placeholderTextColor={colors.onSurfaceTertiary}
+                style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface, flex: 1 }]}
+              />
+              {brandOptions.length > 0 && (
+                <Pressable onPress={() => { setBrandCustom(false); setDraft(d => ({ ...d, brand: '' })); }} style={{ padding: 8 }}>
+                  <Ionicons name="arrow-undo" size={20} color={colors.onSurfaceTertiary} />
+                </Pressable>
+              )}
+            </View>
+          )}
         </Field>
 
         <Field label={t('appliance.model')} colors={colors}>
-          <TextInput
-            testID="edit-model"
-            value={draft.model || ''}
-            onChangeText={v => setDraft(d => ({ ...d, model: v }))}
-            placeholder={t('appliance.model_placeholder')}
-            placeholderTextColor={colors.onSurfaceTertiary}
-            style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
-          />
+          {modelOptions.length > 0 ? (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 4 }}>
+                {modelOptions.map(m => {
+                  const active = draft.model === m;
+                  return (
+                    <Pressable
+                      key={m}
+                      onPress={() => { Haptics.selectionAsync(); setDraft(d => ({ ...d, model: m })); }}
+                      style={[styles.smallChip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent' }]}
+                    >
+                      <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontSize: 13, fontWeight: '600' }}>{m}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 6 }}>{t('appliance.custom_model_hint')}</Text>
+              <TextInput
+                testID="edit-model"
+                value={draft.model || ''}
+                onChangeText={v => setDraft(d => ({ ...d, model: v }))}
+                placeholder={t('appliance.model_placeholder')}
+                placeholderTextColor={colors.onSurfaceTertiary}
+                style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface, marginTop: 6 }]}
+              />
+            </>
+          ) : (
+            <TextInput
+              testID="edit-model"
+              value={draft.model || ''}
+              onChangeText={v => setDraft(d => ({ ...d, model: v }))}
+              placeholder={t('appliance.model_placeholder')}
+              placeholderTextColor={colors.onSurfaceTertiary}
+              style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
+            />
+          )}
         </Field>
 
         <Field label={t('appliance.serial')} colors={colors}>
@@ -286,6 +367,7 @@ const styles = StyleSheet.create({
   input: { padding: spacing.md, borderRadius: radius.md, fontSize: 15 },
   readonlyBox: { padding: spacing.md, borderRadius: radius.md },
   chip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1 },
+  smallChip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1.5 },
   photoWrap: { height: 200, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', gap: spacing.sm },
   photoOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.55)', paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
