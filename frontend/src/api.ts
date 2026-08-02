@@ -263,6 +263,20 @@ export const HomeFlow = {
     api.post<{ session_id: string }>('/ai/chat/new-session').then(r => r.data),
   aiChat: (message: string, session_id?: string, language: string = 'en') =>
     api.post<{ session_id: string; reply: string }>('/ai/chat', { message, session_id, language }).then(r => r.data),
+  // Premium subscription (Block 9 — August 2026)
+  subscriptionStatus: () =>
+    api.get<SubscriptionStatus>('/subscription/status').then(r => r.data),
+  subscriptionDevToggle: (premium: boolean) =>
+    api.post<SubscriptionStatus>('/subscription/dev-toggle', { premium }).then(r => r.data),
+};
+
+export type SubscriptionStatus = {
+  plan: 'free' | 'premium';
+  is_premium: boolean;
+  platform: 'ios' | 'android' | 'manual' | 'trial' | null;
+  started_at: string | null;
+  expires_at: string | null;
+  features: { ai_chat: boolean; ai_advice: boolean };
 };
 
 export type GeoResult = {

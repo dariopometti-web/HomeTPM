@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { initI18n } from "@/src/i18n";
 import { ThemeProvider } from "@/src/theme-context";
+import { SubscriptionProvider } from "@/src/subscription-context";
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
@@ -29,6 +30,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
+          <SubscriptionProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
             <Stack.Screen name="onboarding" options={{ presentation: "card" }} />
@@ -42,7 +44,9 @@ export default function RootLayout() {
             <Stack.Screen name="timeline" options={{ presentation: "card" }} />
             <Stack.Screen name="settings" options={{ presentation: "card" }} />
             <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
+            <Stack.Screen name="premium" options={{ presentation: "modal" }} />
           </Stack>
+          </SubscriptionProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

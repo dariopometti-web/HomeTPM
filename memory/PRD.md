@@ -142,3 +142,38 @@ Iteration 12 tests: 27/28 pytest PASS + 100% frontend UI PASS. The 1 missing tra
 ### Verified
 Iteration 13 tests: **14/14 backend pytest PASS** + **full UI PASS** across mobile viewport 390×844. Real Open-Meteo, real Claude Sonnet 4.5, real MongoDB persistence — everything working live.
 
+
+## Block 9 — HomeFlow Premium (delivered — August 2026)
+
+### Subscription architecture
+- New `subscriptions` MongoDB collection with a single-user doc `{plan, platform, started_at, expires_at, transaction_id}`.
+- Helper `is_active_premium(sub)` + `require_premium(feature)` guard that raises 402 `{error: premium_required, feature}`.
+- Guard applied to `POST /api/ai/chat` and `GET /api/ai/daily-advice`. All other endpoints remain free.
+- Endpoints:
+  - `GET /api/subscription/status` → `{plan, is_premium, features, expires_at, ...}`
+  - `POST /api/subscription/dev-toggle` (dev-only) — gated by `HOMEFLOW_ENV=="development"`, otherwise 403.
+  - `POST /api/subscription/verify-ios` and `verify-android` — stubs (501) for future Apple/Google receipt validation at publish time.
+
+### Frontend
+- `src/subscription-context.tsx` exposes `useSubscription()` with `{isPremium, status, loading, refresh, devToggle}`. Wired at the root `_layout.tsx` inside `<ThemeProvider>`.
+- New page `/premium` (modal presentation) with brand hero, animated sparkle badge, 6-feature list, Free-vs-Premium comparison table, monthly (€ 3,99) + yearly (€ 29,99 with -37% badge) plan cards, subscribe CTA (currently shows "coming soon" alert until IAP is wired), restore-purchases + legal.
+- Assistant tab shows a full-screen paywall (`assistant-paywall` testID) with lock icon + "Discover Premium" CTA when the user is free.
+- Home dashboard: `WeatherAdviceBlock` skips the AI advice API call entirely for free users and shows a `advice-premium-teaser` card that navigates to `/premium`.
+- Settings has a new "HomeFlow Premium" section (`premium-btn`) that opens the page, plus a `dev-premium-toggle` visible only when `__DEV__` is true (production builds hide it, defence-in-depth against the backend `HOMEFLOW_ENV` check).
+
+### i18n
+- New IT + EN sections: `premium.*` (~40 keys covering hero, 6 features, 7 compare rows, 2 plan cards, CTAs, legal, IAP-coming-soon), `assistant.paywall_title/body/unlock_cta`, `advice.premium_pill/teaser_title/teaser_body`.
+
+### In-App Purchase — future wiring at publish
+- Endpoints `/subscription/verify-ios` and `/verify-android` are placeholders returning 501. When publishing:
+  1. Configure products `homeflow_premium_monthly` + `homeflow_premium_yearly` in App Store Connect + Google Play Console.
+  2. Add `expo-in-app-purchases` (or `react-native-iap`) on the frontend.
+  3. Replace the `subscribe()` alert in `/app/frontend/app/premium.tsx` with the purchase flow → call the verify endpoint → server sets `plan=premium` with `expires_at` from the receipt.
+
+### Note on billing at scale (from Emergent Support)
+- All AI calls flow through the developer's Emergent Universal LLM Key.
+- For publishing to thousands of paying users, contact **support@emergent.sh** to confirm whether to stay on Universal Key with auto-topup or switch to BYOK (Anthropic/OpenAI direct). The `require_premium` gate makes this transition trivial — no client changes needed.
+
+### Verified
+Backend: subscription/status, dev-toggle enable+disable, AI endpoints return 402 for free users and 200 for premium users. Frontend: /premium page renders with hero+features+plans, Assistant tab shows paywall when free, Home shows teaser when free, Settings dev toggle visible in `__DEV__`.
+

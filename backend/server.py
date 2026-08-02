@@ -19,6 +19,11 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
+# HOMEFLOW_ENV controls whether dev-only endpoints (like the Premium
+# demo toggle) are exposed. Defaults to "development" so `Reset Demo` +
+# `dev-toggle` work locally. Production builds MUST set this to "production"
+# in the container env so the toggle becomes a 403.
+HOMEFLOW_ENV = os.environ.get('HOMEFLOW_ENV', 'development').lower()
 
 app = FastAPI(title="HomeFlow API")
 api_router = APIRouter(prefix="/api")
@@ -2250,6 +2255,122 @@ async def insights_timeseries(period: str = "30d"):
 # the user proactive daily tips and a full ChatGPT-style chat.
 # =====================================================================
 
+# --------- Subscription (HomeFlow Premium) — Block 9 (August 2026) ---------
+#
+# Single-user MVP: one subscription document per install. In-App Purchase
+# verification is a stub for now (Apple/Google receipt validation lands with
+# the production build). For dev and E2E tests we expose a dev-only toggle
+# gated by HOMEFLOW_ENV=="development".
+SUB_ID = "singleton"
+
+
+async def get_subscription() -> Dict[str, Any]:
+    doc = await db.subscriptions.find_one({"id": SUB_ID}, {"_id": 0})
+    if not doc:
+        doc = {
+            "id": SUB_ID,
+            "plan": "free",           # 'free' | 'premium'
+            "platform": None,          # 'ios' | 'android' | 'manual' | 'trial'
+            "started_at": None,
+            "expires_at": None,
+            "transaction_id": None,
+            "updated_at": now_utc(),
+        }
+        await db.subscriptions.insert_one(doc)
+    return doc
+
+
+def is_active_premium(sub: Dict[str, Any]) -> bool:
+    if not sub or sub.get("plan") != "premium":
+        return False
+    exp = parse_dt(sub.get("expires_at"))
+    return True if exp is None else exp > now_utc()
+
+
+PREMIUM_FEATURES = {
+    "ai_chat": True,
+    "ai_advice": True,
+}
+
+
+def _sub_view(sub: Dict[str, Any]) -> Dict[str, Any]:
+    active = is_active_premium(sub)
+    return {
+        "plan": "premium" if active else "free",
+        "is_premium": active,
+        "platform": sub.get("platform"),
+        "started_at": iso(parse_dt(sub.get("started_at"))) if sub.get("started_at") else None,
+        "expires_at": iso(parse_dt(sub.get("expires_at"))) if sub.get("expires_at") else None,
+        "features": {k: (v and active) for k, v in PREMIUM_FEATURES.items()},
+    }
+
+
+async def require_premium(feature: str) -> None:
+    """Raises 402 premium_required if the current user isn't Premium.
+    Used by AI endpoints to gate LLM calls behind a subscription check —
+    exactly the pattern Emergent recommends for paid production apps.
+    """
+    sub = await get_subscription()
+    if not is_active_premium(sub):
+        raise HTTPException(status_code=402, detail={"error": "premium_required", "feature": feature})
+
+
+@api_router.get("/subscription/status")
+async def subscription_status():
+    return _sub_view(await get_subscription())
+
+
+@api_router.post("/subscription/dev-toggle")
+async def subscription_dev_toggle(payload: Dict[str, Any] = Body(default={})):
+    """Dev-only Premium toggle. Disabled in production builds (403).
+    Frontend hides the button entirely when __DEV__ is false so this is
+    defence-in-depth."""
+    if HOMEFLOW_ENV != "development":
+        raise HTTPException(status_code=403, detail="dev_toggle_disabled_in_production")
+    activate = bool(payload.get("premium", True))
+    now = now_utc()
+    update: Dict[str, Any] = {"updated_at": now}
+    if activate:
+        update.update({
+            "plan": "premium",
+            "platform": "manual",
+            "started_at": now,
+            "expires_at": now + timedelta(days=365),
+            "transaction_id": f"dev-{uuid.uuid4()}",
+        })
+    else:
+        update.update({
+            "plan": "free",
+            "platform": None,
+            "started_at": None,
+            "expires_at": None,
+            "transaction_id": None,
+        })
+    await db.subscriptions.update_one({"id": SUB_ID}, {"$set": update}, upsert=True)
+    sub = await get_subscription()
+    return _sub_view(sub)
+
+
+# In-App Purchase verification stubs — wired at publish time.
+@api_router.post("/subscription/verify-ios")
+async def subscription_verify_ios(payload: Dict[str, Any] = Body(...)):
+    """Placeholder for App Store receipt validation.
+    Real implementation validates receipt against Apple's verifyReceipt endpoint,
+    parses the latest_receipt_info, extracts expires_date_ms.
+    """
+    raise HTTPException(status_code=501, detail="ios_iap_not_configured")
+
+
+@api_router.post("/subscription/verify-android")
+async def subscription_verify_android(payload: Dict[str, Any] = Body(...)):
+    """Placeholder for Google Play receipt validation.
+    Real implementation uses Google Play Developer API with a service account
+    to verify purchaseToken + productId → expiryTimeMillis."""
+    raise HTTPException(status_code=501, detail="android_iap_not_configured")
+
+
+
+
 
 @api_router.get("/weather/search")
 async def weather_search(q: str, lang: str = "en"):
@@ -2380,6 +2501,7 @@ def _weather_brief(w: Dict[str, Any]) -> str:
 @api_router.get("/ai/daily-advice")
 async def ai_daily_advice(language: str = "en"):
     """Generate 3 proactive, contextual tips for the user's Home dashboard."""
+    await require_premium("ai_advice")
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="AI key not configured")
 
@@ -2490,6 +2612,7 @@ async def ai_chat_new_session():
 @api_router.post("/ai/chat")
 async def ai_chat(payload: AiChatMessage):
     """Send a user message. Persists the conversation per session."""
+    await require_premium("ai_chat")
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="AI key not configured")
     msg = (payload.message or "").strip()

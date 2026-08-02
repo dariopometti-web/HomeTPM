@@ -502,19 +502,17 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Bug fix delete task (cross-platform confirm)"
-    - "Onboarding wizard (7 step, animato, i18n)"
-    - "Preferences + Onboarding + Rescale API"
-    - "Robot Mode (task detail selector + alternate checklist + history badge)"
-    - "Health Score v3 motivante"
-    - "Rebranding HomePM→HomeFlow across code + deep-link scheme homepm://→homeflow://"
-    - "Settings: House profile + Daily time budget + Restart onboarding"
-    - "Completion.mode field (manual|robot)"
+    - "Premium Gating: subscription status endpoints"
+    - "Premium Gating: AI chat/advice require_premium guard"
+    - "Premium Gating: /premium paywall page UX"
+    - "Premium Gating: Assistant tab paywall when free"
+    - "Premium Gating: Dev toggle in Settings (__DEV__ only)"
+    - "Premium Gating: Home dashboard WeatherAdviceBlock paywall/teaser"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
-    message: "Iteration 6: rebranding completo a HomeFlow, fix delete task via confirm cross-platform, health score v3 motivante (mai <30, grace period, pesi dinamici), robot mode con checklist alternativa e badge storico, onboarding wizard 7-step con generazione piano personalizzato (POST /onboarding/apply cancella e ricrea rooms+tasks+appliances in base a house_profile+daily_budget+household_size+has_pets), Settings estese con profilo casa persistente (rescale-recurrence) e time budget. Test BOTH backend e frontend a fondo — l'utente ha richiesto QA esaustivo. Le preferences all'avvio della sessione di test sono onboarding_completed=false (per verificare il gate). Se il test agent completa l'onboarding, la home verrà popolata di conseguenza — questo è atteso. IMPORTANTE: dopo aver verificato l'onboarding, il test agent può fare PUT /api/preferences con onboarding_completed=false per re-testarlo."
+    message: "Iteration 13 (Verifica Premium): Ultimo item completato è il gating Premium delle feature AI. Verifica richiesta dall'utente prima di procedere a integrazione RevenueCat reale. Test da eseguire: (1) BACKEND — GET /api/subscription/status ritorna is_premium, plan, allowed_features; POST /api/subscription/dev-toggle {on:true} flippa lo stato; POST /api/ai/chat e GET /api/ai/daily-advice restituiscono 402/403 quando non premium e 200 quando premium; GET /api/weather funziona per tutti (non gated). (2) FRONTEND — tab Assistant mostra paywall con bottone 'Sblocca Premium' quando non premium; tap apre /premium; pagina /premium mostra hero, feature grid, tabella confronto Free vs Premium, 2 piani (monthly €3,99 / yearly €29,99), CTA Abbonati mostra alert 'coming soon' (IAP non ancora integrato); Settings ha toggle __DEV__ per attivare Premium; dopo toggle ON → assistant sblocca la chat e mostra il messaggio di benvenuto/suggerimenti; home dashboard WeatherAdviceBlock: se non premium mostra teaser paywall, se premium mostra i consigli reali. IMPORTANTE: le testID chiave sono `assistant-paywall`, `assistant-screen`, `unlock-premium-btn`, `premium-screen`, `close-premium`, `plan-monthly`, `plan-yearly`, `subscribe-btn`, `restore-btn`, `manage-btn`. Il dev-toggle è disponibile solo quando l'app gira in DEV — nel preview Kubernetes __DEV__ è true. Nessun bug atteso, si tratta di verifica end-to-end."
 

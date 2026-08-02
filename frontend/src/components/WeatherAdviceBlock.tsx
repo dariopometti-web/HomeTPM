@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
+import { useSubscription } from '@/src/subscription-context';
 import { HomeFlow, WeatherPayload, AiTip } from '@/src/api';
 
 // WMO codes → Ionicons name, so the card can render a nice glyph inline.
@@ -41,6 +42,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const router = useRouter();
+  const { isPremium } = useSubscription();
   const [weather, setWeather] = useState<WeatherPayload | null>(null);
   const [tips, setTips] = useState<AiTip[]>([]);
   const [loadingW, setLoadingW] = useState(true);
@@ -57,6 +59,9 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
       setWeather(null);
       setErrorW(e?.response?.data?.detail || 'weather_unavailable');
     } finally { setLoadingW(false); }
+    // AI advice is Premium-only. Skip the call entirely for free users to
+    // avoid a wasted 402 round-trip on every Home render.
+    if (!isPremium) { setTips([]); setLoadingA(false); return; }
     try {
       setLoadingA(true); setErrorA(null);
       const a = await HomeFlow.aiDailyAdvice(i18n.language);
@@ -65,7 +70,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
       setTips([]);
       setErrorA(e?.response?.data?.detail || 'advice_unavailable');
     } finally { setLoadingA(false); }
-  }, [i18n.language]);
+  }, [i18n.language, isPremium]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -147,69 +152,102 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
         )}
       </View>
 
-      {/* AI Advice horizontal cards */}
-      <View style={styles.adviceHeader}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.adviceTitle, { color: colors.onSurface }]}>{t('advice.title')}</Text>
-          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('advice.subtitle')}</Text>
-        </View>
+      {/* AI Advice horizontal cards — Premium-only. Free users see a teaser. */}
+      {!isPremium ? (
         <Pressable
-          onPress={() => router.push('/(tabs)/assistant')}
-          style={[styles.chatPill, { backgroundColor: colors.brandPrimary }]}
-          testID="open-chat-btn"
+          testID="advice-premium-teaser"
+          onPress={() => router.push('/premium')}
+          style={[styles.weatherCard, {
+            backgroundColor: colors.brandPrimary + '12',
+            borderColor: colors.brandPrimary + '55',
+            borderWidth: 1,
+            marginTop: 0,
+          }]}
         >
-          <Ionicons name="sparkles" size={14} color={colors.onBrandPrimary} />
-          <Text style={{ color: colors.onBrandPrimary, fontSize: 12, fontWeight: '700', marginLeft: 4 }}>{t('advice.chat_cta')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+            <View style={[styles.weatherIconWrap, { backgroundColor: colors.brandPrimary }]}>
+              <Ionicons name="sparkles" size={24} color={colors.onBrandPrimary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.brandPrimary, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' }}>
+                {t('advice.premium_pill')}
+              </Text>
+              <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '700', marginTop: 2 }}>
+                {t('advice.teaser_title')}
+              </Text>
+              <Text style={{ color: colors.onSurfaceSecondary, fontSize: 12, marginTop: 4, lineHeight: 17 }} numberOfLines={2}>
+                {t('advice.teaser_body')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.brandPrimary} />
+          </View>
         </Pressable>
-      </View>
-
-      {loadingA ? (
-        <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, alignItems: 'center', justifyContent: 'center', minHeight: 140 }]}>
-          <ActivityIndicator color={colors.brandPrimary} />
-          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 8 }}>{t('advice.generating')}</Text>
-        </View>
-      ) : tips.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: spacing.md, paddingRight: spacing.xl }}
-          testID="advice-scroll"
-        >
-          {tips.map((tip, i) => {
-            const prColor =
-              tip.priority === 'high' ? '#FF3B30' :
-              tip.priority === 'medium' ? '#FF9500' : colors.brandPrimary;
-            return (
-              <Pressable
-                key={i}
-                testID={`tip-${i}`}
-                onPress={() => router.push('/(tabs)/assistant')}
-                style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, borderLeftColor: prColor }]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <View style={[styles.tipIcon, { backgroundColor: prColor + '22' }]}>
-                    <Ionicons name={(tip.icon as any) || 'sparkles-outline'} size={18} color={prColor} />
-                  </View>
-                  <Text style={{ color: prColor, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                    {tip.category}
-                  </Text>
-                </View>
-                <Text style={{ color: colors.onSurface, fontSize: 15, fontWeight: '700', marginTop: 8 }} numberOfLines={2}>
-                  {tip.title}
-                </Text>
-                <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 }} numberOfLines={5}>
-                  {tip.body}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
       ) : (
-        <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, minHeight: 100, justifyContent: 'center' }]}>
-          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, textAlign: 'center' }}>
-            {errorA === 'budget_exhausted' ? t('advice.budget_exhausted') : t('advice.empty')}
-          </Text>
-        </View>
+        <>
+          <View style={styles.adviceHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.adviceTitle, { color: colors.onSurface }]}>{t('advice.title')}</Text>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('advice.subtitle')}</Text>
+            </View>
+            <Pressable
+              onPress={() => router.push('/(tabs)/assistant')}
+              style={[styles.chatPill, { backgroundColor: colors.brandPrimary }]}
+              testID="open-chat-btn"
+            >
+              <Ionicons name="sparkles" size={14} color={colors.onBrandPrimary} />
+              <Text style={{ color: colors.onBrandPrimary, fontSize: 12, fontWeight: '700', marginLeft: 4 }}>{t('advice.chat_cta')}</Text>
+            </Pressable>
+          </View>
+
+          {loadingA ? (
+            <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, alignItems: 'center', justifyContent: 'center', minHeight: 140 }]}>
+              <ActivityIndicator color={colors.brandPrimary} />
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 8 }}>{t('advice.generating')}</Text>
+            </View>
+          ) : tips.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: spacing.md, paddingRight: spacing.xl }}
+              testID="advice-scroll"
+            >
+              {tips.map((tip, i) => {
+                const prColor =
+                  tip.priority === 'high' ? '#FF3B30' :
+                  tip.priority === 'medium' ? '#FF9500' : colors.brandPrimary;
+                return (
+                  <Pressable
+                    key={i}
+                    testID={`tip-${i}`}
+                    onPress={() => router.push('/(tabs)/assistant')}
+                    style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, borderLeftColor: prColor }]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                      <View style={[styles.tipIcon, { backgroundColor: prColor + '22' }]}>
+                        <Ionicons name={(tip.icon as any) || 'sparkles-outline'} size={18} color={prColor} />
+                      </View>
+                      <Text style={{ color: prColor, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        {tip.category}
+                      </Text>
+                    </View>
+                    <Text style={{ color: colors.onSurface, fontSize: 15, fontWeight: '700', marginTop: 8 }} numberOfLines={2}>
+                      {tip.title}
+                    </Text>
+                    <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 }} numberOfLines={5}>
+                      {tip.body}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, minHeight: 100, justifyContent: 'center' }]}>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, textAlign: 'center' }}>
+                {errorA === 'budget_exhausted' ? t('advice.budget_exhausted') : t('advice.empty')}
+              </Text>
+            </View>
+          )}
+        </>
       )}
     </View>
   );

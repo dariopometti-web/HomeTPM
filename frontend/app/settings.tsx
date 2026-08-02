@@ -25,6 +25,7 @@ function nativeLangName(l: SupportedLang): string {
   return NATIVE_LANG_NAMES[l] || l;
 }
 import { HomeFlow, HouseProfile, DailyPace, RobotType, Preferences, normalizeHouseProfile } from '@/src/api';
+import { useSubscription } from '@/src/subscription-context';
 import { storage } from '@/src/utils/storage';
 import { confirm } from '@/src/utils/confirm';
 import {
@@ -48,6 +49,7 @@ export default function SettingsScreen() {
   const [notifBusy, setNotifBusy] = useState<boolean>(false);
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [busyProfile, setBusyProfile] = useState(false);
+  const { isPremium, devToggle } = useSubscription();
   // Location picker modal
   const [locOpen, setLocOpen] = useState(false);
   const [locQuery, setLocQuery] = useState('');
@@ -358,6 +360,56 @@ export default function SettingsScreen() {
             />
           )}
         </View>
+
+        {/* Premium */}
+        <SectionTitle text={t('premium.section_title')} colors={colors} />
+        <Pressable
+          testID="premium-btn"
+          onPress={() => router.push('/premium')}
+          style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center' }]}
+        >
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.brandPrimary + '22', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="sparkles" size={18} color={colors.brandPrimary} />
+          </View>
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '700' }}>
+              {isPremium ? t('premium.manage') : t('premium.upgrade_cta')}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {isPremium ? t('premium.manage_sub') : t('premium.upgrade_sub')}
+            </Text>
+          </View>
+          {isPremium && (
+            <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, backgroundColor: '#34C759' + '22', marginRight: spacing.sm }}>
+              <Text style={{ color: '#34C759', fontSize: 10, fontWeight: '800' }}>PREMIUM</Text>
+            </View>
+          )}
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
+        {/* Dev-only Premium toggle. Hidden entirely in production builds
+            (`__DEV__` is false when Metro is run in production mode). Also
+            defence-in-depth: the backend endpoint returns 403 if
+            HOMEFLOW_ENV != "development". */}
+        {__DEV__ && (
+          <Pressable
+            testID="dev-premium-toggle"
+            onPress={async () => {
+              try {
+                await devToggle?.(!isPremium);
+              } catch (e: any) {
+                Alert.alert('Dev toggle', e?.response?.data?.detail || 'error');
+              }
+            }}
+            style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, borderWidth: 1, borderColor: '#FF9500' }]}
+          >
+            <Ionicons name="bug-outline" size={20} color="#FF9500" />
+            <Text style={{ color: colors.onSurface, fontWeight: '600', marginLeft: spacing.md, flex: 1 }}>
+              {isPremium ? 'DEV · Disable Premium' : 'DEV · Enable Premium'}
+            </Text>
+            <Ionicons name="swap-horizontal" size={18} color={colors.onSurfaceTertiary} />
+          </Pressable>
+        )}
 
         {/* Data */}
         <SectionTitle text={t('settings.data')} colors={colors} />

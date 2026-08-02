@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
+import { useSubscription } from '@/src/subscription-context';
 import { HomeFlow, AiChatMsg } from '@/src/api';
 
 // ChatGPT-style AI Assistant page. Conversation is persisted server-side
@@ -14,6 +16,7 @@ import { HomeFlow, AiChatMsg } from '@/src/api';
 export default function AssistantScreen() {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
+  const { isPremium, loading: subLoading } = useSubscription();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -87,6 +90,49 @@ export default function AssistantScreen() {
     t('assistant.suggest_energy'),
     t('assistant.suggest_mold'),
   ];
+
+  const router = useRouter();
+
+  // Paywall — Assistant is a Premium-only feature.
+  if (!subLoading && !isPremium) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.surface }} testID="assistant-paywall">
+        <SafeAreaView edges={['top']}>
+          <View style={styles.header}>
+            <View style={[styles.headerIcon, { backgroundColor: colors.brandPrimary + '22' }]}>
+              <Ionicons name="sparkles" size={20} color={colors.brandPrimary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.h1, { color: colors.onSurface }]}>{t('tabs.assistant')}</Text>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('assistant.tagline')}</Text>
+            </View>
+          </View>
+        </SafeAreaView>
+        <View style={{ flex: 1, padding: spacing.xl, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={[styles.heroIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
+            <Ionicons name="lock-closed" size={44} color={colors.brandPrimary} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: colors.onSurface }]}>{t('assistant.paywall_title')}</Text>
+          <Text style={[styles.emptyBody, { color: colors.onSurfaceTertiary }]}>{t('assistant.paywall_body')}</Text>
+          <Pressable
+            testID="unlock-premium-btn"
+            onPress={() => { Haptics.selectionAsync(); router.push('/premium'); }}
+            style={{
+              flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+              paddingVertical: 14, paddingHorizontal: spacing.xl,
+              borderRadius: 999, backgroundColor: colors.brandPrimary,
+              marginTop: spacing.xl,
+            }}
+          >
+            <Ionicons name="sparkles" size={18} color={colors.onBrandPrimary} />
+            <Text style={{ color: colors.onBrandPrimary, fontWeight: '800', fontSize: 15, marginLeft: 8 }}>
+              {t('assistant.unlock_cta')}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="assistant-screen">
