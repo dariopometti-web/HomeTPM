@@ -72,6 +72,38 @@ class TestSubscription:
         j = r.json()
         assert j["is_premium"] is False
 
+    def test_dev_toggle_empty_body_defaults_to_false(self, api):
+        # First set premium=true, then send an empty body {} — default should
+        # be False (fail-safe) rather than True.
+        _set_premium(api, True)
+        r = api.post(f"{BASE_URL}/api/subscription/dev-toggle", json={}, timeout=15)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["is_premium"] is False, (
+            f"empty body must default to premium=False (fail-safe), got {data}"
+        )
+        assert data["plan"] == "free"
+        # Confirm persistence
+        r2 = api.get(f"{BASE_URL}/api/subscription/status", timeout=15)
+        assert r2.json()["is_premium"] is False
+
+    def test_dev_toggle_new_session_gated_when_free(self, api):
+        _set_premium(api, False)
+        r = api.post(f"{BASE_URL}/api/ai/chat/new-session", json={}, timeout=15)
+        assert r.status_code in (402, 403), (
+            f"new-session should be gated when free, got {r.status_code}: {r.text}"
+        )
+
+    def test_dev_toggle_new_session_ok_when_premium(self, api):
+        _set_premium(api, True)
+        try:
+            r = api.post(f"{BASE_URL}/api/ai/chat/new-session", json={}, timeout=15)
+            assert r.status_code == 200, r.text
+            data = r.json()
+            assert "session_id" in data or "id" in data or isinstance(data, dict)
+        finally:
+            _set_premium(api, False)
+
 
 # ---------- AI gating (Premium features) ----------
 class TestAIGatingFree:

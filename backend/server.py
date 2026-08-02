@@ -2327,7 +2327,7 @@ async def subscription_dev_toggle(payload: Dict[str, Any] = Body(default={})):
     defence-in-depth."""
     if HOMEFLOW_ENV != "development":
         raise HTTPException(status_code=403, detail="dev_toggle_disabled_in_production")
-    activate = bool(payload.get("premium", True))
+    activate = bool(payload.get("premium", False))
     now = now_utc()
     update: Dict[str, Any] = {"updated_at": now}
     if activate:
@@ -2590,6 +2590,7 @@ class AiChatMessage(BaseModel):
 @api_router.get("/ai/chat/history")
 async def ai_chat_history(session_id: Optional[str] = None, limit: int = 40):
     """Return the most recent messages for the given session."""
+    await require_premium("ai_chat")
     query: Dict[str, Any] = {}
     if session_id:
         query["session_id"] = session_id
@@ -2606,6 +2607,7 @@ async def ai_chat_history(session_id: Optional[str] = None, limit: int = 40):
 @api_router.post("/ai/chat/new-session")
 async def ai_chat_new_session():
     """Return a fresh session_id."""
+    await require_premium("ai_chat")
     return {"session_id": str(uuid.uuid4())}
 
 
