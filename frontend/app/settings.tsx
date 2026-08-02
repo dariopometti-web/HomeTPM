@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator, Switch, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator, Switch, Linking, Modal, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -48,6 +48,38 @@ export default function SettingsScreen() {
   const [notifBusy, setNotifBusy] = useState<boolean>(false);
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [busyProfile, setBusyProfile] = useState(false);
+  // Location picker modal
+  const [locOpen, setLocOpen] = useState(false);
+  const [locQuery, setLocQuery] = useState('');
+  const [locResults, setLocResults] = useState<any[]>([]);
+  const [locSearching, setLocSearching] = useState(false);
+
+  useEffect(() => {
+    if (!locOpen) return;
+    const q = locQuery.trim();
+    if (q.length < 2) { setLocResults([]); return; }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLocSearching(true);
+      try {
+        const results = await HomeFlow.weatherSearch(q, i18n.language);
+        if (!cancelled) setLocResults(results);
+      } catch { if (!cancelled) setLocResults([]); }
+      finally { if (!cancelled) setLocSearching(false); }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [locQuery, locOpen, i18n.language]);
+
+  const pickLocation = async (r: any) => {
+    Haptics.selectionAsync();
+    const label = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
+    const location = { lat: r.lat, lon: r.lon, label, country_code: r.country_code };
+    try {
+      const updated = await HomeFlow.updatePreferences({ location });
+      setPrefs(updated);
+      setLocOpen(false); setLocQuery(''); setLocResults([]);
+    } catch { Alert.alert(t('common.retry')); }
+  };
 
   useEffect(() => {
     getStoredLangPreference().then(setLangPref);
@@ -287,6 +319,25 @@ export default function SettingsScreen() {
           })}
         </View>
 
+        {/* Location — Weather + AI Assistant */}
+        <SectionTitle text={t('settings.location_title')} colors={colors} />
+        <Pressable
+          testID="location-btn"
+          onPress={() => setLocOpen(true)}
+          style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center' }]}
+        >
+          <Ionicons name="location-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>
+              {prefs?.location?.label || t('settings.location_placeholder')}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {t('settings.location_hint')}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
         {/* Notifications */}
         <SectionTitle text={t('settings.notifications')} colors={colors} />
         <View style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center' }]}>
@@ -341,6 +392,52 @@ export default function SettingsScreen() {
           HomeFlow · {i18n.language.toUpperCase()}
         </Text>
       </ScrollView>
+
+      {/* Location picker modal — used by the Weather + AI Assistant features */}
+      <Modal visible={locOpen} transparent animationType="fade" onRequestClose={() => setLocOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Ionicons name="location" size={22} color={colors.brandPrimary} />
+              <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: '700', flex: 1 }}>{t('settings.location_title')}</Text>
+              <Pressable onPress={() => setLocOpen(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.onSurfaceTertiary} />
+              </Pressable>
+            </View>
+            <View style={[styles.locInput, { backgroundColor: colors.surfaceSecondary, marginTop: spacing.md }]}>
+              <Ionicons name="search-outline" size={18} color={colors.onSurfaceTertiary} />
+              <TextInput
+                autoFocus
+                testID="settings-loc-search"
+                value={locQuery}
+                onChangeText={setLocQuery}
+                placeholder={t('onboarding.location.placeholder')}
+                placeholderTextColor={colors.onSurfaceTertiary}
+                style={{ flex: 1, marginLeft: spacing.sm, color: colors.onSurface, fontSize: 15 }}
+              />
+              {locSearching && <ActivityIndicator size="small" color={colors.brandPrimary} />}
+            </View>
+            <ScrollView style={{ maxHeight: 320, marginTop: spacing.sm }}>
+              {locResults.map((r, idx) => (
+                <Pressable
+                  key={`${r.name}-${idx}`}
+                  testID={`settings-loc-${idx}`}
+                  onPress={() => pickLocation(r)}
+                  style={[styles.locResult, { backgroundColor: colors.surfaceSecondary }]}
+                >
+                  <Ionicons name="location-outline" size={18} color={colors.onSurfaceTertiary} />
+                  <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                    <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{r.name}</Text>
+                    <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>
+                      {[r.admin1, r.country].filter(Boolean).join(', ')}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -378,4 +475,8 @@ const styles = StyleSheet.create({
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   chipRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   chip: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, minWidth: 90 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  modalCard: { width: '100%', maxWidth: 420, borderRadius: radius.lg, padding: spacing.xl },
+  locInput: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md },
+  locResult: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
 });

@@ -1,0 +1,231 @@
+import React, { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+
+import { spacing, radius, elevation } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
+import { HomeFlow, WeatherPayload, AiTip } from '@/src/api';
+
+// WMO codes → Ionicons name, so the card can render a nice glyph inline.
+const WMO_TO_ICON: Record<number, keyof typeof import('@expo/vector-icons').Ionicons.glyphMap> = {
+  0: 'sunny-outline', 1: 'partly-sunny-outline', 2: 'partly-sunny-outline', 3: 'cloud-outline',
+  45: 'cloudy-outline', 48: 'cloudy-outline',
+  51: 'rainy-outline', 53: 'rainy-outline', 55: 'rainy-outline',
+  56: 'snow-outline', 57: 'snow-outline',
+  61: 'rainy-outline', 63: 'rainy-outline', 65: 'rainy-outline',
+  66: 'snow-outline', 67: 'snow-outline',
+  71: 'snow-outline', 73: 'snow-outline', 75: 'snow-outline', 77: 'snow-outline',
+  80: 'rainy-outline', 81: 'rainy-outline', 82: 'thunderstorm-outline',
+  85: 'snow-outline', 86: 'snow-outline',
+  95: 'thunderstorm-outline', 96: 'thunderstorm-outline', 99: 'thunderstorm-outline',
+};
+
+function codeToIcon(code?: number | null): keyof typeof import('@expo/vector-icons').Ionicons.glyphMap {
+  if (code == null) return 'partly-sunny-outline';
+  return WMO_TO_ICON[code] || 'partly-sunny-outline';
+}
+
+function aqiLabel(v?: number | null, t?: any): { label: string; color: string } {
+  const n = v ?? -1;
+  if (n < 0) return { label: '—', color: '#8E8E93' };
+  if (n <= 20) return { label: t('weather.aqi_excellent'), color: '#34C759' };
+  if (n <= 40) return { label: t('weather.aqi_good'), color: '#7BC950' };
+  if (n <= 60) return { label: t('weather.aqi_moderate'), color: '#FFCC00' };
+  if (n <= 80) return { label: t('weather.aqi_poor'), color: '#FF9500' };
+  return { label: t('weather.aqi_bad'), color: '#FF3B30' };
+}
+
+export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: string }) {
+  const { colors } = useTheme();
+  const { t, i18n } = useTranslation();
+  const router = useRouter();
+  const [weather, setWeather] = useState<WeatherPayload | null>(null);
+  const [tips, setTips] = useState<AiTip[]>([]);
+  const [loadingW, setLoadingW] = useState(true);
+  const [loadingA, setLoadingA] = useState(true);
+  const [errorW, setErrorW] = useState<string | null>(null);
+  const [errorA, setErrorA] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setLoadingW(true); setErrorW(null);
+      const w = await HomeFlow.weather(undefined, undefined, i18n.language);
+      setWeather(w);
+    } catch (e: any) {
+      setWeather(null);
+      setErrorW(e?.response?.data?.detail || 'weather_unavailable');
+    } finally { setLoadingW(false); }
+    try {
+      setLoadingA(true); setErrorA(null);
+      const a = await HomeFlow.aiDailyAdvice(i18n.language);
+      setTips(a.tips || []);
+    } catch (e: any) {
+      setTips([]);
+      setErrorA(e?.response?.data?.detail || 'advice_unavailable');
+    } finally { setLoadingA(false); }
+  }, [i18n.language]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  // If no location is configured → invite user to Settings.
+  if (errorW === 'no_location_configured') {
+    return (
+      <Pressable
+        onPress={() => router.push('/settings')}
+        style={[styles.card, { backgroundColor: colors.surfaceSecondary, alignItems: 'center', flexDirection: 'row', gap: spacing.md }]}
+        testID="weather-empty-card"
+      >
+        <Ionicons name="location-outline" size={24} color={colors.brandPrimary} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.onSurface, fontWeight: '700' }}>{t('weather.set_location_title')}</Text>
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('weather.set_location_sub')}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.onSurfaceTertiary} />
+      </Pressable>
+    );
+  }
+
+  const cur = weather?.current;
+  const air = weather?.air;
+  const aq = aqiLabel(air?.aqi_eu ?? air?.aqi_us, t);
+
+  return (
+    <View testID="weather-advice-block">
+      {/* Weather card */}
+      <View style={[styles.weatherCard, { backgroundColor: colors.surfaceSecondary }]}>
+        {loadingW ? (
+          <ActivityIndicator color={colors.brandPrimary} />
+        ) : weather && cur ? (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <View style={[styles.weatherIconWrap, { backgroundColor: colors.brandPrimary + '18' }]}>
+                <Ionicons name={codeToIcon(cur.code)} size={30} color={colors.brandPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', fontWeight: '700' }}>
+                  {locationLabel || ''}
+                </Text>
+                <Text style={{ color: colors.onSurface, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 }}>
+                  {Math.round(cur.temp)}°
+                </Text>
+                <Text style={{ color: colors.onSurfaceSecondary, fontSize: 12 }}>
+                  {t('weather.feels_like', { n: Math.round(cur.feels_like) })} · {t('weather.humidity', { n: Math.round(cur.humidity) })}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <View style={[styles.aqiPill, { backgroundColor: aq.color + '22', borderColor: aq.color }]}>
+                  <Text style={{ color: aq.color, fontWeight: '700', fontSize: 11 }}>AQI · {aq.label}</Text>
+                </View>
+                <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginTop: 6 }}>
+                  💨 {Math.round(cur.wind_kmh)} km/h
+                </Text>
+              </View>
+            </View>
+
+            {/* Next 4 days forecast */}
+            {weather.daily && weather.daily.length > 1 && (
+              <View style={styles.forecastRow}>
+                {weather.daily.slice(1, 5).map((d) => {
+                  const dt = new Date(d.date);
+                  const wd = dt.toLocaleDateString(i18n.language, { weekday: 'short' });
+                  return (
+                    <View key={d.date} style={styles.forecastCell}>
+                      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, fontWeight: '600' }}>{wd}</Text>
+                      <Ionicons name={codeToIcon(d.code)} size={20} color={colors.onSurface} style={{ marginVertical: 4 }} />
+                      <Text style={{ color: colors.onSurface, fontSize: 12, fontWeight: '600' }}>{Math.round(d.tmax)}°</Text>
+                      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>{Math.round(d.tmin)}°</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </>
+        ) : (
+          <Text style={{ color: colors.onSurfaceTertiary }}>{t('weather.error')}</Text>
+        )}
+      </View>
+
+      {/* AI Advice horizontal cards */}
+      <View style={styles.adviceHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.adviceTitle, { color: colors.onSurface }]}>{t('advice.title')}</Text>
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('advice.subtitle')}</Text>
+        </View>
+        <Pressable
+          onPress={() => router.push('/(tabs)/assistant')}
+          style={[styles.chatPill, { backgroundColor: colors.brandPrimary }]}
+          testID="open-chat-btn"
+        >
+          <Ionicons name="sparkles" size={14} color={colors.onBrandPrimary} />
+          <Text style={{ color: colors.onBrandPrimary, fontSize: 12, fontWeight: '700', marginLeft: 4 }}>{t('advice.chat_cta')}</Text>
+        </Pressable>
+      </View>
+
+      {loadingA ? (
+        <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, alignItems: 'center', justifyContent: 'center', minHeight: 140 }]}>
+          <ActivityIndicator color={colors.brandPrimary} />
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 8 }}>{t('advice.generating')}</Text>
+        </View>
+      ) : tips.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: spacing.md, paddingRight: spacing.xl }}
+          testID="advice-scroll"
+        >
+          {tips.map((tip, i) => {
+            const prColor =
+              tip.priority === 'high' ? '#FF3B30' :
+              tip.priority === 'medium' ? '#FF9500' : colors.brandPrimary;
+            return (
+              <Pressable
+                key={i}
+                testID={`tip-${i}`}
+                onPress={() => router.push('/(tabs)/assistant')}
+                style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, borderLeftColor: prColor }]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <View style={[styles.tipIcon, { backgroundColor: prColor + '22' }]}>
+                    <Ionicons name={(tip.icon as any) || 'sparkles-outline'} size={18} color={prColor} />
+                  </View>
+                  <Text style={{ color: prColor, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    {tip.category}
+                  </Text>
+                </View>
+                <Text style={{ color: colors.onSurface, fontSize: 15, fontWeight: '700', marginTop: 8 }} numberOfLines={2}>
+                  {tip.title}
+                </Text>
+                <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 }} numberOfLines={5}>
+                  {tip.body}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, minHeight: 100, justifyContent: 'center' }]}>
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, textAlign: 'center' }}>
+            {errorA === 'budget_exhausted' ? t('advice.budget_exhausted') : t('advice.empty')}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { borderRadius: radius.md, padding: spacing.lg, ...elevation.card },
+  weatherCard: { borderRadius: radius.lg, padding: spacing.lg, marginBottom: spacing.md, ...elevation.card },
+  weatherIconWrap: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  aqiPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
+  forecastRow: { flexDirection: 'row', marginTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.08)', paddingTop: spacing.md, justifyContent: 'space-between' },
+  forecastCell: { flex: 1, alignItems: 'center' },
+  adviceHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  adviceTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.2 },
+  chatPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  adviceCard: { width: 280, borderRadius: radius.md, padding: spacing.lg, borderLeftWidth: 4, ...elevation.card },
+  tipIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  generating: {},
+});

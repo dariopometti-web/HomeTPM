@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -61,7 +61,7 @@ const ROBOT_OPTIONS: { key: RobotType; emoji: string }[] = [
   { key: 'vacuum_mop', emoji: '💧' },
 ];
 
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 9;
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -80,6 +80,11 @@ export default function OnboardingScreen() {
   const [robotType, setRobotType] = useState<RobotType>('none');
   const [profile, setProfile] = useState<'minimalist' | 'relaxed' | 'balanced' | 'impeccable'>('balanced');
   const [pace, setPace] = useState<DailyPace>('light');
+  // Location step (mandatory for AI Assistant / Weather)
+  const [locationQuery, setLocationQuery] = useState<string>('');
+  const [locationResults, setLocationResults] = useState<any[]>([]);
+  const [locationPicked, setLocationPicked] = useState<{ lat: number; lon: number; label: string; country_code?: string } | null>(null);
+  const [searchingLoc, setSearchingLoc] = useState(false);
   const [busy, setBusy] = useState<boolean>(false);
 
   const progress = (step + 1) / TOTAL_STEPS;
@@ -123,6 +128,7 @@ export default function OnboardingScreen() {
         room_counts: compactRoomCounts,
         appliance_keys: Array.from(applianceKeys),
         language: i18n.language,
+        location: locationPicked ?? undefined,
       });
       try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
       router.replace('/(tabs)/home');
@@ -155,8 +161,27 @@ export default function OnboardingScreen() {
 
   const canNext = (() => {
     if (step === 2 && totalRooms === 0) return false;
+    if (step === 7 && !locationPicked) return false; // mandatory location
     return true;
   })();
+
+  // Debounced city search when the user types in the location step.
+  React.useEffect(() => {
+    if (step !== 7) return;
+    const q = locationQuery.trim();
+    if (q.length < 2) { setLocationResults([]); return; }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingLoc(true);
+      try {
+        const results = await HomeFlow.weatherSearch(q, i18n.language);
+        if (!cancelled) setLocationResults(results);
+      } catch {
+        if (!cancelled) setLocationResults([]);
+      } finally { if (!cancelled) setSearchingLoc(false); }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [locationQuery, step, i18n.language]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="onboarding-screen">
@@ -376,6 +401,63 @@ export default function OnboardingScreen() {
 
           {step === 7 && (
             <View>
+              <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.location.title')}</Text>
+              <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.location.body')}</Text>
+              <View style={{ marginTop: spacing.xl }}>
+                <View style={[styles.profileCard, { backgroundColor: colors.surfaceSecondary }]}>
+                  <Ionicons name="search-outline" size={20} color={colors.onSurfaceTertiary} />
+                  <TextInput
+                    testID="location-search-input"
+                    value={locationQuery}
+                    onChangeText={setLocationQuery}
+                    placeholder={t('onboarding.location.placeholder')}
+                    placeholderTextColor={colors.onSurfaceTertiary}
+                    style={{ flex: 1, marginLeft: spacing.sm, color: colors.onSurface, fontSize: 16 }}
+                  />
+                  {searchingLoc && <ActivityIndicator color={colors.brandPrimary} size="small" />}
+                </View>
+
+                {locationPicked && (
+                  <View style={[styles.profileCard, { backgroundColor: colors.brandPrimary + '18', borderColor: colors.brandPrimary, marginTop: spacing.md }]}>
+                    <Ionicons name="location" size={20} color={colors.brandPrimary} />
+                    <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                      <Text style={{ color: colors.onSurface, fontWeight: '700' }}>{locationPicked.label}</Text>
+                      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>
+                        {locationPicked.lat.toFixed(2)}, {locationPicked.lon.toFixed(2)}
+                      </Text>
+                    </View>
+                    <Ionicons name="checkmark-circle" size={22} color={colors.brandPrimary} />
+                  </View>
+                )}
+
+                {!locationPicked && locationResults.map((r, idx) => (
+                  <Pressable
+                    key={`${r.name}-${idx}`}
+                    testID={`loc-result-${idx}`}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      const label = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
+                      setLocationPicked({ lat: r.lat, lon: r.lon, label, country_code: r.country_code });
+                      setLocationQuery('');
+                      setLocationResults([]);
+                    }}
+                    style={[styles.profileCard, { backgroundColor: colors.surfaceSecondary, marginTop: spacing.sm }]}
+                  >
+                    <Ionicons name="location-outline" size={18} color={colors.onSurfaceTertiary} />
+                    <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                      <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{r.name}</Text>
+                      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>
+                        {[r.admin1, r.country].filter(Boolean).join(', ')}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {step === 8 && (
+            <View>
               <Text style={[styles.title, { color: colors.onSurface }]}>{t('onboarding.summary.title')}</Text>
               <Text style={[styles.body, { color: colors.onSurfaceTertiary }]}>{t('onboarding.summary.body')}</Text>
               <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
@@ -390,6 +472,9 @@ export default function OnboardingScreen() {
                 )}
                 <SummaryRow icon="pulse-outline" label={t(`onboarding.profile.${profile}.title`)} colors={colors} />
                 <SummaryRow icon="time-outline" label={t(`onboarding.pace.${pace}.title`)} colors={colors} />
+                {locationPicked && (
+                  <SummaryRow icon="location-outline" label={locationPicked.label} colors={colors} />
+                )}
                 <SummaryRow icon="checkmark-done-outline" label={t('onboarding.summary.estimated_tasks', { n: estimatedTasks })} colors={colors} />
               </View>
             </View>

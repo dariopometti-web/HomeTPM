@@ -142,6 +142,7 @@ export type Preferences = {
   daily_time_budget_min: number;
   daily_pace?: DailyPace | null;
   robot_type?: RobotType | null;
+  location?: { lat: number; lon: number; label: string; country_code?: string } | null;
   onboarding_completed: boolean;
   updated_at: string;
   household_size?: number;
@@ -150,16 +151,17 @@ export type Preferences = {
 
 export type OnboardingApplyPayload = {
   house_profile: HouseProfile;
-  daily_time_budget_min?: number; // legacy — still sent for backward compat
+  daily_time_budget_min?: number;
   daily_pace?: DailyPace;
   robot_type?: RobotType;
   household_size: number;
   pet_counts?: { cats: number; dogs: number };
-  has_pets?: boolean; // legacy
+  has_pets?: boolean;
   room_counts?: Record<string, number>;
-  room_keys?: string[]; // legacy
+  room_keys?: string[];
   appliance_keys: string[];
   language?: string;
+  location?: { lat: number; lon: number; label: string; country_code?: string } | null;
 };
 
 export type HealthReason = { key: string; n?: number };
@@ -248,6 +250,68 @@ export const HomeFlow = {
     api.get<{ presets: RoomPreset[] }>(`/room-presets/${room_key}`).then(r => r.data.presets),
   addPresetToRoom: (room_id: string, key: string) =>
     api.post<Task>(`/rooms/${room_id}/add-preset`, { key }).then(r => r.data),
+  // Weather + AI (Block 8 — June 2026)
+  weather: (lat?: number, lon?: number, lang: string = 'en') =>
+    api.get<WeatherPayload>('/weather', { params: { lat, lon, lang } }).then(r => r.data),
+  weatherSearch: (q: string, lang: string = 'en') =>
+    api.get<{ results: GeoResult[] }>('/weather/search', { params: { q, lang } }).then(r => r.data.results),
+  aiDailyAdvice: (language: string = 'en') =>
+    api.get<{ tips: AiTip[]; weather_available: boolean }>('/ai/daily-advice', { params: { language } }).then(r => r.data),
+  aiChatHistory: (session_id?: string) =>
+    api.get<{ session_id: string | null; messages: AiChatMsg[] }>('/ai/chat/history', { params: session_id ? { session_id } : {} }).then(r => r.data),
+  aiChatNewSession: () =>
+    api.post<{ session_id: string }>('/ai/chat/new-session').then(r => r.data),
+  aiChat: (message: string, session_id?: string, language: string = 'en') =>
+    api.post<{ session_id: string; reply: string }>('/ai/chat', { message, session_id, language }).then(r => r.data),
+};
+
+export type GeoResult = {
+  name: string; lat: number; lon: number;
+  country?: string; country_code?: string;
+  admin1?: string; admin2?: string; timezone?: string;
+};
+
+export type WeatherCurrent = {
+  time?: string; temp: number; feels_like: number; humidity: number;
+  precip: number; wind_kmh: number; wind_deg: number; code: number; is_day: boolean;
+};
+
+export type WeatherDaily = {
+  date: string; tmax: number; tmin: number; precip_mm: number;
+  precip_prob: number; code: number; uv_index_max: number;
+  sunrise: string; sunset: string;
+};
+
+export type WeatherHourly = {
+  time: string; temp: number; precip: number; precip_prob: number; code: number;
+};
+
+export type WeatherAir = {
+  pm2_5?: number | null; pm10?: number | null;
+  aqi_eu?: number | null; aqi_us?: number | null;
+  ozone?: number | null; uv_index?: number | null;
+};
+
+export type WeatherPayload = {
+  current: WeatherCurrent;
+  hourly: WeatherHourly[];
+  daily: WeatherDaily[];
+  air: WeatherAir;
+  timezone: string;
+  timezone_abbreviation: string;
+};
+
+export type AiTip = {
+  title: string; body: string;
+  category: 'weather' | 'maintenance' | 'energy' | 'health' | 'safety' | string;
+  priority: 'low' | 'medium' | 'high';
+  icon: string;
+};
+
+export type AiChatMsg = {
+  id: string; session_id: string;
+  role: 'user' | 'assistant'; content: string;
+  created_at: string;
 };
 
 export type RoomPreset = {

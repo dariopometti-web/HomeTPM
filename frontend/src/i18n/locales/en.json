@@ -33,7 +33,38 @@
     "home": "Home",
     "tasks": "Tasks",
     "my_home": "My Home",
-    "insights": "Insights"
+    "insights": "Insights",
+    "assistant": "Assistant"
+  },
+  "weather": {
+    "feels_like": "Feels {{n}}°",
+    "humidity": "Humidity {{n}}%",
+    "set_location_title": "Set your location",
+    "set_location_sub": "Needed for real-time weather and AI tips.",
+    "error": "Weather unavailable right now.",
+    "aqi_excellent": "Excellent", "aqi_good": "Good", "aqi_moderate": "Moderate",
+    "aqi_poor": "Poor", "aqi_bad": "Bad"
+  },
+  "advice": {
+    "title": "Today's tips",
+    "subtitle": "Personalised by HomeFlow AI",
+    "chat_cta": "Chat",
+    "generating": "The AI is thinking about today's tips…",
+    "empty": "No tips available right now.",
+    "budget_exhausted": "AI budget exhausted. Top up from Emergent settings."
+  },
+  "assistant": {
+    "tagline": "Your personal home consultant",
+    "empty_title": "Hi, how can I help?",
+    "empty_body": "I can analyse weather, tasks and appliances to give tailored advice for your home.",
+    "input_placeholder": "Ask something about your home…",
+    "suggest_weather": "What should I do today at home given the weather?",
+    "suggest_overdue": "Help me organise my overdue tasks",
+    "suggest_energy": "How can I reduce energy use in summer?",
+    "suggest_mold": "Is there a mold risk this week?",
+    "budget_title": "AI budget exhausted",
+    "budget_body": "The Emergent budget is exhausted. Top it up from settings to keep using the assistant.",
+    "error": "Couldn't answer right now. Please retry."
   },
   "home": {
     "greeting": "Good day",
@@ -218,6 +249,9 @@
     "daily_pace_hint": "The rhythm HomeFlow uses to distribute tasks across the week.",
     "robot_title": "Cleaning robot",
     "robot_hint": "Configure your robot to enable automatic mode on compatible tasks.",
+    "location_title": "Location",
+    "location_hint": "Used for real-time weather and AI tips",
+    "location_placeholder": "Not configured",
     "rescale_success": "Frequencies updated · {{n}} tasks rebalanced",
     "restart_onboarding": "Rebuild home from scratch",
     "restart_onboarding_body": "This restarts the setup wizard. Your history is preserved but rooms, appliances and tasks will be replaced."
@@ -607,6 +641,11 @@
       "light": { "title": "🌿 Light", "desc": "A little each day, at ease." },
       "steady": { "title": "⚡ Steady", "desc": "A regular rhythm, no slippage." },
       "intense": { "title": "🔥 Intense", "desc": "Nothing left to chance." }
+    },
+    "location": {
+      "title": "Where is your home?",
+      "body": "We need it for real-time weather and AI tips. You can change it later in Settings.",
+      "placeholder": "Search your city…"
     },
     "robot": {
       "title": "Do you have a cleaning robot?",

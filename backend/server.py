@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any, Literal
+from weather import fetch_weather, search_city, describe_code  # noqa: E402
 from datetime import datetime, timedelta, timezone
 
 ROOT_DIR = Path(__file__).parent
@@ -282,6 +283,10 @@ class Preferences(BaseModel):
     daily_pace: DailyPace = "light"    # new — qualitative pace (June 2026)
     robot_type: RobotType = "none"     # new — replaces has_robot flag
     onboarding_completed: bool = False
+    # Location for weather/AI features. Populated at onboarding (manual city or
+    # geolocation) so the AI Assistant always has a valid coordinate. Optional
+    # for backward compat with pre-Block 8 databases.
+    location: Optional[Dict[str, Any]] = None  # {lat, lon, label, country_code?}
     updated_at: datetime = Field(default_factory=now_utc)
 
 
@@ -290,6 +295,7 @@ class PreferencesUpdate(BaseModel):
     daily_time_budget_min: Optional[int] = None
     daily_pace: Optional[DailyPace] = None
     robot_type: Optional[RobotType] = None
+    location: Optional[Dict[str, Any]] = None
     onboarding_completed: Optional[bool] = None
 
 
@@ -306,6 +312,9 @@ class OnboardingApply(BaseModel):
     room_counts: Optional[Dict[str, int]] = None  # {kitchen: 1, bedroom: 2, bathroom: 2, ...}
     appliance_keys: List[str] = []       # subset of PRESET_MAINTENANCE keys
     language: Optional[str] = None
+    # Location for weather/AI features. Mandatory in new onboarding but optional
+    # in this payload so pre-Block 8 clients still work.
+    location: Optional[Dict[str, Any]] = None
 
 
 # ---------- Helpers ----------
@@ -1657,6 +1666,7 @@ async def onboarding_apply(payload: OnboardingApply):
             "daily_pace": payload.daily_pace or minutes_to_pace(daily_budget),
             "robot_type": robot_type,
             "onboarding_completed": True,
+            "location": payload.location,
             "updated_at": now_utc(),
             "household_size": max(1, int(payload.household_size)),
             "has_pets": total_pets > 0,
@@ -2230,6 +2240,317 @@ async def insights_timeseries(period: str = "30d"):
             "active_days": len(active_days),
         },
     }
+
+
+# =====================================================================
+# Block 8 — HomeFlow AI Assistant (June 2026)
+#
+# Adds a real-time weather layer (Open-Meteo) + a Claude-powered advisor
+# that ties together weather, tasks, appliances and preferences to give
+# the user proactive daily tips and a full ChatGPT-style chat.
+# =====================================================================
+
+
+@api_router.get("/weather/search")
+async def weather_search(q: str, lang: str = "en"):
+    """City search for the onboarding + settings location picker.
+    Powered by Open-Meteo's free geocoding endpoint.
+    """
+    results = await search_city(q, lang=lang)
+    return {"results": results}
+
+
+@api_router.get("/weather")
+async def weather_current(lat: Optional[float] = None, lon: Optional[float] = None, lang: str = "en"):
+    """Return current weather + 5-day forecast + air-quality.
+
+    If lat/lon are omitted, we fall back to whatever location the user chose
+    at onboarding (stored in preferences.location).
+    """
+    if lat is None or lon is None:
+        prefs = await get_prefs()
+        loc = (prefs or {}).get("location") or {}
+        lat = loc.get("lat")
+        lon = loc.get("lon")
+        if lat is None or lon is None:
+            raise HTTPException(status_code=400, detail="no_location_configured")
+    try:
+        data = await fetch_weather(float(lat), float(lon), lang=lang)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return data
+
+
+async def _build_home_context() -> Dict[str, Any]:
+    """Aggregate the pieces of state the AI Assistant needs on every call."""
+    prefs = await get_prefs()
+    now = now_utc()
+    horizon = now + timedelta(days=7)
+
+    rooms = await db.rooms.find({}, {"_id": 0}).to_list(200)
+    appliances_docs = await db.appliances.find({}, {"_id": 0}).to_list(200)
+    tasks = await db.tasks.find({}, {"_id": 0}).to_list(500)
+    recent = await db.completions.find({}, {"_id": 0}).sort("completed_at", -1).limit(5).to_list(5)
+
+    def _task_light(t: Dict[str, Any]) -> Dict[str, Any]:
+        room_name = ""
+        for r in rooms:
+            if r.get("id") == t.get("room_id"):
+                room_name = r.get("name", "")
+                break
+        return {
+            "name": t.get("name"),
+            "room": room_name,
+            "next_due": t.get("next_due"),
+            "category": t.get("category"),
+            "difficulty": t.get("difficulty"),
+        }
+
+    overdue: List[Dict[str, Any]] = []
+    upcoming: List[Dict[str, Any]] = []
+    for t in tasks:
+        nd = parse_dt(t.get("next_due"))
+        if not nd:
+            continue
+        if nd < now:
+            overdue.append(_task_light(t))
+        elif nd <= horizon:
+            upcoming.append(_task_light(t))
+    overdue.sort(key=lambda x: x.get("next_due") or "")
+    upcoming.sort(key=lambda x: x.get("next_due") or "")
+
+    return {
+        "prefs": {
+            "house_profile": normalize_house_profile(prefs.get("house_profile", "balanced")),
+            "daily_pace": prefs.get("daily_pace") or minutes_to_pace(prefs.get("daily_time_budget_min", 20)),
+            "robot_type": prefs.get("robot_type", "none"),
+            "location": prefs.get("location") or None,
+            "household_size": prefs.get("household_size", 1),
+            "pet_counts": prefs.get("pet_counts", {"cats": 0, "dogs": 0}),
+        },
+        "counts": {
+            "rooms": len(rooms),
+            "appliances": len(appliances_docs),
+            "tasks": len(tasks),
+            "overdue": len(overdue),
+        },
+        "overdue_tasks": overdue[:8],
+        "upcoming_tasks": upcoming[:8],
+        "appliances": [
+            {
+                "name": a.get("name"),
+                "category": a.get("category_key"),
+                "brand": a.get("brand"),
+                "model": a.get("model"),
+                "warranty_expiry": a.get("warranty_expiry"),
+            }
+            for a in appliances_docs[:20]
+        ],
+        "recent_completions": [
+            {"task_name": (c.get("task_name") or c.get("name")), "completed_at": iso(parse_dt(c.get("completed_at")))}
+            for c in recent
+        ],
+    }
+
+
+def _weather_brief(w: Dict[str, Any]) -> str:
+    """Compress the weather payload into a paragraph Claude can read cheaply."""
+    cur = (w or {}).get("current") or {}
+    air = (w or {}).get("air") or {}
+    daily = (w or {}).get("daily") or []
+    lines = [
+        f"Now: {cur.get('temp')}°C (feels {cur.get('feels_like')}°C), "
+        f"humidity {cur.get('humidity')}%, wind {cur.get('wind_kmh')} km/h, "
+        f"{describe_code(cur.get('code'))}."
+    ]
+    if any(air.get(k) is not None for k in ("aqi_eu", "aqi_us", "pm2_5")):
+        lines.append(
+            f"Air: European AQI {air.get('aqi_eu')}, PM2.5 {air.get('pm2_5')}."
+        )
+    if daily:
+        forecast = ", ".join(
+            f"{d.get('date')}: {d.get('tmin')}–{d.get('tmax')}°C, "
+            f"{describe_code(d.get('code'))}, precip {d.get('precip_mm')}mm"
+            for d in daily[:5]
+        )
+        lines.append(f"Next days: {forecast}.")
+    return " ".join(lines)
+
+
+@api_router.get("/ai/daily-advice")
+async def ai_daily_advice(language: str = "en"):
+    """Generate 3 proactive, contextual tips for the user's Home dashboard."""
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+
+    ctx = await _build_home_context()
+    loc = (ctx.get("prefs") or {}).get("location") or {}
+    weather_summary = "unavailable"
+    weather_raw: Dict[str, Any] = {}
+    if loc.get("lat") is not None and loc.get("lon") is not None:
+        try:
+            weather_raw = await fetch_weather(float(loc["lat"]), float(loc["lon"]), lang=language)
+            weather_summary = _weather_brief(weather_raw)
+        except Exception:
+            weather_summary = "unavailable"
+
+    lang_name = LANG_NAMES.get((language or "en").lower(), "English")
+    system = (
+        f"You are HomeFlow AI, a proactive home-management advisor. Reply in {lang_name}. "
+        "Never claim to control devices — you only advise. Ground every tip in the data provided. "
+        "Return a STRICT JSON array with exactly 3 items and no prose around it. Each item has: "
+        "{title (<=60 chars), body (<=180 chars), category (weather|maintenance|energy|health|safety), "
+        "priority (low|medium|high), icon (Ionicons name like 'sunny-outline','water-outline','snow-outline','flame-outline','shield-checkmark-outline','bulb-outline','leaf-outline','thermometer-outline','umbrella-outline','construct-outline')}"
+    )
+    ov_str = "; ".join(f"{t['name']} (in {t.get('room') or 'room'})" for t in ctx["overdue_tasks"][:4])
+    up_str = "; ".join(f"{t['name']} on {t.get('next_due','')[:10]}" for t in ctx["upcoming_tasks"][:4])
+    app_str = "; ".join(f"{a['name']} ({a.get('category','')})" for a in ctx["appliances"][:10])
+    user_prompt = (
+        f"HOME:\n"
+        f"- Profile: {ctx['prefs']['house_profile']} · Pace: {ctx['prefs']['daily_pace']} · Robot: {ctx['prefs']['robot_type']}\n"
+        f"- Household: {ctx['prefs']['household_size']} people · Pets: cats {ctx['prefs']['pet_counts'].get('cats',0)}, dogs {ctx['prefs']['pet_counts'].get('dogs',0)}\n"
+        f"- Location: {loc.get('label','?')}\n"
+        f"- Rooms: {ctx['counts']['rooms']} · Appliances: {ctx['counts']['appliances']} · Overdue tasks: {ctx['counts']['overdue']}\n"
+        f"- Overdue: {ov_str or 'none'}\n"
+        f"- Upcoming: {up_str or 'none'}\n"
+        f"- Appliances: {app_str or 'none'}\n\n"
+        f"WEATHER: {weather_summary}\n\n"
+        "Produce 3 tips: (1) specific to THIS data (never generic), "
+        "(2) actionable within the next 24-48h, (3) ordered by priority. "
+        "Return ONLY the JSON array."
+    )
+
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"homeflow-advice-{uuid.uuid4()}",
+            system_message=system,
+        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+        response = await chat.send_message(UserMessage(text=user_prompt))
+        text = str(response).strip()
+        import json as _json
+        import re as _re
+        text = _re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=_re.MULTILINE).strip()
+        m = _re.search(r"\[.*\]", text, flags=_re.DOTALL)
+        if m:
+            text = m.group(0)
+        try:
+            arr = _json.loads(text)
+        except Exception:
+            arr = []
+        out = []
+        for it in arr[:3]:
+            if not isinstance(it, dict):
+                continue
+            out.append({
+                "title": str(it.get("title", ""))[:80],
+                "body": str(it.get("body", ""))[:220],
+                "category": str(it.get("category", "maintenance")),
+                "priority": str(it.get("priority", "medium")),
+                "icon": str(it.get("icon", "sparkles-outline")),
+            })
+        return {"tips": out, "weather_available": bool(weather_raw), "language": language}
+    except Exception as e:
+        logging.exception("AI daily-advice error")
+        msg = str(e).lower()
+        if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
+            raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class AiChatMessage(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+    language: Optional[str] = "en"
+
+
+@api_router.get("/ai/chat/history")
+async def ai_chat_history(session_id: Optional[str] = None, limit: int = 40):
+    """Return the most recent messages for the given session."""
+    query: Dict[str, Any] = {}
+    if session_id:
+        query["session_id"] = session_id
+    else:
+        last = await db.ai_chats.find({}, {"_id": 0}).sort("created_at", -1).limit(1).to_list(1)
+        if last:
+            query["session_id"] = last[0]["session_id"]
+        else:
+            return {"session_id": None, "messages": []}
+    messages = await db.ai_chats.find(query, {"_id": 0}).sort("created_at", 1).to_list(limit)
+    return {"session_id": query.get("session_id"), "messages": messages}
+
+
+@api_router.post("/ai/chat/new-session")
+async def ai_chat_new_session():
+    """Return a fresh session_id."""
+    return {"session_id": str(uuid.uuid4())}
+
+
+@api_router.post("/ai/chat")
+async def ai_chat(payload: AiChatMessage):
+    """Send a user message. Persists the conversation per session."""
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+    msg = (payload.message or "").strip()
+    if not msg:
+        raise HTTPException(status_code=400, detail="empty_message")
+    session_id = payload.session_id or str(uuid.uuid4())
+
+    ctx = await _build_home_context()
+    loc = (ctx.get("prefs") or {}).get("location") or {}
+    weather_summary = "not configured"
+    if loc.get("lat") is not None and loc.get("lon") is not None:
+        try:
+            wr = await fetch_weather(float(loc["lat"]), float(loc["lon"]), lang=payload.language or "en")
+            weather_summary = _weather_brief(wr)
+        except Exception:
+            weather_summary = "unavailable"
+
+    lang_name = LANG_NAMES.get((payload.language or "en").lower(), "English")
+    system = (
+        f"You are HomeFlow AI, a warm and practical home-management assistant. Reply in {lang_name}. "
+        "You are a CONSULTANT — never claim you can control devices, run automations or push commands. "
+        "You always ground your answers in the home data below. Prefer short, structured answers with "
+        "bullet points when useful. If the user's question needs data you don't have, ask a clarifying "
+        "question instead of guessing. Keep it under 220 words.\n\n"
+        "HOME DATA:\n"
+        f"- Profile: {ctx['prefs']['house_profile']} · Pace: {ctx['prefs']['daily_pace']} · Robot: {ctx['prefs']['robot_type']}\n"
+        f"- Household: {ctx['prefs']['household_size']} people · Pets: cats {ctx['prefs']['pet_counts'].get('cats',0)}, dogs {ctx['prefs']['pet_counts'].get('dogs',0)}\n"
+        f"- Rooms: {ctx['counts']['rooms']} · Appliances: {ctx['counts']['appliances']} · Overdue tasks: {ctx['counts']['overdue']}\n"
+        f"- Overdue tasks (top 8): {[t['name'] for t in ctx['overdue_tasks']]}\n"
+        f"- Upcoming tasks (7d): {[t['name'] for t in ctx['upcoming_tasks']]}\n"
+        f"- Appliances: {[(a['name'], a.get('brand'), a.get('category')) for a in ctx['appliances']]}\n"
+        f"- Recent completions: {[c['task_name'] for c in ctx['recent_completions']]}\n"
+        f"WEATHER: {weather_summary}\n"
+    )
+
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        prior = await db.ai_chats.find({"session_id": session_id}, {"_id": 0}).sort("created_at", 1).to_list(24)
+        prior_text = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in prior[-12:])
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"homeflow-chat-{session_id}",
+            system_message=system + ("\n\nPRIOR CONVERSATION (for context):\n" + prior_text if prior_text else ""),
+        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+        response = await chat.send_message(UserMessage(text=msg))
+        reply = str(response).strip()
+
+        now = now_utc()
+        await db.ai_chats.insert_many([
+            {"id": str(uuid.uuid4()), "session_id": session_id, "role": "user", "content": msg, "created_at": now},
+            {"id": str(uuid.uuid4()), "session_id": session_id, "role": "assistant", "content": reply, "created_at": now + timedelta(milliseconds=1)},
+        ])
+        return {"session_id": session_id, "reply": reply}
+    except Exception as e:
+        logging.exception("AI chat error")
+        low = str(e).lower()
+        if any(x in low for x in ("budget", "insufficient", "quota", "credit")):
+            raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 
 
 # Timeline — unified history of the home

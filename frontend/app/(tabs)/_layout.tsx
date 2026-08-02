@@ -26,6 +26,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="tasks" options={{ title: t('tabs.tasks'), tabBarIcon: ({ color, size }) => <Ionicons name="list" size={size} color={color} />, tabBarButtonTestID: 'tab-tasks' }} />
       <Tabs.Screen name="my-home" options={{ title: t('tabs.my_home'), tabBarIcon: ({ color, size }) => <Ionicons name="grid" size={size} color={color} />, tabBarButtonTestID: 'tab-myhome' }} />
       <Tabs.Screen name="insights" options={{ title: t('tabs.insights'), tabBarIcon: ({ color, size }) => <Ionicons name="stats-chart" size={size} color={color} />, tabBarButtonTestID: 'tab-insights' }} />
+      <Tabs.Screen name="assistant" options={{ title: t('tabs.assistant'), tabBarIcon: ({ color, size }) => <Ionicons name="sparkles" size={size} color={color} />, tabBarButtonTestID: 'tab-assistant' }} />
     </Tabs>
   );
 }

@@ -1,0 +1,28 @@
+{
+  "summary": "Block 8 — HomeFlow AI Assistant end-to-end test PASS. Backend 14/14 pytest cases green covering /api/weather/search, /api/weather (with lat/lon and fallback via preferences.location, plus 400 no_location_configured), /api/preferences.location persistence, /api/ai/daily-advice (3 Italian tips with title/body/category/priority/icon), /api/ai/chat + /api/ai/chat/new-session + /api/ai/chat/history (user+assistant messages persisted in ai_chats). Frontend web preview: Home renders weather-advice-block with ROMA/32°/AQI Moderate pill/4-day forecast/💨 wind and 3 tip-* cards inside advice-scroll; tapping tip-0 navigates to /(tabs)/assistant. 5-tab bar shows tab-assistant (sparkles). Assistant empty state shows 4 suggest-* pills, tapping suggest-0 fills chat-input, send-btn triggers real Claude 4.5 reply appended to chat-list, new-chat-btn clears and returns to empty state. Clearing preferences.location shows weather-empty-card which navigates to Settings. Settings location-btn opens modal with settings-loc-search debounced results; picking settings-loc-0 (Paris) persists via PUT /api/preferences and updates the label. Onboarding: TOTAL_STEPS=9, step 7 is mandatory Location — location-search-input debounces to Open-Meteo, Next disabled until pick, tapping loc-result-0 highlights chip with checkmark and enables Next; Summary (step 8) renders picked 'Rome, Lazio, Italy' row.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_block8_homeflow.py",
+    "/app/test_reports/pytest/block8_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is 2651 lines — consider splitting into routers (weather.py already extracted; ai/chat could move to ai.py).",
+    "WeatherAdviceBlock aqi color for extreme values (aqi_eu > 300 in edge locations) still capped at >80 red — acceptable but noted.",
+    "Assistant screen restores last session via GET /api/ai/chat/history without session_id — works correctly, but the API returns messages of the latest ai_chats session which could confuse users if multiple sessions exist. Consider persisting the current session_id client-side.",
+    "Deprecated web-only warnings: 'shadow*' and 'textShadow*' style props are deprecated per RN-web (from elevation.card). Non-blocking but should migrate to boxShadow when convenient."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Set/cleared preferences.location (Roma → null → Roma) during tests. Created and used AI chat sessions in ai_chats collection.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Block 8 verified end-to-end. Real Open-Meteo (no key) and Claude Sonnet 4.5 via Emergent LLM Key are hitting live and returning within 15-25s. If daily-advice or chat return 402 detail=budget_exhausted, treat as INFRA not code. Backend testfile: /app/backend/tests/test_block8_homeflow.py.",
+  "rca_of_issue": ""
+}

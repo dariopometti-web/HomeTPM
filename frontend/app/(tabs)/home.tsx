@@ -12,6 +12,7 @@ import { HomeFlow, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
 import HeroSlideshow from '@/src/components/HeroSlideshow';
+import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // Warm, minimal ambient photos that fade behind the greeting + health ring.
@@ -30,6 +31,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<Dashboard | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [locationLabel, setLocationLabel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const lastNotifSyncRef = useRef<number>(0);
@@ -39,6 +41,8 @@ export default function HomeScreen() {
       const [d, r] = await Promise.all([HomeFlow.dashboard(), HomeFlow.rooms()]);
       setData(d);
       setRooms(r);
+      // Best-effort — fetch preferences so we can label the Weather card.
+      try { const p = await HomeFlow.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
       // Fire-and-forget notification sync (never blocks UI). Debounced to once/5 min.
       (async () => {
         try {
@@ -127,6 +131,11 @@ export default function HomeScreen() {
           <StatCard color={colors} label={t('home.overdue')} value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
           <StatCard color={colors} label={t('home.done_7d')} value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" testID="stat-done" />
           <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
+        </View>
+
+        {/* Weather + AI Advice — HomeFlow AI Assistant surfaces here */}
+        <View style={{ marginTop: spacing.lg, paddingHorizontal: spacing.xl }}>
+          <WeatherAdviceBlock locationLabel={locationLabel} />
         </View>
 
         {/* Timeline quick access */}
