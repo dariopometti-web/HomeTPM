@@ -112,3 +112,33 @@ Iteration 11 tests: 23/23 backend pytest PASS + all frontend UI flows PASS. Feat
 ### Verified
 Iteration 12 tests: 27/28 pytest PASS + 100% frontend UI PASS. The 1 missing translation flagged by the testing agent was fixed in a follow-up patch. Feature is production-ready.
 
+
+## Block 8 — HomeFlow AI Assistant (delivered — August 2026)
+
+### Real-time Weather (Open-Meteo, free, no API key)
+- New `weather.py` module: `fetch_weather(lat, lon, lang)` + `search_city(q, lang)` + `describe_code(wmo)`. In-memory 15-min cache.
+- Endpoints: `GET /api/weather/search?q=` (geocoding), `GET /api/weather?lat=&lon=` (current + 24h hourly + 5-day daily + AQI via Open-Meteo Air-Quality API). Falls back to `preferences.location` when lat/lon omitted.
+- Preferences model gained `location: {lat, lon, label, country_code?}` (optional, persisted).
+
+### Proactive AI Advice
+- `GET /api/ai/daily-advice?language=` uses Claude Sonnet 4.5 (via Emergent LLM Key). Aggregates weather brief + tasks (overdue/upcoming) + appliances + prefs into a compact prompt. Claude returns a strict JSON array of exactly 3 tips ({title, body, category, priority, icon}). Robust parsing (strips markdown fences, best-effort JSON array extraction).
+- 402 `budget_exhausted` mapped when the LLM budget is out.
+
+### AI Chat with session persistence
+- `POST /api/ai/chat` with `{message, session_id?, language}` → replies via Claude with a system prompt containing the full home context + weather brief. Persists both user + assistant turns in the `ai_chats` MongoDB collection.
+- `POST /api/ai/chat/new-session` returns a fresh UUID. `GET /api/ai/chat/history?session_id=` returns the last messages of a session (or the latest session if none is provided).
+- Consultant persona: never claims to control devices, only advises.
+
+### Frontend integration
+- **Home dashboard**: new `WeatherAdviceBlock` component below the stats grid. Shows a Weather card (location, big temperature, feels-like + humidity, AQI colour-coded pill, wind speed, 4-day forecast) + AI advice header + horizontal ScrollView of 3 priority-coloured tip cards. Tapping any card navigates to Assistant. When location is missing, shows a "Set your location" CTA linking to Settings.
+- **New 5th tab "🤖 Assistant"**: full ChatGPT-style page with sparkle-tinted header, empty-state hero + 4 suggestion pills, chat bubbles (right-aligned brand-primary for user, left-aligned surfaceSecondary for AI), multi-line input dock with animated send button, `new-chat-btn` in header. Uses `FlatList` (no new deps).
+- **Onboarding**: TOTAL_STEPS 8 → 9. Added mandatory Location step (step 7) with debounced Open-Meteo city search. Next is disabled until a city is picked. Summary (step 8) now includes the picked location row.
+- **Settings**: new Location section with `location-btn` that opens a modal picker (`settings-loc-search` + result rows). Updates via `PUT /api/preferences {location}` — no need to redo onboarding.
+
+### i18n (IT + EN)
+- New keys: `tabs.assistant`, complete `weather.*` (feels_like, humidity, set_location_title/sub, aqi_* labels), `advice.*` (title, subtitle, chat_cta, generating, empty, budget_exhausted), `assistant.*` (tagline, empty_title/body, input_placeholder, 4 suggest_*, budget_title/body, error), `onboarding.location.*`, `settings.location_title/hint/placeholder`.
+- DE/FR/ES/PT fall back to EN via i18next.
+
+### Verified
+Iteration 13 tests: **14/14 backend pytest PASS** + **full UI PASS** across mobile viewport 390×844. Real Open-Meteo, real Claude Sonnet 4.5, real MongoDB persistence — everything working live.
+
