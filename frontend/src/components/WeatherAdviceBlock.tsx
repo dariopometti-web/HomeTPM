@@ -78,7 +78,9 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
         : await HomeFlow.aiDailyAdvice(i18n.language);
       setAdvice(a);
     } catch (e: any) {
-      setAdvice(null);
+      // On refresh errors (rate-limit, network), keep the previously visible
+      // advice — only reset on the *first* load so we still show a fallback UI.
+      if (!force) setAdvice(null);
       const detail = e?.response?.data?.detail || 'advice_unavailable';
       setErrorA(detail);
       if (String(detail).startsWith('rate_limited')) {
