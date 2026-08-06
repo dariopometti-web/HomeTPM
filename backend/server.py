@@ -2290,12 +2290,16 @@ TIER_HIERARCHY: Dict[str, int] = {
 }
 
 # RevenueCat entitlement identifier → HomeFlow tier.
-# Rename or add new mappings when new entitlements ship on the dashboard.
+# The dashboard uses "HomeFlow Pro" (created during initial setup and can't be
+# renamed once products are attached). We also accept the lowercase alias
+# "premium" so future RC projects that follow the standard naming still work
+# without a code change. Adding new tiers = 1-line addition here.
 ENTITLEMENT_TO_TIER: Dict[str, str] = {
-    "premium": "premium",
-    # "family":  "family",
-    # "business":"business",
-    # "lifetime":"lifetime",
+    "HomeFlow Pro": "premium",   # ← current dashboard identifier
+    "premium": "premium",         # alias for future standardisation
+    # "HomeFlow Family":  "family",
+    # "HomeFlow Business":"business",
+    # "HomeFlow Lifetime":"lifetime",
 }
 
 # Feature access matrix. Every gated feature lists the MINIMUM tier that
