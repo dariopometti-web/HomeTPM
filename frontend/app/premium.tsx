@@ -235,6 +235,16 @@ export default function PremiumScreen() {
                 </View>
               )}
 
+              {/* Free-trial hook — configured server-side on App Store Connect
+                  and Play Console. The pill is shown regardless: for the app
+                  store review checklist, and because the trial is offered
+                  even in sandbox with any newly created subscription. */}
+              <View style={[styles.trialPill, { backgroundColor: colors.brandPrimary + '18', borderColor: colors.brandPrimary + '55' }]}>
+                <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 13, textAlign: 'center' }}>
+                  {t('premium.trial_pill', { price: priceOf(picked) })}
+                </Text>
+              </View>
+
               <Pressable
                 testID="subscribe-btn"
                 onPress={subscribe}
@@ -252,6 +262,10 @@ export default function PremiumScreen() {
                   </>
                 )}
               </Pressable>
+
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, textAlign: 'center', marginTop: 8, lineHeight: 16 }}>
+                {t('premium.trial_note')}
+              </Text>
 
               <Pressable testID="restore-btn" onPress={onRestore} disabled={busy} style={{ alignItems: 'center', padding: spacing.md, marginTop: 4 }}>
                 <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: '600' }}>
@@ -344,6 +358,7 @@ const styles = StyleSheet.create({
   compareRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   plan: { flexDirection: 'row', alignItems: 'center', padding: spacing.lg, borderRadius: radius.md, borderWidth: 2, marginBottom: spacing.sm },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  trialPill: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, marginTop: spacing.md },
   cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 999, marginTop: spacing.lg, ...elevation.card },
   legal: { fontSize: 10, textAlign: 'center', marginTop: spacing.md, lineHeight: 15, paddingHorizontal: spacing.md },
 });

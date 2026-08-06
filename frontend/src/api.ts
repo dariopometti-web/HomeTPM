@@ -265,6 +265,36 @@ export const HomeFlow = {
     api.post<{ ok: boolean; saved: boolean }>(`/ai/advice/${tip_id}/save`, { saved }).then(r => r.data),
   aiAdviceSaved: () =>
     api.get<{ tips: AiTip[] }>('/ai/advice/saved').then(r => r.data),
+  userExport: () =>
+    api.get<Record<string, any>>('/user/export').then(r => r.data),
+  userDeleteAccount: () =>
+    api.delete<{ ok: boolean }>('/user/account', { data: { confirm: true } }).then(r => r.data),
+
+  aiVisionAnalyzeAppliance: (image_base64: string, language?: string) =>
+    api.post<VisionApplianceResult>('/ai/vision/analyze-appliance', { image_base64, language }, {
+      // Vision responses can be slow with big images — 45s tolerance.
+      timeout: 45000,
+    }).then(r => r.data),
+  aiVisionLookupBarcode: (code: string, symbology?: string, language?: string) =>
+    api.post<VisionApplianceResult & { code: string; symbology: string }>(
+      '/ai/vision/lookup-barcode',
+      { code, symbology, language },
+      { timeout: 30000 },
+    ).then(r => r.data),
+
+  // Consumables (filters, detergents, batteries…)
+  consumables: (opts?: { appliance_id?: string; low_only?: boolean }) =>
+    api.get<Consumable[]>('/consumables', { params: opts }).then(r => r.data),
+  createConsumable: (body: Partial<Consumable> & { name: string }) =>
+    api.post<Consumable>('/consumables', body).then(r => r.data),
+  updateConsumable: (id: string, body: Partial<Consumable>) =>
+    api.patch<Consumable>(`/consumables/${id}`, body).then(r => r.data),
+  deleteConsumable: (id: string) =>
+    api.delete<{ ok: boolean }>(`/consumables/${id}`).then(r => r.data),
+  refillConsumable: (id: string, add: number = 1) =>
+    api.post<Consumable>(`/consumables/${id}/refill`, { add }).then(r => r.data),
+  consumeConsumable: (id: string, n: number = 1) =>
+    api.post<Consumable>(`/consumables/${id}/consume`, { n }).then(r => r.data),
   aiChatHistory: (session_id?: string) =>
     api.get<{ session_id: string | null; messages: AiChatMsg[] }>('/ai/chat/history', { params: session_id ? { session_id } : {} }).then(r => r.data),
   aiChatNewSession: () =>
@@ -279,6 +309,37 @@ export const HomeFlow = {
 };
 
 export type SubscriptionTier = 'free' | 'premium' | 'lifetime' | 'family' | 'business';
+
+export type Consumable = {
+  id: string;
+  name: string;
+  category: 'filter' | 'detergent' | 'battery' | 'cartridge' | 'bag' | 'bulb' | 'cleaner' | 'descaler' | 'cloth' | 'sponge' | 'other' | string;
+  appliance_id?: string | null;
+  room_id?: string | null;
+  quantity: number;
+  unit: 'piece' | 'pack' | 'bottle' | 'roll' | 'kg' | 'g' | 'l' | 'ml' | string;
+  threshold_low: number;
+  refill_frequency_days?: number | null;
+  notes?: string | null;
+  low_stock?: boolean;
+  last_refilled_at?: string | null;
+  next_due_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+// Result envelope shared by /ai/vision/analyze-appliance and
+// /ai/vision/lookup-barcode. When detected=false the caller should
+// keep the manual-entry form pre-filled with whatever hints came back.
+export type VisionApplianceResult = {
+  detected: boolean;
+  category: string;
+  brand: string;
+  model: string;
+  name_suggestion: string;
+  confidence: number;      // 0..1
+  hints: string[];
+};
 
 export type SubscriptionStatus = {
   tier: SubscriptionTier;

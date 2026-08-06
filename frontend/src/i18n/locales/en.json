@@ -1,4 +1,73 @@
 {
+  "legal": {
+    "privacy_title": "Privacy",
+    "terms_title": "Terms",
+    "privacy_h": "Privacy Policy",
+    "terms_h": "Terms of Service",
+    "updated": "Last updated: {{d}}"
+  },
+  "consumables": {
+    "title": "Refills",
+    "new_title": "New refill",
+    "new_sub": "Filters, detergents, batteries, cartridges…",
+    "field_name": "Name",
+    "name_placeholder": "e.g. Active carbon filter",
+    "field_category": "Category",
+    "field_qty": "Quantity",
+    "field_threshold": "Low-stock threshold",
+    "field_freq_days": "Replace every how many days? (optional)",
+    "freq_placeholder": "e.g. 90",
+    "save": "Save refill",
+    "empty_title": "No refills saved",
+    "empty_body": "Add filters, detergents or batteries and we'll tell you when to re-order them.",
+    "add_first": "Add your first",
+    "delete_confirm": "Delete {{name}}?",
+    "low_stock": "Low stock",
+    "low_banner": "{{count}} items below threshold — restock!",
+    "next_due": "Next {{d}}",
+    "category": {
+      "filter": "Filter", "detergent": "Detergent", "battery": "Battery",
+      "cartridge": "Cartridge", "bag": "Bag", "bulb": "Bulb",
+      "cleaner": "Cleaner", "descaler": "Descaler", "cloth": "Cloth",
+      "sponge": "Sponge", "other": "Other"
+    },
+    "unit": {
+      "piece": "pc", "pack": "pack", "bottle": "btl", "roll": "roll",
+      "kg": "kg", "g": "g", "l": "L", "ml": "ml"
+    }
+  },
+  "plan": {
+    "title": "Setting up your HomeFlow",
+    "subtitle": "Give me a moment, I'm optimising everything for you",
+    "step_reading": "Reading your home profile",
+    "step_rooms": "Preparing your rooms",
+    "step_appliances": "Adding appliances",
+    "step_cadences": "Calculating optimal cadences",
+    "step_ready": "All set!",
+    "finalising": "Finalising…"
+  },
+  "scan": {
+    "mode_photo": "Photo",
+    "mode_barcode": "Barcode",
+    "hint_photo": "Frame the appliance and tap the button",
+    "hint_barcode": "Frame the barcode or QR code",
+    "analyzing": "AI is analysing…",
+    "detected": "Detected",
+    "hints": "Hints",
+    "appliance_generic": "Appliance",
+    "use_result": "Use these details",
+    "retry": "Try again",
+    "not_detected_title": "I couldn't recognise it",
+    "not_detected_body": "Try again with more light or enter details manually.",
+    "manual_entry": "Enter manually",
+    "perm_denied_title": "Camera access needed",
+    "perm_denied_body": "Enable camera permission in Settings to use AI scanning.",
+    "open_settings": "Open Settings",
+    "use_gallery": "Pick a photo from gallery",
+    "gallery_denied_title": "Photos access needed",
+    "gallery_denied_body": "Enable Photos permission in Settings to pick an image.",
+    "error_title": "Scan error"
+  },
   "language": {
     "en": "English",
     "it": "Italian",
@@ -128,6 +197,9 @@
     "per_month": "per month", "per_year": "per year",
     "plan_save_badge": "-{{pct}}%",
     "subscribe_cta": "Start Premium",
+    "trial_badge": "7-day free trial",
+    "trial_pill": "🎁 7-day free trial, then {{price}}",
+    "trial_note": "Cancel anytime during the trial — you won't be charged.",
     "restore_cta": "Restore purchases",
     "back_home_cta": "Back home",
     "legal": "Subscription renews automatically. You can cancel any time from your store settings.",
@@ -303,6 +375,19 @@
     "n_overdue": "{{n}} overdue"
   },
   "settings": {
+    "privacy_section": "Privacy & data",
+    "privacy_policy": "Privacy Policy",
+    "privacy_policy_sub": "How we handle your data",
+    "terms": "Terms of Service",
+    "terms_sub": "HomeFlow usage terms",
+    "export_data": "Export my data",
+    "export_data_sub": "Download a JSON file with all your data",
+    "export_ok": "File saved: {{path}}",
+    "delete_account": "Delete account",
+    "delete_account_sub": "Permanently erase all your data",
+    "delete_account_confirm": "Do you really want to delete ALL your data?\n\nThis action is irreversible: rooms, appliances, tasks, history and preferences will be removed. Any Premium subscription is not cancelled here (manage it from the App Store / Play Store).",
+    "delete_account_cta": "Delete everything",
+    "delete_account_done": "Your data has been deleted. You will be taken back to onboarding.",
     "title": "Settings",
     "appearance": "Appearance",
     "language": "Language",
@@ -364,6 +449,9 @@
     }
   },
   "appliance": {
+    "scan_cta": "Scan with AI",
+    "scan_cta_sub": "Photo or barcode — magic in 3 seconds",
+    "ai_prefilled": "AI-filled · review and confirm",
     "title": "Appliance",
     "add_title": "New appliance",
     "empty_title": "Nothing here yet",

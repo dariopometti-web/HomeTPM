@@ -1,4 +1,73 @@
 {
+  "legal": {
+    "privacy_title": "Privacy",
+    "terms_title": "Termini",
+    "privacy_h": "Informativa sulla privacy",
+    "terms_h": "Termini di servizio",
+    "updated": "Ultimo aggiornamento: {{d}}"
+  },
+  "consumables": {
+    "title": "Ricariche",
+    "new_title": "Nuova ricarica",
+    "new_sub": "Filtri, detersivi, batterie, cartucce…",
+    "field_name": "Nome",
+    "name_placeholder": "Es. Filtro carbone attivo",
+    "field_category": "Categoria",
+    "field_qty": "Quantità",
+    "field_threshold": "Scorta minima",
+    "field_freq_days": "Ogni quanti giorni sostituirlo? (opzionale)",
+    "freq_placeholder": "Es. 90",
+    "save": "Salva ricarica",
+    "empty_title": "Nessuna ricarica salvata",
+    "empty_body": "Aggiungi filtri, detersivi o batterie e sapremo dirti quando ricomprarli.",
+    "add_first": "Aggiungi la prima",
+    "delete_confirm": "Eliminare {{name}}?",
+    "low_stock": "Scorta bassa",
+    "low_banner": "{{count}} articoli sotto la soglia — ricomprali!",
+    "next_due": "Prossima {{d}}",
+    "category": {
+      "filter": "Filtro", "detergent": "Detersivo", "battery": "Batteria",
+      "cartridge": "Cartuccia", "bag": "Sacchetto", "bulb": "Lampadina",
+      "cleaner": "Detergente", "descaler": "Anticalcare", "cloth": "Panno",
+      "sponge": "Spugna", "other": "Altro"
+    },
+    "unit": {
+      "piece": "pz", "pack": "pack", "bottle": "flac.", "roll": "rotolo",
+      "kg": "kg", "g": "g", "l": "L", "ml": "ml"
+    }
+  },
+  "plan": {
+    "title": "Sto creando la tua HomeFlow",
+    "subtitle": "Un momento, sto ottimizzando tutto per te",
+    "step_reading": "Leggo il tuo profilo casa",
+    "step_rooms": "Preparo le stanze",
+    "step_appliances": "Aggiungo gli elettrodomestici",
+    "step_cadences": "Calcolo le frequenze ottimali",
+    "step_ready": "Tutto pronto!",
+    "finalising": "Finalizzo…"
+  },
+  "scan": {
+    "mode_photo": "Foto",
+    "mode_barcode": "Codice",
+    "hint_photo": "Inquadra l'elettrodomestico e tocca il pulsante",
+    "hint_barcode": "Inquadra il codice a barre o QR",
+    "analyzing": "L'AI sta analizzando…",
+    "detected": "Riconosciuto",
+    "hints": "Suggerimenti",
+    "appliance_generic": "Elettrodomestico",
+    "use_result": "Usa questi dati",
+    "retry": "Riprova",
+    "not_detected_title": "Non l'ho riconosciuto",
+    "not_detected_body": "Riprova con più luce o inserisci i dati a mano.",
+    "manual_entry": "Inserisci a mano",
+    "perm_denied_title": "Serve l'accesso alla fotocamera",
+    "perm_denied_body": "Attiva il permesso dalle impostazioni per usare la scansione AI.",
+    "open_settings": "Apri Impostazioni",
+    "use_gallery": "Usa una foto dalla galleria",
+    "gallery_denied_title": "Serve l'accesso alle foto",
+    "gallery_denied_body": "Attiva il permesso dalle impostazioni per selezionare una foto.",
+    "error_title": "Errore scansione"
+  },
   "language": {
     "en": "Inglese",
     "it": "Italiano",
@@ -108,6 +177,9 @@
     "per_month": "al mese", "per_year": "all'anno",
     "plan_save_badge": "-{{pct}}%",
     "subscribe_cta": "Inizia con Premium",
+    "trial_badge": "7 giorni gratis",
+    "trial_pill": "🎁 Prova 7 giorni gratis, poi {{price}}",
+    "trial_note": "Cancella quando vuoi durante la prova: non paghi nulla.",
     "restore_cta": "Ripristina acquisti",
     "back_home_cta": "Torna alla casa",
     "legal": "L'abbonamento si rinnova automaticamente. Puoi disattivarlo in qualsiasi momento dalle impostazioni del tuo store.",
@@ -249,6 +321,19 @@
     "n_overdue": "{{n}} in ritardo"
   },
   "settings": {
+    "privacy_section": "Privacy e dati",
+    "privacy_policy": "Informativa privacy",
+    "privacy_policy_sub": "Come trattiamo i tuoi dati",
+    "terms": "Termini di servizio",
+    "terms_sub": "Condizioni d'uso di HomeFlow",
+    "export_data": "Esporta i miei dati",
+    "export_data_sub": "Scarica un file JSON con tutti i tuoi dati",
+    "export_ok": "File salvato: {{path}}",
+    "delete_account": "Elimina account",
+    "delete_account_sub": "Cancella tutti i dati in modo permanente",
+    "delete_account_confirm": "Vuoi davvero cancellare TUTTI i tuoi dati?\n\nQuesta azione è irreversibile: stanze, elettrodomestici, task, storico e preferenze verranno rimossi. L'abbonamento Premium eventuale non viene cancellato (gestiscilo dall'App Store / Play Store).",
+    "delete_account_cta": "Elimina tutto",
+    "delete_account_done": "I tuoi dati sono stati cancellati. Verrai riportato all'onboarding.",
     "title": "Impostazioni", "appearance": "Aspetto",
     "language": "Lingua", "theme": "Tema", "data": "Dati",
     "reset_demo": "Ripristina dati demo",
@@ -302,6 +387,9 @@
     }
   },
   "appliance": {
+    "scan_cta": "Scansiona con AI",
+    "scan_cta_sub": "Foto o codice a barre — la magia in 3 secondi",
+    "ai_prefilled": "Compilato dall'AI · controlla i dati e conferma",
     "title": "Elettrodomestico",
     "add_title": "Nuovo elettrodomestico",
     "empty_title": "Ancora nulla qui",

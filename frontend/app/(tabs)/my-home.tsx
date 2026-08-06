@@ -182,6 +182,34 @@ export default function MyHomeScreen() {
         contentContainerStyle={{ padding: spacing.xl, paddingBottom: 140 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brandPrimary} />}
       >
+        {/* Cross-cut shortcut to the flat Consumables inventory. Placed
+            above both segments because refills logically span rooms +
+            appliances (a laundry pod isn't tied to just one place). */}
+        <Pressable
+          testID="my-home-consumables"
+          onPress={() => { Haptics.selectionAsync(); router.push('/consumables'); }}
+          style={{
+            flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+            padding: spacing.md, borderRadius: 14,
+            backgroundColor: colors.surfaceSecondary, marginBottom: spacing.lg,
+          }}
+        >
+          <View style={{
+            width: 40, height: 40, borderRadius: 20,
+            backgroundColor: colors.brandPrimary + '22',
+            alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Ionicons name="cube-outline" size={20} color={colors.brandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }}>{t('consumables.title')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 1 }}>
+              {t('consumables.empty_body')}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
         {segment === 'rooms' && (
           <>
             <View style={styles.grid}>

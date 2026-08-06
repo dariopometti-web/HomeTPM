@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
@@ -32,13 +32,16 @@ export default function NewAppliance() {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  // When we come from the AI Vision scan flow we get the prefilled values here.
+  const params = useLocalSearchParams<{ name?: string; category?: string; brand?: string; model?: string; from_ai?: string }>();
 
-  const [name, setName] = useState('');
-  const [categoryKey, setCategoryKey] = useState('washer');
-  const [brand, setBrand] = useState('');
-  const [model, setModel] = useState('');
+  const [name, setName] = useState((params.name as string) || '');
+  const [categoryKey, setCategoryKey] = useState(((params.category as string) || 'washer').toLowerCase());
+  const [brand, setBrand] = useState((params.brand as string) || '');
+  const [model, setModel] = useState((params.model as string) || '');
   const [serial, setSerial] = useState('');
   const [notes, setNotes] = useState('');
+  const fromAi = params.from_ai === '1';
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [purchaseDate, setPurchaseDate] = useState(''); // ISO YYYY-MM-DD
@@ -199,6 +202,32 @@ export default function NewAppliance() {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 120, gap: spacing.lg }} showsVerticalScrollIndicator={false}>
+        {/* AI Vision entry point — the primary "add appliance" path.
+            Hidden once the user came in FROM the scan flow to avoid a loop. */}
+        {!fromAi && (
+          <Pressable
+            testID="scan-appliance-cta"
+            onPress={() => router.push('/appliance/scan')}
+            style={[styles.scanCta, { backgroundColor: colors.brandPrimary }]}
+          >
+            <Ionicons name="camera" size={22} color={colors.onBrandPrimary} />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={{ color: colors.onBrandPrimary, fontWeight: '800', fontSize: 15 }}>{t('appliance.scan_cta')}</Text>
+              <Text style={{ color: colors.onBrandPrimary, fontSize: 12, opacity: 0.85, marginTop: 2 }}>{t('appliance.scan_cta_sub')}</Text>
+            </View>
+            <Ionicons name="arrow-forward" size={20} color={colors.onBrandPrimary} />
+          </Pressable>
+        )}
+
+        {fromAi && (
+          <View style={[styles.aiBanner, { backgroundColor: colors.brandPrimary + '18', borderColor: colors.brandPrimary + '44' }]}>
+            <Ionicons name="sparkles" size={18} color={colors.brandPrimary} />
+            <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 13, marginLeft: 8, flex: 1 }}>
+              {t('appliance.ai_prefilled')}
+            </Text>
+          </View>
+        )}
+
         {/* Photo picker */}
         <Pressable testID="photo-picker" onPress={pickPhoto} style={[styles.photoWrap, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
           {photoBase64 ? (
@@ -466,6 +495,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700' },
   input: { borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: 15 },
   photoWrap: { height: 180, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1 },
+  scanCta: { flexDirection: 'row', alignItems: 'center', padding: spacing.lg, borderRadius: radius.md },
+  aiBanner: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
   photoOverlay: { position: 'absolute', bottom: 12, right: 12, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill },
   fileBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1 },
   overlayBackdrop: { position: 'absolute', top: 0, right: 0, left: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },

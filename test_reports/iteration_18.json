@@ -1,0 +1,33 @@
+{
+  "summary": "Iteration 18 (HomeFlow big-bang: GDPR + AI Vision + QR Scanner + Wow onboarding + Trial + Consumables). Backend: 24/24 pytest passing. All GDPR endpoints (/api/user/export, /api/user/account with confirm gating + preferences reset), AI Vision endpoints (analyze-appliance, lookup-barcode, ungated, proper 400/413 validation), and Consumables CRUD + refill + consume + filters + 404 handling verified. Frontend: all target screens reachable in mobile web preview (privacy, terms, settings-privacy-section, my-home consumables shortcut, /consumables empty state + create low-stock, /new-appliance scan CTA + ?from_ai=1 prefill + AI-filled banner, /appliance/scan, /premium with trial pill via i18n key). Regression endpoints (preferences, subscription/status, rooms) intact.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_homeflow_iter18.py",
+    "/app/test_reports/pytest/iter18_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py has grown to 3644 lines. Consider splitting into modules (gdpr.py, vision.py, consumables.py, ai_advice.py) — >700-line threshold exceeded.",
+    "user_delete_account wipes ALL Mongo collections in USER_COLLECTIONS. Since this is a single-tenant DB, any concurrent testing/real-user data is destroyed. Acceptable for single-user MVP but must be gated behind auth once multi-user lands (comment in code already acknowledges this).",
+    "AI Vision endpoints do not enforce require_premium — matches spec (free tier). Confirm this is intentional business decision for App Store review.",
+    "delete_consumable returns 200 with {ok:true} on success, 404 on missing — consistent with spec."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_homeflow_iter18.py (new)"
+  ],
+  "success_rate": {"backend": "100% (24/24)", "frontend": "100% (all target testIDs present, flows navigable)"},
+  "seed_data_creation": "TestGDPRDeleteAccountZZZ wipes the DB and re-seeds by restarting backend via supervisorctl. Preferences singleton reset to onboarding_completed=false as designed, then re-flipped to true post-test to unblock UI testing. Verified 15 default rooms restored after teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend endpoints new to iter18: GET /api/user/export, DELETE /api/user/account, POST /api/ai/vision/analyze-appliance, POST /api/ai/vision/lookup-barcode, full /api/consumables CRUD + /refill + /consume. AI vision uses Claude Sonnet 4.5 via emergentintegrations — small dummy images return detected=false gracefully. When testing delete_account, ALWAYS restart backend afterwards to reseed and reset onboarding_completed. Frontend testIDs verified: legal-close, open-privacy, open-terms, export-data-btn, delete-account-btn, my-home-consumables, consumable-add/-name/-qty/-save/-consume-{id}/-refill-{id}, scan-close/-flash, scan-appliance-cta, subscribe-btn, plan-generation-overlay. NOTE for browser tests: consumable-save button lives inside a scrollable modal — must scroll_into_view_if_needed() before click; without scrolling, Playwright reports 'outside viewport'.",
+  "rca_of_issue": "N/A — no failures encountered."
+}

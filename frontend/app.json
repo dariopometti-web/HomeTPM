@@ -12,8 +12,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.emergent.homeflowpro.yjsasl",
       "infoPlist": {
-        "NSCameraUsageDescription": "Take photos of completed tasks and appliances.",
-        "NSPhotoLibraryUsageDescription": "Attach photos of completed tasks and appliances."
+        "NSCameraUsageDescription": "Scan appliances and barcodes to add them in seconds.",
+        "NSPhotoLibraryUsageDescription": "Pick appliance photos from your library.",
+        "NSLocationWhenInUseUsageDescription": "Show local weather and air quality for smarter home advice.",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -60,7 +62,15 @@
           "cameraPermission": "Take photos of completed tasks and appliances."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan appliances and barcodes to add them in seconds.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -50,6 +50,8 @@ export default function SettingsScreen() {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [busyProfile, setBusyProfile] = useState(false);
   const { isPremium, devToggle } = useSubscription();
+  const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // Location picker modal
   const [locOpen, setLocOpen] = useState(false);
   const [locQuery, setLocQuery] = useState('');
@@ -104,7 +106,7 @@ export default function SettingsScreen() {
         // Small toast-like feedback (Alert is fine here — user is on a settings page).
         Alert.alert(t('settings.rescale_success', { n: res.changed }));
       }
-    } catch (e) {
+    } catch {
       Alert.alert(t('common.retry'));
     } finally { setBusyProfile(false); }
   };
@@ -138,6 +140,64 @@ export default function SettingsScreen() {
     try { await storage.setItem('homeflow.onboarding.completed.v1', ''); } catch {}
     try { await HomeFlow.updatePreferences({ onboarding_completed: false }); } catch {}
     router.replace('/onboarding');
+  };
+
+  // GDPR data export — writes a JSON snapshot to a local file and hands it
+  // to the OS share sheet. Works on iOS/Android; on web falls back to a
+  // classic browser download.
+  const onExportData = async () => {
+    try {
+      setExporting(true);
+      Haptics.selectionAsync();
+      const data = await HomeFlow.userExport();
+      const json = JSON.stringify(data, null, 2);
+      const filename = `HomeFlow-Export-${new Date().toISOString().slice(0, 10)}.json`;
+      if (typeof (globalThis as any).document !== 'undefined') {
+        // Web fallback — browser download.
+        const blob = new (globalThis as any).Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = (globalThis as any).document.createElement('a');
+        a.href = url; a.download = filename; a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const FileSystem = await import('expo-file-system');
+        const Sharing = await import('expo-sharing');
+        const uri = `${FileSystem.documentDirectory}${filename}`;
+        await FileSystem.writeAsStringAsync(uri, json, { encoding: FileSystem.EncodingType.UTF8 });
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: t('settings.export_data') });
+        } else {
+          Alert.alert(t('settings.export_data'), t('settings.export_ok', { path: uri }));
+        }
+      }
+    } catch (e: any) {
+      Alert.alert(t('settings.export_data'), String(e?.message || e || 'export failed'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // GDPR right to erasure — wipes ALL device data server-side and returns
+  // the user to a fresh onboarding. Requires an explicit confirm.
+  const onDeleteAccount = async () => {
+    const ok = await confirm({
+      title: t('settings.delete_account'),
+      message: t('settings.delete_account_confirm'),
+      confirmText: t('settings.delete_account_cta'),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      setDeleting(true);
+      await HomeFlow.userDeleteAccount();
+      try { await storage.setItem('homeflow.onboarding.completed.v1', ''); } catch {}
+      Alert.alert(t('settings.delete_account'), t('settings.delete_account_done'));
+      router.replace('/onboarding');
+    } catch (e: any) {
+      Alert.alert(t('settings.delete_account'), String(e?.message || e || 'delete failed'));
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const onPickLang = async (l: 'system' | SupportedLang) => {
@@ -432,6 +492,65 @@ export default function SettingsScreen() {
           <Ionicons name="sparkles-outline" size={20} color={colors.brandPrimary} />
           <Text style={{ color: colors.onSurface, fontWeight: '600', marginLeft: spacing.md, flex: 1 }}>{t('settings.restart_onboarding')}</Text>
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
+        {/* Privacy & Data (GDPR + App Store 5.1.1(v)) */}
+        <SectionTitle text={t('settings.privacy_section')} colors={colors} />
+
+        <Pressable
+          testID="open-privacy"
+          onPress={() => router.push('/legal/privacy')}
+          style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center', gap: spacing.md }]}
+        >
+          <Ionicons name="shield-checkmark-outline" size={22} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('settings.privacy_policy')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('settings.privacy_policy_sub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
+        <Pressable
+          testID="open-terms"
+          onPress={() => router.push('/legal/terms')}
+          style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center', gap: spacing.md }]}
+        >
+          <Ionicons name="document-text-outline" size={22} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('settings.terms')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('settings.terms_sub')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
+        <Pressable
+          testID="export-data-btn"
+          onPress={onExportData}
+          disabled={exporting}
+          style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center', gap: spacing.md, opacity: exporting ? 0.6 : 1 }]}
+        >
+          <Ionicons name="download-outline" size={22} color={colors.brandPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>{t('settings.export_data')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('settings.export_data_sub')}</Text>
+          </View>
+          {exporting
+            ? <ActivityIndicator size="small" color={colors.brandPrimary} />
+            : <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />}
+        </Pressable>
+
+        <Pressable
+          testID="delete-account-btn"
+          onPress={onDeleteAccount}
+          disabled={deleting}
+          style={[styles.card, { backgroundColor: '#FF3B3011', borderColor: '#FF3B3033', borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, opacity: deleting ? 0.6 : 1 }]}
+        >
+          <Ionicons name="trash-outline" size={22} color="#FF3B30" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: '#FF3B30', fontWeight: '700' }}>{t('settings.delete_account')}</Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('settings.delete_account_sub')}</Text>
+          </View>
+          {deleting && <ActivityIndicator size="small" color="#FF3B30" />}
         </Pressable>
 
         {/* About */}

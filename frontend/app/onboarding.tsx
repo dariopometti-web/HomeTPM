@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import Animated, { SlideInRight, SlideOutLeft } from 'react-native-reanimated';
+import PlanGenerationOverlay from '@/src/components/PlanGenerationOverlay';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
@@ -86,6 +87,8 @@ export default function OnboardingScreen() {
   const [locationPicked, setLocationPicked] = useState<{ lat: number; lon: number; label: string; country_code?: string } | null>(null);
   const [searchingLoc, setSearchingLoc] = useState(false);
   const [busy, setBusy] = useState<boolean>(false);
+  const [genVisible, setGenVisible] = useState<boolean>(false);
+  const [genApiDone, setGenApiDone] = useState<boolean>(false);
 
   const progress = (step + 1) / TOTAL_STEPS;
   const totalRooms = Object.values(roomCounts).reduce((a, b) => a + Math.max(0, b), 0);
@@ -113,6 +116,8 @@ export default function OnboardingScreen() {
 
   const submit = async () => {
     setBusy(true);
+    setGenApiDone(false);
+    setGenVisible(true);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try {
       // Drop 0-count entries so the backend gets a compact payload.
@@ -131,8 +136,11 @@ export default function OnboardingScreen() {
         location: locationPicked ?? undefined,
       });
       try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
-      router.replace('/(tabs)/home');
+      setGenApiDone(true);
+      // The overlay's onDone callback will handle the actual navigation
+      // once both the API and the 4s narrative animation are complete.
     } catch (e) {
+      setGenVisible(false);
       Alert.alert(t('common.retry'), String(e));
     } finally {
       setBusy(false);
@@ -509,6 +517,12 @@ export default function OnboardingScreen() {
           )}
         </Pressable>
       </SafeAreaView>
+
+      <PlanGenerationOverlay
+        visible={genVisible}
+        apiFinished={genApiDone}
+        onDone={() => { setGenVisible(false); router.replace('/(tabs)/home'); }}
+      />
     </View>
   );
 }

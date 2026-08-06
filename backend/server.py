@@ -1170,6 +1170,183 @@ class ApplySuggestionsPayload(BaseModel):
     indices: List[int]  # indices into MAINTENANCE_SUGGESTIONS[category_key]
 
 
+# =====================================================================
+# Consumables tracking — Block 12 (August 2026)
+#
+# Filters, detergents, batteries, cartridges, bags... everything you buy
+# in packs and slowly deplete. Design goals:
+#   • Not a task — a running inventory with quantity + low-stock alerts.
+#   • Optional link to an appliance (e.g. water filter → fridge).
+#   • Optional recurring cadence: some consumables (HVAC filter) auto-decrement
+#     over time; others (detergent) decrement on manual action.
+#   • Runs against a dedicated Mongo collection so the existing task/appliance
+#     schemas stay untouched.
+# =====================================================================
+
+CONSUMABLE_CATEGORIES = {
+    "filter", "detergent", "battery", "cartridge", "bag",
+    "bulb", "cleaner", "descaler", "cloth", "sponge", "other",
+}
+CONSUMABLE_UNITS = {"piece", "pack", "bottle", "roll", "kg", "g", "l", "ml"}
+
+
+class ConsumableCreate(BaseModel):
+    name: str
+    category: str = "other"
+    appliance_id: Optional[str] = None
+    room_id: Optional[str] = None
+    quantity: int = 1
+    unit: str = "piece"
+    threshold_low: int = 1
+    refill_frequency_days: Optional[int] = None
+    notes: Optional[str] = None
+
+
+class ConsumableUpdate(BaseModel):
+    name: Optional[str] = None
+    category: Optional[str] = None
+    appliance_id: Optional[str] = None
+    room_id: Optional[str] = None
+    quantity: Optional[int] = None
+    unit: Optional[str] = None
+    threshold_low: Optional[int] = None
+    refill_frequency_days: Optional[int] = None
+    notes: Optional[str] = None
+
+
+def _next_due(freq_days: Optional[int], from_dt: Optional[datetime] = None) -> Optional[datetime]:
+    if not freq_days or freq_days <= 0:
+        return None
+    return (from_dt or now_utc()) + timedelta(days=int(freq_days))
+
+
+def _consumable_view(doc: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": doc["id"],
+        "name": doc.get("name", ""),
+        "category": doc.get("category", "other"),
+        "appliance_id": doc.get("appliance_id"),
+        "room_id": doc.get("room_id"),
+        "quantity": int(doc.get("quantity", 0)),
+        "unit": doc.get("unit", "piece"),
+        "threshold_low": int(doc.get("threshold_low", 1)),
+        "refill_frequency_days": doc.get("refill_frequency_days"),
+        "notes": doc.get("notes"),
+        "low_stock": int(doc.get("quantity", 0)) <= int(doc.get("threshold_low", 1)),
+        "last_refilled_at": iso(parse_dt(doc.get("last_refilled_at"))) if doc.get("last_refilled_at") else None,
+        "next_due_at": iso(parse_dt(doc.get("next_due_at"))) if doc.get("next_due_at") else None,
+        "created_at": iso(parse_dt(doc.get("created_at"))) if doc.get("created_at") else None,
+        "updated_at": iso(parse_dt(doc.get("updated_at"))) if doc.get("updated_at") else None,
+    }
+
+
+@api_router.get("/consumables")
+async def list_consumables(appliance_id: Optional[str] = None, low_only: bool = False):
+    q: Dict[str, Any] = {}
+    if appliance_id: q["appliance_id"] = appliance_id
+    docs = await db.consumables.find(q, {"_id": 0}).sort("updated_at", -1).to_list(500)
+    out = [_consumable_view(d) for d in docs]
+    if low_only:
+        out = [d for d in out if d["low_stock"]]
+    return out
+
+
+@api_router.post("/consumables")
+async def create_consumable(payload: ConsumableCreate):
+    category = payload.category if payload.category in CONSUMABLE_CATEGORIES else "other"
+    unit = payload.unit if payload.unit in CONSUMABLE_UNITS else "piece"
+    now = now_utc()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "name": payload.name.strip()[:120],
+        "category": category,
+        "appliance_id": payload.appliance_id,
+        "room_id": payload.room_id,
+        "quantity": max(0, int(payload.quantity or 0)),
+        "unit": unit,
+        "threshold_low": max(0, int(payload.threshold_low or 1)),
+        "refill_frequency_days": payload.refill_frequency_days,
+        "notes": (payload.notes or "").strip()[:500],
+        "last_refilled_at": now,
+        "next_due_at": _next_due(payload.refill_frequency_days, now),
+        "created_at": now,
+        "updated_at": now,
+    }
+    await db.consumables.insert_one(doc)
+    return _consumable_view(doc)
+
+
+@api_router.patch("/consumables/{cid}")
+async def update_consumable(cid: str, payload: ConsumableUpdate):
+    current = await db.consumables.find_one({"id": cid}, {"_id": 0})
+    if not current:
+        raise HTTPException(status_code=404, detail="consumable_not_found")
+    update: Dict[str, Any] = {"updated_at": now_utc()}
+    for field in ["name", "category", "appliance_id", "room_id", "quantity",
+                  "unit", "threshold_low", "refill_frequency_days", "notes"]:
+        val = getattr(payload, field, None)
+        if val is not None:
+            if field == "category" and val not in CONSUMABLE_CATEGORIES:
+                val = "other"
+            if field == "unit" and val not in CONSUMABLE_UNITS:
+                val = "piece"
+            if field in ("quantity", "threshold_low"):
+                val = max(0, int(val))
+            update[field] = val
+    # Recompute next_due when the cadence changes.
+    if "refill_frequency_days" in update:
+        update["next_due_at"] = _next_due(update["refill_frequency_days"], parse_dt(current.get("last_refilled_at")))
+    await db.consumables.update_one({"id": cid}, {"$set": update})
+    current.update(update)
+    return _consumable_view(current)
+
+
+@api_router.delete("/consumables/{cid}")
+async def delete_consumable(cid: str):
+    result = await db.consumables.delete_one({"id": cid})
+    if not result.deleted_count:
+        raise HTTPException(status_code=404, detail="consumable_not_found")
+    return {"ok": True}
+
+
+@api_router.post("/consumables/{cid}/refill")
+async def refill_consumable(cid: str, payload: Dict[str, Any] = Body(default={})):
+    """Bump the quantity by `add` (default: reset to a "full" of 1 pack)."""
+    current = await db.consumables.find_one({"id": cid}, {"_id": 0})
+    if not current:
+        raise HTTPException(status_code=404, detail="consumable_not_found")
+    add = int(payload.get("add") or 1)
+    now = now_utc()
+    new_qty = max(0, int(current.get("quantity", 0)) + add)
+    freq = current.get("refill_frequency_days")
+    upd = {
+        "quantity": new_qty,
+        "last_refilled_at": now,
+        "next_due_at": _next_due(freq, now),
+        "updated_at": now,
+    }
+    await db.consumables.update_one({"id": cid}, {"$set": upd})
+    current.update(upd)
+    return _consumable_view(current)
+
+
+@api_router.post("/consumables/{cid}/consume")
+async def consume_consumable(cid: str, payload: Dict[str, Any] = Body(default={})):
+    """Decrement quantity by `n` (default 1). Useful when you use one filter."""
+    current = await db.consumables.find_one({"id": cid}, {"_id": 0})
+    if not current:
+        raise HTTPException(status_code=404, detail="consumable_not_found")
+    n = int(payload.get("n") or 1)
+    new_qty = max(0, int(current.get("quantity", 0)) - n)
+    now = now_utc()
+    await db.consumables.update_one({"id": cid}, {"$set": {
+        "quantity": new_qty, "updated_at": now,
+    }})
+    current["quantity"] = new_qty
+    current["updated_at"] = now
+    return _consumable_view(current)
+
+
 @api_router.post("/appliances/{app_id}/apply-suggestions")
 async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
     appliance = await db.appliances.find_one({"id": app_id}, {"_id": 0})
@@ -1603,6 +1780,74 @@ async def update_preferences(payload: PreferencesUpdate):
     await db.preferences.update_one({"id": PREFS_ID}, {"$set": update}, upsert=True)
     current.update(update)
     return _serialize_prefs(current)
+
+
+# =====================================================================
+# GDPR — data export & account deletion (Block 10, August 2026)
+#
+# App Store review policy 5.1.1(v) and GDPR art. 15+17 require every app
+# that holds user data to expose an in-app data export AND account
+# deletion path. These endpoints implement both for the single-user MVP.
+# When multi-user auth lands, the same handlers key off `current_user`.
+# =====================================================================
+
+USER_COLLECTIONS = [
+    "preferences", "rooms", "appliances", "tasks", "completions",
+    "timeline", "ai_chat_messages", "ai_daily_advice", "ai_tip_states",
+    "subscriptions", "rc_events", "consumables",
+]
+
+
+@api_router.get("/user/export")
+async def user_export_data():
+    """Return a JSON snapshot of everything HomeFlow stores about this device.
+    Streamed to the client which triggers a native `Share` / file save."""
+    out: Dict[str, Any] = {
+        "exported_at": iso(now_utc()),
+        "app": "HomeFlow",
+        "notice": "This is a full export of the data associated with this device.",
+    }
+    for coll in USER_COLLECTIONS:
+        try:
+            docs = await db[coll].find({}, {"_id": 0}).to_list(10000)
+            # Normalise datetimes so the JSON serialiser doesn't choke.
+            for d in docs:
+                for k, v in list(d.items()):
+                    if isinstance(v, datetime):
+                        d[k] = iso(v)
+            out[coll] = docs
+        except Exception as exc:
+            out[coll] = {"error": str(exc)}
+    return out
+
+
+@api_router.delete("/user/account")
+async def user_delete_account(payload: Dict[str, Any] = Body(default={})):
+    """Wipe every collection listed in USER_COLLECTIONS. Requires an explicit
+    confirm flag so it isn't triggered by a mis-tapped fetch."""
+    if not bool(payload.get("confirm")):
+        raise HTTPException(status_code=400, detail="confirmation_required")
+    deleted: Dict[str, int] = {}
+    for coll in USER_COLLECTIONS:
+        try:
+            result = await db[coll].delete_many({})
+            deleted[coll] = int(result.deleted_count or 0)
+        except Exception as exc:
+            deleted[coll] = -1
+            logging.warning("user_delete_account: failed to wipe %s: %s", coll, exc)
+    # Rebuild the empty preferences singleton so the app boots cleanly next
+    # launch (goes back to onboarding).
+    try:
+        await db.preferences.insert_one({
+            "id": PREFS_ID,
+            "language": "en",
+            "onboarding_completed": False,
+            "updated_at": now_utc(),
+        })
+    except Exception:
+        pass
+    return {"ok": True, "deleted": deleted}
+
 
 
 # ---------- Onboarding ----------
@@ -2875,6 +3120,174 @@ async def ai_advice_saved_list():
         td = d.get("tip_data") or {}
         tips.append({**td, "saved": True, "saved_at": d.get("saved_at")})
     return {"tips": tips}
+
+
+# =====================================================================
+# AI Vision — appliance identification from a photo (Block 11, August 2026)
+#
+# Central to the frictionless onboarding: instead of typing brand + model,
+# the user snaps a photo of the appliance and we return a structured guess
+# (category, brand, model, hints). Claude Sonnet 4.5 is multi-modal.
+#
+# Currently free (this powers the "add appliance" funnel — a paywall here
+# would kill the very thing that reduces onboarding drop-off). Rate limit
+# is inherited from the Emergent LLM budget.
+# =====================================================================
+
+APPLIANCE_CATEGORIES_HINT = (
+    "fridge, oven, hob, microwave, dishwasher, washer, dryer, boiler, "
+    "hvac, ac, water_heater, vacuum, robot_vacuum, robot_mop, coffee, "
+    "kettle, toaster, blender, stand_mixer, food_processor, air_fryer, "
+    "range_hood, tv, purifier, humidifier, dehumidifier, water_filter, "
+    "iron, garment_steamer, sewing_machine, printer, router, other"
+)
+
+
+@api_router.post("/ai/vision/analyze-appliance")
+async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
+    """Accept a base64-encoded photo of an appliance and return a structured
+    guess: category, brand, model, plus a rough confidence and hints.
+    """
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+    b64 = str(payload.get("image_base64") or "").strip()
+    if not b64:
+        raise HTTPException(status_code=400, detail="missing_image_base64")
+    # Strip a possible "data:image/...;base64," prefix.
+    if "," in b64 and b64.startswith("data:"):
+        b64 = b64.split(",", 1)[1]
+    if len(b64) > 12_000_000:  # ~9 MB decoded — enough for a 4K photo
+        raise HTTPException(status_code=413, detail="image_too_large")
+
+    language = str(payload.get("language") or "en").lower()
+    lang_name = LANG_NAMES.get(language, "English")
+
+    system = (
+        f"You are HomeFlow Vision — a home-appliance identification AI. "
+        f"You look at a photo of a home appliance and return STRICT JSON. Reply in {lang_name} "
+        f"for human-readable text fields. Never invent data — when uncertain, mark low confidence.\n\n"
+        f"Return exactly this schema (no prose around it):\n"
+        f'{{\n'
+        f'  "category": "one of: {APPLIANCE_CATEGORIES_HINT}",\n'
+        f'  "brand": "best-guess brand name or empty string",\n'
+        f'  "model": "best-guess model name/code or empty string",\n'
+        f'  "name_suggestion": "short display name in {lang_name} (e.g. \\"Frigorifero cucina\\")",\n'
+        f'  "confidence": 0.0-1.0 float,\n'
+        f'  "hints": ["short bullet in {lang_name}", ...max 3],\n'
+        f'  "detected": true|false\n'
+        f'}}\n'
+        f'If the photo is NOT a home appliance (e.g. a person, a random object), set '
+        f'"detected": false and leave the other fields empty.'
+    )
+
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"homeflow-vision-{uuid.uuid4()}",
+            system_message=system,
+        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+
+        response = await chat.send_message(
+            UserMessage(
+                text="Identify this home appliance. Return ONLY the JSON.",
+                file_contents=[ImageContent(image_base64=b64)],
+            )
+        )
+        raw = str(response).strip()
+
+        # Robust JSON extraction — the model sometimes wraps output in fences.
+        import json as _json
+        import re as _re
+        raw = _re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=_re.MULTILINE).strip()
+        m = _re.search(r"\{.*\}", raw, flags=_re.DOTALL)
+        if m:
+            raw = m.group(0)
+        try:
+            data = _json.loads(raw)
+        except Exception:
+            data = {}
+
+        detected = bool(data.get("detected", True))
+        return {
+            "detected": detected,
+            "category": str(data.get("category") or "other")[:40],
+            "brand": str(data.get("brand") or "")[:80],
+            "model": str(data.get("model") or "")[:120],
+            "name_suggestion": str(data.get("name_suggestion") or "")[:80],
+            "confidence": float(data.get("confidence") or 0.0),
+            "hints": [str(h)[:140] for h in (data.get("hints") or [])[:3]],
+        }
+    except Exception as e:
+        logging.exception("AI vision error")
+        msg = str(e).lower()
+        if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
+            raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@api_router.post("/ai/vision/lookup-barcode")
+async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...)):
+    """Given a scanned barcode / QR value, ask Claude to guess the product.
+    Cheap + fast — the model has broad knowledge of consumer appliances by
+    EAN/UPC prefixes and brand codes. When it doesn't know, returns
+    detected=false with a suggestion to fall back to photo."""
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+    code = str(payload.get("code") or "").strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="missing_code")
+    symbology = str(payload.get("symbology") or "").strip() or "unknown"
+    language = str(payload.get("language") or "en").lower()
+    lang_name = LANG_NAMES.get(language, "English")
+
+    system = (
+        f"You are HomeFlow Vision — appliance identifier via barcode. Reply in {lang_name}. "
+        f"Given a barcode value + symbology, guess the product. Return STRICT JSON, no prose:\n"
+        f'{{"detected": bool, "category": "one of: {APPLIANCE_CATEGORIES_HINT}", '
+        f'"brand": "...", "model": "...", "name_suggestion": "...", "confidence": 0.0-1.0, '
+        f'"hints": ["...", ...max 2]}}\n'
+        f'When the barcode format is a plain URL / QR text (not an EAN), extract whatever '
+        f'product hints you can from the URL. When you have no clue, set detected=false.'
+    )
+    user_prompt = f"BARCODE: {code}\nSYMBOLOGY: {symbology}\n\nReturn ONLY the JSON."
+
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"homeflow-barcode-{uuid.uuid4()}",
+            system_message=system,
+        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+        response = await chat.send_message(UserMessage(text=user_prompt))
+        raw = str(response).strip()
+        import json as _json
+        import re as _re
+        raw = _re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=_re.MULTILINE).strip()
+        m = _re.search(r"\{.*\}", raw, flags=_re.DOTALL)
+        if m:
+            raw = m.group(0)
+        try:
+            data = _json.loads(raw)
+        except Exception:
+            data = {}
+        return {
+            "detected": bool(data.get("detected", False)),
+            "category": str(data.get("category") or "other")[:40],
+            "brand": str(data.get("brand") or "")[:80],
+            "model": str(data.get("model") or "")[:120],
+            "name_suggestion": str(data.get("name_suggestion") or "")[:80],
+            "confidence": float(data.get("confidence") or 0.0),
+            "hints": [str(h)[:140] for h in (data.get("hints") or [])[:2]],
+            "code": code,
+            "symbology": symbology,
+        }
+    except Exception as e:
+        logging.exception("AI barcode lookup error")
+        msg = str(e).lower()
+        if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
+            raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 async def _recently_dismissed_titles(days: int = 30, limit: int = 20) -> List[str]:
