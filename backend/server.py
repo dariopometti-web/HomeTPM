@@ -2500,11 +2500,119 @@ def _weather_brief(w: Dict[str, Any]) -> str:
 
 @api_router.get("/ai/daily-advice")
 async def ai_daily_advice(language: str = "en"):
-    """Generate 3 proactive, contextual tips for the user's Home dashboard."""
+    """Return today's cached advice (or generate + persist if missing)."""
     await require_premium("ai_advice")
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="AI key not configured")
+    return await _get_or_generate_advice(language=language, force_refresh=False)
 
+
+@api_router.post("/ai/daily-advice/refresh")
+async def ai_daily_advice_refresh(payload: Dict[str, Any] = Body(default={})):
+    """Manually regenerate today's tips. Rate-limited to 1 refresh per 2 hours."""
+    await require_premium("ai_advice")
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+    language = str(payload.get("language") or "en")
+    date_key = now_utc().strftime("%Y-%m-%d")
+    existing = await db.ai_daily_advice.find_one(
+        {"date_key": date_key, "language": language},
+        {"_id": 0, "last_refresh_at": 1, "created_at": 1},
+    )
+    if existing:
+        last = existing.get("last_refresh_at") or existing.get("created_at")
+        if last:
+            # Mongo returns naive datetimes; normalize to UTC-aware for arithmetic.
+            if isinstance(last, datetime) and last.tzinfo is None:
+                last = last.replace(tzinfo=timezone.utc)
+            elapsed = (now_utc() - last).total_seconds()
+            if elapsed < 7200:  # 2 hours
+                remaining_min = int((7200 - elapsed) / 60) + 1
+                raise HTTPException(status_code=429, detail=f"rate_limited:{remaining_min}")
+    return await _get_or_generate_advice(language=language, force_refresh=True)
+
+
+@api_router.post("/ai/advice/{tip_id}/dismiss")
+async def ai_advice_dismiss(tip_id: str):
+    """Mark a tip as dismissed. Filtered out of today's list and remembered
+    for 30 days so Claude does not propose it again."""
+    await require_premium("ai_advice")
+    # Fetch title so we can pass it to future prompts as no-repeat context.
+    parent = await db.ai_daily_advice.find_one({"tips.tip_id": tip_id}, {"_id": 0, "tips.$": 1})
+    title = ""
+    if parent and parent.get("tips"):
+        title = str((parent["tips"][0] or {}).get("title") or "")
+    await db.ai_tip_states.update_one(
+        {"tip_id": tip_id},
+        {"$set": {
+            "tip_id": tip_id,
+            "dismissed": True,
+            "dismissed_at": now_utc(),
+            "title": title,
+        }},
+        upsert=True,
+    )
+    return {"ok": True}
+
+
+@api_router.post("/ai/advice/{tip_id}/save")
+async def ai_advice_save(tip_id: str, payload: Dict[str, Any] = Body(default={})):
+    """Toggle save-state on a tip. Saved tips appear in a dedicated section."""
+    await require_premium("ai_advice")
+    saved = bool(payload.get("saved", True))
+    parent = await db.ai_daily_advice.find_one({"tips.tip_id": tip_id}, {"_id": 0, "tips.$": 1})
+    if not parent or not parent.get("tips"):
+        raise HTTPException(status_code=404, detail="tip_not_found")
+    tip_data = parent["tips"][0]
+    await db.ai_tip_states.update_one(
+        {"tip_id": tip_id},
+        {"$set": {
+            "tip_id": tip_id,
+            "saved": saved,
+            "saved_at": now_utc() if saved else None,
+            "tip_data": tip_data,
+        }},
+        upsert=True,
+    )
+    return {"ok": True, "saved": saved}
+
+
+@api_router.get("/ai/advice/saved")
+async def ai_advice_saved_list():
+    """Return the user's saved tips, most recent first."""
+    await require_premium("ai_advice")
+    docs = await db.ai_tip_states.find({"saved": True}, {"_id": 0}).sort("saved_at", -1).to_list(50)
+    tips = []
+    for d in docs:
+        td = d.get("tip_data") or {}
+        tips.append({**td, "saved": True, "saved_at": d.get("saved_at")})
+    return {"tips": tips}
+
+
+async def _recently_dismissed_titles(days: int = 30, limit: int = 20) -> List[str]:
+    """Titles the user explicitly dismissed. Used to steer Claude away from
+    repeating them within `days`."""
+    cutoff = now_utc() - timedelta(days=days)
+    docs = await db.ai_tip_states.find(
+        {"dismissed": True, "dismissed_at": {"$gte": cutoff}},
+        {"_id": 0, "title": 1},
+    ).sort("dismissed_at", -1).to_list(limit)
+    return [d.get("title", "") for d in docs if d.get("title")]
+
+
+async def _get_or_generate_advice(*, language: str, force_refresh: bool) -> Dict[str, Any]:
+    """Cache-first advice: today's tips are generated once, then read from DB.
+    force_refresh=True bypasses the cache (rate-limit is enforced by the caller)."""
+    date_key = now_utc().strftime("%Y-%m-%d")
+
+    if not force_refresh:
+        cached = await db.ai_daily_advice.find_one(
+            {"date_key": date_key, "language": language}, {"_id": 0}
+        )
+        if cached and cached.get("tips"):
+            return await _enrich_advice_doc(cached)
+
+    # Generate fresh — build home context, weather brief, no-repeat history.
     ctx = await _build_home_context()
     loc = (ctx.get("prefs") or {}).get("location") or {}
     weather_summary = "unavailable"
@@ -2516,6 +2624,8 @@ async def ai_daily_advice(language: str = "en"):
         except Exception:
             weather_summary = "unavailable"
 
+    dismissed = await _recently_dismissed_titles()
+
     lang_name = LANG_NAMES.get((language or "en").lower(), "English")
     system = (
         f"You are HomeFlow AI, a proactive home-management advisor. Reply in {lang_name}. "
@@ -2525,8 +2635,20 @@ async def ai_daily_advice(language: str = "en"):
         "priority (low|medium|high), icon (Ionicons name like 'sunny-outline','water-outline','snow-outline','flame-outline','shield-checkmark-outline','bulb-outline','leaf-outline','thermometer-outline','umbrella-outline','construct-outline')}"
     )
     ov_str = "; ".join(f"{t['name']} (in {t.get('room') or 'room'})" for t in ctx["overdue_tasks"][:4])
-    up_str = "; ".join(f"{t['name']} on {t.get('next_due','')[:10]}" for t in ctx["upcoming_tasks"][:4])
+    def _fmt_due(v: Any) -> str:
+        if not v:
+            return ""
+        if isinstance(v, datetime):
+            return v.strftime("%Y-%m-%d")
+        return str(v)[:10]
+    up_str = "; ".join(f"{t['name']} on {_fmt_due(t.get('next_due'))}" for t in ctx["upcoming_tasks"][:4])
     app_str = "; ".join(f"{a['name']} ({a.get('category','')})" for a in ctx["appliances"][:10])
+    no_repeat = ""
+    if dismissed:
+        no_repeat = (
+            "\n\nRECENTLY DISMISSED BY USER (avoid repeating any of these — pick fresh angles):\n- "
+            + "\n- ".join(dismissed[:12])
+        )
     user_prompt = (
         f"HOME:\n"
         f"- Profile: {ctx['prefs']['house_profile']} · Pace: {ctx['prefs']['daily_pace']} · Robot: {ctx['prefs']['robot_type']}\n"
@@ -2536,7 +2658,8 @@ async def ai_daily_advice(language: str = "en"):
         f"- Overdue: {ov_str or 'none'}\n"
         f"- Upcoming: {up_str or 'none'}\n"
         f"- Appliances: {app_str or 'none'}\n\n"
-        f"WEATHER: {weather_summary}\n\n"
+        f"WEATHER: {weather_summary}"
+        f"{no_repeat}\n\n"
         "Produce 3 tips: (1) specific to THIS data (never generic), "
         "(2) actionable within the next 24-48h, (3) ordered by priority. "
         "Return ONLY the JSON array."
@@ -2561,24 +2684,67 @@ async def ai_daily_advice(language: str = "en"):
             arr = _json.loads(text)
         except Exception:
             arr = []
-        out = []
+        out: List[Dict[str, Any]] = []
         for it in arr[:3]:
             if not isinstance(it, dict):
                 continue
             out.append({
+                "tip_id": str(uuid.uuid4()),
                 "title": str(it.get("title", ""))[:80],
                 "body": str(it.get("body", ""))[:220],
                 "category": str(it.get("category", "maintenance")),
                 "priority": str(it.get("priority", "medium")),
                 "icon": str(it.get("icon", "sparkles-outline")),
             })
-        return {"tips": out, "weather_available": bool(weather_raw), "language": language}
+        now = now_utc()
+        doc = {
+            "date_key": date_key,
+            "language": language,
+            "tips": out,
+            "weather_available": bool(weather_raw),
+            "created_at": now,
+            "last_refresh_at": now,
+        }
+        await db.ai_daily_advice.update_one(
+            {"date_key": date_key, "language": language},
+            {"$set": doc},
+            upsert=True,
+        )
+        return await _enrich_advice_doc(doc)
     except Exception as e:
         logging.exception("AI daily-advice error")
         msg = str(e).lower()
         if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
             raise HTTPException(status_code=402, detail="budget_exhausted")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+async def _enrich_advice_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge per-tip saved/dismissed state into the response and filter out
+    tips the user has already dismissed."""
+    tips_in = doc.get("tips") or []
+    ids = [t.get("tip_id") for t in tips_in if t.get("tip_id")]
+    states: Dict[str, Dict[str, Any]] = {}
+    if ids:
+        rows = await db.ai_tip_states.find(
+            {"tip_id": {"$in": ids}}, {"_id": 0, "tip_id": 1, "saved": 1, "dismissed": 1}
+        ).to_list(len(ids))
+        states = {r["tip_id"]: r for r in rows}
+    out = []
+    for t in tips_in:
+        s = states.get(t.get("tip_id") or "", {})
+        if s.get("dismissed"):
+            continue
+        out.append({**t, "saved": bool(s.get("saved"))})
+    generated_at = doc.get("created_at")
+    last_refresh = doc.get("last_refresh_at") or generated_at
+    return {
+        "tips": out,
+        "weather_available": bool(doc.get("weather_available")),
+        "language": doc.get("language", "en"),
+        "generated_at": generated_at.isoformat() if isinstance(generated_at, datetime) else generated_at,
+        "last_refresh_at": last_refresh.isoformat() if isinstance(last_refresh, datetime) else last_refresh,
+    }
 
 
 class AiChatMessage(BaseModel):

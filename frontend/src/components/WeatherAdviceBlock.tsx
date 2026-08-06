@@ -1,13 +1,15 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
-import { HomeFlow, WeatherPayload, AiTip } from '@/src/api';
+import { HomeFlow, WeatherPayload, AiTip, AiDailyAdviceResponse } from '@/src/api';
+import TipDetailSheet from '@/src/components/TipDetailSheet';
 
 // WMO codes → Ionicons name, so the card can render a nice glyph inline.
 const WMO_TO_ICON: Record<number, keyof typeof import('@expo/vector-icons').Ionicons.glyphMap> = {
@@ -38,17 +40,56 @@ function aqiLabel(v?: number | null, t?: any): { label: string; color: string } 
   return { label: t('weather.aqi_bad'), color: '#FF3B30' };
 }
 
+// Human-readable relative time (compact, no external dep).
+function relTime(iso: string | null | undefined, t: any): string {
+  if (!iso) return '';
+  const d = new Date(iso).getTime();
+  if (isNaN(d)) return '';
+  const diff = Math.max(0, (Date.now() - d) / 1000);
+  if (diff < 60) return t('advice.just_now');
+  if (diff < 3600) return t('advice.min_ago', { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t('advice.hr_ago', { n: Math.floor(diff / 3600) });
+  return t('advice.d_ago', { n: Math.floor(diff / 86400) });
+}
+
 export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: string }) {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const { isPremium } = useSubscription();
   const [weather, setWeather] = useState<WeatherPayload | null>(null);
-  const [tips, setTips] = useState<AiTip[]>([]);
+  const [advice, setAdvice] = useState<AiDailyAdviceResponse | null>(null);
   const [loadingW, setLoadingW] = useState(true);
   const [loadingA, setLoadingA] = useState(true);
+  const [refreshingA, setRefreshingA] = useState(false);
   const [errorW, setErrorW] = useState<string | null>(null);
   const [errorA, setErrorA] = useState<string | null>(null);
+  const [selectedTip, setSelectedTip] = useState<AiTip | null>(null);
+  const [busyTipId, setBusyTipId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const loadAdvice = useCallback(async (force = false) => {
+    if (!isPremium) { setAdvice(null); setLoadingA(false); return; }
+    try {
+      if (force) setRefreshingA(true); else setLoadingA(true);
+      setErrorA(null);
+      const a = force
+        ? await HomeFlow.aiDailyAdviceRefresh(i18n.language)
+        : await HomeFlow.aiDailyAdvice(i18n.language);
+      setAdvice(a);
+    } catch (e: any) {
+      setAdvice(null);
+      const detail = e?.response?.data?.detail || 'advice_unavailable';
+      setErrorA(detail);
+      if (String(detail).startsWith('rate_limited')) {
+        const parts = String(detail).split(':');
+        const mins = Number(parts[1]) || 60;
+        Alert.alert(t('advice.rate_limit_title'), t('advice.rate_limit_body', { n: mins }));
+      }
+    } finally {
+      setLoadingA(false); setRefreshingA(false);
+    }
+  }, [isPremium, i18n.language, t]);
 
   const load = useCallback(async () => {
     try {
@@ -59,20 +100,46 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
       setWeather(null);
       setErrorW(e?.response?.data?.detail || 'weather_unavailable');
     } finally { setLoadingW(false); }
-    // AI advice is Premium-only. Skip the call entirely for free users to
-    // avoid a wasted 402 round-trip on every Home render.
-    if (!isPremium) { setTips([]); setLoadingA(false); return; }
-    try {
-      setLoadingA(true); setErrorA(null);
-      const a = await HomeFlow.aiDailyAdvice(i18n.language);
-      setTips(a.tips || []);
-    } catch (e: any) {
-      setTips([]);
-      setErrorA(e?.response?.data?.detail || 'advice_unavailable');
-    } finally { setLoadingA(false); }
-  }, [i18n.language, isPremium]);
+    await loadAdvice(false);
+  }, [i18n.language, loadAdvice]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const dismissTip = useCallback(async (tip: AiTip) => {
+    if (!tip.tip_id) return;
+    setBusyTipId(tip.tip_id);
+    try {
+      await HomeFlow.aiAdviceDismiss(tip.tip_id);
+      // Optimistically remove from the local list.
+      setAdvice(prev => prev ? { ...prev, tips: prev.tips.filter(x => x.tip_id !== tip.tip_id) } : prev);
+      setSelectedTip(null);
+    } catch {
+      Alert.alert(t('common.retry'), t('advice.action_error'));
+    } finally { setBusyTipId(null); }
+  }, [t]);
+
+  const toggleSave = useCallback(async (tip: AiTip) => {
+    if (!tip.tip_id) return;
+    const nextSaved = !tip.saved;
+    setSavingId(tip.tip_id);
+    // Optimistic
+    setAdvice(prev => prev ? {
+      ...prev,
+      tips: prev.tips.map(x => x.tip_id === tip.tip_id ? { ...x, saved: nextSaved } : x),
+    } : prev);
+    setSelectedTip(prev => prev && prev.tip_id === tip.tip_id ? { ...prev, saved: nextSaved } : prev);
+    try {
+      await HomeFlow.aiAdviceSave(tip.tip_id, nextSaved);
+    } catch {
+      // Rollback on error
+      setAdvice(prev => prev ? {
+        ...prev,
+        tips: prev.tips.map(x => x.tip_id === tip.tip_id ? { ...x, saved: !nextSaved } : x),
+      } : prev);
+      setSelectedTip(prev => prev && prev.tip_id === tip.tip_id ? { ...prev, saved: !nextSaved } : prev);
+      Alert.alert(t('common.retry'), t('advice.action_error'));
+    } finally { setSavingId(null); }
+  }, [t]);
 
   // If no location is configured → invite user to Settings.
   if (errorW === 'no_location_configured') {
@@ -95,6 +162,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   const cur = weather?.current;
   const air = weather?.air;
   const aq = aqiLabel(air?.aqi_eu ?? air?.aqi_us, t);
+  const tips = advice?.tips || [];
 
   return (
     <View testID="weather-advice-block">
@@ -187,8 +255,24 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
           <View style={styles.adviceHeader}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.adviceTitle, { color: colors.onSurface }]}>{t('advice.title')}</Text>
-              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('advice.subtitle')}</Text>
+              <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>
+                {advice?.last_refresh_at
+                  ? t('advice.updated_x', { when: relTime(advice.last_refresh_at, t) })
+                  : t('advice.subtitle')}
+              </Text>
             </View>
+            <Pressable
+              testID="advice-refresh"
+              onPress={() => { Haptics.selectionAsync(); loadAdvice(true); }}
+              disabled={refreshingA || loadingA}
+              style={[styles.iconChip, { backgroundColor: colors.surfaceSecondary, opacity: (refreshingA || loadingA) ? 0.5 : 1 }]}
+            >
+              {refreshingA ? (
+                <ActivityIndicator size="small" color={colors.brandPrimary} />
+              ) : (
+                <Ionicons name="refresh" size={16} color={colors.onSurface} />
+              )}
+            </Pressable>
             <Pressable
               onPress={() => router.push('/(tabs)/assistant')}
               style={[styles.chatPill, { backgroundColor: colors.brandPrimary }]}
@@ -217,18 +301,21 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
                   tip.priority === 'medium' ? '#FF9500' : colors.brandPrimary;
                 return (
                   <Pressable
-                    key={i}
+                    key={tip.tip_id || i}
                     testID={`tip-${i}`}
-                    onPress={() => router.push('/(tabs)/assistant')}
+                    onPress={() => { Haptics.selectionAsync(); setSelectedTip(tip); }}
                     style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, borderLeftColor: prColor }]}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                       <View style={[styles.tipIcon, { backgroundColor: prColor + '22' }]}>
                         <Ionicons name={(tip.icon as any) || 'sparkles-outline'} size={18} color={prColor} />
                       </View>
-                      <Text style={{ color: prColor, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Text style={{ color: prColor, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, flex: 1 }}>
                         {tip.category}
                       </Text>
+                      {tip.saved && (
+                        <Ionicons name="bookmark" size={14} color={colors.brandPrimary} />
+                      )}
                     </View>
                     <Text style={{ color: colors.onSurface, fontSize: 15, fontWeight: '700', marginTop: 8 }} numberOfLines={2}>
                       {tip.title}
@@ -236,6 +323,12 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
                     <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, marginTop: 4, lineHeight: 18 }} numberOfLines={5}>
                       {tip.body}
                     </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm }}>
+                      <Text style={{ color: colors.brandPrimary, fontSize: 11, fontWeight: '700' }}>
+                        {t('advice.read_more')}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={12} color={colors.brandPrimary} style={{ marginLeft: 2 }} />
+                    </View>
                   </Pressable>
                 );
               })}
@@ -249,6 +342,16 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
           )}
         </>
       )}
+
+      <TipDetailSheet
+        visible={!!selectedTip}
+        tip={selectedTip}
+        onClose={() => setSelectedTip(null)}
+        onDismiss={dismissTip}
+        onToggleSave={toggleSave}
+        dismissingId={busyTipId}
+        savingId={savingId}
+      />
     </View>
   );
 }
@@ -260,10 +363,10 @@ const styles = StyleSheet.create({
   aqiPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
   forecastRow: { flexDirection: 'row', marginTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(0,0,0,0.08)', paddingTop: spacing.md, justifyContent: 'space-between' },
   forecastCell: { flex: 1, alignItems: 'center' },
-  adviceHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  adviceHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   adviceTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.2 },
   chatPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  iconChip: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   adviceCard: { width: 280, borderRadius: radius.md, padding: spacing.lg, borderLeftWidth: 4, ...elevation.card },
   tipIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  generating: {},
 });

@@ -256,7 +256,15 @@ export const HomeFlow = {
   weatherSearch: (q: string, lang: string = 'en') =>
     api.get<{ results: GeoResult[] }>('/weather/search', { params: { q, lang } }).then(r => r.data.results),
   aiDailyAdvice: (language: string = 'en') =>
-    api.get<{ tips: AiTip[]; weather_available: boolean }>('/ai/daily-advice', { params: { language } }).then(r => r.data),
+    api.get<AiDailyAdviceResponse>('/ai/daily-advice', { params: { language } }).then(r => r.data),
+  aiDailyAdviceRefresh: (language: string = 'en') =>
+    api.post<AiDailyAdviceResponse>('/ai/daily-advice/refresh', { language }).then(r => r.data),
+  aiAdviceDismiss: (tip_id: string) =>
+    api.post<{ ok: boolean }>(`/ai/advice/${tip_id}/dismiss`).then(r => r.data),
+  aiAdviceSave: (tip_id: string, saved: boolean = true) =>
+    api.post<{ ok: boolean; saved: boolean }>(`/ai/advice/${tip_id}/save`, { saved }).then(r => r.data),
+  aiAdviceSaved: () =>
+    api.get<{ tips: AiTip[] }>('/ai/advice/saved').then(r => r.data),
   aiChatHistory: (session_id?: string) =>
     api.get<{ session_id: string | null; messages: AiChatMsg[] }>('/ai/chat/history', { params: session_id ? { session_id } : {} }).then(r => r.data),
   aiChatNewSession: () =>
@@ -316,10 +324,21 @@ export type WeatherPayload = {
 };
 
 export type AiTip = {
+  tip_id?: string;
   title: string; body: string;
   category: 'weather' | 'maintenance' | 'energy' | 'health' | 'safety' | string;
   priority: 'low' | 'medium' | 'high';
   icon: string;
+  saved?: boolean;
+  saved_at?: string | null;
+};
+
+export type AiDailyAdviceResponse = {
+  tips: AiTip[];
+  weather_available: boolean;
+  language: string;
+  generated_at: string | null;
+  last_refresh_at: string | null;
 };
 
 export type AiChatMsg = {

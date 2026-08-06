@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 16 — Backend + Frontend validation of the enhanced AI Daily Advice flow (caching, refresh w/ rate-limit, dismiss, save toggle, saved list, no-repeat context). Wrote 18 pytest cases in /app/backend/tests/test_ai_advice_iter16.py — all 18 PASS after fixing 2 critical backend bugs (see rca_of_issue). Frontend UI verified end-to-end on 390x844 viewport with Premium ON and location set to Milano: home shows WeatherAdviceBlock with weather card, 4-day forecast, tips row with 'Updated x ago' timestamp + advice-refresh chip + chat CTA. Tapping tip-0 opens TipDetailSheet (testID='tip-detail-sheet') with category badge, priority label, title, body, and 3 actions (tip-ask-assistant, tip-toggle-save, tip-dismiss) + close button. Save updates the sheet state and the home card gains a bookmark icon in the top-right corner. Dismiss removes the tip from the list. Refresh chip fires the API and, when rate-limited, the server returns 429 with detail='rate_limited:{n}' (verified in pytest); the browser call also returned 429 as expected. Test file at /app/backend/tests/test_ai_advice_iter16.py, JUnit at /app/test_reports/pytest/iter16_ai_advice.xml.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Advice refresh rate-limited",
+        "issue": "When POST /api/ai/daily-advice/refresh returns 429, the WeatherAdviceBlock catch block calls setAdvice(null), which wipes the currently visible tips even though the cached tips are still valid. UX-wise the user sees the alert but also loses their tip cards until the next focus refresh. Recommend keeping prior advice on rate-limit errors (only replace on 200). Reference: /app/frontend/src/components/WeatherAdviceBlock.tsx:81",
+        "affected_testIDs": ["advice-refresh", "tip-0"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_ai_advice_iter16.py",
+    "/app/test_reports/pytest/iter16_ai_advice.xml"
+  ],
+  "action_items": [
+    "OPTIONAL/MINOR: In WeatherAdviceBlock.loadAdvice (line 81), do NOT clear existing advice on error — especially on rate_limited. Only overwrite `advice` on a successful response so the user keeps seeing their cached tips after a failed refresh."
+  ],
+  "critical_code_review_comments": [
+    "server.py has grown to ~2940 lines. Repeat recommendation from iter 15 to split into modules (ai.py, subscription.py, weather.py, tasks.py) — currently the AI advice, chat, prefs, tasks and rooms all live in a single file.",
+    "MongoDB datetime handling is inconsistent: writes are tz-aware (now_utc), reads come back as naive UTC. This caused a live TypeError in ai_daily_advice_refresh (line 2525) and is a recurring foot-gun. Consider a small helper `to_aware(dt) -> datetime` used everywhere a Mongo-loaded datetime is compared/subtracted.",
+    "The `_get_or_generate_advice` prompt-building code assumes `next_due` values in ctx are strings — but _build_home_context returns them as datetime objects. This caused a live TypeError at line 2635 (subscripting a datetime). Any similar `.get('some_dt','')[:10]` pattern elsewhere in the file should be audited.",
+    "`_get_or_generate_advice` broadly catches every exception and remaps to a 500 (or 402 for budget). If the LLM returns malformed JSON, `arr = []` silently, and the function still persists an empty `tips: []` doc, which then serves as a cache poison for the rest of the day. Consider NOT writing the doc when out == [] so a retry can regenerate."
+  ],
+  "updated_files": [
+    "/app/backend/server.py (line 2525-2530: fix TypeError comparing tz-aware vs tz-naive datetimes in rate-limit check)",
+    "/app/backend/server.py (line 2633-2639: fix TypeError from datetime[:10] slice in prompt-building code)",
+    "/app/backend/tests/test_ai_advice_iter16.py (NEW — 18 pytest cases covering gating, cache, refresh, rate-limit, dismiss, save toggle, 404, no-repeat persistence, regression)"
+  ],
+  "success_rate": {
+    "backend": "100% (18/18 after fixes)",
+    "frontend": "100% of critical flows verified: block render, tip tap→sheet, save→bookmark, dismiss→removed, refresh→429 alert"
+  },
+  "seed_data_creation": "Preferences updated with location {lat:45.4642, lon:9.19, label:'Milano, IT'} via PUT /api/preferences to enable weather-driven advice. Test fixtures wipe db.ai_daily_advice and db.ai_tip_states before the flow test runs. Premium is reset to false on teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "New advice endpoints are all working: GET /api/ai/daily-advice, POST /api/ai/daily-advice/refresh (429 rate_limited:N when < 2h), POST /api/ai/advice/{id}/dismiss, POST /api/ai/advice/{id}/save {saved:bool}, GET /api/ai/advice/saved. All are Premium-gated (402 when free). Two backend bugs fixed this iteration are covered by test_03/04 (rate-limit datetime bug) and test_01 (next_due slice bug). To re-run: `pytest /app/backend/tests/test_ai_advice_iter16.py -v` (takes ~30s, calls Claude twice). If the LLM sometimes returns 3 tips vs 1, all assertions accept >=1. Only outstanding UX nit is the rate-limit path clearing advice in WeatherAdviceBlock.tsx:81 (see action_items).",
+  "rca_of_issue": "Two live 500s were surfaced by the tests: (1) TypeError 'datetime.datetime object is not subscriptable' at server.py:2635 — the code did `t.get('next_due','')[:10]` on prompt-building, but `_build_home_context` returns next_due as a datetime, not an ISO string. Fixed with a `_fmt_due` helper that handles both datetime and string. (2) TypeError 'can't subtract offset-naive and offset-aware datetimes' at server.py:2525 — the rate-limit check subtracted `now_utc()` (tz-aware) from `last_refresh_at` read from Mongo (tz-naive after BSON round-trip). Fixed by promoting naive Mongo datetimes to UTC-aware before subtraction. Both fixes are minimal (single-block edits). After the fixes, all 18 backend tests pass and the frontend flow works cleanly."
+}
