@@ -1,0 +1,243 @@
+// -----------------------------------------------------------------------
+// HomeFlow billing — RevenueCat wrapper (Block 9.1, October 2026)
+//
+// A thin, platform-aware layer around `react-native-purchases`.
+//
+// Why a wrapper and not the SDK directly?
+//   • Web + Expo Go cannot run the native module. We short-circuit those
+//     platforms so the app still loads and lets the developer exercise the
+//     mock (dev-toggle) subscription flow in preview.
+//   • Bundle-time env selection: DEV builds use the Test Store key (which
+//     works without live App Store / Play Console products); production
+//     builds use the platform-specific public SDK keys.
+//   • Single source of truth for entitlement + package identifiers so the
+//     rest of the app never needs to know RevenueCat concepts.
+// -----------------------------------------------------------------------
+
+import { Platform } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
+import Constants from 'expo-constants';
+
+// The entitlement identifier configured on the RevenueCat dashboard.
+// Kept in sync with backend ENTITLEMENT_TO_TIER — one identifier per tier.
+export const ENTITLEMENT_PREMIUM = 'premium';
+
+// Product/package identifiers, kept as constants so store setup can be
+// verified with a single grep.
+export const PRODUCT_MONTHLY = 'homeflow_premium_monthly';
+export const PRODUCT_YEARLY = 'homeflow_premium_yearly';
+
+// The offering the paywall reads packages from. RevenueCat lets us change
+// prices/products remotely by editing this offering on the dashboard.
+export const OFFERING_DEFAULT = 'default';
+
+// A stable device UUID, stored in the OS keychain. Used as `App User ID`
+// so a single device keeps its subscription across app relaunches. When
+// we ship user accounts in the future, `Purchases.logIn(userId)` migrates
+// this anonymous ID onto the real account.
+const DEVICE_ID_KEY = 'homeflow.rc.app_user_id';
+
+// Cache the SDK module lazily — we don't want to `require` it on web, where
+// the native module doesn't exist.
+type PurchasesModule = typeof import('react-native-purchases').default;
+type PurchasesTypes = typeof import('react-native-purchases');
+let _sdk: PurchasesModule | null = null;
+let _sdkTypes: PurchasesTypes | null = null;
+let _configured = false;
+let _appUserId: string | null = null;
+
+/** Fetch or lazily create the persistent App User ID for this device. */
+export async function getDeviceAppUserId(): Promise<string> {
+  if (_appUserId) return _appUserId;
+  try {
+    // SecureStore only exists on iOS/Android. On web we fall back to a
+    // volatile in-memory id.
+    if (Platform.OS === 'ios' || Platform.OS === 'android') {
+      let id = await SecureStore.getItemAsync(DEVICE_ID_KEY);
+      if (!id) {
+        id = Crypto.randomUUID();
+        await SecureStore.setItemAsync(DEVICE_ID_KEY, id);
+      }
+      _appUserId = id;
+      return id;
+    }
+  } catch { /* fall through */ }
+  _appUserId = Crypto.randomUUID();
+  return _appUserId;
+}
+
+/** True on platforms that DO run the native RevenueCat SDK. */
+export function nativePurchasesSupported(): boolean {
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return false;
+  // Expo Go cannot execute native modules that weren't bundled at build time.
+  // Detect it via `Constants.appOwnership` (returns 'expo' in Expo Go).
+  const ownership = (Constants as any)?.appOwnership;
+  if (ownership === 'expo') return false;
+  return true;
+}
+
+function resolveApiKey(): string | null {
+  const isDev = __DEV__;
+  // In development we prefer the RevenueCat Test Store key which works
+  // BEFORE store products are approved. In prod we must pick the platform
+  // key (appl_ / goog_).
+  const testKey = process.env.EXPO_PUBLIC_RC_TEST_KEY;
+  const iosKey = process.env.EXPO_PUBLIC_RC_IOS_KEY;
+  const androidKey = process.env.EXPO_PUBLIC_RC_ANDROID_KEY;
+
+  if (isDev && testKey) return testKey;
+  if (Platform.OS === 'ios' && iosKey) return iosKey;
+  if (Platform.OS === 'android' && androidKey) return androidKey;
+  // Last-resort fallback so dev builds still initialise even if the CI
+  // secret injection didn't happen yet.
+  return testKey || null;
+}
+
+/** Initialise the SDK exactly once. Safe to call from anywhere. */
+export async function configureRevenueCat(): Promise<boolean> {
+  if (_configured) return true;
+  if (!nativePurchasesSupported()) return false;
+
+  const apiKey = resolveApiKey();
+  if (!apiKey) {
+    // No key at all — skip. Surface via a console warning so the dev sees
+    // that RC will short-circuit to the mock path.
+     
+    console.warn('[revenuecat] no API key configured, falling back to mock');
+    return false;
+  }
+
+  const mod = await import('react-native-purchases');
+  _sdk = mod.default;
+  _sdkTypes = mod;
+  const appUserID = await getDeviceAppUserId();
+
+  try {
+    _sdk.setLogLevel(__DEV__ ? mod.LOG_LEVEL.DEBUG : mod.LOG_LEVEL.ERROR);
+    _sdk.configure({ apiKey, appUserID });
+    _configured = true;
+    return true;
+  } catch (e) {
+     
+    console.warn('[revenuecat] configure failed:', e);
+    _sdk = null;
+    return false;
+  }
+}
+
+/** Return the SDK, once configured. Null on unsupported platforms. */
+export async function getPurchases(): Promise<PurchasesModule | null> {
+  if (!_configured) await configureRevenueCat();
+  return _sdk;
+}
+
+/** Read the RC exported types on platforms that support the SDK. */
+export async function getPurchasesTypes(): Promise<PurchasesTypes | null> {
+  if (!_configured) await configureRevenueCat();
+  return _sdkTypes;
+}
+
+// The generic package shape we hand to the UI. Purposely narrower than
+// PurchasesPackage so the paywall doesn't have to know RC types.
+export type PricedPackage = {
+  identifier: string;                 // '$rc_monthly', '$rc_annual', ...
+  product_id: string;                 // 'homeflow_premium_monthly', ...
+  price_string: string;               // '€3.99', 'US$29.99', ...
+  price: number;                      // 3.99
+  currency: string;                   // 'EUR', 'USD'
+  period: 'MONTHLY' | 'ANNUAL' | 'WEEKLY' | 'LIFETIME' | 'UNKNOWN';
+  raw?: unknown;                      // Original RC package for purchase()
+};
+
+function normalisePackage(pkg: any): PricedPackage | null {
+  if (!pkg) return null;
+  const p = pkg.product || {};
+  const pt = String(pkg.packageType || '').toUpperCase();
+  const period: PricedPackage['period'] =
+    pt.includes('ANN') ? 'ANNUAL' :
+    pt.includes('MON') ? 'MONTHLY' :
+    pt.includes('WEEK') ? 'WEEKLY' :
+    pt.includes('LIFE') ? 'LIFETIME' : 'UNKNOWN';
+  return {
+    identifier: String(pkg.identifier || ''),
+    product_id: String(p.identifier || ''),
+    price_string: String(p.priceString || ''),
+    price: Number(p.price || 0),
+    currency: String(p.currencyCode || 'EUR'),
+    period,
+    raw: pkg,
+  };
+}
+
+/** Fetch the current offering packages. Empty array when unavailable. */
+export async function getCurrentPackages(): Promise<PricedPackage[]> {
+  const sdk = await getPurchases();
+  if (!sdk) return [];
+  try {
+    const offerings = await sdk.getOfferings();
+    const current = offerings.current || (offerings.all && offerings.all[OFFERING_DEFAULT]);
+    if (!current) return [];
+    const pkgs = current.availablePackages || [];
+    return pkgs.map(normalisePackage).filter(Boolean) as PricedPackage[];
+  } catch (e) {
+     
+    console.warn('[revenuecat] getOfferings failed:', e);
+    return [];
+  }
+}
+
+export type PurchaseResult =
+  | { status: 'purchased'; entitlements: string[]; app_user_id: string }
+  | { status: 'restored'; entitlements: string[]; app_user_id: string }
+  | { status: 'cancelled' }
+  | { status: 'error'; message: string };
+
+function extractActiveEntitlements(customerInfo: any): string[] {
+  const active = (customerInfo?.entitlements?.active) || {};
+  return Object.keys(active);
+}
+
+/** Trigger a real store purchase for the given package. */
+export async function purchasePackage(pkg: PricedPackage): Promise<PurchaseResult> {
+  const sdk = await getPurchases();
+  if (!sdk) return { status: 'error', message: 'purchases_unsupported_on_this_platform' };
+  if (!pkg.raw) return { status: 'error', message: 'invalid_package' };
+  try {
+    const result = await sdk.purchasePackage(pkg.raw as any);
+    return {
+      status: 'purchased',
+      entitlements: extractActiveEntitlements(result.customerInfo),
+      app_user_id: (result.customerInfo as any)?.originalAppUserId || (await getDeviceAppUserId()),
+    };
+  } catch (e: any) {
+    if (e?.userCancelled) return { status: 'cancelled' };
+    return { status: 'error', message: String(e?.message || e || 'purchase_failed') };
+  }
+}
+
+/** Ask the store to restore prior purchases (required by App Store rules). */
+export async function restorePurchases(): Promise<PurchaseResult> {
+  const sdk = await getPurchases();
+  if (!sdk) return { status: 'error', message: 'purchases_unsupported_on_this_platform' };
+  try {
+    const info = await sdk.restorePurchases();
+    return {
+      status: 'restored',
+      entitlements: extractActiveEntitlements(info),
+      app_user_id: (info as any)?.originalAppUserId || (await getDeviceAppUserId()),
+    };
+  } catch (e: any) {
+    return { status: 'error', message: String(e?.message || e || 'restore_failed') };
+  }
+}
+
+/** Read the current entitlement snapshot without making a purchase. */
+export async function getActiveEntitlements(): Promise<string[]> {
+  const sdk = await getPurchases();
+  if (!sdk) return [];
+  try {
+    const info = await sdk.getCustomerInfo();
+    return extractActiveEntitlements(info);
+  } catch { return []; }
+}

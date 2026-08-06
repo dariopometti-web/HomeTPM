@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 17 — RevenueCat multi-tier subscription + webhook. Backend: 17/17 pytest tests PASS (test_revenuecat_iter17.py). Verified new /subscription/status schema (tier, plan, is_premium, features, tier_hierarchy, feature_matrix, store, environment, product_id, will_renew, source, app_user_id), multi-tier dev-toggle (tier:'premium'|'lifetime'|'free' + legacy premium:bool + unknown_tier 400), require_tier gating on AI endpoints (402 free / 200 premium), /api/weather NOT gated, and RevenueCat webhook (INITIAL_PURCHASE/RENEWAL/UNCANCELLATION activate, EXPIRATION deactivates, CANCELLATION keeps tier w/ will_renew=false, dedup by event.id via unique index on rc_events, 400 when event.id missing). Frontend: /premium screen renders with 'HomeFlow Premium' branding, fallback prices €3,99/€29,99, subscribe-btn+restore-btn present with correct testIDs; Settings dev-premium-toggle switches subscription to tier='premium' with features.ai_chat=true and unlocks the Assistant tab on Home. One minor UX issue: on web (react-native-web) Alert.alert() is a no-op — the 'iap_soon_title/iap_web_body' and 'restore_title/restore_body' messages don't render visibly in the web preview even though the onPress fires (this is a RN-Web limitation, will work in EAS native build; intended by product spec). No RN red-screen, no deprecated packages, no navigation regressions found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "premium.tsx subscribe/restore Alert",
+        "issue": "Alert.alert() from react-native is a no-op on react-native-web. Clicking subscribe-btn/restore-btn in the web preview fires the onPress (verified via click event listener) but shows no visible alert. The 'coming soon' message is invisible. Works fine on native builds (iOS/Android EAS). Consider using a custom in-app modal for web preview so testers see the intended message.",
+        "testID": "subscribe-btn / restore-btn",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_revenuecat_iter17.py",
+    "/app/test_reports/pytest/iter17_revenuecat.xml"
+  ],
+  "action_items": [
+    "(Optional / LOW) Consider swapping react-native Alert.alert for a custom in-app modal on the /premium screen so the 'Coming soon' + 'Restore' feedback is visible in web/Expo Go preview. On native builds no change is needed.",
+    "No blocking issues — feature is production-ready from backend perspective."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 3227 lines — approaching the 700-line split threshold. Consider extracting the Subscription + RevenueCat module (~lines 2258-2653) into /app/backend/subscription.py to keep the monolith manageable.",
+    "revenuecat_webhook: the rc_events.insert_one() try/except catches ALL exceptions and only treats duplicate-key as short-circuit — other failures fall through and still project the event, which is the right choice for at-least-once delivery, but a metric/alert on non-duplicate insert failures would help operations.",
+    "_rc_verify_hmac: 5-minute clock-skew window is fine; consider logging on rejection so a wrong HMAC secret is easy to diagnose in production."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_revenuecat_iter17.py (new — 17 tests)"
+  ],
+  "success_rate": {
+    "backend": "100% (17/17)",
+    "frontend": "~95% (all flows verified; Alert.alert web no-op is a known RN-Web limitation, not a code bug)"
+  },
+  "seed_data_creation": "None persisted. Tests reset the singleton subscription to tier='free' at the end. Webhook tests create rc_events docs with unique 'TEST_<uuid>' event_ids.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend RevenueCat integration is fully covered by /app/backend/tests/test_revenuecat_iter17.py. If REVENUECAT_WEBHOOK_AUTH or REVENUECAT_WEBHOOK_HMAC_SECRET are ever set in backend/.env, the webhook tests will start failing with 401 — either configure the test client to send the right Authorization/X-RevenueCat-Webhook-Signature or clear those envs before running the suite. Frontend Alert.alert on web is a RN-Web no-op — do not treat missing dialog as an integration bug on web preview; check the onPress fires via a JS click listener instead.",
+  "rca_of_issue": "N/A — no bugs found. The single UX gap (Alert.alert invisible on web) is a react-native-web platform limitation, not a defect."
+}

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Platform, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,36 +10,121 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
+import { PricedPackage } from '@/src/billing/revenuecat';
 
 type PlanKey = 'monthly' | 'yearly';
+
+// Placeholder prices used when the RevenueCat SDK isn't available (web
+// preview, Expo Go). Once you deploy a native build these get replaced by
+// real store prices via `pkg.price_string`.
+const FALLBACK_PRICES: Record<PlanKey, { price: string; per: string }> = {
+  monthly: { price: '€ 3,99', per: 'per_month' },
+  yearly:  { price: '€ 29,99', per: 'per_year' },
+};
+
+function pickPackage(packages: PricedPackage[], key: PlanKey): PricedPackage | null {
+  if (!packages.length) return null;
+  const period = key === 'yearly' ? 'ANNUAL' : 'MONTHLY';
+  return packages.find(p => p.period === period)
+      || packages.find(p => p.product_id.includes(key))
+      || null;
+}
 
 export default function PremiumScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
-  const { isPremium, refresh } = useSubscription();
+  const {
+    isPremium, refresh,
+    packages, packagesLoading, loadPackages,
+    purchase, restore, purchasesSupported,
+  } = useSubscription();
   const [picked, setPicked] = useState<PlanKey>('yearly');
   const [busy, setBusy] = useState(false);
 
-  const subscribe = async () => {
-    Haptics.selectionAsync();
-    // TODO: at publish time, wire this to expo-in-app-purchases:
-    //   const { responseCode, results } = await InAppPurchases.purchaseItemAsync(
-    //     picked === 'yearly' ? 'homeflow_premium_yearly' : 'homeflow_premium_monthly'
-    //   );
-    //   Then call POST /api/subscription/verify-ios or verify-android
-    // For now we show a clear "coming soon" alert so testers know.
-    Alert.alert(
-      t('premium.iap_soon_title'),
-      Platform.OS === 'web'
-        ? t('premium.iap_web_body')
-        : t('premium.iap_soon_body'),
-    );
+  useEffect(() => { loadPackages(); }, [loadPackages]);
+
+  const monthlyPkg = useMemo(() => pickPackage(packages, 'monthly'), [packages]);
+  const yearlyPkg = useMemo(() => pickPackage(packages, 'yearly'), [packages]);
+
+  const pickedPkg = picked === 'yearly' ? yearlyPkg : monthlyPkg;
+
+  const priceOf = (key: PlanKey) => {
+    const pkg = key === 'yearly' ? yearlyPkg : monthlyPkg;
+    return pkg?.price_string || FALLBACK_PRICES[key].price;
   };
 
-  const restore = async () => {
+  const perOf = (key: PlanKey) => t(`premium.${FALLBACK_PRICES[key].per}`);
+
+  // Compute yearly savings dynamically from real prices when available.
+  const yearlySavings = useMemo(() => {
+    if (!monthlyPkg || !yearlyPkg) return 37;
+    const monthlyAnnualised = monthlyPkg.price * 12;
+    if (monthlyAnnualised <= 0) return 37;
+    return Math.max(0, Math.round(100 - (yearlyPkg.price / monthlyAnnualised) * 100));
+  }, [monthlyPkg, yearlyPkg]);
+
+  const subscribe = async () => {
     Haptics.selectionAsync();
-    Alert.alert(t('premium.restore_title'), t('premium.restore_body'));
+
+    // Preview / Expo Go / web → no native SDK. Explain to the user and
+    // suggest the dev-toggle in Settings for local testing.
+    if (!purchasesSupported) {
+      Alert.alert(
+        t('premium.iap_soon_title'),
+        Platform.OS === 'web'
+          ? t('premium.iap_web_body')
+          : t('premium.iap_soon_body'),
+      );
+      return;
+    }
+
+    // Real device without a matching package (offering not yet configured
+    // on the RC dashboard, or store products not approved).
+    if (!pickedPkg) {
+      Alert.alert(t('premium.iap_soon_title'), t('premium.no_packages_body'));
+      return;
+    }
+
+    try {
+      setBusy(true);
+      const result = await purchase(pickedPkg);
+      if (result.status === 'purchased') {
+        await refresh();
+        Alert.alert(t('premium.thanks_title'), t('premium.thanks_body'));
+        router.back();
+      } else if (result.status === 'cancelled') {
+        // Silent — user chose to bail out of the payment sheet.
+      } else if (result.status === 'restored') {
+        await refresh();
+        Alert.alert(t('premium.restore_title'), t('premium.restore_ok'));
+      } else {
+        Alert.alert(t('premium.purchase_error_title'), result.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onRestore = async () => {
+    Haptics.selectionAsync();
+    if (!purchasesSupported) {
+      Alert.alert(t('premium.restore_title'), t('premium.restore_body'));
+      return;
+    }
+    try {
+      setBusy(true);
+      const result = await restore();
+      if (result.status === 'restored' && result.entitlements.length > 0) {
+        Alert.alert(t('premium.restore_title'), t('premium.restore_ok'));
+      } else if (result.status === 'restored') {
+        Alert.alert(t('premium.restore_title'), t('premium.restore_none'));
+      } else if (result.status === 'error') {
+        Alert.alert(t('premium.restore_title'), result.message);
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const FEATURES: { icon: keyof typeof Ionicons.glyphMap; k: string }[] = [
@@ -122,8 +207,8 @@ export default function PremiumScreen() {
               <PlanCard
                 testID="plan-monthly"
                 title={t('premium.plan_monthly')}
-                price="€ 3,99"
-                per={t('premium.per_month')}
+                price={priceOf('monthly')}
+                per={perOf('monthly')}
                 sub={t('premium.plan_monthly_sub')}
                 active={picked === 'monthly'}
                 onPress={() => setPicked('monthly')}
@@ -132,14 +217,23 @@ export default function PremiumScreen() {
               <PlanCard
                 testID="plan-yearly"
                 title={t('premium.plan_yearly')}
-                price="€ 29,99"
-                per={t('premium.per_year')}
+                price={priceOf('yearly')}
+                per={perOf('yearly')}
                 sub={t('premium.plan_yearly_sub')}
-                badge={t('premium.plan_save_badge', { pct: 37 })}
+                badge={t('premium.plan_save_badge', { pct: yearlySavings })}
                 active={picked === 'yearly'}
                 onPress={() => setPicked('yearly')}
                 colors={colors}
               />
+
+              {packagesLoading && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm }}>
+                  <ActivityIndicator size="small" color={colors.brandPrimary} />
+                  <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, marginLeft: 6 }}>
+                    {t('premium.loading_packages')}
+                  </Text>
+                </View>
+              )}
 
               <Pressable
                 testID="subscribe-btn"
@@ -147,13 +241,19 @@ export default function PremiumScreen() {
                 disabled={busy}
                 style={[styles.cta, { backgroundColor: colors.brandPrimary, opacity: busy ? 0.6 : 1 }]}
               >
-                <Ionicons name="sparkles" size={18} color={colors.onBrandPrimary} />
-                <Text style={{ color: colors.onBrandPrimary, fontWeight: '800', fontSize: 16, marginLeft: 8 }}>
-                  {t('premium.subscribe_cta')}
-                </Text>
+                {busy ? (
+                  <ActivityIndicator size="small" color={colors.onBrandPrimary} />
+                ) : (
+                  <>
+                    <Ionicons name="sparkles" size={18} color={colors.onBrandPrimary} />
+                    <Text style={{ color: colors.onBrandPrimary, fontWeight: '800', fontSize: 16, marginLeft: 8 }}>
+                      {t('premium.subscribe_cta')}
+                    </Text>
+                  </>
+                )}
               </Pressable>
 
-              <Pressable testID="restore-btn" onPress={restore} style={{ alignItems: 'center', padding: spacing.md, marginTop: 4 }}>
+              <Pressable testID="restore-btn" onPress={onRestore} disabled={busy} style={{ alignItems: 'center', padding: spacing.md, marginTop: 4 }}>
                 <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: '600' }}>
                   {t('premium.restore_cta')}
                 </Text>

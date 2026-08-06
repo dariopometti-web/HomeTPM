@@ -1,10 +1,12 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Body
+from fastapi import FastAPI, APIRouter, HTTPException, Body, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 import uuid
+import json
+import time
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any, Literal
@@ -2257,23 +2259,92 @@ async def insights_timeseries(period: str = "30d"):
 
 # --------- Subscription (HomeFlow Premium) — Block 9 (August 2026) ---------
 #
-# Single-user MVP: one subscription document per install. In-App Purchase
-# verification is a stub for now (Apple/Google receipt validation lands with
-# the production build). For dev and E2E tests we expose a dev-only toggle
-# gated by HOMEFLOW_ENV=="development".
+# Multi-tier subscription architecture backed by RevenueCat.
+#
+# Design goals:
+#   • RevenueCat is the SINGLE SOURCE OF TRUTH for subscription status.
+#   • Extensible: adding "family", "business", "lifetime" tiers = 2 dict edits,
+#     no schema migration, no client rewrite.
+#   • Backward-compatible: existing `require_premium(feature)` calls keep working.
+#   • Dev-only override (HOMEFLOW_ENV=development) so the preview and Expo Go
+#     builds — which cannot run the RevenueCat native SDK — can still exercise
+#     the paid flow end-to-end.
+#
+# Data model:
+#   subscriptions: singleton document for the single-user MVP. When we add
+#     multi-user (Apple Sign-In / Google Sign-In), the same schema receives
+#     one document per app_user_id.
+#   rc_events: audit log of RevenueCat webhook deliveries, deduplicated by
+#     event_id (unique index).
+
 SUB_ID = "singleton"
+
+# Tier hierarchy — LOW numbers = FREE, higher = more entitlements.
+# Add new tiers here to unlock them across the whole app.
+TIER_HIERARCHY: Dict[str, int] = {
+    "free": 0,
+    "premium": 1,
+    "lifetime": 1,   # same access as premium but never expires
+    "family": 2,     # future — includes premium + shared household
+    "business": 3,   # future — team/property manager
+}
+
+# RevenueCat entitlement identifier → HomeFlow tier.
+# Rename or add new mappings when new entitlements ship on the dashboard.
+ENTITLEMENT_TO_TIER: Dict[str, str] = {
+    "premium": "premium",
+    # "family":  "family",
+    # "business":"business",
+    # "lifetime":"lifetime",
+}
+
+# Feature access matrix. Every gated feature lists the MINIMUM tier that
+# unlocks it. Never hard-code "premium" in the guards — always go via this map
+# so bumping a feature to a higher tier is a one-liner.
+FEATURE_MIN_TIER: Dict[str, str] = {
+    "ai_chat":   "premium",
+    "ai_advice": "premium",
+    # "ai_vision":  "premium",
+    # "family_sync":"family",
+    # "team_dash":  "business",
+}
+
+
+def _tier_rank(t: Optional[str]) -> int:
+    return TIER_HIERARCHY.get((t or "free").lower(), 0)
+
+
+def _entitlements_to_tier(entitlement_ids: List[str]) -> str:
+    """Given a list of active RC entitlement identifiers, return the highest
+    HomeFlow tier they map to. Falls back to 'free' when nothing matches."""
+    best = "free"
+    for e in entitlement_ids or []:
+        mapped = ENTITLEMENT_TO_TIER.get(e.strip())
+        if mapped and _tier_rank(mapped) > _tier_rank(best):
+            best = mapped
+    return best
 
 
 async def get_subscription() -> Dict[str, Any]:
+    """Return the singleton subscription doc, creating a free-tier one if
+    missing. Kept singleton for the current single-user MVP."""
     doc = await db.subscriptions.find_one({"id": SUB_ID}, {"_id": 0})
     if not doc:
         doc = {
             "id": SUB_ID,
-            "plan": "free",           # 'free' | 'premium'
-            "platform": None,          # 'ios' | 'android' | 'manual' | 'trial'
+            "tier": "free",
+            "plan": "free",              # legacy alias, kept for old clients
+            "entitlement_ids": [],
+            "platform": None,             # 'ios' | 'android' | 'manual' | 'dev'
+            "store": None,                # 'app_store' | 'play_store' | 'manual'
+            "environment": None,          # 'sandbox' | 'production' | 'dev'
+            "product_id": None,
             "started_at": None,
             "expires_at": None,
             "transaction_id": None,
+            "will_renew": False,
+            "source": "default",          # 'revenuecat' | 'dev' | 'default'
+            "app_user_id": None,          # device UUID from client (RC App User ID)
             "updated_at": now_utc(),
         }
         await db.subscriptions.insert_one(doc)
@@ -2281,38 +2352,80 @@ async def get_subscription() -> Dict[str, Any]:
 
 
 def is_active_premium(sub: Dict[str, Any]) -> bool:
-    if not sub or sub.get("plan") != "premium":
+    """Legacy helper — returns True iff the current tier grants premium-level access."""
+    if not sub:
         return False
+    tier = sub.get("tier") or sub.get("plan") or "free"
+    if _tier_rank(tier) < _tier_rank("premium"):
+        return False
+    # Lifetime tier is granted forever, everything else respects expires_at.
+    if (tier or "").lower() == "lifetime":
+        return True
     exp = parse_dt(sub.get("expires_at"))
     return True if exp is None else exp > now_utc()
 
 
-PREMIUM_FEATURES = {
-    "ai_chat": True,
-    "ai_advice": True,
-}
+def _effective_tier(sub: Dict[str, Any]) -> str:
+    """Return the tier the user is currently entitled to (respects expiry)."""
+    if not sub:
+        return "free"
+    tier = (sub.get("tier") or sub.get("plan") or "free").lower()
+    if tier == "free":
+        return "free"
+    if tier == "lifetime":
+        return "lifetime"
+    exp = parse_dt(sub.get("expires_at"))
+    if exp is not None and exp <= now_utc():
+        return "free"
+    return tier if tier in TIER_HIERARCHY else "free"
 
 
 def _sub_view(sub: Dict[str, Any]) -> Dict[str, Any]:
-    active = is_active_premium(sub)
+    """Response shape returned by /subscription/status."""
+    tier = _effective_tier(sub)
+    active = tier != "free"
+    features = {feat: (_tier_rank(tier) >= _tier_rank(min_tier)) for feat, min_tier in FEATURE_MIN_TIER.items()}
     return {
-        "plan": "premium" if active else "free",
-        "is_premium": active,
+        "tier": tier,
+        "plan": "premium" if active else "free",   # legacy alias
+        "is_premium": active,                       # legacy alias
         "platform": sub.get("platform"),
+        "store": sub.get("store"),
+        "environment": sub.get("environment"),
+        "product_id": sub.get("product_id"),
         "started_at": iso(parse_dt(sub.get("started_at"))) if sub.get("started_at") else None,
         "expires_at": iso(parse_dt(sub.get("expires_at"))) if sub.get("expires_at") else None,
-        "features": {k: (v and active) for k, v in PREMIUM_FEATURES.items()},
+        "will_renew": bool(sub.get("will_renew", False)),
+        "source": sub.get("source", "default"),
+        "app_user_id": sub.get("app_user_id"),
+        "features": features,
+        # Publish these tables so the client can render the paywall
+        # comparison dynamically without hard-coding a copy.
+        "tier_hierarchy": TIER_HIERARCHY,
+        "feature_matrix": FEATURE_MIN_TIER,
     }
 
 
-async def require_premium(feature: str) -> None:
-    """Raises 402 premium_required if the current user isn't Premium.
-    Used by AI endpoints to gate LLM calls behind a subscription check —
-    exactly the pattern Emergent recommends for paid production apps.
-    """
+async def require_tier(min_tier: str = "premium", *, feature: Optional[str] = None) -> None:
+    """Raise 402 payment_required if the current tier is below `min_tier`.
+    Prefer passing `feature` so the guard reads from FEATURE_MIN_TIER — this
+    means bumping a feature to a higher tier is a single-line change."""
+    if feature and feature in FEATURE_MIN_TIER:
+        min_tier = FEATURE_MIN_TIER[feature]
     sub = await get_subscription()
-    if not is_active_premium(sub):
-        raise HTTPException(status_code=402, detail={"error": "premium_required", "feature": feature})
+    current = _effective_tier(sub)
+    if _tier_rank(current) < _tier_rank(min_tier):
+        raise HTTPException(status_code=402, detail={
+            "error": "insufficient_tier",
+            "current_tier": current,
+            "required_tier": min_tier,
+            "feature": feature,
+        })
+
+
+async def require_premium(feature: str) -> None:
+    """Backward-compat shim that delegates to require_tier via FEATURE_MIN_TIER."""
+    await require_tier(feature=feature)
 
 
 @api_router.get("/subscription/status")
@@ -2322,33 +2435,54 @@ async def subscription_status():
 
 @api_router.post("/subscription/dev-toggle")
 async def subscription_dev_toggle(payload: Dict[str, Any] = Body(default={})):
-    """Dev-only Premium toggle. Disabled in production builds (403).
-    Frontend hides the button entirely when __DEV__ is false so this is
-    defence-in-depth."""
+    """Dev-only tier toggle. Disabled in production builds (403).
+    Accepts either `premium: bool` (legacy) or `tier: <tier-name>` (multi-tier).
+    """
     if HOMEFLOW_ENV != "development":
         raise HTTPException(status_code=403, detail="dev_toggle_disabled_in_production")
-    activate = bool(payload.get("premium", False))
+
+    # Multi-tier form takes precedence when provided.
+    requested_tier = str(payload.get("tier") or "").strip().lower()
+    if requested_tier:
+        if requested_tier not in TIER_HIERARCHY:
+            raise HTTPException(status_code=400, detail=f"unknown_tier:{requested_tier}")
+    else:
+        # Legacy boolean: True → premium, False → free.
+        requested_tier = "premium" if bool(payload.get("premium", False)) else "free"
+
     now = now_utc()
-    update: Dict[str, Any] = {"updated_at": now}
-    if activate:
+    update: Dict[str, Any] = {"updated_at": now, "source": "dev"}
+    if requested_tier != "free":
+        expires: Optional[datetime] = None if requested_tier == "lifetime" else now + timedelta(days=365)
         update.update({
-            "plan": "premium",
-            "platform": "manual",
+            "tier": requested_tier,
+            "plan": "premium",             # legacy alias for any old clients
+            "entitlement_ids": [requested_tier if requested_tier != "lifetime" else "premium"],
+            "platform": "dev",
+            "store": "manual",
+            "environment": "dev",
             "started_at": now,
-            "expires_at": now + timedelta(days=365),
+            "expires_at": expires,
+            "will_renew": False,
+            "product_id": f"dev-{requested_tier}",
             "transaction_id": f"dev-{uuid.uuid4()}",
         })
     else:
         update.update({
+            "tier": "free",
             "plan": "free",
+            "entitlement_ids": [],
             "platform": None,
+            "store": None,
+            "environment": None,
             "started_at": None,
             "expires_at": None,
+            "product_id": None,
             "transaction_id": None,
+            "will_renew": False,
         })
     await db.subscriptions.update_one({"id": SUB_ID}, {"$set": update}, upsert=True)
-    sub = await get_subscription()
-    return _sub_view(sub)
+    return _sub_view(await get_subscription())
 
 
 # In-App Purchase verification stubs — wired at publish time.
@@ -2367,6 +2501,156 @@ async def subscription_verify_android(payload: Dict[str, Any] = Body(...)):
     Real implementation uses Google Play Developer API with a service account
     to verify purchaseToken + productId → expiryTimeMillis."""
     raise HTTPException(status_code=501, detail="android_iap_not_configured")
+
+
+# =====================================================================
+# RevenueCat webhook — Block 9.1 (October 2026)
+#
+# RevenueCat has already validated the Apple/Google transaction before
+# calling us. This endpoint's job is to:
+#   1. Authenticate the delivery (Authorization Bearer + optional HMAC).
+#   2. Deduplicate by event.id (delivery is at-least-once).
+#   3. Project the event into our `subscriptions` collection so the
+#      require_tier() guards return correct answers even offline.
+# =====================================================================
+
+import hashlib as _hashlib
+import hmac as _hmac
+
+
+RC_WEBHOOK_AUTH = os.environ.get("REVENUECAT_WEBHOOK_AUTH", "").strip()
+RC_WEBHOOK_HMAC = os.environ.get("REVENUECAT_WEBHOOK_HMAC_SECRET", "").strip()
+
+# Event types considered "grant premium"; RevenueCat's set covers signup,
+# renewal, un-cancel, subscription-change and one-off purchases.
+RC_ACTIVE_EVENTS = {
+    "INITIAL_PURCHASE", "RENEWAL", "UNCANCELLATION",
+    "NON_RENEWING_PURCHASE", "SUBSCRIPTION_EXTENDED", "PRODUCT_CHANGE",
+    "TRIAL_STARTED", "TRIAL_CONVERTED",
+}
+# "Revoke access" events. NB: CANCELLATION alone is auto-renew off, not expiry.
+RC_INACTIVE_EVENTS = {"EXPIRATION", "REFUND_REVERSED"}
+
+
+def _rc_verify_hmac(raw: bytes, header: str, secret: str) -> bool:
+    """Verify the X-RevenueCat-Webhook-Signature header (t=<ts>,v1=<hex>)."""
+    try:
+        parts = dict(x.strip().split("=", 1) for x in header.split(","))
+        ts = parts.get("t")
+        supplied = parts.get("v1")
+        if not ts or not supplied:
+            return False
+        if abs(time.time() - int(ts)) > 300:  # 5-minute window
+            return False
+        message = f"{ts}.".encode() + raw
+        expected = _hmac.new(secret.encode(), message, _hashlib.sha256).hexdigest()
+        return _hmac.compare_digest(expected, supplied)
+    except Exception:
+        return False
+
+
+@api_router.post("/revenuecat/webhook")
+async def revenuecat_webhook(request: Request):
+    """Consume a RevenueCat webhook and project it into our subscription state."""
+    # ---- 1. AuthN --------------------------------------------------------
+    if RC_WEBHOOK_AUTH:
+        got = (request.headers.get("Authorization") or "").strip()
+        # Constant-time compare to avoid trivial timing side-channels.
+        if not _hmac.compare_digest(got, RC_WEBHOOK_AUTH):
+            raise HTTPException(status_code=401, detail="invalid_webhook_authorization")
+    raw = await request.body()
+    if RC_WEBHOOK_HMAC:
+        sig = request.headers.get("X-RevenueCat-Webhook-Signature") or ""
+        if not sig or not _rc_verify_hmac(raw, sig, RC_WEBHOOK_HMAC):
+            raise HTTPException(status_code=401, detail="invalid_webhook_signature")
+
+    try:
+        payload = json.loads(raw.decode("utf-8") or "{}")
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid_json")
+
+    event = payload.get("event") or {}
+    event_id = str(event.get("id") or "").strip()
+    if not event_id:
+        raise HTTPException(status_code=400, detail="missing_event_id")
+
+    # ---- 2. Dedup --------------------------------------------------------
+    now = now_utc()
+    try:
+        await db.rc_events.insert_one({
+            "event_id": event_id,
+            "type": event.get("type"),
+            "received_at": now,
+            "payload": payload,
+        })
+    except Exception as exc:
+        # Any duplicate-key error means we've already processed this event.
+        if "duplicate" in str(exc).lower() or "E11000" in str(exc):
+            return {"ok": True, "duplicate": True}
+        # Best-effort: keep going even if the audit log fails.
+        logging.warning("rc_events insert failed: %s", exc)
+
+    # ---- 3. Project ------------------------------------------------------
+    event_type = str(event.get("type") or "").upper()
+    app_user_id = event.get("app_user_id") or event.get("original_app_user_id")
+    entitlement_ids = list(event.get("entitlement_ids") or [])
+    tier_from_ent = _entitlements_to_tier(entitlement_ids)
+    product_id = event.get("product_id")
+    store = event.get("store")
+    environment = event.get("environment")
+    expires_at_ms = event.get("expiration_at_ms")
+    expires_at = (
+        datetime.fromtimestamp(int(expires_at_ms) / 1000.0, tz=timezone.utc)
+        if expires_at_ms else None
+    )
+
+    update: Dict[str, Any] = {
+        "updated_at": now,
+        "source": "revenuecat",
+        "app_user_id": app_user_id,
+        "entitlement_ids": entitlement_ids,
+        "store": store,
+        "environment": environment,
+        "product_id": product_id,
+        "expires_at": expires_at,
+    }
+
+    if event_type in RC_ACTIVE_EVENTS and tier_from_ent != "free":
+        update.update({
+            "tier": tier_from_ent,
+            "plan": "premium",   # legacy alias
+            "platform": "ios" if (store or "").lower() == "app_store" else (
+                        "android" if (store or "").lower() == "play_store" else store),
+            "started_at": now,
+            "will_renew": True,
+        })
+    elif event_type == "CANCELLATION":
+        # Auto-renew disabled but access continues until expires_at.
+        update["will_renew"] = False
+    elif event_type in RC_INACTIVE_EVENTS:
+        update.update({
+            "tier": "free",
+            "plan": "free",
+            "will_renew": False,
+        })
+    elif event_type in {"BILLING_ISSUE", "SUBSCRIPTION_PAUSED"}:
+        update["will_renew"] = False
+    # Any other event type: still store the audit trail (already done) but
+    # don't mutate the subscription state.
+
+    await db.subscriptions.update_one(
+        {"id": SUB_ID}, {"$set": update}, upsert=True,
+    )
+    return {"ok": True, "type": event_type}
+
+
+@api_router.on_event("startup")
+async def _rc_events_index():
+    """Ensure event-id uniqueness so duplicate webhook deliveries are safe."""
+    try:
+        await db.rc_events.create_index("event_id", unique=True, background=True)
+    except Exception as exc:
+        logging.warning("rc_events index bootstrap: %s", exc)
 
 
 

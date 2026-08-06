@@ -135,7 +135,14 @@
     "iap_soon_body": "In-app purchases will be available once the app is published on the App Store and Google Play.",
     "iap_web_body": "In-app purchases are only available in the iOS/Android app.",
     "restore_title": "Restore",
-    "restore_body": "Restore purchases will be available once the app is published on the stores."
+    "restore_body": "Restore purchases will be available once the app is published on the stores.",
+    "restore_ok": "Subscription restored successfully!",
+    "restore_none": "No previous purchase found for this store account.",
+    "no_packages_body": "Subscription plans are not available yet. Please try again later or contact support.",
+    "thanks_title": "Welcome to Premium! 💎",
+    "thanks_body": "AI features are now unlocked. Thanks for your support.",
+    "purchase_error_title": "Purchase failed",
+    "loading_packages": "Loading prices…"
   },
   "home": {
     "greeting": "Good day",

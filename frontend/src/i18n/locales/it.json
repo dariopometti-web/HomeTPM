@@ -115,7 +115,14 @@
     "iap_soon_body": "Gli acquisti in-app saranno attivi quando l'app verrà pubblicata su App Store e Google Play.",
     "iap_web_body": "Gli acquisti in-app sono disponibili solo nell'app iOS/Android pubblicata sugli store.",
     "restore_title": "Ripristina",
-    "restore_body": "Il ripristino acquisti sarà disponibile una volta pubblicata l'app sugli store."
+    "restore_body": "Il ripristino acquisti sarà disponibile una volta pubblicata l'app sugli store.",
+    "restore_ok": "Abbonamento ripristinato correttamente!",
+    "restore_none": "Nessun acquisto precedente trovato con questo account store.",
+    "no_packages_body": "I piani di abbonamento non sono ancora disponibili. Riprova più tardi o contatta il supporto.",
+    "thanks_title": "Benvenuto in Premium! 💎",
+    "thanks_body": "Le funzionalità AI sono ora attive. Grazie per il tuo supporto.",
+    "purchase_error_title": "Acquisto non riuscito",
+    "loading_packages": "Caricamento prezzi…"
   },
   "home": {
     "greeting": "Buona giornata",

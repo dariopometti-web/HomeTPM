@@ -274,17 +274,28 @@ export const HomeFlow = {
   // Premium subscription (Block 9 — August 2026)
   subscriptionStatus: () =>
     api.get<SubscriptionStatus>('/subscription/status').then(r => r.data),
-  subscriptionDevToggle: (premium: boolean) =>
-    api.post<SubscriptionStatus>('/subscription/dev-toggle', { premium }).then(r => r.data),
+  subscriptionDevToggle: (opts: { premium?: boolean; tier?: SubscriptionTier }) =>
+    api.post<SubscriptionStatus>('/subscription/dev-toggle', opts).then(r => r.data),
 };
 
+export type SubscriptionTier = 'free' | 'premium' | 'lifetime' | 'family' | 'business';
+
 export type SubscriptionStatus = {
-  plan: 'free' | 'premium';
-  is_premium: boolean;
-  platform: 'ios' | 'android' | 'manual' | 'trial' | null;
+  tier: SubscriptionTier;
+  plan: 'free' | 'premium';        // legacy alias
+  is_premium: boolean;              // legacy alias
+  platform: 'ios' | 'android' | 'manual' | 'trial' | 'dev' | null;
+  store?: string | null;
+  environment?: string | null;
+  product_id?: string | null;
   started_at: string | null;
   expires_at: string | null;
-  features: { ai_chat: boolean; ai_advice: boolean };
+  will_renew?: boolean;
+  source?: 'revenuecat' | 'dev' | 'default';
+  app_user_id?: string | null;
+  features: Record<string, boolean>;
+  tier_hierarchy?: Record<string, number>;
+  feature_matrix?: Record<string, SubscriptionTier>;
 };
 
 export type GeoResult = {

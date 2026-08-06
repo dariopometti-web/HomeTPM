@@ -59,7 +59,8 @@
           "photosPermission": "Attach photos of completed tasks and appliances.",
           "cameraPermission": "Take photos of completed tasks and appliances."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
