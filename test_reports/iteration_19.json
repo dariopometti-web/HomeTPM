@@ -1,0 +1,42 @@
+{
+  "summary": "Iteration 19 (visual bug fixes: PlanGenerationOverlay opacity + Home hero legibility). Root cause found and fixed: PlanGenerationOverlay referenced `colors.background` which does NOT exist in the theme (theme uses `colors.surface`) — outer View + LinearGradient both received `undefined` → computed bg rgba(0,0,0,0) → summary content bled through under the overlay (exactly the bug the user screenshotted). After changing `colors.background` → `colors.surface` in 3 places, overlay is fully opaque (computed rgb(250,247,242), 100% coverage 390x844, zIndex 999), premium visuals render correctly (pulsing brand circle w/ home icon, rotating ring dots, 5 Ionicons step rows with checkmarks, floating particles, brand-tinted gradient at top), and redirect to /(tabs)/home fires after both animation + API complete. HeroSlideshow legibility fix verified in place: greeting/tagline computed color rgb(255,255,255), textShadow 'rgba(0,0,0,0.55) 0px 1px 6px' (greeting) and 'rgba(0,0,0,0.65) 0px 2px 10px' (tagline) — both readable against every hero photo thanks to top-dark-scrim gradient added in the component. Regression smoke: /api/dashboard, /api/preferences, /api/rooms, /api/subscription/status, /api/consumables all return 200.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "PlanGenerationOverlay",
+        "issue": "Referenced non-existent theme color `colors.background` on outer View backgroundColor and LinearGradient colors[1..2]. Resolved to undefined → transparent overlay → summary screen visible underneath (was the exact bug reported with screenshot).",
+        "testID": "plan-generation-overlay",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots_iter19/AFTER_FIX_overlay_start.png",
+    "/app/test_reports/screenshots_iter19/AFTER_FIX_overlay_mid.png",
+    "/app/test_reports/screenshots_iter19/AFTER_FIX_overlay_end.png",
+    "/app/test_reports/screenshots_iter19/AFTER_FIX_home.png",
+    "/app/test_reports/screenshots_iter19/02_overlay_start.png (BEFORE fix — bleed-through evidence)",
+    "/app/test_reports/screenshots_iter19/03_overlay_mid.png (BEFORE fix — bleed-through evidence)"
+  ],
+  "action_items": [
+    "Fix applied — please verify. Consider grepping the codebase for other stale `colors.background` references (only PlanGenerationOverlay had them, but a quick audit is cheap insurance).",
+    "The console warnings 'shadow* style props are deprecated. Use boxShadow' and 'textShadow* style props are deprecated. Use textShadow' come from React Native Web upgrade — non-blocking but worth normalising during the next visual polish pass."
+  ],
+  "critical_code_review_comments": [
+    "PlanGenerationOverlay.tsx (line 126, 130) used `colors.background` which is not defined in theme.ts (only `surface`, `surfaceSecondary`, `surfaceTertiary`, `surfaceInverse` exist). This is a silent runtime bug because RN's StyleSheet accepts `undefined` for backgroundColor without warning. Recommend adding a TS-strict `Colors` type to catch this at compile time.",
+    "The overlay's inline `zIndex: 999` is only meaningful on web; on native the sibling order determines stacking. Since the overlay is the last child of the onboarding screen root View, that's already correct — but the code comment should reflect this."
+  ],
+  "updated_files": [
+    "/app/frontend/src/components/PlanGenerationOverlay.tsx (3 x colors.background → colors.surface)"
+  ],
+  "success_rate": {"backend": "100% (smoke only — backend untouched this iter)", "frontend": "100% (both target bugs verified fixed via visual snapshots + computed styles)"},
+  "seed_data_creation": "Reset preferences.onboarding_completed=false via PUT /api/preferences to re-trigger onboarding UI. Completed onboarding with Milano location to produce final overlay+home screenshots. Left DB in post-onboarding state (dashboard populated, 2 today tasks visible).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Root cause: theme uses `colors.surface` for the ambient app background — there is no `colors.background` key. Any other component that ever references `colors.background` will silently render transparent. The onboarding flow requires typing a city name in step 7 (loc-result-0 appears after ~1.5s debounce). Total onboarding steps = 9 (indices 0..8), with the last step showing 'Create my plan' as the CTA text on the same testID `onboarding-next`. The overlay animation lasts ~5s total (STEPS delays: 0/900/1900/2900/4000 + 250ms per-step buffer). Redirect fires only when BOTH phase>=5 AND apiFinished — in practice the API resolves before the animation so redirect ~5.5s after the CTA tap.",
+  "rca_of_issue": "Bug 1 RCA: `/app/frontend/src/components/PlanGenerationOverlay.tsx` referenced `colors.background` on lines 126 (outer View bg) and 130 (LinearGradient start+mid+end colors — 2 of the 3 stops). The active theme (theme.ts) has NO `background` key; it uses `surface`. React Native/RN-Web silently accepts `backgroundColor: undefined` (falls back to transparent). Result: the outer wrapper had no fill, and the LinearGradient degraded to just a top brand tint fading to nothing, so the underlying onboarding summary was fully visible. Reproduction: complete onboarding, tap 'Create my plan' — pre-fix screenshots (02_overlay_start.png, 03_overlay_mid.png) clearly show 'Almost done!', '4 rooms', '1 person', '0 appliances', 'Milano, Texas, United States', '~10 tasks / month' bleeding through the overlay behind the pulsing brand circle. Post-fix (AFTER_FIX_overlay_start.png) shows fully opaque cream surface with premium content only. Bug 2 (HeroSlideshow) was already correctly implemented in the shipped code — verified via computed styles: greeting text color rgb(255,255,255) + textShadow rgba(0,0,0,0.55) 0px 1px 6px; tagline color rgb(255,255,255) + textShadow rgba(0,0,0,0.65) 0px 2px 10px; top-dark scrim gradient present at 45% height. Regression smoke of 5 core backend endpoints returned 200."
+}

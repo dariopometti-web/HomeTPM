@@ -1,76 +1,164 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Animated, Easing, ActivityIndicator } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Animated, Easing, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 
 import { spacing, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useTranslation } from 'react-i18next';
 
-// Full-screen overlay that plays a staged "we're building your home" narrative
-// during the last onboarding step. Purpose: turn 2s of dead time into a small
-// moment of magic so the user immediately grasps that the app is DOING real
-// work for them (rooms + appliances + task cadences).
+// Full-screen overlay played after the last onboarding step. Turns 2 seconds
+// of dead API time into a small moment of magic so the user immediately
+// grasps that HomeFlow is DOING real work for them (rooms + appliances +
+// cadences). Premium redesign — gradient background, floating particles,
+// slide-in step rows, subtle scale pulse on the icon, haptic per step.
 //
-// The parent controls visibility and calls `onDone` after both the underlying
-// API call AND this animation are complete — whichever finishes last.
+// IMPORTANT: keep the outer background 100% opaque (never wrap the whole
+// tree in an animated `opacity`) — otherwise the previous screen shows
+// through, which was the v1 bug reported by the user.
 
 type Props = {
   visible: boolean;
   onDone: () => void;
-  apiFinished: boolean;      // parent toggles this when the network call resolves
+  apiFinished: boolean;   // parent flips this when the network call resolves
 };
+
+const { width, height } = Dimensions.get('window');
+
+const STEPS: { icon: keyof typeof Ionicons.glyphMap; key: string; delay: number }[] = [
+  { icon: 'analytics-outline',       key: 'plan.step_reading',    delay: 0 },
+  { icon: 'home-outline',            key: 'plan.step_rooms',      delay: 900 },
+  { icon: 'hardware-chip-outline',   key: 'plan.step_appliances', delay: 1900 },
+  { icon: 'time-outline',            key: 'plan.step_cadences',   delay: 2900 },
+  { icon: 'sparkles',                key: 'plan.step_ready',      delay: 4000 },
+];
 
 export default function PlanGenerationOverlay({ visible, onDone, apiFinished }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const [phase, setPhase] = useState(0);
-  const fade = useRef(new Animated.Value(0)).current;
+  const contentFade = useRef(new Animated.Value(0)).current;
+  const iconPulse = useRef(new Animated.Value(1)).current;
+  const iconRotate = useRef(new Animated.Value(0)).current;
+  const ringDash = useRef(new Animated.Value(0)).current;
   const doneRef = useRef(false);
 
-  // Sequential narrative — 5 steps that together feel "worked on" without
-  // dragging past ~4 seconds even on the fastest network round-trip.
-  const steps = [
-    { icon: 'sparkles' as const,           key: 'plan.step_reading',   delay: 0 },
-    { icon: 'home' as const,               key: 'plan.step_rooms',      delay: 800 },
-    { icon: 'construct' as const,          key: 'plan.step_appliances', delay: 1700 },
-    { icon: 'time' as const,               key: 'plan.step_cadences',   delay: 2600 },
-    { icon: 'checkmark-circle' as const,   key: 'plan.step_ready',      delay: 3600 },
-  ];
+  // Subtle floating dots — pre-computed so their positions don't jitter.
+  const particles = useMemo(() => {
+    const out: { x: number; y: number; size: number; delay: number; range: number }[] = [];
+    for (let i = 0; i < 14; i++) {
+      out.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: 2 + Math.random() * 4,
+        delay: Math.random() * 2000,
+        range: 12 + Math.random() * 24,
+      });
+    }
+    return out;
+  }, []);
 
   useEffect(() => {
-    if (!visible) { setPhase(0); doneRef.current = false; return; }
-    Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
-    const timers = steps.map((s, i) => setTimeout(() => setPhase(i + 1), s.delay + 200));
+    if (!visible) {
+      setPhase(0);
+      contentFade.setValue(0);
+      ringDash.setValue(0);
+      doneRef.current = false;
+      return;
+    }
+
+    // Fade the content in — the background stays opaque all along.
+    Animated.timing(contentFade, {
+      toValue: 1,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+
+    // Continuous soft pulse on the brand circle.
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(iconPulse, { toValue: 1.06, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(iconPulse, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    ).start();
+
+    // Slow rotation on the ring behind the brand.
+    Animated.loop(
+      Animated.timing(iconRotate, {
+        toValue: 1, duration: 8000, easing: Easing.linear, useNativeDriver: true,
+      })
+    ).start();
+
+    // Progress ring fills over the total animation window.
+    Animated.timing(ringDash, {
+      toValue: 1, duration: 5000, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start();
+
+    const timers = STEPS.map((s, i) => setTimeout(() => {
+      setPhase(i + 1);
+      Haptics.selectionAsync();
+    }, s.delay + 250));
     return () => timers.forEach(clearTimeout);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Trigger onDone only when BOTH the animation is complete AND the API is done.
+  // Fire onDone only when BOTH the animation and the API are done.
   useEffect(() => {
     if (!visible || doneRef.current) return;
-    if (phase >= steps.length && apiFinished) {
+    if (phase >= STEPS.length && apiFinished) {
       doneRef.current = true;
-      Animated.timing(fade, { toValue: 0, duration: 260, useNativeDriver: true }).start(() => {
-        onDone();
-      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Animated.timing(contentFade, {
+        toValue: 0, duration: 320, useNativeDriver: true,
+      }).start(() => onDone());
     }
-  }, [phase, apiFinished, visible, fade, onDone]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase, apiFinished, visible, contentFade, onDone]);
 
   if (!visible) return null;
 
-  return (
-    <Animated.View
-      testID="plan-generation-overlay"
-      style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, opacity: fade, zIndex: 999 }]}
-    >
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
-        <View style={[styles.brandCircle, { backgroundColor: colors.brandPrimary }]}>
-          <Ionicons name="home" size={38} color={colors.onBrandPrimary} />
-        </View>
-        <Text style={[styles.title, { color: colors.onSurface }]}>{t('plan.title')}</Text>
-        <Text style={[styles.subtitle, { color: colors.onSurfaceTertiary }]}>{t('plan.subtitle')}</Text>
+  const rotate = iconRotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
-        <View style={{ marginTop: spacing.xl, gap: spacing.md, minWidth: 260 }}>
-          {steps.map((s, i) => (
+  return (
+    // Outer solid background — opacity is applied ONLY to `content` inside.
+    <View
+      testID="plan-generation-overlay"
+      style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, zIndex: 999 }]}
+    >
+      {/* Gradient wash — brand-tinted at the top, surface at the bottom. */}
+      <LinearGradient
+        colors={[colors.brandPrimary + '2A', colors.surface, colors.surface]}
+        locations={[0, 0.55, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* Floating particles — pure decoration, no interaction. */}
+      {particles.map((p, i) => (
+        <Particle key={i} {...p} color={colors.brandPrimary} />
+      ))}
+
+      <Animated.View style={{ flex: 1, opacity: contentFade, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
+        {/* Rotating ring + pulsing brand circle */}
+        <View style={{ width: 140, height: 140, alignItems: 'center', justifyContent: 'center' }}>
+          <Animated.View style={{ position: 'absolute', width: 140, height: 140, transform: [{ rotate }] }}>
+            <View style={[styles.ringDot, { top: 0, left: 66, backgroundColor: colors.brandPrimary }]} />
+            <View style={[styles.ringDot, { top: 66, right: 0, backgroundColor: colors.brandPrimary + '99' }]} />
+            <View style={[styles.ringDot, { bottom: 0, left: 66, backgroundColor: colors.brandPrimary + '66' }]} />
+            <View style={[styles.ringDot, { top: 66, left: 0, backgroundColor: colors.brandPrimary + '33' }]} />
+          </Animated.View>
+          <Animated.View style={[
+            styles.brandCircle,
+            { backgroundColor: colors.brandPrimary, transform: [{ scale: iconPulse }] },
+          ]}>
+            <Ionicons name="home" size={44} color={colors.onBrandPrimary} />
+          </Animated.View>
+        </View>
+
+        <Text style={[styles.title, { color: colors.onSurface }]}>{t('plan.title')}</Text>
+        <Text style={[styles.subtitle, { color: colors.onSurfaceSecondary }]}>{t('plan.subtitle')}</Text>
+
+        <View style={styles.stepList}>
+          {STEPS.map((s, i) => (
             <StepLine
               key={s.key}
               text={t(s.key)}
@@ -80,39 +168,32 @@ export default function PlanGenerationOverlay({ visible, onDone, apiFinished }: 
             />
           ))}
         </View>
-
-        {(!apiFinished && phase >= steps.length) && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.xl }}>
-            <ActivityIndicator size="small" color={colors.brandPrimary} />
-            <Text style={{ color: colors.onSurfaceTertiary, marginLeft: 8, fontSize: 12 }}>
-              {t('plan.finalising')}
-            </Text>
-          </View>
-        )}
-      </View>
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
+// Individual step row — slides in from the right and fades to full opacity
+// the moment it becomes active. Done rows get a soft checkmark; pending
+// rows are dimmed to hint at what's coming next.
 function StepLine({ text, icon, state, colors }: { text: string; icon: keyof typeof Ionicons.glyphMap; state: 'done' | 'active' | 'pending'; colors: any }) {
-  const opacity = useRef(new Animated.Value(state === 'pending' ? 0.35 : 1)).current;
+  const enter = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    Animated.timing(opacity, {
-      toValue: state === 'pending' ? 0.35 : 1,
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-    if (state === 'active') {
-      // Little "punch" when a step becomes active.
-      Animated.sequence([
-        Animated.spring(scale, { toValue: 1.08, useNativeDriver: true, friction: 6 }),
-        Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 6 }),
-      ]).start();
+    if (state !== 'pending') {
+      Animated.timing(enter, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      if (state === 'active') {
+        Animated.sequence([
+          Animated.spring(scale, { toValue: 1.05, useNativeDriver: true, friction: 6 }),
+          Animated.spring(scale, { toValue: 1, useNativeDriver: true, friction: 6 }),
+        ]).start();
+      }
     }
-  }, [state, opacity, scale]);
+  }, [state, enter, scale]);
+
+  const translateX = enter.interpolate({ inputRange: [0, 1], outputRange: [30, 0] });
+  const opacity = enter.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
   const color = state === 'done'
     ? colors.brandPrimary
@@ -120,24 +201,62 @@ function StepLine({ text, icon, state, colors }: { text: string; icon: keyof typ
     : colors.onSurfaceTertiary;
 
   return (
-    <Animated.View style={{ flexDirection: 'row', alignItems: 'center', opacity, transform: [{ scale }] }}>
+    <Animated.View style={{
+      flexDirection: 'row', alignItems: 'center',
+      opacity: state === 'pending' ? 0.32 : opacity,
+      transform: [{ translateX }, { scale }],
+    }}>
       <View style={[styles.stepIcon, {
-        backgroundColor: state === 'done' ? colors.brandPrimary + '22' : colors.surfaceSecondary,
+        backgroundColor: state === 'done' ? colors.brandPrimary + '22'
+          : state === 'active' ? colors.brandPrimary + '18'
+          : 'rgba(120,120,128,0.14)',
+        borderColor: state === 'active' ? colors.brandPrimary : 'transparent',
+        borderWidth: state === 'active' ? 2 : 0,
       }]}>
         {state === 'done'
-          ? <Ionicons name="checkmark" size={14} color={colors.brandPrimary} />
-          : state === 'active'
-            ? <ActivityIndicator size="small" color={colors.brandPrimary} />
-            : <Ionicons name={icon} size={13} color={colors.onSurfaceTertiary} />}
+          ? <Ionicons name="checkmark" size={16} color={colors.brandPrimary} />
+          : <Ionicons name={icon} size={14} color={color} />}
       </View>
-      <Text style={{ color, fontSize: 14, fontWeight: '600', marginLeft: spacing.md, flex: 1 }}>{text}</Text>
+      <Text style={{ color, fontSize: 15, fontWeight: '700', marginLeft: spacing.md, flex: 1, letterSpacing: -0.1 }}>{text}</Text>
     </Animated.View>
   );
 }
 
+// Tiny animated dot that drifts up and fades in/out on a loop. Purely
+// decorative — helps sell the "AI is thinking" narrative.
+function Particle({ x, y, size, delay, range, color }: { x: number; y: number; size: number; delay: number; range: number; color: string }) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(t, { toValue: 1, duration: 3000 + Math.random() * 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(t, { toValue: 0, duration: 3000 + Math.random() * 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    );
+    const timer = setTimeout(() => anim.start(), delay);
+    return () => { clearTimeout(timer); anim.stop(); };
+  }, [t, delay]);
+  const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [0, -range] });
+  const opacity = t.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 0.55, 0] });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: x, top: y,
+        width: size, height: size, borderRadius: size / 2,
+        backgroundColor: color,
+        opacity, transform: [{ translateY }],
+      }}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  brandCircle: { width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', ...elevation.card },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4, marginTop: spacing.xl, textAlign: 'center' },
-  subtitle: { fontSize: 14, marginTop: 6, textAlign: 'center' },
-  stepIcon: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  brandCircle: { width: 104, height: 104, borderRadius: 52, alignItems: 'center', justifyContent: 'center', ...elevation.card },
+  ringDot: { position: 'absolute', width: 8, height: 8, borderRadius: 4 },
+  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.6, marginTop: spacing.xl, textAlign: 'center' },
+  subtitle: { fontSize: 15, marginTop: 8, textAlign: 'center', paddingHorizontal: spacing.md, lineHeight: 22 },
+  stepList: { marginTop: spacing.xl * 1.5, gap: 14, minWidth: 280, width: '100%', maxWidth: 340 },
+  stepIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 });

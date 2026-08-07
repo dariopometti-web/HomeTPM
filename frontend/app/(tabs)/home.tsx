@@ -101,8 +101,12 @@ export default function HomeScreen() {
           <SafeAreaView edges={['top']}>
             <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.hello, { color: colors.onSurfaceSecondary }]}>{t('home.greeting')}</Text>
-                <Text style={[styles.title, { color: colors.onSurface }]}>{t('home.tagline')}</Text>
+                <Text style={[styles.hello, { color: '#ffffff', opacity: 0.92, textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }]}>
+                  {t('home.greeting')}
+                </Text>
+                <Text style={[styles.title, { color: '#ffffff', textShadowColor: 'rgba(0,0,0,0.65)', textShadowRadius: 10, textShadowOffset: { width: 0, height: 2 } }]}>
+                  {t('home.tagline')}
+                </Text>
               </View>
               <Pressable testID="settings-btn" onPress={() => router.push('/settings')} style={[styles.settingsBtn, { backgroundColor: colors.surfaceSecondary }]}> 
                 <Ionicons name="settings-outline" size={20} color={colors.onSurface} />

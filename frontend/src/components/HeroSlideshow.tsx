@@ -121,17 +121,29 @@ export default function HeroSlideshow({
           ]}
         />
       )}
-      {/* Vertical fade so top area is slightly lifted (readable status bar)
-          and the bottom melts smoothly into the page surface color. */}
+      {/* Two-layer gradient for readability:
+          (1) A dark scrim at the top gives the white headline enough
+              contrast against any background photo (previously washed out
+              on light-coloured images — reported by the user).
+          (2) A vertical fade at the bottom melts the image smoothly into
+              the page surface color so the transition is invisible. */}
       <LinearGradient
         colors={[
-          'rgba(255,255,255,0.35)',
-          'rgba(255,255,255,0.05)',
-          midColor,
-          bottomColor,
+          'rgba(0,0,0,0.55)',   // top: dark scrim — 55% black
+          'rgba(0,0,0,0.18)',   // headline area still slightly darkened
+          'rgba(0,0,0,0)',      // clear zone for the visual
+          midColor,             // page-color veil starts
+          bottomColor,          // fully page-color at the bottom
         ]}
-        locations={[0, 0.22, 0.72, 1]}
+        locations={[0, 0.20, 0.48, 0.85, 1]}
         style={StyleSheet.absoluteFill as any}
+      />
+      {/* Optional bottom-to-top subtle darkening under the headline area,
+          ensures readability even when the image has a bright ceiling. */}
+      <LinearGradient
+        colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0)']}
+        locations={[0, 0.35]}
+        style={[StyleSheet.absoluteFill as any, { height: '45%' }]}
       />
     </View>
   );
