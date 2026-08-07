@@ -18,7 +18,7 @@ export default function PrivacyPolicyScreen() {
   const isIT = (i18n.language || 'en').toLowerCase().startsWith('it');
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView edges={['top']} style={{ backgroundColor: colors.surface }}>
         <View style={styles.header}>

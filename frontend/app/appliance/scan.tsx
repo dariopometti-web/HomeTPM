@@ -130,7 +130,7 @@ export default function ApplianceScanScreen() {
   // ---- Permission gate ----------------------------------------------
   if (permission && !permission.granted && !permission.canAskAgain) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
         <Stack.Screen options={{ headerShown: false }} />
         <SafeAreaView edges={['top']}>
           <Pressable onPress={() => router.back()} style={styles.headerBtn}>
