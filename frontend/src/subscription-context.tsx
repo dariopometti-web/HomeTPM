@@ -127,12 +127,25 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   }, []);
 
   // Pre-fetch RC configuration + subscription status on mount.
+  // IMPORTANT: RC init is deferred to a next tick so that (a) the app shell
+  // renders BEFORE any native module is touched — if the native binding
+  // fails to load, the JS thread has already handed the UI to the user, and
+  // (b) any synchronous throw inside the SDK cannot take down the app on
+  // startup, which was the iOS TestFlight crash observed in build 102.
   useEffect(() => {
     refresh();
-    if (purchasesSupportedRef.current) {
-      // Best-effort — don't await, we don't want to block initial render.
-      configureRevenueCat().catch(() => {});
-    }
+    if (!purchasesSupportedRef.current) return;
+    const timer = setTimeout(() => {
+      (async () => {
+        try {
+          await configureRevenueCat();
+        } catch (err) {
+          // Never propagate — RC failing must not brick the app.
+          console.warn('[subscription] RC init failed:', err);
+        }
+      })();
+    }, 800);
+    return () => clearTimeout(timer);
   }, [refresh]);
 
   const tier: SubscriptionTier = (status?.tier || 'free') as SubscriptionTier;

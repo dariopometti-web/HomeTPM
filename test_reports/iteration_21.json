@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 21 (iOS TestFlight crash fix — build 103/v1.0.2). All 4 crash-fix checks + all regressions PASS. Backend pytest: 13/13 green (test_iter21_crash_fix.py). Frontend UI: 6/6 green at mobile viewport 390x844. app.json verified via test: react-native-purchases REMOVED from expo.plugins (only expo-router, expo-splash-screen, expo-localization, expo-notifications, expo-image-picker, expo-secure-store, expo-camera present) ✓; newArchEnabled=false ✓; version='1.0.2', ios.buildNumber='103', android.versionCode=103 ✓; bundleIdentifier + android.package = 'com.emergent.homeflowpro.yjsasl' intact ✓. subscription-context.tsx useEffect: setTimeout(800ms) POST-mount wraps configureRevenueCat with try/catch and console.warn on failure — deferred init confirmed via regex + AST-like ordering check ✓. revenuecat.ts: ENTITLEMENT_PREMIUM='HomeFlow Pro', PRODUCT_MONTHLY='homeflow_premium_monthly', PRODUCT_YEARLY='homeflow_premium_yearly' intact ✓. server.py: ENTITLEMENT_TO_TIER['HomeFlow Pro']='premium' intact ✓. Live API: GET /api/ returns 'HomeTPM API' 200 ✓; GET /api/subscription/status 200 with tier/features/tier_hierarchy shape ✓; POST /api/subscription/dev-toggle round-trip (on → status reflects → off → free) 200 ✓; GET /api/preferences 200 ✓. Frontend UI: Expo Metro serves at port 3000, no red screen, welcome-carousel testID visible, welcome-next + welcome-skip present + tappable, skip flow lands on onboarding step 1 (onboarding-next 'Let\\'s begin') ✓; /premium renders 'HomeTPM Premium' hero ✓; /consumables renders Refills empty-state ✓; /legal/privacy renders 1784-char body ✓. Zero React Native red screens, zero page errors. Console warnings observed are pre-existing web-only noise (shadow*/textShadow* deprecations, expo-notifications web caveat, useNativeDriver missing on web) — not caused by this iteration and irrelevant for native iOS.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter21_crash_fix.py",
+    "/app/test_reports/pytest/iter21_crash_fix.xml",
+    "/app/test_reports/iter21_01_initial_load.png",
+    "/app/test_reports/iter21_02_carousel.png",
+    "/app/test_reports/iter21_03_after_skip.png",
+    "/app/test_reports/iter21_04_premium.png",
+    "/app/test_reports/iter21_05_consumables.png",
+    "/app/test_reports/iter21_06_privacy.png"
+  ],
+  "action_items": [
+    "Ready to generate the new EAS build (iOS build 103 / Android versionCode 103 / v1.0.2) via Emergent Publish. Configuration + deferred RC init are correct.",
+    "Optional cosmetic: revenuecat.ts header line 26 comment still says 'we keep the original \"HomeFlow Pro\" identifier' — accurate but the surrounding sentence is a bit dense; consider a one-line note that the entitlement string is REQUIRED to stay 'HomeFlow Pro' because it cannot be renamed on the RC dashboard once products are attached (protects against a future well-meaning rename)."
+  ],
+  "critical_code_review_comments": [
+    "subscription-context.tsx line 138: setTimeout uses an anonymous fn that calls an IIFE async — clean pattern, correctly non-blocking. The cleanup returns clearTimeout(timer) which is right; note that if the effect re-runs (refresh identity changes) the pending RC init is cancelled — currently harmless because refresh is wrapped in useCallback with an empty dep array.",
+    "revenuecat.ts nativePurchasesSupported() correctly returns false on web/Expo Go so configureRevenueCat short-circuits before `await import('react-native-purchases')` — this is the key defense that prevents the SyntaxError seen in build 102 from ever reaching the JS engine on web/preview.",
+    "app.json plugins array is now clean: no react-native-purchases entry, which was the root cause of prebuild SyntaxError. Autolinking will pick up the pod/gradle deps from the installed npm package without needing a config plugin."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter21_crash_fix.py (new — 13 tests covering config + deferred init + live regression)"
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (welcome-carousel + skip + /premium + /consumables + /legal/privacy)"},
+  "seed_data_creation": "Toggled preferences.onboarding_completed=false via PUT /api/preferences to force welcome carousel; test_dev_toggle_roundtrip ends by toggling premium back to free so no residual premium state.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "iOS TestFlight crash fix verified end-to-end via config assertions + live backend regression + web UI smoke. The web preview cannot reproduce a native iOS crash by design — validation is via (a) app.json config correctness, (b) deferred RC init in subscription-context.tsx, (c) no regression in web preview. If the next TestFlight build (103) still crashes, capture the iOS crash log symbolication and look for react-native-purchases native binding load failure vs. New Architecture bridge errors; the JS side is already crash-hardened via try/catch + setTimeout defer.",
+  "rca_of_issue": "Original build 102 crash RCA (already fixed by main agent): (1) 'react-native-purchases' string was inserted into expo.plugins in app.json. Expo's config plugin resolver tries to `require('react-native-purchases/app.plugin.js')`, but that file does not exist on the package — instead it accidentally resolves to a TS/JS source file whose first token includes a `typeof` expression, hence SyntaxError('Unexpected token typeof') at prebuild time. Result: the IPA produced by EAS was missing the native binding, so on launch the JS `require('react-native-purchases')` returned an undefined native module and the RN bridge threw an uncaught exception before the first render → 'HomeTPM si è bloccato' on launch. (2) newArchEnabled:true toggles Fabric/TurboModules; react-native-purchases had not published a fully compliant TurboModule spec at the time of build 102, so even after (1) the JS↔native call path could crash on cold-start. (3) The mount-time synchronous call to configureRevenueCat() meant the crash occurred BEFORE React could render the shell, denying users any chance to see the UI. Mitigation applied: (a) plugins entry removed → autolinking handles pods/gradle without a config plugin; (b) newArchEnabled:false; (c) setTimeout(800ms) + try/catch around configureRevenueCat so any residual native failure is logged and swallowed, and the shell is fully mounted before the SDK is touched. Reproduction is only possible on-device in TestFlight — web preview does not exercise the native module (nativePurchasesSupported() returns false for Platform.OS !== ios/android)."
+}

@@ -2,15 +2,16 @@
   "expo": {
     "name": "HomeTPM",
     "slug": "frontend",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "frontend",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.emergent.homeflowpro.yjsasl",
+      "buildNumber": "103",
       "infoPlist": {
         "NSCameraUsageDescription": "Scan appliances and barcodes to add them in seconds.",
         "NSPhotoLibraryUsageDescription": "Pick appliance photos from your library.",
@@ -25,6 +26,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.emergent.homeflowpro.yjsasl",
+      "versionCode": 103,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
