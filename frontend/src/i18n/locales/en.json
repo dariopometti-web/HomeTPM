@@ -6,6 +6,19 @@
     "terms_h": "Terms of Service",
     "updated": "Last updated: {{d}}"
   },
+  "welcome": {
+    "skip": "Skip",
+    "next_cta": "Next",
+    "start_cta": "Let's start!",
+    "slide1_title": "Welcome to HomeTPM",
+    "slide1_body": "The AI Home Assistant that takes care of your home, the way you take care of the people you love.",
+    "slide2_title": "Total Property Maintenance",
+    "slide2_body": "TPM is the method industry (from Toyota onwards) has used for 50 years to keep systems running smoothly: small preventive actions instead of chasing breakdowns.",
+    "slide3_title": "Brought into your home",
+    "slide3_body": "HomeTPM applies the same method to your home: tailored tasks, contextual AI advice, weather, appliances and a live Home Health Score — always at hand.",
+    "slide4_title": "Let's start together",
+    "slide4_body": "In 2 minutes I'll ask a few questions and build a personalised plan for your home. Ready?"
+  },
   "consumables": {
     "title": "Refills",
     "new_title": "New refill",
@@ -37,7 +50,7 @@
     }
   },
   "plan": {
-    "title": "Setting up your HomeFlow",
+    "title": "Setting up your HomeTPM",
     "subtitle": "Give me a moment, I'm optimising everything for you",
     "step_reading": "Reading your home profile",
     "step_rooms": "Preparing your rooms",
@@ -116,7 +129,7 @@
   },
   "advice": {
     "title": "Today's tips",
-    "subtitle": "Personalised by HomeFlow AI",
+    "subtitle": "Personalised by HomeTPM AI",
     "chat_cta": "Chat",
     "generating": "The AI is thinking about today's tips…",
     "empty": "No tips available right now.",
@@ -160,14 +173,14 @@
     "budget_body": "The Emergent budget is exhausted. Top it up from settings to keep using the assistant.",
     "error": "Couldn't answer right now. Please retry.",
     "paywall_title": "Unlock the AI Assistant",
-    "paywall_body": "The AI Assistant is the main feature of HomeFlow Premium. Enable it to get smart advice tailored to your home.",
+    "paywall_body": "The AI Assistant is the main feature of HomeTPM Premium. Enable it to get smart advice tailored to your home.",
     "unlock_cta": "Discover Premium"
   },
   "premium": {
-    "section_title": "HomeFlow Premium",
+    "section_title": "HomeTPM Premium",
     "manage": "Manage subscription", "manage_sub": "Your Premium is active",
     "upgrade_cta": "Upgrade to Premium", "upgrade_sub": "Unlock the AI Assistant and smart tips",
-    "hero_title": "HomeFlow Premium",
+    "hero_title": "HomeTPM Premium",
     "hero_sub": "Your intelligent home consultant, always by your side.",
     "active_badge": "Premium active",
     "features_title": "What you get",
@@ -379,7 +392,7 @@
     "privacy_policy": "Privacy Policy",
     "privacy_policy_sub": "How we handle your data",
     "terms": "Terms of Service",
-    "terms_sub": "HomeFlow usage terms",
+    "terms_sub": "HomeTPM usage terms",
     "export_data": "Export my data",
     "export_data_sub": "Download a JSON file with all your data",
     "export_ok": "File saved: {{path}}",
@@ -409,7 +422,7 @@
     "time_budget": "Daily time budget",
     "time_budget_hint": "How much time you want to spend each day on your home.",
     "daily_pace": "Daily pace",
-    "daily_pace_hint": "The rhythm HomeFlow uses to distribute tasks across the week.",
+    "daily_pace_hint": "The rhythm HomeTPM uses to distribute tasks across the week.",
     "robot_title": "Cleaning robot",
     "robot_hint": "Configure your robot to enable automatic mode on compatible tasks.",
     "location_title": "Location",
@@ -748,9 +761,9 @@
     "pick_camera": "Take photo",
     "pick_library": "Choose from library",
     "camera_denied_title": "Camera unavailable",
-    "camera_denied_body": "HomeFlow needs camera access. Enable it in the system settings.",
+    "camera_denied_body": "HomeTPM needs camera access. Enable it in the system settings.",
     "library_denied_title": "Photos unavailable",
-    "library_denied_body": "HomeFlow needs access to your photos. Enable it in the system settings.",
+    "library_denied_body": "HomeTPM needs access to your photos. Enable it in the system settings.",
     "open_settings": "Open Settings"
   },
   "notifications": {
@@ -767,7 +780,7 @@
     "generate": "Create my plan",
     "step_indicator": "Step {{n}} of {{total}}",
     "welcome": {
-      "eyebrow": "Welcome to HomeFlow",
+      "eyebrow": "Welcome to HomeTPM",
       "title": "Your home,\nquietly taking care of itself.",
       "body": "In under two minutes, we'll build a personalised plan of cleaning and maintenance that fits YOUR home — not a generic checklist.",
       "cta": "Let's begin"
@@ -802,7 +815,7 @@
     },
     "pace": {
       "title": "What pace do you want?",
-      "body": "HomeFlow will spread tasks across the week according to your rhythm. No minutes to hit — just a hint.",
+      "body": "HomeTPM will spread tasks across the week according to your rhythm. No minutes to hit — just a hint.",
       "minimum": { "title": "🌱 Minimum", "desc": "Just the priorities, no pressure." },
       "light": { "title": "🌿 Light", "desc": "A little each day, at ease." },
       "steady": { "title": "⚡ Steady", "desc": "A regular rhythm, no slippage." },
@@ -822,7 +835,7 @@
     },
     "time": {
       "title": "How much time per day?",
-      "body": "HomeFlow will spread your tasks across the week so you never get an overwhelming Saturday.",
+      "body": "HomeTPM will spread your tasks across the week so you never get an overwhelming Saturday.",
       "option_short": "10–15 min",
       "option_medium": "20–30 min",
       "option_long": "45–60 min",

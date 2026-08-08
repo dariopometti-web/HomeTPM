@@ -11,7 +11,7 @@ import * as Linking from 'expo-linking';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, VisionApplianceResult } from '@/src/api';
+import { HomeTPM, VisionApplianceResult } from '@/src/api';
 
 // Two scanning modes on a single screen — a segmented control at the top
 // lets the user flip between "Snap a photo" (AI Vision) and "Scan barcode"
@@ -52,7 +52,7 @@ export default function ApplianceScanScreen() {
         skipProcessing: true,
       });
       if (!photo?.base64) throw new Error('capture_failed');
-      const res = await HomeFlow.aiVisionAnalyzeAppliance(photo.base64, i18n.language);
+      const res = await HomeTPM.aiVisionAnalyzeAppliance(photo.base64, i18n.language);
       setResult(res);
       if (!res.detected) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -74,7 +74,7 @@ export default function ApplianceScanScreen() {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setBusy(true);
-      const res = await HomeFlow.aiVisionLookupBarcode(data.data, data.type, i18n.language);
+      const res = await HomeTPM.aiVisionLookupBarcode(data.data, data.type, i18n.language);
       setResult(res);
       Haptics.notificationAsync(res.detected
         ? Haptics.NotificationFeedbackType.Success
@@ -103,7 +103,7 @@ export default function ApplianceScanScreen() {
       });
       if (pick.canceled || !pick.assets?.[0]?.base64) return;
       setBusy(true);
-      const res = await HomeFlow.aiVisionAnalyzeAppliance(pick.assets[0].base64, i18n.language);
+      const res = await HomeTPM.aiVisionAnalyzeAppliance(pick.assets[0].base64, i18n.language);
       setResult(res);
     } catch (e: any) {
       Alert.alert(t('scan.error_title'), String(e?.response?.data?.detail || e?.message || 'error'));

@@ -197,7 +197,7 @@ export type Stats = {
   home_health_score: number;
 };
 
-export const HomeFlow = {
+export const HomeTPM = {
   dashboard: () => api.get<Dashboard>('/dashboard').then(r => r.data),
   healthScore: () => api.get<HealthBreakdown>('/health-score').then(r => r.data),
   stats: () => api.get<Stats>('/stats').then(r => r.data),

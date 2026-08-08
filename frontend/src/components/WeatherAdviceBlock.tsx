@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
-import { HomeFlow, WeatherPayload, AiTip, AiDailyAdviceResponse } from '@/src/api';
+import { HomeTPM, WeatherPayload, AiTip, AiDailyAdviceResponse } from '@/src/api';
 import TipDetailSheet from '@/src/components/TipDetailSheet';
 
 // WMO codes → Ionicons name, so the card can render a nice glyph inline.
@@ -74,8 +74,8 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
       if (force) setRefreshingA(true); else setLoadingA(true);
       setErrorA(null);
       const a = force
-        ? await HomeFlow.aiDailyAdviceRefresh(i18n.language)
-        : await HomeFlow.aiDailyAdvice(i18n.language);
+        ? await HomeTPM.aiDailyAdviceRefresh(i18n.language)
+        : await HomeTPM.aiDailyAdvice(i18n.language);
       setAdvice(a);
     } catch (e: any) {
       // On refresh errors (rate-limit, network), keep the previously visible
@@ -96,7 +96,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   const load = useCallback(async () => {
     try {
       setLoadingW(true); setErrorW(null);
-      const w = await HomeFlow.weather(undefined, undefined, i18n.language);
+      const w = await HomeTPM.weather(undefined, undefined, i18n.language);
       setWeather(w);
     } catch (e: any) {
       setWeather(null);
@@ -111,7 +111,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
     if (!tip.tip_id) return;
     setBusyTipId(tip.tip_id);
     try {
-      await HomeFlow.aiAdviceDismiss(tip.tip_id);
+      await HomeTPM.aiAdviceDismiss(tip.tip_id);
       // Optimistically remove from the local list.
       setAdvice(prev => prev ? { ...prev, tips: prev.tips.filter(x => x.tip_id !== tip.tip_id) } : prev);
       setSelectedTip(null);
@@ -131,7 +131,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
     } : prev);
     setSelectedTip(prev => prev && prev.tip_id === tip.tip_id ? { ...prev, saved: nextSaved } : prev);
     try {
-      await HomeFlow.aiAdviceSave(tip.tip_id, nextSaved);
+      await HomeTPM.aiAdviceSave(tip.tip_id, nextSaved);
     } catch {
       // Rollback on error
       setAdvice(prev => prev ? {

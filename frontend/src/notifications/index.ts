@@ -1,4 +1,4 @@
-// HomeFlow local notifications helper.
+// HomeTPM local notifications helper.
 // Schedules multi-tier reminders for a task based on its next_due date and category.
 // Strategy (in hours before the task is due):
 //   - Maintenance:  72h (3d), 24h (1d), 3h  + a "due now" ping at due time
@@ -79,7 +79,7 @@ export async function setNotificationsEnabled(on: boolean): Promise<void> {
   try { await storage.setItem(ENABLED_KEY, on ? 'true' : 'false'); } catch {}
   if (!on) {
     // Cancel everything we scheduled.
-    await cancelAllHomeFlowNotifications();
+    await cancelAllHomeTPMNotifications();
   }
 }
 
@@ -133,7 +133,7 @@ export async function cancelForTask(taskId: string): Promise<void> {
   await setScheduleMap(map);
 }
 
-export async function cancelAllHomeFlowNotifications(): Promise<void> {
+export async function cancelAllHomeTPMNotifications(): Promise<void> {
   const map = await getScheduleMap();
   for (const ids of Object.values(map)) {
     for (const id of ids) {
@@ -226,7 +226,7 @@ export async function syncSchedule(tasks: Task[]): Promise<{ scheduled: number; 
   if (!perm.granted) return { scheduled: 0, skipped: tasks.length };
 
   // Cancel & wipe existing schedule to avoid orphan reminders after deletions.
-  await cancelAllHomeFlowNotifications();
+  await cancelAllHomeTPMNotifications();
   let scheduled = 0;
   let skipped = 0;
   for (const t of tasks) {

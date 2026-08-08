@@ -7,10 +7,11 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import Animated, { SlideInRight, SlideOutLeft } from 'react-native-reanimated';
 import PlanGenerationOverlay from '@/src/components/PlanGenerationOverlay';
+import WelcomeCarousel from '@/src/components/WelcomeCarousel';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, HouseProfile, DailyPace, RobotType } from '@/src/api';
+import { HomeTPM, HouseProfile, DailyPace, RobotType } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 
 const ONBOARDING_KEY = 'homeflow.onboarding.completed.v1';
@@ -89,6 +90,8 @@ export default function OnboardingScreen() {
   const [busy, setBusy] = useState<boolean>(false);
   const [genVisible, setGenVisible] = useState<boolean>(false);
   const [genApiDone, setGenApiDone] = useState<boolean>(false);
+  // The welcome carousel plays before step 1 for first-time users. Skippable.
+  const [showWelcome, setShowWelcome] = useState<boolean>(true);
 
   const progress = (step + 1) / TOTAL_STEPS;
   const totalRooms = Object.values(roomCounts).reduce((a, b) => a + Math.max(0, b), 0);
@@ -123,7 +126,7 @@ export default function OnboardingScreen() {
       // Drop 0-count entries so the backend gets a compact payload.
       const compactRoomCounts: Record<string, number> = {};
       for (const [k, v] of Object.entries(roomCounts)) if (v > 0) compactRoomCounts[k] = v;
-      await HomeFlow.applyOnboarding({
+      await HomeTPM.applyOnboarding({
         house_profile: profile,
         daily_pace: pace,
         robot_type: robotType,
@@ -150,7 +153,7 @@ export default function OnboardingScreen() {
   const skip = async () => {
     setBusy(true);
     try {
-      await HomeFlow.skipOnboarding();
+      await HomeTPM.skipOnboarding();
       try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
       router.replace('/(tabs)/home');
     } catch (e) {
@@ -182,7 +185,7 @@ export default function OnboardingScreen() {
     const timer = setTimeout(async () => {
       setSearchingLoc(true);
       try {
-        const results = await HomeFlow.weatherSearch(q, i18n.language);
+        const results = await HomeTPM.weatherSearch(q, i18n.language);
         if (!cancelled) setLocationResults(results);
       } catch {
         if (!cancelled) setLocationResults([]);
@@ -193,11 +196,18 @@ export default function OnboardingScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="onboarding-screen">
+      {showWelcome && (
+        <WelcomeCarousel
+          onFinished={() => setShowWelcome(false)}
+          onSkipped={() => setShowWelcome(false)}
+        />
+      )}
+      {!showWelcome && (<>
       <SafeAreaView edges={['top']}>
         <View style={styles.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <View style={[styles.dot, { backgroundColor: colors.brandPrimary }]} />
-            <Text style={{ color: colors.onSurface, fontWeight: '700' }}>HomeFlow</Text>
+            <Text style={{ color: colors.onSurface, fontWeight: '700' }}>HomeTPM</Text>
           </View>
           {step > 0 && step < TOTAL_STEPS - 1 && (
             <Pressable testID="onboarding-skip" onPress={skip} hitSlop={12}>
@@ -517,6 +527,7 @@ export default function OnboardingScreen() {
           )}
         </Pressable>
       </SafeAreaView>
+      </>)}
 
       <PlanGenerationOverlay
         visible={genVisible}

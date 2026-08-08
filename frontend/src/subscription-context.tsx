@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { HomeFlow, SubscriptionStatus, SubscriptionTier } from '@/src/api';
+import { HomeTPM, SubscriptionStatus, SubscriptionTier } from '@/src/api';
 import {
   configureRevenueCat,
   getCurrentPackages,
@@ -82,7 +82,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
   const refresh = useCallback(async () => {
     try {
-      const s = await HomeFlow.subscriptionStatus();
+      const s = await HomeTPM.subscriptionStatus();
       setStatus(s);
     } catch { /* backend down → treat as free */ }
     finally { setLoading(false); }
@@ -122,7 +122,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
   const devToggle = useCallback(async (opt: boolean | { tier?: SubscriptionTier }) => {
     const payload = typeof opt === 'boolean' ? { premium: opt } : opt;
-    const s = await HomeFlow.subscriptionDevToggle(payload as any);
+    const s = await HomeTPM.subscriptionDevToggle(payload as any);
     setStatus(s);
   }, []);
 

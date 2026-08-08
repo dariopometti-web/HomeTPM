@@ -34,15 +34,15 @@ export default function TermsScreen() {
         {isIT ? (
           <>
             <S c={colors} t="1. Accettazione" b={
-              'Usando HomeFlow accetti questi Termini. Se non li accetti, disinstalla l\'app.'
+              'Usando HomeTPM accetti questi Termini. Se non li accetti, disinstalla l\'app.'
             } />
             <S c={colors} t="2. Il servizio" b={
-              'HomeFlow ti aiuta a organizzare la manutenzione della casa (task, elettrodomestici, consigli AI). Non è un sostituto di tecnici qualificati per riparazioni, sicurezza, salute o emergenze.'
+              'HomeTPM ti aiuta a organizzare la manutenzione della casa (task, elettrodomestici, consigli AI). Non è un sostituto di tecnici qualificati per riparazioni, sicurezza, salute o emergenze.'
             } />
             <S c={colors} t="3. Account" b={
-              'Nella versione attuale HomeFlow è single-user locale. In futuro potrebbero essere introdotti account con condivisione familiare.'
+              'Nella versione attuale HomeTPM è single-user locale. In futuro potrebbero essere introdotti account con condivisione familiare.'
             } />
-            <S c={colors} t="4. Abbonamento HomeFlow Premium" b={
+            <S c={colors} t="4. Abbonamento HomeTPM Premium" b={
               '• I piani sono venduti tramite App Store o Google Play.\n' +
               '• Il rinnovo è automatico salvo cancellazione almeno 24h prima della scadenza.\n' +
               '• I rimborsi sono gestiti da Apple/Google secondo le loro policy.\n' +
@@ -50,13 +50,13 @@ export default function TermsScreen() {
               '• Puoi gestire e cancellare l\'abbonamento in qualsiasi momento dalle impostazioni del tuo account App Store / Google Play.'
             } />
             <S c={colors} t="5. Consigli AI — limitazione di responsabilità" b={
-              'I consigli generati dall\'AI sono informativi. HomeFlow non garantisce risultati specifici e non è responsabile di danni derivanti dall\'applicazione dei consigli. Per problemi strutturali, elettrici, idraulici o di gas, rivolgersi a professionisti qualificati.'
+              'I consigli generati dall\'AI sono informativi. HomeTPM non garantisce risultati specifici e non è responsabile di danni derivanti dall\'applicazione dei consigli. Per problemi strutturali, elettrici, idraulici o di gas, rivolgersi a professionisti qualificati.'
             } />
             <S c={colors} t="6. Uso accettabile" b={
               'Non tentare di manomettere, decompilare o abusare del servizio. Non caricare contenuti illegali o di terzi senza permesso.'
             } />
             <S c={colors} t="7. Proprietà intellettuale" b={
-              'Il codice, il design e il brand HomeFlow sono di proprietà del titolare. I contenuti che aggiungi (dati casa, foto) restano tuoi.'
+              'Il codice, il design e il brand HomeTPM sono di proprietà del titolare. I contenuti che aggiungi (dati casa, foto) restano tuoi.'
             } />
             <S c={colors} t="8. Modifica del servizio" b={
               'Possiamo modificare o interrompere feature. Notificheremo cambi rilevanti in-app.'
@@ -65,21 +65,21 @@ export default function TermsScreen() {
               'Legge italiana. Foro competente: Milano (salvo diritti inderogabili del consumatore).'
             } />
             <S c={colors} t="10. Contatti" b={
-              'support@homeflow.app'
+              'support@hometpm.app'
             } />
           </>
         ) : (
           <>
             <S c={colors} t="1. Acceptance" b={
-              'By using HomeFlow you accept these Terms. If you do not accept them, please uninstall the app.'
+              'By using HomeTPM you accept these Terms. If you do not accept them, please uninstall the app.'
             } />
             <S c={colors} t="2. The service" b={
-              'HomeFlow helps you organise home maintenance (tasks, appliances, AI tips). It is not a substitute for qualified technicians for repairs, safety, health or emergencies.'
+              'HomeTPM helps you organise home maintenance (tasks, appliances, AI tips). It is not a substitute for qualified technicians for repairs, safety, health or emergencies.'
             } />
             <S c={colors} t="3. Account" b={
-              'HomeFlow is currently single-user local. Family sharing accounts may be introduced in the future.'
+              'HomeTPM is currently single-user local. Family sharing accounts may be introduced in the future.'
             } />
-            <S c={colors} t="4. HomeFlow Premium subscription" b={
+            <S c={colors} t="4. HomeTPM Premium subscription" b={
               '• Plans are sold via App Store or Google Play.\n' +
               '• Auto-renews unless cancelled at least 24h before expiry.\n' +
               '• Refunds are handled by Apple/Google under their policies.\n' +
@@ -87,13 +87,13 @@ export default function TermsScreen() {
               '• You can manage or cancel the subscription anytime from your App Store / Google Play account settings.'
             } />
             <S c={colors} t="5. AI tips — disclaimer" b={
-              'AI-generated tips are informational. HomeFlow does not guarantee specific outcomes and is not liable for damages arising from applying the tips. For structural, electrical, plumbing or gas issues, consult qualified professionals.'
+              'AI-generated tips are informational. HomeTPM does not guarantee specific outcomes and is not liable for damages arising from applying the tips. For structural, electrical, plumbing or gas issues, consult qualified professionals.'
             } />
             <S c={colors} t="6. Acceptable use" b={
               'Do not tamper with, decompile or abuse the service. Do not upload illegal content or third-party content without permission.'
             } />
             <S c={colors} t="7. Intellectual property" b={
-              'Code, design and the HomeFlow brand belong to the owner. Content you add (home data, photos) stays yours.'
+              'Code, design and the HomeTPM brand belong to the owner. Content you add (home data, photos) stays yours.'
             } />
             <S c={colors} t="8. Service changes" b={
               'We may modify or discontinue features. We will notify material changes in-app.'
@@ -102,7 +102,7 @@ export default function TermsScreen() {
               'Italian law. Courts of Milan (subject to mandatory consumer rights).'
             } />
             <S c={colors} t="10. Contact" b={
-              'support@homeflow.app'
+              'support@hometpm.app'
             } />
           </>
         )}

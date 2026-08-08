@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 // Full-screen overlay played after the last onboarding step. Turns 2 seconds
 // of dead API time into a small moment of magic so the user immediately
-// grasps that HomeFlow is DOING real work for them (rooms + appliances +
+// grasps that HomeTPM is DOING real work for them (rooms + appliances +
 // cadences). Premium redesign — gradient background, floating particles,
 // slide-in step rows, subtle scale pulse on the icon, haptic per step.
 //

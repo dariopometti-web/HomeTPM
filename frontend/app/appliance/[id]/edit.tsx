@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import {
-  HomeFlow,
+  HomeTPM,
   Appliance,
   Room,
   translateRoomName,
@@ -45,7 +45,7 @@ export default function EditAppliance() {
     (async () => {
       if (!id) return;
       try {
-        const [a, r] = await Promise.all([HomeFlow.appliance(id), HomeFlow.rooms()]);
+        const [a, r] = await Promise.all([HomeTPM.appliance(id), HomeTPM.rooms()]);
         setAppliance(a);
         setRooms(r);
         // Seed draft with the raw name from the DB. If it equals the raw category_key
@@ -66,7 +66,7 @@ export default function EditAppliance() {
         // Fetch brand catalog for the appliance's category. If the current
         // brand isn't in the catalog we start in custom mode.
         try {
-          const brands = await HomeFlow.applianceBrands(a.category_key);
+          const brands = await HomeTPM.applianceBrands(a.category_key);
           setBrandOptions(brands);
           if (a.brand && !brands.includes(a.brand)) setBrandCustom(true);
         } catch { setBrandOptions([]); }
@@ -80,7 +80,7 @@ export default function EditAppliance() {
   // user is typing a custom brand — then there's no catalog to look up).
   useEffect(() => {
     if (!appliance || !draft.brand || brandCustom) { setModelOptions([]); return; }
-    HomeFlow.applianceModels(appliance.category_key, draft.brand)
+    HomeTPM.applianceModels(appliance.category_key, draft.brand)
       .then(setModelOptions)
       .catch(() => setModelOptions([]));
   }, [appliance, draft.brand, brandCustom]);
@@ -103,7 +103,7 @@ export default function EditAppliance() {
       // If the user cleared the name, keep the category_key as a stable fallback so
       // display logic can still resolve a nice localised label.
       if (!clean.name) clean.name = appliance.category_key || appliance.name;
-      await HomeFlow.updateAppliance(appliance.id, clean);
+      await HomeTPM.updateAppliance(appliance.id, clean);
       router.back();
     } catch (e) {
       Alert.alert(t('common.retry'), String(e));

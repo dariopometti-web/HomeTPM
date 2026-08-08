@@ -9,7 +9,7 @@ import QRCode from 'react-native-qrcode-svg';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Appliance, Task, Completion, Room, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
+import { HomeTPM, Appliance, Task, Completion, Room, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import { confirm } from '@/src/utils/confirm';
 
@@ -30,10 +30,10 @@ export default function ApplianceDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [a, ts, rs] = await Promise.all([HomeFlow.appliance(id), HomeFlow.tasks({ appliance_id: id }), HomeFlow.rooms()]);
+      const [a, ts, rs] = await Promise.all([HomeTPM.appliance(id), HomeTPM.tasks({ appliance_id: id }), HomeTPM.rooms()]);
       setAppliance(a); setTasks(ts); setRooms(rs);
       // gather all completions of those tasks
-      const results = await Promise.all(ts.map(t => HomeFlow.completions(t.id)));
+      const results = await Promise.all(ts.map(t => HomeTPM.completions(t.id)));
       setCompletions(results.flat().sort((a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime()));
     } catch (e) {
       console.log(e);
@@ -52,7 +52,7 @@ export default function ApplianceDetail() {
     });
     if (!ok) return;
     try {
-      await HomeFlow.deleteAppliance(appliance.id);
+      await HomeTPM.deleteAppliance(appliance.id);
       router.back();
     } catch (e) {
       Alert.alert(t('common.retry'));
@@ -68,7 +68,7 @@ export default function ApplianceDetail() {
     if (!appliance) return;
     setRegenBusy(true);
     try {
-      const res = await HomeFlow.regenerateQr(appliance.id);
+      const res = await HomeTPM.regenerateQr(appliance.id);
       setAppliance({ ...appliance, qr_token: res.qr_token });
     } catch (e) {
       Alert.alert(t('common.retry'));

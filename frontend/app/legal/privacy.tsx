@@ -37,7 +37,7 @@ export default function PrivacyPolicyScreen() {
         {isIT ? (
           <>
             <Section c={colors} title="1. Chi siamo" body={
-              'HomeFlow ("noi") è un\'applicazione di gestione domestica basata sul metodo Total Productive Maintenance. Titolare del trattamento: HomeFlow Team, contatto: privacy@homeflow.app.'
+              'HomeTPM ("noi") è un\'applicazione di gestione domestica basata sul metodo Total Productive Maintenance. Titolare del trattamento: HomeTPM Team, contatto: privacy@hometpm.app.'
             } />
             <Section c={colors} title="2. Dati che raccogliamo" body={
               '• Posizione approssimata (solo per meteo e qualità dell\'aria)\n' +
@@ -73,19 +73,19 @@ export default function PrivacyPolicyScreen() {
               '• Reclamo al Garante Privacy'
             } />
             <Section c={colors} title="8. Minori" body={
-              'HomeFlow è pensato per utenti 13+ (16+ in alcuni Paesi UE). Non raccogliamo consapevolmente dati di minori sotto tale età.'
+              'HomeTPM è pensato per utenti 13+ (16+ in alcuni Paesi UE). Non raccogliamo consapevolmente dati di minori sotto tale età.'
             } />
             <Section c={colors} title="9. Modifiche" body={
               'Ti avviseremo in-app di ogni modifica sostanziale.'
             } />
             <Section c={colors} title="10. Contatti" body={
-              'privacy@homeflow.app'
+              'privacy@hometpm.app'
             } />
           </>
         ) : (
           <>
             <Section c={colors} title="1. Who we are" body={
-              'HomeFlow ("we") is a home management app based on the Total Productive Maintenance method. Data controller: HomeFlow Team, contact: privacy@homeflow.app.'
+              'HomeTPM ("we") is a home management app based on the Total Productive Maintenance method. Data controller: HomeTPM Team, contact: privacy@hometpm.app.'
             } />
             <Section c={colors} title="2. Data we collect" body={
               '• Approximate location (only for weather and air quality)\n' +
@@ -121,13 +121,13 @@ export default function PrivacyPolicyScreen() {
               '• Complaint to your local Data Protection Authority'
             } />
             <Section c={colors} title="8. Minors" body={
-              'HomeFlow is intended for users 13+ (16+ in some EU countries). We do not knowingly collect data from minors below this age.'
+              'HomeTPM is intended for users 13+ (16+ in some EU countries). We do not knowingly collect data from minors below this age.'
             } />
             <Section c={colors} title="9. Changes" body={
               'We will notify you in-app of any material changes.'
             } />
             <Section c={colors} title="10. Contact" body={
-              'privacy@homeflow.app'
+              'privacy@hometpm.app'
             } />
           </>
         )}

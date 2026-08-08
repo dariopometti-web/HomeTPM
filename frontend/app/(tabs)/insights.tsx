@@ -8,7 +8,7 @@ import { BarChart, LineChart } from 'react-native-gifted-charts';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Stats, InsightsTimeseries } from '@/src/api';
+import { HomeTPM, Stats, InsightsTimeseries } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import { useTranslation } from 'react-i18next';
 
@@ -25,7 +25,7 @@ export default function InsightsScreen() {
 
   const load = useCallback(async (p: Period = period) => {
     try {
-      const [s, tt] = await Promise.all([HomeFlow.stats(), HomeFlow.insightsTimeseries(p)]);
+      const [s, tt] = await Promise.all([HomeTPM.stats(), HomeTPM.insightsTimeseries(p)]);
       setStats(s); setTs(tt);
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Consumable } from '@/src/api';
+import { HomeTPM, Consumable } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
 
 // Consumables screen — one flat list of everything the user needs to
@@ -43,7 +43,7 @@ export default function ConsumablesScreen() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const list = await HomeFlow.consumables();
+      const list = await HomeTPM.consumables();
       // Low-stock first, then by name.
       list.sort((a, b) => (Number(b.low_stock) - Number(a.low_stock)) || a.name.localeCompare(b.name));
       setItems(list);
@@ -56,7 +56,7 @@ export default function ConsumablesScreen() {
   const onRefill = async (c: Consumable) => {
     Haptics.selectionAsync();
     try {
-      await HomeFlow.refillConsumable(c.id, 1);
+      await HomeTPM.refillConsumable(c.id, 1);
       load();
     } catch (e: any) {
       Alert.alert(t('common.retry'), String(e?.message || e));
@@ -67,7 +67,7 @@ export default function ConsumablesScreen() {
     if (c.quantity <= 0) return;
     Haptics.selectionAsync();
     try {
-      await HomeFlow.consumeConsumable(c.id, 1);
+      await HomeTPM.consumeConsumable(c.id, 1);
       load();
     } catch (e: any) {
       Alert.alert(t('common.retry'), String(e?.message || e));
@@ -81,7 +81,7 @@ export default function ConsumablesScreen() {
       destructive: true,
     });
     if (!ok) return;
-    try { await HomeFlow.deleteConsumable(c.id); load(); }
+    try { await HomeTPM.deleteConsumable(c.id); load(); }
     catch (e: any) { Alert.alert(t('common.retry'), String(e?.message || e)); }
   };
 
@@ -229,7 +229,7 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
     Haptics.selectionAsync();
     try {
       setBusy(true);
-      await HomeFlow.createConsumable({
+      await HomeTPM.createConsumable({
         name: name.trim(),
         category,
         quantity: parseInt(quantity, 10) || 0,

@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Room, MaintenanceSuggestion, translateRoomName } from '@/src/api';
+import { HomeTPM, Room, MaintenanceSuggestion, translateRoomName } from '@/src/api';
 
 const CATEGORIES: { key: string; icon: string; color: string }[] = [
   { key: 'ac', icon: 'snow-outline', color: '#5AC8FA' },
@@ -60,7 +60,7 @@ export default function NewAppliance() {
   const [createdApplianceId, setCreatedApplianceId] = useState<string | null>(null);
   const [suggestBusy, setSuggestBusy] = useState(false);
 
-  useEffect(() => { HomeFlow.rooms().then(setRooms).catch(() => {}); }, []);
+  useEffect(() => { HomeTPM.rooms().then(setRooms).catch(() => {}); }, []);
 
   // Brand / model smart-input catalog (June 2026 — Fase 3)
   const [brandOptions, setBrandOptions] = useState<string[]>([]);
@@ -69,12 +69,12 @@ export default function NewAppliance() {
 
   useEffect(() => {
     setBrand(''); setModel(''); setBrandCustom(false); setModelOptions([]);
-    HomeFlow.applianceBrands(categoryKey).then(setBrandOptions).catch(() => setBrandOptions([]));
+    HomeTPM.applianceBrands(categoryKey).then(setBrandOptions).catch(() => setBrandOptions([]));
   }, [categoryKey]);
 
   useEffect(() => {
     if (!brand || brandCustom) { setModelOptions([]); return; }
-    HomeFlow.applianceModels(categoryKey, brand).then(setModelOptions).catch(() => setModelOptions([]));
+    HomeTPM.applianceModels(categoryKey, brand).then(setModelOptions).catch(() => setModelOptions([]));
   }, [brand, categoryKey, brandCustom]);
 
   const pickPhoto = async () => {
@@ -137,11 +137,11 @@ export default function NewAppliance() {
         invoice_filename: invoiceFilename,
         notes: notes || null,
       };
-      const created = await HomeFlow.createAppliance(payload);
+      const created = await HomeTPM.createAppliance(payload);
       setCreatedApplianceId(created.id);
 
       // Fetch suggestions for this category
-      const s = await HomeFlow.maintenanceSuggestions(categoryKey);
+      const s = await HomeTPM.maintenanceSuggestions(categoryKey);
       if (s.suggestions.length > 0) {
         setSuggestList(s.suggestions);
         setSuggestSelected(new Set(s.suggestions.map((_, i) => i))); // preselect all
@@ -162,7 +162,7 @@ export default function NewAppliance() {
     try {
       const indices = Array.from(suggestSelected);
       if (indices.length > 0) {
-        const result = await HomeFlow.applySuggestions(createdApplianceId, indices);
+        const result = await HomeTPM.applySuggestions(createdApplianceId, indices);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (Platform.OS !== 'web') Alert.alert(t('appliance.suggest_added', { count: result.count }));
       }

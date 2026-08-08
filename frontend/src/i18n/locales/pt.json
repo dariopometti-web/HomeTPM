@@ -219,9 +219,9 @@
     "pick_camera": "Tirar foto",
     "pick_library": "Escolher da biblioteca",
     "camera_denied_title": "Câmara indisponível",
-    "camera_denied_body": "O HomeFlow precisa de acesso à câmara. Ative-o nas definições do sistema.",
+    "camera_denied_body": "O HomeTPM precisa de acesso à câmara. Ative-o nas definições do sistema.",
     "library_denied_title": "Fotos indisponíveis",
-    "library_denied_body": "O HomeFlow precisa de acesso às suas fotos. Ative-o nas definições do sistema.",
+    "library_denied_body": "O HomeTPM precisa de acesso às suas fotos. Ative-o nas definições do sistema.",
     "open_settings": "Abrir definições"
   },
   "notifications": {

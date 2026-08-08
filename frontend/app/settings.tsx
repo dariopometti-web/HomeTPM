@@ -24,7 +24,7 @@ const NATIVE_LANG_NAMES: Record<SupportedLang, string> = {
 function nativeLangName(l: SupportedLang): string {
   return NATIVE_LANG_NAMES[l] || l;
 }
-import { HomeFlow, HouseProfile, DailyPace, RobotType, Preferences, normalizeHouseProfile } from '@/src/api';
+import { HomeTPM, HouseProfile, DailyPace, RobotType, Preferences, normalizeHouseProfile } from '@/src/api';
 import { useSubscription } from '@/src/subscription-context';
 import { storage } from '@/src/utils/storage';
 import { confirm } from '@/src/utils/confirm';
@@ -32,7 +32,7 @@ import {
   areNotificationsEnabled,
   setNotificationsEnabled,
   ensurePermissions,
-  cancelAllHomeFlowNotifications,
+  cancelAllHomeTPMNotifications,
   syncSchedule,
 } from '@/src/notifications';
 
@@ -66,7 +66,7 @@ export default function SettingsScreen() {
     const timer = setTimeout(async () => {
       setLocSearching(true);
       try {
-        const results = await HomeFlow.weatherSearch(q, i18n.language);
+        const results = await HomeTPM.weatherSearch(q, i18n.language);
         if (!cancelled) setLocResults(results);
       } catch { if (!cancelled) setLocResults([]); }
       finally { if (!cancelled) setLocSearching(false); }
@@ -79,7 +79,7 @@ export default function SettingsScreen() {
     const label = [r.name, r.admin1, r.country].filter(Boolean).join(', ');
     const location = { lat: r.lat, lon: r.lon, label, country_code: r.country_code };
     try {
-      const updated = await HomeFlow.updatePreferences({ location });
+      const updated = await HomeTPM.updatePreferences({ location });
       setPrefs(updated);
       setLocOpen(false); setLocQuery(''); setLocResults([]);
     } catch { Alert.alert(t('common.retry')); }
@@ -91,7 +91,7 @@ export default function SettingsScreen() {
       setNotifOn(await areNotificationsEnabled());
       const perm = await ensurePermissions(false);
       setNotifPermGranted(perm.granted);
-      try { setPrefs(await HomeFlow.preferences()); } catch {}
+      try { setPrefs(await HomeTPM.preferences()); } catch {}
     })();
   }, []);
 
@@ -100,7 +100,7 @@ export default function SettingsScreen() {
     Haptics.selectionAsync();
     setBusyProfile(true);
     try {
-      const res = await HomeFlow.rescaleRecurrence(p);
+      const res = await HomeTPM.rescaleRecurrence(p);
       setPrefs({ ...prefs, house_profile: p });
       if (res.changed > 0) {
         // Small toast-like feedback (Alert is fine here — user is on a settings page).
@@ -115,7 +115,7 @@ export default function SettingsScreen() {
     if (!prefs || prefs.daily_pace === p) return;
     Haptics.selectionAsync();
     try {
-      const updated = await HomeFlow.updatePreferences({ daily_pace: p });
+      const updated = await HomeTPM.updatePreferences({ daily_pace: p });
       setPrefs(updated);
     } catch { Alert.alert(t('common.retry')); }
   };
@@ -124,7 +124,7 @@ export default function SettingsScreen() {
     if (!prefs || prefs.robot_type === r) return;
     Haptics.selectionAsync();
     try {
-      const updated = await HomeFlow.updatePreferences({ robot_type: r });
+      const updated = await HomeTPM.updatePreferences({ robot_type: r });
       setPrefs(updated);
     } catch { Alert.alert(t('common.retry')); }
   };
@@ -138,7 +138,7 @@ export default function SettingsScreen() {
     });
     if (!ok) return;
     try { await storage.setItem('homeflow.onboarding.completed.v1', ''); } catch {}
-    try { await HomeFlow.updatePreferences({ onboarding_completed: false }); } catch {}
+    try { await HomeTPM.updatePreferences({ onboarding_completed: false }); } catch {}
     router.replace('/onboarding');
   };
 
@@ -149,9 +149,9 @@ export default function SettingsScreen() {
     try {
       setExporting(true);
       Haptics.selectionAsync();
-      const data = await HomeFlow.userExport();
+      const data = await HomeTPM.userExport();
       const json = JSON.stringify(data, null, 2);
-      const filename = `HomeFlow-Export-${new Date().toISOString().slice(0, 10)}.json`;
+      const filename = `HomeTPM-Export-${new Date().toISOString().slice(0, 10)}.json`;
       if (typeof (globalThis as any).document !== 'undefined') {
         // Web fallback — browser download.
         const blob = new (globalThis as any).Blob([json], { type: 'application/json' });
@@ -189,7 +189,7 @@ export default function SettingsScreen() {
     if (!ok) return;
     try {
       setDeleting(true);
-      await HomeFlow.userDeleteAccount();
+      await HomeTPM.userDeleteAccount();
       try { await storage.setItem('homeflow.onboarding.completed.v1', ''); } catch {}
       Alert.alert(t('settings.delete_account'), t('settings.delete_account_done'));
       router.replace('/onboarding');
@@ -218,7 +218,7 @@ export default function SettingsScreen() {
         text: t('common.confirm'), style: 'destructive', onPress: async () => {
           setBusyReset(true);
           try {
-            await HomeFlow.resetDemo();
+            await HomeTPM.resetDemo();
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             Alert.alert(t('settings.reset_success'));
           } catch (e) {
@@ -249,12 +249,12 @@ export default function SettingsScreen() {
         await setNotificationsEnabled(true);
         setNotifOn(true);
         try {
-          const all = await HomeFlow.tasks();
+          const all = await HomeTPM.tasks();
           await syncSchedule(all);
         } catch {}
       } else {
         await setNotificationsEnabled(false);
-        await cancelAllHomeFlowNotifications();
+        await cancelAllHomeTPMNotifications();
         setNotifOn(false);
       }
     } finally { setNotifBusy(false); }
@@ -560,7 +560,7 @@ export default function SettingsScreen() {
           <Text style={{ color: colors.onSurfaceTertiary }}>{Constants.expoConfig?.version ?? '1.0.0'}</Text>
         </View>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, textAlign: 'center', marginTop: spacing.lg }}>
-          HomeFlow · {i18n.language.toUpperCase()}
+          HomeTPM · {i18n.language.toUpperCase()}
         </Text>
       </ScrollView>
 

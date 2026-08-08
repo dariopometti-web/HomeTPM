@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Dashboard, Room, translateRoomName } from '@/src/api';
+import { HomeTPM, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
 import HeroSlideshow from '@/src/components/HeroSlideshow';
@@ -38,11 +38,11 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [d, r] = await Promise.all([HomeFlow.dashboard(), HomeFlow.rooms()]);
+      const [d, r] = await Promise.all([HomeTPM.dashboard(), HomeTPM.rooms()]);
       setData(d);
       setRooms(r);
       // Best-effort — fetch preferences so we can label the Weather card.
-      try { const p = await HomeFlow.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
+      try { const p = await HomeTPM.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
       // Fire-and-forget notification sync (never blocks UI). Debounced to once/5 min.
       (async () => {
         try {
@@ -50,7 +50,7 @@ export default function HomeScreen() {
           if (now - lastNotifSyncRef.current < 5 * 60_000) return;
           if (!(await areNotificationsEnabled())) return;
           await ensurePermissions(true);
-          const all = await HomeFlow.tasks();
+          const all = await HomeTPM.tasks();
           await syncSchedule(all);
           lastNotifSyncRef.current = now;
         } catch (e) {
@@ -137,7 +137,7 @@ export default function HomeScreen() {
           <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
         </View>
 
-        {/* Weather + AI Advice — HomeFlow AI Assistant surfaces here */}
+        {/* Weather + AI Advice — HomeTPM AI Assistant surfaces here */}
         <View style={{ marginTop: spacing.lg, paddingHorizontal: spacing.xl }}>
           <WeatherAdviceBlock locationLabel={locationLabel} />
         </View>

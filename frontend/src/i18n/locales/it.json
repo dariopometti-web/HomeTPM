@@ -6,6 +6,19 @@
     "terms_h": "Termini di servizio",
     "updated": "Ultimo aggiornamento: {{d}}"
   },
+  "welcome": {
+    "skip": "Salta",
+    "next_cta": "Avanti",
+    "start_cta": "Iniziamo!",
+    "slide1_title": "Benvenuto in HomeTPM",
+    "slide1_body": "L'AI Home Assistant che si prende cura della tua casa, come tu ti prendi cura delle persone che ami.",
+    "slide2_title": "Total Property Maintenance",
+    "slide2_body": "TPM è il metodo che l'industria (da Toyota in poi) usa da 50 anni per tenere gli impianti sempre efficienti: piccole azioni preventive, invece di rincorrere le rotture.",
+    "slide3_title": "Portato dentro la tua casa",
+    "slide3_body": "HomeTPM applica lo stesso metodo alla tua casa: task su misura, consigli AI contestuali, meteo, elettrodomestici e Home Health Score sempre a portata di mano.",
+    "slide4_title": "Iniziamo insieme",
+    "slide4_body": "In 2 minuti ti chiedo qualche informazione e creo un piano personalizzato per la tua casa. Pronto?"
+  },
   "consumables": {
     "title": "Ricariche",
     "new_title": "Nuova ricarica",
@@ -37,7 +50,7 @@
     }
   },
   "plan": {
-    "title": "Sto creando la tua HomeFlow",
+    "title": "Sto creando la tua HomeTPM",
     "subtitle": "Un momento, sto ottimizzando tutto per te",
     "step_reading": "Leggo il tuo profilo casa",
     "step_rooms": "Preparo le stanze",
@@ -96,7 +109,7 @@
   },
   "advice": {
     "title": "Consigli di oggi",
-    "subtitle": "Personalizzati da HomeFlow AI",
+    "subtitle": "Personalizzati da HomeTPM AI",
     "chat_cta": "Chat",
     "generating": "L'AI sta pensando ai consigli di oggi…",
     "empty": "Nessun consiglio disponibile al momento.",
@@ -140,14 +153,14 @@
     "budget_body": "Il credito Emergent è esaurito. Ricaricalo dalle impostazioni per continuare a usare l'assistente.",
     "error": "Non sono riuscito a rispondere. Riprova tra poco.",
     "paywall_title": "Sblocca l'Assistente AI",
-    "paywall_body": "L'AI Assistant è la funzionalità principale di HomeFlow Premium. Attivalo per ricevere consigli intelligenti su misura per la tua casa.",
+    "paywall_body": "L'AI Assistant è la funzionalità principale di HomeTPM Premium. Attivalo per ricevere consigli intelligenti su misura per la tua casa.",
     "unlock_cta": "Scopri Premium"
   },
   "premium": {
-    "section_title": "HomeFlow Premium",
+    "section_title": "HomeTPM Premium",
     "manage": "Gestisci abbonamento", "manage_sub": "Il tuo Premium è attivo",
     "upgrade_cta": "Passa a Premium", "upgrade_sub": "Sblocca l'AI Assistant e i consigli intelligenti",
-    "hero_title": "HomeFlow Premium",
+    "hero_title": "HomeTPM Premium",
     "hero_sub": "Il tuo consulente domestico intelligente, sempre al tuo fianco.",
     "active_badge": "Premium attivo",
     "features_title": "Cosa ottieni",
@@ -325,7 +338,7 @@
     "privacy_policy": "Informativa privacy",
     "privacy_policy_sub": "Come trattiamo i tuoi dati",
     "terms": "Termini di servizio",
-    "terms_sub": "Condizioni d'uso di HomeFlow",
+    "terms_sub": "Condizioni d'uso di HomeTPM",
     "export_data": "Esporta i miei dati",
     "export_data_sub": "Scarica un file JSON con tutti i tuoi dati",
     "export_ok": "File salvato: {{path}}",
@@ -351,7 +364,7 @@
     "time_budget": "Tempo giornaliero",
     "time_budget_hint": "Quanto tempo vuoi dedicare ogni giorno alla tua casa.",
     "daily_pace": "Ritmo giornaliero",
-    "daily_pace_hint": "Il ritmo con cui HomeFlow distribuisce le attività nella settimana.",
+    "daily_pace_hint": "Il ritmo con cui HomeTPM distribuisce le attività nella settimana.",
     "robot_title": "Robot pulizia",
     "robot_hint": "Configura il tuo robot per abilitare la modalità automatica sulle attività compatibili.",
     "location_title": "Posizione",
@@ -671,9 +684,9 @@
     "pick_camera": "Scatta foto",
     "pick_library": "Scegli dalla libreria",
     "camera_denied_title": "Fotocamera non disponibile",
-    "camera_denied_body": "HomeFlow ha bisogno dell'accesso alla fotocamera. Abilitalo nelle impostazioni.",
+    "camera_denied_body": "HomeTPM ha bisogno dell'accesso alla fotocamera. Abilitalo nelle impostazioni.",
     "library_denied_title": "Foto non disponibili",
-    "library_denied_body": "HomeFlow ha bisogno dell'accesso alle foto. Abilitalo nelle impostazioni.",
+    "library_denied_body": "HomeTPM ha bisogno dell'accesso alle foto. Abilitalo nelle impostazioni.",
     "open_settings": "Apri Impostazioni"
   },
   "notifications": {
@@ -690,7 +703,7 @@
     "generate": "Crea il mio piano",
     "step_indicator": "Passo {{n}} di {{total}}",
     "welcome": {
-      "eyebrow": "Benvenuto in HomeFlow",
+      "eyebrow": "Benvenuto in HomeTPM",
       "title": "La tua casa,\nche si prende cura di sé.",
       "body": "In meno di due minuti creiamo un piano personalizzato di pulizie e manutenzioni cucito sulla TUA casa, non una checklist generica.",
       "cta": "Iniziamo"
@@ -725,7 +738,7 @@
     },
     "pace": {
       "title": "Che ritmo vuoi tenere?",
-      "body": "HomeFlow distribuirà le attività nella settimana in base al tuo ritmo. Nessun minuto da rispettare — è solo un'indicazione.",
+      "body": "HomeTPM distribuirà le attività nella settimana in base al tuo ritmo. Nessun minuto da rispettare — è solo un'indicazione.",
       "minimum": { "title": "🌱 Minimo", "desc": "Solo le priorità, senza pressione." },
       "light": { "title": "🌿 Leggero", "desc": "Un po' ogni giorno, con calma." },
       "steady": { "title": "⚡ Costante", "desc": "Ritmo regolare, senza cedimenti." },
@@ -745,7 +758,7 @@
     },
     "time": {
       "title": "Quanto tempo al giorno?",
-      "body": "HomeFlow distribuirà i task nella settimana, così non avrai mai un sabato ingestibile.",
+      "body": "HomeTPM distribuirà i task nella settimana, così non avrai mai un sabato ingestibile.",
       "option_short": "10–15 min",
       "option_medium": "20–30 min",
       "option_long": "45–60 min",

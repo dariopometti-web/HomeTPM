@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Task, Room, translateRoomName } from '@/src/api';
+import { HomeTPM, Task, Room, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import { useTranslation } from 'react-i18next';
 
@@ -27,7 +27,7 @@ export default function TasksScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [t, r] = await Promise.all([HomeFlow.tasks(), HomeFlow.rooms()]);
+      const [t, r] = await Promise.all([HomeTPM.tasks(), HomeTPM.rooms()]);
       setTasks(t);
       setRooms(r);
     } catch (e) { console.log(e); }

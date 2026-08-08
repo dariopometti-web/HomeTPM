@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation, accentForRoom } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
+import { HomeTPM, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
 
 type Segment = 'rooms' | 'appliances';
@@ -71,7 +71,7 @@ export default function MyHomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [r, ts, a] = await Promise.all([HomeFlow.rooms(), HomeFlow.tasks(), HomeFlow.appliances()]);
+      const [r, ts, a] = await Promise.all([HomeTPM.rooms(), HomeTPM.tasks(), HomeTPM.appliances()]);
       setRooms(r); setTasks(ts); setAppliances(a);
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }
@@ -127,9 +127,9 @@ export default function MyHomeScreen() {
         const key = modalKey && modalKey !== 'custom' ? modalKey : undefined;
         const icon = opt ? String(opt.icon) : 'home-outline';
         const color = opt ? opt.color : '#248A59';
-        await HomeFlow.createRoom({ name, icon, color, key });
+        await HomeTPM.createRoom({ name, icon, color, key });
       } else if (modalRoomId) {
-        await HomeFlow.updateRoom(modalRoomId, { name });
+        await HomeTPM.updateRoom(modalRoomId, { name });
       }
       setModalOpen(false);
       await load();
@@ -147,7 +147,7 @@ export default function MyHomeScreen() {
     });
     if (!ok) return;
     try {
-      await HomeFlow.deleteRoom(r.id);
+      await HomeTPM.deleteRoom(r.id);
       await load();
     } catch (e) { Alert.alert(t('common.retry')); }
   };

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { Redirect } from 'expo-router';
 
-import { HomeFlow } from '@/src/api';
+import { HomeTPM } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 import { useTheme } from '@/src/theme-context';
 
@@ -29,7 +29,7 @@ export default function Index() {
       // Otherwise, defer to the backend so a fresh install after a demo reset also
       // re-shows the wizard.
       try {
-        const prefs = await HomeFlow.preferences();
+        const prefs = await HomeTPM.preferences();
         if (cancelled) return;
         if (prefs?.onboarding_completed) {
           try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}

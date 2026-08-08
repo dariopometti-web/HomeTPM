@@ -1,6 +1,6 @@
 import { useColorScheme } from 'react-native';
 
-// HomeFlow design tokens — "warm minimal" premium palette.
+// HomeTPM design tokens — "warm minimal" premium palette.
 // Inspired by Apple Home, Notion and Home Assistant: warm off-white surface,
 // pure white cards floated with a very soft shadow, sage-green brand, and
 // per-category accent colours so glanceable content stays glanceable.

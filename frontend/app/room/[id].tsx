@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Room, Task, RoomPreset, translateRoomName, translateTaskName } from '@/src/api';
+import { HomeTPM, Room, Task, RoomPreset, translateRoomName, translateTaskName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import { useTranslation } from 'react-i18next';
 
@@ -52,7 +52,7 @@ export default function RoomDetail() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [rooms, ts] = await Promise.all([HomeFlow.rooms(), HomeFlow.tasks({ room_id: id })]);
+    const [rooms, ts] = await Promise.all([HomeTPM.rooms(), HomeTPM.tasks({ room_id: id })]);
     const r = rooms.find(x => x.id === id) ?? null;
     setRoom(r);
     setTasks(ts);
@@ -60,7 +60,7 @@ export default function RoomDetail() {
     // presets already added (matched by preset `key` on the task).
     if (r?.key) {
       try {
-        const presets = await HomeFlow.roomPresets(r.key);
+        const presets = await HomeTPM.roomPresets(r.key);
         const existingKeys = new Set(ts.map(tk => tk.key).filter(Boolean));
         setSuggested(presets.filter(p => !existingKeys.has(p.key)));
       } catch { setSuggested([]); }
@@ -83,7 +83,7 @@ export default function RoomDetail() {
     if (!room || !editName.trim()) return;
     setSavingEdit(true);
     try {
-      await HomeFlow.updateRoom(room.id, { name: editName.trim(), icon: editIcon, color: editColor });
+      await HomeTPM.updateRoom(room.id, { name: editName.trim(), icon: editIcon, color: editColor });
       setEditOpen(false);
       await load();
     } catch {
@@ -95,7 +95,7 @@ export default function RoomDetail() {
     if (!room) return;
     Haptics.selectionAsync();
     try {
-      await HomeFlow.addPresetToRoom(room.id, preset.key);
+      await HomeTPM.addPresetToRoom(room.id, preset.key);
       await load();
     } catch { Alert.alert(t('common.retry')); }
   };

@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeFlow, Task, Appliance, Completion, Preferences, RobotType, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
+import { HomeTPM, Task, Appliance, Completion, Preferences, RobotType, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
 import { cancelForTask, scheduleForTask } from '@/src/notifications';
 import { pickCompletionPhoto } from '@/src/utils/photo';
 import { confirm } from '@/src/utils/confirm';
@@ -40,10 +40,10 @@ export default function TaskDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     const [t, c, apps, prefs] = await Promise.all([
-      HomeFlow.task(id),
-      HomeFlow.completions(id),
-      HomeFlow.appliances(),
-      HomeFlow.preferences().catch(() => null),
+      HomeTPM.task(id),
+      HomeTPM.completions(id),
+      HomeTPM.appliances(),
+      HomeTPM.preferences().catch(() => null),
     ]);
     setTask(t); setCompletions(c);
     setRobots(apps.filter(a => a.category_key === 'robot_vacuum'));
@@ -113,7 +113,7 @@ export default function TaskDetail() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     try {
       const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
-      await HomeFlow.complete({
+      await HomeTPM.complete({
         task_id: task.id,
         time_spent_min: minutes,
         notes: notes || undefined,
@@ -123,7 +123,7 @@ export default function TaskDetail() {
       });
       // Reschedule notifications on the new next_due — best effort.
       try {
-        const fresh = await HomeFlow.task(task.id);
+        const fresh = await HomeTPM.task(task.id);
         await scheduleForTask(fresh);
       } catch {}
       router.back();
@@ -147,7 +147,7 @@ export default function TaskDetail() {
     setTipsLoading(true);
     setTipsError(null);
     try {
-      const data = await HomeFlow.aiTips({ task_id: task.id });
+      const data = await HomeTPM.aiTips({ task_id: task.id });
       setTips(data);
     } catch (e: any) {
       const detail = String(e?.response?.data?.detail || '').toLowerCase();
@@ -173,7 +173,7 @@ export default function TaskDetail() {
     if (!ok) return;
     try { await cancelForTask(task.id); } catch {}
     try {
-      await HomeFlow.deleteTask(task.id);
+      await HomeTPM.deleteTask(task.id);
       router.back();
     } catch (e) {
       Alert.alert(t('common.retry'));

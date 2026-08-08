@@ -27,7 +27,7 @@ EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
 # in the container env so the toggle becomes a 403.
 HOMEFLOW_ENV = os.environ.get('HOMEFLOW_ENV', 'development').lower()
 
-app = FastAPI(title="HomeFlow API")
+app = FastAPI(title="HomeTPM API")
 api_router = APIRouter(prefix="/api")
 
 
@@ -913,7 +913,7 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
 # ---------- Endpoints ----------
 @api_router.get("/")
 async def root():
-    return {"message": "HomeFlow API"}
+    return {"message": "HomeTPM API"}
 
 
 # Rooms
@@ -1800,11 +1800,11 @@ USER_COLLECTIONS = [
 
 @api_router.get("/user/export")
 async def user_export_data():
-    """Return a JSON snapshot of everything HomeFlow stores about this device.
+    """Return a JSON snapshot of everything HomeTPM stores about this device.
     Streamed to the client which triggers a native `Share` / file save."""
     out: Dict[str, Any] = {
         "exported_at": iso(now_utc()),
-        "app": "HomeFlow",
+        "app": "HomeTPM",
         "notice": "This is a full export of the data associated with this device.",
     }
     for coll in USER_COLLECTIONS:
@@ -2187,7 +2187,7 @@ async def ai_tips(payload: AiTipsRequest):
     lang_name = LANG_NAMES.get((payload.language or "en").lower(), "English")
 
     system = (
-        f"You are HomeFlow, an expert home maintenance assistant. Reply in {lang_name}. "
+        f"You are HomeTPM, an expert home maintenance assistant. Reply in {lang_name}. "
         "Give concise, practical, professional advice. "
         "Return JSON with keys: detergent, equipment, estimated_time, tips (array of short strings), mistakes (array of short strings). "
         "Keep each string under 100 characters. Do not include markdown fences."
@@ -2495,14 +2495,14 @@ async def insights_timeseries(period: str = "30d"):
 
 
 # =====================================================================
-# Block 8 — HomeFlow AI Assistant (June 2026)
+# Block 8 — HomeTPM AI Assistant (June 2026)
 #
 # Adds a real-time weather layer (Open-Meteo) + a Claude-powered advisor
 # that ties together weather, tasks, appliances and preferences to give
 # the user proactive daily tips and a full ChatGPT-style chat.
 # =====================================================================
 
-# --------- Subscription (HomeFlow Premium) — Block 9 (August 2026) ---------
+# --------- Subscription (HomeTPM Premium) — Block 9 (August 2026) ---------
 #
 # Multi-tier subscription architecture backed by RevenueCat.
 #
@@ -2534,17 +2534,17 @@ TIER_HIERARCHY: Dict[str, int] = {
     "business": 3,   # future — team/property manager
 }
 
-# RevenueCat entitlement identifier → HomeFlow tier.
+# RevenueCat entitlement identifier → HomeTPM tier.
 # The dashboard uses "HomeFlow Pro" (created during initial setup and can't be
 # renamed once products are attached). We also accept the lowercase alias
 # "premium" so future RC projects that follow the standard naming still work
 # without a code change. Adding new tiers = 1-line addition here.
 ENTITLEMENT_TO_TIER: Dict[str, str] = {
-    "HomeFlow Pro": "premium",   # ← current dashboard identifier
+    "HomeFlow Pro": "premium",   # ← current dashboard identifier (can't rename on RC)
     "premium": "premium",         # alias for future standardisation
-    # "HomeFlow Family":  "family",
-    # "HomeFlow Business":"business",
-    # "HomeFlow Lifetime":"lifetime",
+    # "HomeTPM Family":  "family",
+    # "HomeTPM Business":"business",
+    # "HomeTPM Lifetime":"lifetime",
 }
 
 # Feature access matrix. Every gated feature lists the MINIMUM tier that
@@ -2565,7 +2565,7 @@ def _tier_rank(t: Optional[str]) -> int:
 
 def _entitlements_to_tier(entitlement_ids: List[str]) -> str:
     """Given a list of active RC entitlement identifiers, return the highest
-    HomeFlow tier they map to. Falls back to 'free' when nothing matches."""
+    HomeTPM tier they map to. Falls back to 'free' when nothing matches."""
     best = "free"
     for e in entitlement_ids or []:
         mapped = ENTITLEMENT_TO_TIER.get(e.strip())
@@ -3163,7 +3163,7 @@ async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
     lang_name = LANG_NAMES.get(language, "English")
 
     system = (
-        f"You are HomeFlow Vision — a home-appliance identification AI. "
+        f"You are HomeTPM Vision — a home-appliance identification AI. "
         f"You look at a photo of a home appliance and return STRICT JSON. Reply in {lang_name} "
         f"for human-readable text fields. Never invent data — when uncertain, mark low confidence.\n\n"
         f"Return exactly this schema (no prose around it):\n"
@@ -3242,7 +3242,7 @@ async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...)):
     lang_name = LANG_NAMES.get(language, "English")
 
     system = (
-        f"You are HomeFlow Vision — appliance identifier via barcode. Reply in {lang_name}. "
+        f"You are HomeTPM Vision — appliance identifier via barcode. Reply in {lang_name}. "
         f"Given a barcode value + symbology, guess the product. Return STRICT JSON, no prose:\n"
         f'{{"detected": bool, "category": "one of: {APPLIANCE_CATEGORIES_HINT}", '
         f'"brand": "...", "model": "...", "name_suggestion": "...", "confidence": 0.0-1.0, '
@@ -3329,7 +3329,7 @@ async def _get_or_generate_advice(*, language: str, force_refresh: bool) -> Dict
 
     lang_name = LANG_NAMES.get((language or "en").lower(), "English")
     system = (
-        f"You are HomeFlow AI, a proactive home-management advisor. Reply in {lang_name}. "
+        f"You are HomeTPM AI, a proactive home-management advisor. Reply in {lang_name}. "
         "Never claim to control devices — you only advise. Ground every tip in the data provided. "
         "Return a STRICT JSON array with exactly 3 items and no prose around it. Each item has: "
         "{title (<=60 chars), body (<=180 chars), category (weather|maintenance|energy|health|safety), "
@@ -3501,7 +3501,7 @@ async def ai_chat(payload: AiChatMessage):
 
     lang_name = LANG_NAMES.get((payload.language or "en").lower(), "English")
     system = (
-        f"You are HomeFlow AI, a warm and practical home-management assistant. Reply in {lang_name}. "
+        f"You are HomeTPM AI, a warm and practical home-management assistant. Reply in {lang_name}. "
         "You are a CONSULTANT — never claim you can control devices, run automations or push commands. "
         "You always ground your answers in the home data below. Prefer short, structured answers with "
         "bullet points when useful. If the user's question needs data you don't have, ask a clarifying "

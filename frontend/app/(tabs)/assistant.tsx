@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
-import { HomeFlow, AiChatMsg } from '@/src/api';
+import { HomeTPM, AiChatMsg } from '@/src/api';
 
 // ChatGPT-style AI Assistant page. Conversation is persisted server-side
 // (session_id) so switching tabs or reloading the app resumes seamlessly.
@@ -27,7 +27,7 @@ export default function AssistantScreen() {
   const bootstrap = useCallback(async () => {
     setLoading(true);
     try {
-      const h = await HomeFlow.aiChatHistory();
+      const h = await HomeTPM.aiChatHistory();
       setSessionId(h.session_id);
       setMessages(h.messages);
     } catch { /* ignore */ }
@@ -53,7 +53,7 @@ export default function AssistantScreen() {
     setInput('');
     setSending(true);
     try {
-      const resp = await HomeFlow.aiChat(msg, sessionId ?? undefined, i18n.language);
+      const resp = await HomeTPM.aiChat(msg, sessionId ?? undefined, i18n.language);
       if (!sessionId) setSessionId(resp.session_id);
       setMessages(prev => [...prev, {
         id: `ai-${Date.now()}`,
@@ -78,7 +78,7 @@ export default function AssistantScreen() {
   const newSession = async () => {
     Haptics.selectionAsync();
     try {
-      const r = await HomeFlow.aiChatNewSession();
+      const r = await HomeTPM.aiChatNewSession();
       setSessionId(r.session_id);
       setMessages([]);
     } catch { /* ignore */ }
