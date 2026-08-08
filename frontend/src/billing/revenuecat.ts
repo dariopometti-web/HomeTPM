@@ -111,14 +111,32 @@ export async function configureRevenueCat(): Promise<boolean> {
     return false;
   }
 
-  const mod = await import('react-native-purchases');
-  _sdk = mod.default;
-  _sdkTypes = mod;
-  const appUserID = await getDeviceAppUserId();
+  // Dynamic import must be inside try/catch: on release iOS builds with the
+  // New Architecture enabled, a broken native binding would otherwise throw
+  // synchronously and take down the app on startup (this was the observed
+  // TestFlight crash in build 103).
+  try {
+    const mod = await import('react-native-purchases');
+    _sdk = mod.default;
+    _sdkTypes = mod;
+  } catch (e) {
+    console.warn('[revenuecat] failed to load native module:', e);
+    return false;
+  }
+
+  let appUserID: string;
+  try {
+    appUserID = await getDeviceAppUserId();
+  } catch (e) {
+    console.warn('[revenuecat] failed to resolve app user id:', e);
+    _sdk = null;
+    return false;
+  }
 
   try {
-    _sdk.setLogLevel(__DEV__ ? mod.LOG_LEVEL.DEBUG : mod.LOG_LEVEL.ERROR);
-    _sdk.configure({ apiKey, appUserID });
+    const modAny = _sdkTypes as any;
+    _sdk!.setLogLevel(__DEV__ ? modAny.LOG_LEVEL.DEBUG : modAny.LOG_LEVEL.ERROR);
+    _sdk!.configure({ apiKey, appUserID });
     _configured = true;
     return true;
   } catch (e) {
