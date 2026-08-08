@@ -21,8 +21,9 @@ import Constants from 'expo-constants';
 
 // The entitlement identifier configured on the RevenueCat dashboard.
 // NB: the RC dashboard doesn't allow renaming an entitlement once products
-// are attached — we keep the original "HomeTPM Pro" identifier here and
-// map it to the tier "premium" server-side (see backend ENTITLEMENT_TO_TIER).
+// are attached — we keep the original "HomeFlow Pro" identifier here (legacy
+// from before the HomeTPM rebrand) and map it to the tier "premium"
+// server-side (see backend ENTITLEMENT_TO_TIER).
 export const ENTITLEMENT_PREMIUM = 'HomeFlow Pro';
 
 // Product/package identifiers, kept as constants so store setup can be
