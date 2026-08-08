@@ -83,8 +83,9 @@ export function nativePurchasesSupported(): boolean {
 function resolveApiKey(): string | null {
   const isDev = __DEV__;
   // In development we prefer the RevenueCat Test Store key which works
-  // BEFORE store products are approved. In prod we must pick the platform
-  // key (appl_ / goog_).
+  // BEFORE store products are approved. In prod we MUST pick the platform
+  // key (appl_ / goog_) — never the test key, otherwise RevenueCat itself
+  // aborts the app on launch to protect test purchases.
   const testKey = process.env.EXPO_PUBLIC_RC_TEST_KEY;
   const iosKey = process.env.EXPO_PUBLIC_RC_IOS_KEY;
   const androidKey = process.env.EXPO_PUBLIC_RC_ANDROID_KEY;
@@ -92,9 +93,14 @@ function resolveApiKey(): string | null {
   if (isDev && testKey) return testKey;
   if (Platform.OS === 'ios' && iosKey) return iosKey;
   if (Platform.OS === 'android' && androidKey) return androidKey;
-  // Last-resort fallback so dev builds still initialise even if the CI
-  // secret injection didn't happen yet.
-  return testKey || null;
+
+  // In DEV we accept the test key as last-resort fallback so preview/Expo Go
+  // still exercises the paywall. In RELEASE we return null instead: without
+  // a valid production key, RC init is skipped and the app opens normally
+  // in "free tier only" mode (rather than being killed by the SDK's
+  // test-key-in-release safety abort).
+  if (isDev) return testKey || null;
+  return null;
 }
 
 /** Initialise the SDK exactly once. Safe to call from anywhere. */
