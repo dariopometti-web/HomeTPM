@@ -58,6 +58,21 @@ const REF_SIZE: Record<CanonicalRoom, [number, number]> = {
   office:      [1408, 768],
 };
 
+// Automatic content normalization — auto-measured from each asset's
+// visual weight (wall_extent × opaque_mass), clamped to [0.95, 1.10].
+// Bedroom = 1.0 anchor. Reference impl: scripts/measure_content_scale.py.
+const CONTENT_SCALE: Record<CanonicalRoom, number> = {
+  bedroom:     1.000,
+  living_room: 1.100,
+  kitchen:     0.993,
+  bathroom:    1.007,
+  laundry:     1.030,
+  garage:      1.100,
+  garden:      1.073,
+  balcony:     1.020,
+  office:      1.100,
+};
+
 // -------- Iso projection helpers -------------------------------------
 type Point = { x: number; y: number };
 
@@ -92,8 +107,11 @@ function screenToCell(sx: number, sy: number): { gx: number; gy: number } {
 function renderRectForCell(gx: number, gy: number, roomKey: CanonicalRoom) {
   const c = cellCenter(gx, gy);
   const [aw, ah] = REF_SIZE[roomKey];
-  // Scale = target_half_w / (asset_floor_half_w * asset_width)
-  const scale = (TILE_W / 2) / (ROOM_FLOOR.half_w * aw);
+  const cs = CONTENT_SCALE[roomKey];
+  // Base scale so floor half-width == cell half-width. Then apply the
+  // asset-specific contentScale to normalise visual weight.
+  const baseScale = (TILE_W / 2) / (ROOM_FLOOR.half_w * aw);
+  const scale = baseScale * cs;
   const w = aw * scale;
   const h = ah * scale;
   const localX = ROOM_FLOOR.center_u * w;
@@ -108,10 +126,12 @@ function renderRectForCell(gx: number, gy: number, roomKey: CanonicalRoom) {
 type Placement = { id: string; roomKey: CanonicalRoom; gx: number; gy: number };
 
 const INITIAL: Placement[] = [
+  // Diagonal layout so ALL FOUR rooms are visible for side-by-side
+  // scale comparison (no z-order occlusion).
   { id: 'living',  roomKey: 'living_room', gx: 0, gy: 0 },
-  { id: 'kitchen', roomKey: 'kitchen',     gx: 1, gy: 0 },
-  { id: 'bed',     roomKey: 'bedroom',     gx: 0, gy: 1 },
-  { id: 'bath',    roomKey: 'bathroom',    gx: 1, gy: 1 },
+  { id: 'kitchen', roomKey: 'kitchen',     gx: 1, gy: 1 },
+  { id: 'bed',     roomKey: 'bedroom',     gx: 2, gy: 2 },
+  { id: 'bath',    roomKey: 'bathroom',    gx: 3, gy: 3 },
 ];
 
 // Canvas margins to centre the 4×4 grid.

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "bedroom",
+    "content_scale": 1.0
+  },
+  {
+    "name": "living_room",
+    "content_scale": 1.1
+  },
+  {
+    "name": "kitchen",
+    "content_scale": 0.993
+  },
+  {
+    "name": "bathroom",
+    "content_scale": 1.007
+  },
+  {
+    "name": "laundry",
+    "content_scale": 1.03
+  },
+  {
+    "name": "garage",
+    "content_scale": 1.1
+  },
+  {
+    "name": "garden",
+    "content_scale": 1.073
+  },
+  {
+    "name": "balcony",
+    "content_scale": 1.02
+  },
+  {
+    "name": "office",
+    "content_scale": 1.1
+  }
+]
