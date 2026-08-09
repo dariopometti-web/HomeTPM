@@ -29,7 +29,7 @@ export const ENTITLEMENT_PREMIUM = 'HomeFlow Pro';
 // Product/package identifiers, kept as constants so store setup can be
 // verified with a single grep.
 export const PRODUCT_MONTHLY = 'homeflow_premium_monthly';
-export const PRODUCT_YEARLY = 'homeflow_premium_yearly';
+export const PRODUCT_YEARLY = 'hometpm_premium_yearly';
 
 // The offering the paywall reads packages from. RevenueCat lets us change
 // prices/products remotely by editing this offering on the dashboard.

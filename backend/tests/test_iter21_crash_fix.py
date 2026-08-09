@@ -100,7 +100,7 @@ class TestRevenueCatConstants:
         src = RC_TS.read_text()
         assert "ENTITLEMENT_PREMIUM = 'HomeFlow Pro'" in src
         assert "PRODUCT_MONTHLY = 'homeflow_premium_monthly'" in src
-        assert "PRODUCT_YEARLY = 'homeflow_premium_yearly'" in src
+        assert "PRODUCT_YEARLY = 'hometpm_premium_yearly'" in src
 
 
 # --------------------- server.py entitlement mapping intact ---------------
