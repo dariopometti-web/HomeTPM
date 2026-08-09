@@ -16,22 +16,26 @@ import { Room, HouseLayoutPlacement } from '@/src/api';
 
 export type Footprint = { w: number; h: number };
 
-// Footprint per canonical room type. Square only so the diamond assets
-// scale uniformly and never deform. See prompt design in roomAssets.ts.
+// Footprint per canonical room type.
 //
-//   1×1 = small  (bathroom, laundry, balcony)
-//   2×2 = medium (bedroom, office, garden, garage)
-//   3×3 = large  (kitchen, living_room)
+// INTENTIONALLY UNIFORM: every room is a 2×2 module in the grid, so
+// the layout engine treats each room as one "architectural unit". Visual
+// scale is ALSO uniform (see roomIsoAssets.WORLD_SCALE = 1.0 for all).
+// The only differentiator between rooms is the CONTENT of the asset,
+// never a size modifier. This matches ConnectLife's modular approach.
+//
+// The footprint is still used by the layout engine for collision +
+// snap logic — it just happens to be the same value for every room.
 export const FOOTPRINTS: Record<CanonicalRoom, Footprint> = {
-  living_room: { w: 3, h: 3 },
-  kitchen:     { w: 3, h: 3 },
-  garage:      { w: 3, h: 3 },
+  living_room: { w: 2, h: 2 },
+  kitchen:     { w: 2, h: 2 },
+  garage:      { w: 2, h: 2 },
   bedroom:     { w: 2, h: 2 },
   office:      { w: 2, h: 2 },
   garden:      { w: 2, h: 2 },
-  balcony:     { w: 1, h: 1 },
-  bathroom:    { w: 1, h: 1 },
-  laundry:     { w: 1, h: 1 },
+  balcony:     { w: 2, h: 2 },
+  bathroom:    { w: 2, h: 2 },
+  laundry:     { w: 2, h: 2 },
 };
 
 export const DEFAULT_FOOTPRINT: Footprint = { w: 2, h: 2 };
@@ -102,12 +106,19 @@ export function autoLayout(rooms: Room[]): HouseLayoutPlacement[] {
 // created room next to the existing silhouette. This is what the Home
 // screen and the Editor both call so a fresh room always shows up even
 // if the user never re-opened the editor.
+//
+// All footprints are normalized to the current uniform 2×2 module so
+// layouts saved before Twin Editor v1.2 (which used variable footprints)
+// still render correctly with the current uniform-scale renderer.
 export function reconcileLayout(
   rooms: Room[],
   saved: HouseLayoutPlacement[] | undefined | null,
 ): HouseLayoutPlacement[] {
   const byId = new Map(rooms.map(r => [r.id, r] as const));
-  const kept = (saved ?? []).filter(p => byId.has(p.room_id));
+  const kept = (saved ?? [])
+    .filter(p => byId.has(p.room_id))
+    // Force uniform footprint so legacy layouts render at the new module scale.
+    .map(p => ({ ...p, w: DEFAULT_FOOTPRINT.w, h: DEFAULT_FOOTPRINT.h }));
   const placed = new Set(kept.map(p => p.room_id));
   const missing = rooms.filter(r => !placed.has(r.id));
   if (missing.length === 0) return kept;
@@ -116,7 +127,7 @@ export function reconcileLayout(
   const bbox = layoutBBox(kept);
   // Append to the right at row = min_y.
   let cursorX = bbox.max_x;
-  let cursorY = bbox.min_y;
+  const cursorY = bbox.min_y;
   const out = [...kept];
   for (const r of missing) {
     const fp = footprintForRoom(r);

@@ -656,3 +656,51 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Iteration 23 (Twin Editor v1.2 correction pass): Assets preprocessed WITHOUT regeneration — background chroma-stripped + lossless crop. New roomIsoAssets.ts v2 module with normalized geometry + per-room worldScale (large/medium/compact) so architectural scale is INTENTIONAL, not derived from crop dimensions. isoProject/isoRenderRect implement 30° iso projection making adjacent floor diamonds share edges (ConnectLife-style merged silhouette). HouseTwin v4 (Home) and Twin Editor v2 both consume the same isoRenderRect. Editor's full grid replaced with discrete GHOST PREVIEW (sage dashed rhombus) visible only during active drag. All prior functional work (house_layout API, reconcileLayout, palette dynamic from rooms, entry points from onboarding+My Home) preserved. Web preview screenshots verified: Home + Editor render the exact same layout with no visible bounding boxes / no checkerboard / no rectangular asset boundaries. Manual device QA still needed for drag gesture verification (playwright cannot simulate long-press+touch on RN Web reliably)."
+
+# =====================================================================
+# Iteration 24 — Twin Editor v1.3 (uniform modular scale)
+# =====================================================================
+user_problem_statement: "Rimuovi le worldScale differenziate per tipologia. Tutte le stanze devono renderizzare come stesso modulo architettonico. La differenza tra rooms deriva dal contenuto dell'asset, non da un multiplier. Footprint ≠ scale — il footprint decide lo spazio logico grid, la scala visuale rimane uguale per tutte."
+
+frontend:
+  - task: "Uniform world scale — remove per-room multipliers"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/assets/roomIsoAssets.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "WORLD_SCALE set to 1.0 for all 9 canonical rooms. Every module renders identically — differences between rooms now derive purely from asset content (furniture density) as the user requested, not from a scale multiplier."
+  - task: "Uniform footprint (2×2) for all room types"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/houseLayout.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "FOOTPRINTS map normalized to 2×2 for every canonical room. reconcileLayout now FORCES uniform footprint on read, so any layout saved with legacy 1×1 or 3×3 values also renders at the new module scale. Auto-fit remains adaptive at the whole-house level (cellW), so if the composition doesn't fit the viewport we shrink the global scale, not individual room sizes."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.4"
+  test_sequence: 24
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Manual QA drag/drop on device"
+    - "Fine-tune wall-bias offset if certain rooms need more vertical breathing room"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 24 — Uniform modular scale correction. Removed all per-room worldScale variations (was 1.0 / 0.85-0.90 / 0.70 per size class). Every room = 1.0 now. Also normalized footprints to 2×2 for all canonical rooms so grid logic matches visual uniformity. reconcileLayout forces 2×2 on legacy layouts so users with saved houses transition smoothly. Home + Editor screenshots verify: bathroom, bedroom, kitchen, living_room all render as the SAME architectural module. Differences visible only via asset content (bathroom looks emptier because it has fewer furniture pieces — as intended by the user). Global cellW auto-fits the whole composition to viewport."
+

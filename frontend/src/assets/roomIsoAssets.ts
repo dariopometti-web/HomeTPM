@@ -68,22 +68,25 @@ const CROP_SIZE: Record<CanonicalRoom, [number, number]> = {
 // midline sits around 65% down and whose FRONT tip is at the bottom.
 const UNIFIED_FLOOR = { center_v: 0.66, half_h: 0.33 };
 
-// worldScale — intentional visual scale per room type.
-//   1.00 = base module (living room, kitchen).
-//   0.85 = medium module (bedroom, office, garage, garden).
-//   0.70 = compact module (bathroom, laundry, balcony).
-// All rooms occupy the same GRID footprint (2 × 2) — the difference is
-// purely visual, decoupling world-grid logic from visual size.
+// worldScale — INTENTIONALLY UNIFORM.
+//
+// Every room renders at the same modular size, exactly like ConnectLife.
+// If a bathroom has less furniture it will feel "emptier" but the module
+// itself is the same size as a living room. The DIFFERENCE between rooms
+// derives from the asset CONTENT, never from a scale multiplier.
+//
+// If the whole composition doesn't fit the viewport, reduce the GLOBAL
+// house scale (via cellW at render time), never the per-room scale.
 const WORLD_SCALE: Record<CanonicalRoom, number> = {
-  living_room: 1.00,
-  kitchen:     1.00,
-  bedroom:     0.85,
-  office:      0.85,
-  garage:      1.00,
-  garden:      0.90,
-  balcony:     0.70,
-  bathroom:    0.70,
-  laundry:     0.70,
+  living_room: 1.0,
+  kitchen:     1.0,
+  bedroom:     1.0,
+  office:      1.0,
+  garage:      1.0,
+  garden:      1.0,
+  balcony:     1.0,
+  bathroom:    1.0,
+  laundry:     1.0,
 };
 
 const ISO_GEOMETRY: Record<CanonicalRoom, IsoRoomGeometry> =
