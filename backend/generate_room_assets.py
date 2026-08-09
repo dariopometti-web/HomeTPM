@@ -170,9 +170,19 @@ async def generate_one(room: str, scale: str) -> Path:
         raise KeyError(f"Unknown room '{room}'")
 
     scale_hint = {
-        "micro": "Small isometric icon-scale render for a home planogram tile. "
-                 "Keep only the most iconic elements of the room, tightly framed, "
-                 "square 1:1 composition.",
+        "micro": "Top-down isometric FLOORPLAN TILE at pure 30-degree axonometric "
+                 "angle. The whole tile IS the FLOOR of this room in warm oak / "
+                 "ivory wood or appropriate flooring, extending edge-to-edge of a "
+                 "perfect diamond (rhombus) shape that fills the frame corner-to-"
+                 "corner. Interior furniture from the room description placed on "
+                 "this floor tile. Absolutely NO exterior walls, NO ceiling, NO "
+                 "picture frame, NO baseline, NO drop shadow, NO gradient border. "
+                 "Interior partition walls only where furniture leans against them "
+                 "(a headboard, a kitchen counter back-splash) — kept LOW so they "
+                 "don't rise above furniture height. Furniture must never cross "
+                 "the diamond edges. The tile must tessellate: multiple such tiles "
+                 "placed adjacent must read as one continuous house floor without "
+                 "visible seams. Transparent background outside the diamond shape.",
         "large": "Full-detail isometric diorama for the room detail hero. Wide "
                  "4:3 composition with breathing room and complete furniture.",
     }[scale]

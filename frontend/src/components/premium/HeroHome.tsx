@@ -42,20 +42,27 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
       <Pressable onPress={() => { if (onPress) { Haptics.selectionAsync(); onPress(); } }}>
         <View style={styles.wrap}>
           <ImageBackground source={HERO_AMBIENT} style={styles.bg} imageStyle={styles.bgImg} resizeMode="cover">
-            {/* Warm ivory veil — the whole hero reads as ivory, background is atmosphere only */}
+            {/* Warm ivory diagonal gradient — protects readability while leaving atmosphere. */}
             <LinearGradient
-              colors={['rgba(250,247,242,0.55)', 'rgba(250,247,242,0.86)', 'rgba(250,247,242,0.98)']}
-              locations={[0, 0.6, 1]}
-              start={{ x: 0, y: 0 }}
+              colors={['rgba(250,247,242,0.35)', 'rgba(250,247,242,0.78)', 'rgba(250,247,242,0.96)']}
+              locations={[0, 0.55, 1]}
+              start={{ x: 0.05, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            {/* Subtle top glow for cinematic feel */}
+            {/* Cinematic top-left warm sun glow */}
             <LinearGradient
-              colors={['rgba(255,245,217,0.35)', 'transparent']}
-              locations={[0, 1]}
+              colors={['rgba(255,236,182,0.55)', 'rgba(255,236,182,0.15)', 'transparent']}
+              locations={[0, 0.35, 1]}
               start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 0.5 }}
+              end={{ x: 0.65, y: 0.7 }}
+              style={StyleSheet.absoluteFill}
+            />
+            {/* Subtle bottom sage tint anchor */}
+            <LinearGradient
+              colors={['transparent', 'rgba(36,138,89,0.10)']}
+              start={{ x: 0.5, y: 0.5 }}
+              end={{ x: 0.5, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
 
@@ -69,13 +76,19 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
                 </Text>
                 <View style={styles.statusRow}>
                   <View style={[styles.statusDot, { backgroundColor: statusColor(healthScore) }]} />
-                  <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary }]} numberOfLines={2}>
+                  <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, flex: 1 }]} numberOfLines={2}>
                     {status}
                   </Text>
                 </View>
               </View>
 
-              <MinimalHealthRing value={healthScore} colors={colors} />
+              {/* Health Ring wrapped in a soft brand-tinted halo so it feels
+                  part of the atmosphere, not a widget dropped on top. */}
+              <View style={styles.ringWrap}>
+                <View style={[styles.ringHalo, { backgroundColor: colors.brandPrimary + '18' }]} />
+                <View style={[styles.ringHaloOuter, { borderColor: colors.brandPrimary + '25' }]} />
+                <MinimalHealthRing value={healthScore} colors={colors} />
+              </View>
             </View>
           </ImageBackground>
         </View>
@@ -169,5 +182,20 @@ const styles = StyleSheet.create({
   },
   statusDot: {
     width: 8, height: 8, borderRadius: 4,
+  },
+  ringWrap: {
+    width: 108, height: 108,
+    alignItems: 'center', justifyContent: 'center',
+    position: 'relative',
+  },
+  ringHalo: {
+    position: 'absolute',
+    width: 108, height: 108, borderRadius: 54,
+    opacity: 0.65,
+  },
+  ringHaloOuter: {
+    position: 'absolute',
+    width: 108, height: 108, borderRadius: 54,
+    borderWidth: 1,
   },
 });

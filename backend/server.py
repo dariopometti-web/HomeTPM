@@ -1155,6 +1155,74 @@ async def list_appliance_brands(category_key: str):
     return {"category_key": category_key, "brands": APPLIANCE_BRANDS.get(category_key, [])}
 
 
+# Extended appliance category catalog. `shortcut` categories are the ones the
+# wizard shows as visual tiles on step 1. The rest are proposed as chip
+# suggestions when the user picks the "Other" tile — but the field is free-
+# text so anything the user types is accepted. A future admin UI can extend
+# this list without releasing a new app build.
+APPLIANCE_CATEGORY_CATALOG: List[Dict[str, Any]] = [
+    # ── 12 SHORTCUTS (matching the visual grid in the wizard) ──
+    {"key": "ac",           "shortcut": True, "group": "climate"},
+    {"key": "washer",       "shortcut": True, "group": "laundry"},
+    {"key": "dryer",        "shortcut": True, "group": "laundry"},
+    {"key": "fridge",       "shortcut": True, "group": "kitchen"},
+    {"key": "oven",         "shortcut": True, "group": "kitchen"},
+    {"key": "dishwasher",   "shortcut": True, "group": "kitchen"},
+    {"key": "coffee",       "shortcut": True, "group": "kitchen"},
+    {"key": "robot_vacuum", "shortcut": True, "group": "cleaning"},
+    {"key": "tv",           "shortcut": True, "group": "living"},
+    {"key": "boiler",       "shortcut": True, "group": "climate"},
+    {"key": "microwave",    "shortcut": True, "group": "kitchen"},
+    {"key": "hood",         "shortcut": True, "group": "kitchen"},
+    # ── EXTENDED CATEGORIES (surface as chip suggestions in the "Other" flow) ──
+    {"key": "air_purifier", "shortcut": False, "group": "climate"},
+    {"key": "humidifier",   "shortcut": False, "group": "climate"},
+    {"key": "dehumidifier", "shortcut": False, "group": "climate"},
+    {"key": "fan",          "shortcut": False, "group": "climate"},
+    {"key": "heat_pump",    "shortcut": False, "group": "climate"},
+    {"key": "water_softener","shortcut": False, "group": "utility"},
+    {"key": "photovoltaic", "shortcut": False, "group": "utility"},
+    {"key": "induction_hob","shortcut": False, "group": "kitchen"},
+    {"key": "wine_cellar",  "shortcut": False, "group": "kitchen"},
+    {"key": "kettle",       "shortcut": False, "group": "kitchen"},
+    {"key": "toaster",      "shortcut": False, "group": "kitchen"},
+    {"key": "blender",      "shortcut": False, "group": "kitchen"},
+    {"key": "robot_mop",    "shortcut": False, "group": "cleaning"},
+    {"key": "window_bot",   "shortcut": False, "group": "cleaning"},
+    {"key": "steam_iron",   "shortcut": False, "group": "laundry"},
+    {"key": "vacuum_cleaner","shortcut": False, "group": "cleaning"},
+    {"key": "sound_system", "shortcut": False, "group": "living"},
+    {"key": "gaming_console","shortcut": False, "group": "living"},
+    {"key": "smart_speaker","shortcut": False, "group": "living"},
+    {"key": "router",       "shortcut": False, "group": "utility"},
+    {"key": "security_camera","shortcut": False, "group": "security"},
+    {"key": "alarm_system", "shortcut": False, "group": "security"},
+    {"key": "doorbell",     "shortcut": False, "group": "security"},
+    {"key": "smart_lock",   "shortcut": False, "group": "security"},
+    {"key": "thermostat",   "shortcut": False, "group": "climate"},
+    {"key": "electric_bike","shortcut": False, "group": "mobility"},
+    {"key": "e_scooter",    "shortcut": False, "group": "mobility"},
+    {"key": "lawn_mower",   "shortcut": False, "group": "garden"},
+    {"key": "hedge_trimmer","shortcut": False, "group": "garden"},
+    {"key": "pressure_washer","shortcut": False, "group": "garden"},
+    {"key": "irrigation",   "shortcut": False, "group": "garden"},
+    {"key": "pool_pump",    "shortcut": False, "group": "garden"},
+    {"key": "water_heater", "shortcut": False, "group": "utility"},
+    {"key": "solar_water_heater","shortcut": False, "group": "utility"},
+]
+
+
+@api_router.get("/appliance-categories")
+async def list_appliance_categories():
+    """Return the full catalog of appliance categories.
+
+    Frontend uses `shortcut=true` entries to render the visual tile grid,
+    and `shortcut=false` entries as suggestion chips in the "Other" flow.
+    A local fallback exists in the app for offline resilience.
+    """
+    return {"categories": APPLIANCE_CATEGORY_CATALOG}
+
+
 @api_router.get("/appliance-models/{category_key}")
 async def list_appliance_models(category_key: str, brand: Optional[str] = None):
     """Return known model names for a (category, brand) pair. If we don't have

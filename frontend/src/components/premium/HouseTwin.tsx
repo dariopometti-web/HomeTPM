@@ -1,38 +1,31 @@
-import React, { useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  useSharedValue, useAnimatedStyle, withSpring, withTiming,
+  runOnJS,
+} from 'react-native-reanimated';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { typography, spacing } from '@/src/theme';
-import { useTheme } from '@/src/theme-context';
-import { Room, translateRoomName } from '@/src/api';
+import { Room } from '@/src/api';
 import { roomAsset } from '@/src/assets/roomAssets';
+import { useTheme } from '@/src/theme-context';
 
 // -----------------------------------------------------------------------
-// HouseTwin — the interactive 2.5D diorama that lives at the top of Home.
+// HouseTwin v2 — one continuous house diorama (Phase 3 correction pass).
 //
-// Design intent: it must NOT feel like a grid of 8 miniature thumbnails.
-// The rooms are arranged on a single warm-ivory "base plate" so the
-// composition reads as one small house viewed from above. A subtle drop
-// shadow under the plate + gentle radial glow behind sells the diorama.
-//
-// Rendering:
-//   • Up to 6 rooms auto-fit on the plate at once (2 rows of 3).
-//   • 7+ rooms fall back to horizontal-scroll — but rooms remain visually
-//     grouped (single continuous plate scrolls with them).
-//   • Each room is a raster tile with a Pressable hitbox on top for tap.
-//   • Status is a small StatusDot at top-right of each tile:
-//        green  = all good
-//        amber  = upcoming task (within 24h) OR low consumables
-//        red    = at least one overdue task
-//        muted  = no tasks configured
-//   • Selected/highlighted state adds a soft brand-tinted ring.
+// Strategy: each room asset was regenerated as a "floorplan tile" — a
+// diamond of floor extending edge-to-edge of the frame, transparent
+// outside. When these tiles are placed on an isometric grid with the
+// correct spacing they touch bord-to-bord and read as ONE HOUSE.
 //
 // Interaction:
-//   • onPressRoom(roomId) fires with haptic selection.
-//   • No pan/zoom in v1 — planned for the future editor iteration.
+//   • Auto-fit on first render so the whole house is visible.
+//   • Pinch-to-zoom + pan via react-native-gesture-handler.
+//   • Double-tap resets to the auto-fit view.
+//   • Zoom clamped to [1, 4] so users cannot lose the house off screen.
+//   • Room hit-detection via absolute grid coordinates (Pressable per tile).
 // -----------------------------------------------------------------------
 
 export type RoomStatus = 'good' | 'upcoming' | 'overdue' | 'muted';
@@ -51,156 +44,209 @@ const STATUS_COLOR: Record<RoomStatus, string> = {
   muted:    '#9CA3AF',
 };
 
+// Isometric grid math — each tile is a diamond with a fixed logical width.
+// We overlap them slightly on the X axis so the ivory floors merge.
+const TILE_LOGICAL = 220;                     // logical px per tile side
+const OVERLAP = 0.0;                          // no gap between tiles
+const COL_STEP = TILE_LOGICAL * (1 - OVERLAP);
+const ROW_STEP = TILE_LOGICAL * (1 - OVERLAP);
+
 export default function HouseTwin({ rooms, statusById, onPressRoom, testID }: Props) {
   const { colors } = useTheme();
+  const [containerW, setContainerW] = useState(0);
+  const [containerH, setContainerH] = useState(320);
 
-  // We want a maximum of 6 rooms visible in the "fit" layout (2×3). If the
-  // user has more, we still lay them out on the same plate horizontally
-  // but scroll — never break into a separate grid.
-  const canFit = rooms.length <= 6;
+  // Auto-arrange rooms on a compact grid. We try to keep it near-square so
+  // the house looks like a house rather than a long corridor.
+  const grid = useMemo(() => arrangeGrid(rooms.length), [rooms.length]);
 
-  const gridCols = useMemo(() => {
-    if (rooms.length <= 2) return rooms.length;      // 1 or 2 in a single row
-    if (rooms.length <= 4) return 2;                 // 2×2
-    return 3;                                        // 2×3 or scroll
-  }, [rooms.length]);
+  const scale = useSharedValue(1);
+  const startScale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const startTx = useSharedValue(0);
+  const startTy = useSharedValue(0);
 
-  const tileSize = canFit
-    ? (gridCols === 3 ? 96 : gridCols === 2 ? 132 : 168)
-    : 108;
+  // Once container size is known, compute the fit factor.
+  const fit = useMemo(() => {
+    if (!containerW || !grid) return { scale: 1, ox: 0, oy: 0 };
+    const houseW = grid.cols * COL_STEP + TILE_LOGICAL * 0.15;
+    const houseH = grid.rows * ROW_STEP + TILE_LOGICAL * 0.15;
+    const s = Math.min(containerW / houseW, containerH / houseH) * 0.9;
+    const ox = (containerW - houseW * s) / 2;
+    const oy = (containerH - houseH * s) / 2;
+    return { scale: s, ox, oy };
+  }, [containerW, containerH, grid]);
 
-  if (rooms.length === 0) {
-    return (
-      <View style={[styles.emptyPlate, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-        <Ionicons name="home-outline" size={28} color={colors.onSurfaceTertiary} />
-        <Text style={[typography.bodySoft, { color: colors.onSurfaceTertiary, marginTop: 6 }]}>
-          No rooms yet
-        </Text>
-      </View>
-    );
-  }
+  const containerStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.value },
+      { translateY: ty.value },
+      { scale: scale.value },
+    ],
+  }));
 
-  const renderTile = (r: Room) => {
-    const status = statusById?.[r.id] ?? 'good';
-    const dot = STATUS_COLOR[status];
-    return (
-      <Pressable
-        key={r.id}
-        testID={testID ? `${testID}-${r.id}` : `twin-${r.id}`}
-        onPress={() => { Haptics.selectionAsync(); onPressRoom?.(r.id); }}
-        style={[styles.tile, { width: tileSize, height: tileSize }]}
-      >
-        <Image
-          source={roomAsset(r.key, 'micro')}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="contain"
-          transition={220}
-        />
-        {/* Status dot with soft ring — always visible for context */}
-        <View style={styles.dotWrap} pointerEvents="none">
-          <View style={[styles.dotHalo, { backgroundColor: dot + '33' }]} />
-          <View style={[styles.dot, { backgroundColor: dot, borderColor: colors.surface }]} />
-        </View>
-        {/* Room name pill on hover-tap — appears under the tile */}
-        <View style={styles.namePill} pointerEvents="none">
-          <Text style={[styles.nameText, { color: colors.onSurface }]} numberOfLines={1}>
-            {translateRoomName(r)}
-          </Text>
-        </View>
-      </Pressable>
-    );
+  const resetView = () => {
+    scale.value = withSpring(1, { damping: 18, stiffness: 180 });
+    tx.value = withSpring(0);
+    ty.value = withSpring(0);
+  };
+
+  const pinch = Gesture.Pinch()
+    .onStart(() => { startScale.value = scale.value; })
+    .onUpdate(e => {
+      const next = Math.min(4, Math.max(1, startScale.value * e.scale));
+      scale.value = next;
+    });
+
+  const pan = Gesture.Pan()
+    .minPointers(1)
+    .onStart(() => { startTx.value = tx.value; startTy.value = ty.value; })
+    .onUpdate(e => {
+      if (scale.value <= 1) return;    // no pan when fully fit
+      const maxOffset = ((scale.value - 1) * containerW) / 2;
+      tx.value = Math.max(-maxOffset, Math.min(maxOffset, startTx.value + e.translationX));
+      ty.value = Math.max(-maxOffset, Math.min(maxOffset, startTy.value + e.translationY));
+    });
+
+  const doubleTap = Gesture.Tap()
+    .numberOfTaps(2)
+    .maxDuration(280)
+    .onEnd(() => {
+      runOnJS(Haptics.selectionAsync)();
+      scale.value = withTiming(1, { duration: 260 });
+      tx.value = withTiming(0, { duration: 260 });
+      ty.value = withTiming(0, { duration: 260 });
+    });
+
+  const composed = Gesture.Simultaneous(pinch, pan, doubleTap);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    setContainerW(e.nativeEvent.layout.width);
   };
 
   return (
-    <Animated.View entering={FadeIn.duration(360)} testID={testID}>
-      {/* Diorama plate — warm ivory oval that visually unifies the tiles */}
-      <View style={[styles.plate, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-        {/* Ambient radial glow under the house — sells the diorama */}
+    <GestureHandlerRootView>
+      <View
+        testID={testID}
+        onLayout={onLayout}
+        style={[styles.plate, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, height: containerH }]}
+      >
+        {/* Sage radial glow under the house */}
         <View pointerEvents="none" style={[styles.glow, { backgroundColor: colors.brandPrimary + '10' }]} />
 
-        {canFit ? (
-          <View style={styles.gridWrap}>
-            {rooms.map(renderTile)}
-          </View>
-        ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.scrollRow}
-          >
-            {rooms.map(renderTile)}
-          </ScrollView>
-        )}
+        <GestureDetector gesture={composed}>
+          <Animated.View style={[StyleSheet.absoluteFill, containerStyle]}>
+            {rooms.map((r, i) => {
+              const pos = positionForIndex(i, grid);
+              const px = fit.ox + pos.col * COL_STEP * fit.scale;
+              const py = fit.oy + pos.row * ROW_STEP * fit.scale;
+              const size = TILE_LOGICAL * fit.scale;
+              return (
+                <RoomTile
+                  key={r.id}
+                  room={r}
+                  status={statusById?.[r.id] ?? 'good'}
+                  x={px}
+                  y={py}
+                  size={size}
+                  onPress={() => { Haptics.selectionAsync(); onPressRoom?.(r.id); }}
+                  colors={colors}
+                />
+              );
+            })}
+          </Animated.View>
+        </GestureDetector>
       </View>
-    </Animated.View>
+    </GestureHandlerRootView>
   );
+}
+
+// ─── Room tile — raster + hit area + StatusDot ──────────────────────────
+
+function RoomTile({
+  room, status, x, y, size, onPress, colors,
+}: {
+  room: Room;
+  status: RoomStatus;
+  x: number; y: number; size: number;
+  onPress: () => void;
+  colors: any;
+}) {
+  const dot = STATUS_COLOR[status];
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left: x, top: y,
+        width: size, height: size,
+      }}
+    >
+      <Image
+        source={roomAsset(room.key, 'micro')}
+        style={{ width: '100%', height: '100%' }}
+        contentFit="contain"
+        transition={220}
+        pointerEvents="none"
+      />
+      {/* Hitbox — small rectangle over the tile center. Simultaneous with
+          pinch/pan gestures on the parent thanks to Gesture.Simultaneous. */}
+      <View
+        style={{ position: 'absolute', left: size * 0.2, top: size * 0.25, right: size * 0.2, bottom: size * 0.25 }}
+        onTouchEnd={onPress}
+      />
+      {/* Subtle status dot at top-right of the tile */}
+      <View pointerEvents="none" style={[styles.dot, { backgroundColor: dot, borderColor: colors.surface, right: size * 0.22, top: size * 0.28 }]} />
+    </View>
+  );
+}
+
+// ─── Layout math ────────────────────────────────────────────────────────
+
+/** Choose the grid shape that gives the most house-like silhouette. */
+function arrangeGrid(count: number): { cols: number; rows: number } {
+  if (count <= 0) return { cols: 0, rows: 0 };
+  if (count === 1) return { cols: 1, rows: 1 };
+  if (count === 2) return { cols: 2, rows: 1 };
+  if (count === 3) return { cols: 2, rows: 2 };   // 2+1
+  if (count === 4) return { cols: 2, rows: 2 };
+  if (count === 5) return { cols: 3, rows: 2 };   // 3+2
+  if (count === 6) return { cols: 3, rows: 2 };
+  if (count === 7) return { cols: 3, rows: 3 };
+  if (count === 8) return { cols: 3, rows: 3 };
+  return { cols: 3, rows: Math.ceil(count / 3) };
+}
+
+/** Row-major position for the ith tile inside the arrangeGrid layout. */
+function positionForIndex(i: number, grid: { cols: number; rows: number }): { col: number; row: number } {
+  const col = i % grid.cols;
+  const row = Math.floor(i / grid.cols);
+  return { col, row };
 }
 
 const styles = StyleSheet.create({
   plate: {
     borderRadius: 32,
-    paddingVertical: 24,
-    paddingHorizontal: 20,
+    paddingVertical: 0,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    position: 'relative',
-    // Two-layer shadow so the plate feels lifted from the ivory background.
     shadowColor: '#14281A',
     shadowOpacity: 0.06,
     shadowRadius: 22,
     shadowOffset: { width: 0, height: 8 },
     elevation: 3,
+    position: 'relative',
   },
   glow: {
     position: 'absolute',
-    top: -60, left: '15%', right: '15%',
-    height: 320,
-    borderRadius: 300,
-    opacity: 0.7,
-  },
-  gridWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  scrollRow: {
-    gap: 12,
-    paddingHorizontal: 4,
-    alignItems: 'flex-end',
-  },
-  tile: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  dotWrap: {
-    position: 'absolute', top: 4, right: 6,
-    width: 16, height: 16, alignItems: 'center', justifyContent: 'center',
-  },
-  dotHalo: {
-    position: 'absolute',
-    width: 16, height: 16, borderRadius: 8,
+    top: -30, left: '10%', right: '10%',
+    height: 260,
+    borderRadius: 260,
+    opacity: 0.9,
   },
   dot: {
-    width: 8, height: 8, borderRadius: 4,
-    borderWidth: 1.5,
-  },
-  namePill: {
     position: 'absolute',
-    bottom: -18,
-    paddingHorizontal: 8,
-  },
-  nameText: {
-    fontSize: 11, fontWeight: '700', letterSpacing: 0.2,
-  },
-  emptyPlate: {
-    borderRadius: 32,
-    paddingVertical: 40,
-    paddingHorizontal: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 10, height: 10, borderRadius: 5,
+    borderWidth: 2,
   },
 });

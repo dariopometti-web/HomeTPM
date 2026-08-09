@@ -244,6 +244,20 @@ export const HomeTPM = {
     api.get<{ category_key: string; brands: string[] }>(`/appliance-brands/${category_key}`).then(r => r.data.brands),
   applianceModels: (category_key: string, brand?: string) =>
     api.get<{ models: string[] }>(`/appliance-models/${category_key}`, { params: brand ? { brand } : {} }).then(r => r.data.models),
+  applianceCategories: () =>
+    api.get<{ categories: { key: string; shortcut: boolean; group: string }[] }>('/appliance-categories')
+      .then(r => r.data.categories)
+      .catch(() => [
+        { key: 'ac', shortcut: true, group: 'climate' }, { key: 'washer', shortcut: true, group: 'laundry' },
+        { key: 'dryer', shortcut: true, group: 'laundry' }, { key: 'fridge', shortcut: true, group: 'kitchen' },
+        { key: 'oven', shortcut: true, group: 'kitchen' }, { key: 'dishwasher', shortcut: true, group: 'kitchen' },
+        { key: 'coffee', shortcut: true, group: 'kitchen' }, { key: 'robot_vacuum', shortcut: true, group: 'cleaning' },
+        { key: 'tv', shortcut: true, group: 'living' }, { key: 'boiler', shortcut: true, group: 'climate' },
+        { key: 'microwave', shortcut: true, group: 'kitchen' }, { key: 'hood', shortcut: true, group: 'kitchen' },
+        { key: 'air_purifier', shortcut: false, group: 'climate' }, { key: 'humidifier', shortcut: false, group: 'climate' },
+        { key: 'dehumidifier', shortcut: false, group: 'climate' }, { key: 'fan', shortcut: false, group: 'climate' },
+      ]),
+
   // Insights timeseries
   insightsTimeseries: (period: '7d' | '30d' | '1y') =>
     api.get<InsightsTimeseries>('/insights/timeseries', { params: { period } }).then(r => r.data),

@@ -154,9 +154,14 @@ export default function RoomDetail() {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        {/* Hero — raster diorama of the room, matching the tile the user tapped */}
+        {/* Hero — raster diorama integrated directly on the ivory canvas.
+            No card frame, no PNG rectangle feel: just a soft radial glow
+            behind the room and an elliptic ground-shadow below it. */}
         <Animated.View entering={FadeIn.duration(320)} style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
-          <PremiumCard elevated="floating" bordered padded={false} style={{ padding: spacing.md, backgroundColor: accent + '10', borderColor: accent + '30' }}>
+          <View style={{ alignItems: 'center', paddingVertical: spacing.md }}>
+            {/* Ambient glow behind */}
+            <View pointerEvents="none" style={[styles.heroGlow, { backgroundColor: accent + '18' }]} />
+            {/* Room raster */}
             <View style={{ width: '100%', aspectRatio: 4 / 3, alignItems: 'center', justifyContent: 'center' }}>
               <Image
                 source={roomAsset(room.key, 'large')}
@@ -165,24 +170,28 @@ export default function RoomDetail() {
                 transition={220}
               />
             </View>
-            <View style={{ marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, paddingBottom: spacing.xs }}>
-              <HealthMini value={healthScore} accent={accent} colors={colors} />
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.eyebrow, { color: accent }]}>
-                  {t('room.health_eyebrow', { defaultValue: 'Room health' })}
-                </Text>
-                <Text style={[typography.emphasized, { color: colors.onSurface, marginTop: 2 }]}>
-                  {overdueCount === 0
-                    ? t('room.health_all_good', { defaultValue: 'All good' })
-                    : t('room.health_overdue', { count: overdueCount, defaultValue: `${overdueCount} overdue` })}
-                </Text>
-                <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
-                  {t('room.tasks_count', { count: tasks.length, defaultValue: `${tasks.length} tasks` })}
-                  {appliances.length > 0 ? ` · ${t('room.appliances_count', { count: appliances.length, defaultValue: `${appliances.length} devices` })}` : ''}
-                </Text>
-              </View>
+            {/* Elliptic ground shadow */}
+            <View pointerEvents="none" style={styles.heroShadow} />
+          </View>
+
+          {/* Room health strip — inline, no card */}
+          <View style={styles.roomHealthRow}>
+            <HealthMini value={healthScore} accent={accent} colors={colors} />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={[typography.eyebrow, { color: accent }]}>
+                {t('room.health_eyebrow', { defaultValue: 'Room health' })}
+              </Text>
+              <Text style={[typography.emphasized, { color: colors.onSurface, marginTop: 2 }]}>
+                {overdueCount === 0
+                  ? t('room.health_all_good', { defaultValue: 'All good' })
+                  : t('room.health_overdue', { count: overdueCount, defaultValue: `${overdueCount} overdue` })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
+                {t('room.tasks_count', { count: tasks.length, defaultValue: `${tasks.length} tasks` })}
+                {appliances.length > 0 ? ` · ${t('room.appliances_count', { count: appliances.length, defaultValue: `${appliances.length} devices` })}` : ''}
+              </Text>
             </View>
-          </PremiumCard>
+          </View>
         </Animated.View>
 
         {/* Segmented control — horizontal scroll so labels never truncate */}
@@ -458,6 +467,27 @@ const styles = StyleSheet.create({
   },
   suggestedIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  heroGlow: {
+    position: 'absolute',
+    top: 20, left: '15%', right: '15%', height: 220,
+    borderRadius: 220,
+    opacity: 0.7,
+  },
+  heroShadow: {
+    marginTop: -18,
+    width: '55%',
+    height: 22,
+    borderRadius: 22,
+    backgroundColor: '#14281A',
+    opacity: 0.12,
+    // Soft blurred oval — RN has no filter blur so we fake it with radius+opacity
+    transform: [{ scaleY: 0.35 }],
+  },
+  roomHealthRow: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+  },
   tabPill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 10,

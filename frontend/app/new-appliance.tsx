@@ -59,6 +59,9 @@ export default function NewAppliance() {
   // ── Data model (unchanged from the previous single-form version) ──
   const [name, setName] = useState((params.name as string) || '');
   const [categoryKey, setCategoryKey] = useState(((params.category as string) || 'washer').toLowerCase());
+  const [customCategoryKey, setCustomCategoryKey] = useState('');   // free-text or extended-catalog key
+  const [customCategoryLabel, setCustomCategoryLabel] = useState(''); // human-readable label
+  const [extendedCats, setExtendedCats] = useState<{ key: string; group: string }[]>([]);
   const [brand, setBrand] = useState((params.brand as string) || '');
   const [model, setModel] = useState((params.model as string) || '');
   const [serial, setSerial] = useState('');
@@ -82,6 +85,13 @@ export default function NewAppliance() {
   const [suggestBusy, setSuggestBusy] = useState(false);
 
   useEffect(() => { HomeTPM.rooms().then(setRooms).catch(() => {}); }, []);
+
+  // Load extended catalog once; used as chip suggestions in the "Other" flow.
+  useEffect(() => {
+    HomeTPM.applianceCategories()
+      .then(list => setExtendedCats(list.filter(c => !c.shortcut).map(c => ({ key: c.key, group: c.group }))))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setBrand(''); setModel(''); setModelOptions([]);
@@ -115,9 +125,16 @@ export default function NewAppliance() {
     setSaving(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
+      // For custom "other" flow: the actual saved category is what the user
+      // typed / picked as chip. `device_category` is the structural key used
+      // by the maintenance intelligence; `name` is the human-friendly device
+      // name (e.g. "Purificatore camera Gaia").
+      const finalCategoryKey = categoryKey === 'other'
+        ? (customCategoryKey.trim() || 'other')
+        : categoryKey;
       const payload: any = {
         name: displayName,
-        category_key: categoryKey,
+        category_key: finalCategoryKey,
         brand: brand || null,
         model: model || null,
         serial: serial || null,
@@ -180,7 +197,11 @@ export default function NewAppliance() {
   };
 
   const canNext = (() => {
-    if (step === 0) return !!categoryKey;
+    if (step === 0) {
+      if (!categoryKey) return false;
+      if (categoryKey === 'other' && !customCategoryLabel.trim()) return false;
+      return true;
+    }
     return true;
   })();
 
@@ -222,14 +243,82 @@ export default function NewAppliance() {
                   <CategoryTile
                     key={c.key}
                     accent={c.accent}
-                    label={translateApplianceCategory(c.key)}
+                    label={c.key === 'other' ? t('appliance.categories.other', { defaultValue: 'Other' }) : translateApplianceCategory(c.key)}
                     selected={categoryKey === c.key}
-                    onPress={() => { Haptics.selectionAsync(); setCategoryKey(c.key); }}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setCategoryKey(c.key);
+                      // Reset custom fields when leaving the "other" flow.
+                      if (c.key !== 'other') { setCustomCategoryKey(''); setCustomCategoryLabel(''); }
+                    }}
                     testID={`cat-${c.key}`}
                     colors={colors}
+                    isOther={c.key === 'other'}
                   />
                 ))}
               </View>
+
+              {/* Sub-step: only visible when the user selected "Other". */}
+              {categoryKey === 'other' && (
+                <Animated.View entering={FadeIn.duration(240)} style={{ marginTop: spacing.xl }}>
+                  <Text style={[typography.eyebrow, { color: activeCategory.accent, marginBottom: 4 }]}>
+                    {t('appliance.wizard.category.other_eyebrow', { defaultValue: 'Tell us more' })}
+                  </Text>
+                  <Text style={[typography.emphasized, { color: colors.onSurface }]}>
+                    {t('appliance.wizard.category.other_title', { defaultValue: 'What kind of device is it?' })}
+                  </Text>
+                  <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, marginTop: 4 }]}>
+                    {t('appliance.wizard.category.other_body', { defaultValue: 'Type a category or pick a suggestion — we\'ll learn how to look after it.' })}
+                  </Text>
+
+                  <PremiumCard elevated="soft" bordered padded={false} style={{ paddingHorizontal: spacing.lg, paddingVertical: 12, marginTop: spacing.md }}>
+                    <TextInput
+                      testID="custom-category-input"
+                      value={customCategoryLabel}
+                      onChangeText={(txt) => {
+                        setCustomCategoryLabel(txt);
+                        // Slugify to a stable device_category key.
+                        setCustomCategoryKey(txt.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''));
+                      }}
+                      placeholder={t('appliance.wizard.category.other_placeholder', { defaultValue: 'e.g. Air purifier' })}
+                      placeholderTextColor={colors.onSurfaceTertiary}
+                      style={{ fontSize: 16, color: colors.onSurface }}
+                    />
+                  </PremiumCard>
+
+                  {extendedCats.length > 0 && (
+                    <View style={{ marginTop: spacing.md }}>
+                      <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginBottom: 6 }]}>
+                        {t('appliance.wizard.category.other_suggested', { defaultValue: 'Or pick a suggestion' })}
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                        {extendedCats.slice(0, 18).map(ec => {
+                          const label = translateApplianceCategory(ec.key);
+                          const active = customCategoryKey === ec.key;
+                          return (
+                            <Pressable
+                              key={ec.key}
+                              onPress={() => {
+                                Haptics.selectionAsync();
+                                setCustomCategoryKey(ec.key);
+                                setCustomCategoryLabel(label);
+                              }}
+                              style={[styles.suggChip, {
+                                backgroundColor: active ? activeCategory.accent + '18' : colors.surfaceSecondary,
+                                borderColor: active ? activeCategory.accent : colors.border,
+                              }]}
+                            >
+                              <Text style={[typography.caption, { color: active ? activeCategory.accent : colors.onSurface }]}>
+                                {label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+                </Animated.View>
+              )}
             </>
           )}
 
@@ -533,7 +622,7 @@ export default function NewAppliance() {
 // ─── Sub-components ───────────────────────────────────────────────────────
 
 function CategoryTile({
-  accent, label, selected, onPress, testID, colors,
+  accent, label, selected, onPress, testID, colors, isOther,
 }: {
   accent: string;
   label: string;
@@ -541,6 +630,7 @@ function CategoryTile({
   onPress: () => void;
   testID?: string;
   colors: any;
+  isOther?: boolean;
 }) {
   return (
     <PremiumCard
@@ -559,7 +649,13 @@ function CategoryTile({
         borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
       }}
     >
-      <ApplianceIllustration kind={label} color={accent} size={54} />
+      {isOther ? (
+        <View style={{ width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: accent + '18', borderWidth: 1, borderColor: accent + '40', borderStyle: 'dashed' }}>
+          <Ionicons name="add" size={26} color={accent} />
+        </View>
+      ) : (
+        <ApplianceIllustration kind={label} color={accent} size={54} />
+      )}
       <Text style={[typography.caption, { color: colors.onSurface, marginTop: 6, textAlign: 'center' }]} numberOfLines={2}>
         {label}
       </Text>
