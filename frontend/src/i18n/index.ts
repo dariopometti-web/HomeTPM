@@ -54,6 +54,22 @@ export async function initI18n(): Promise<void> {
     fallbackLng: 'en',
     interpolation: { escapeValue: false },
     returnNull: false,
+    // If a key is truly missing from BOTH the current language AND
+    // English, do not surface the raw dotted path to the user.
+    // Return an empty string instead — the caller can decide to hide
+    // the row via a `? ` conditional. This prevents artefacts like
+    // "appliance.every_n_days" ever appearing in production copy.
+    parseMissingKeyHandler: (key: string, defaultValue?: string) => {
+      if (typeof defaultValue === 'string' && defaultValue.length > 0) return defaultValue;
+      if (__DEV__) {
+        // Loud in dev so we notice missing strings during QA…
+        // eslint-disable-next-line no-console
+        console.warn('[i18n] missing key:', key);
+      }
+      // …silent in production.
+      return '';
+    },
+    saveMissing: false,
     compatibilityJSON: 'v4',
   });
 }

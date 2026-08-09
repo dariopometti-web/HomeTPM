@@ -124,7 +124,8 @@
     "all": "All",
     "optional": "optional",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "skip": "Skip"
   },
   "tabs": {
     "home": "Home",
@@ -556,6 +557,7 @@
     "linked_tasks": "Scheduled maintenance",
     "no_linked_tasks": "No maintenance scheduled for this appliance yet.",
     "suggest_title": "Recommended maintenance",
+    "suggest_body": "To keep your appliance efficient, we've prepared a few recommended tasks. Pick the ones you want and we'll schedule them for you.",
     "suggest_intro": "We suggest these routines for your appliance. Pick the ones you want to add — you can always edit them later.",
     "suggest_add_selected": "Add selected",
     "suggest_skip": "Skip",

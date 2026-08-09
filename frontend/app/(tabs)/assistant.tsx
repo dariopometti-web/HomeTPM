@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList, ScrollView } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,13 @@ export default function AssistantScreen() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const listRef = useRef<any>(null);
+  const insets = useSafeAreaInsets();
+  // Composer + bottom tab bar leave a fixed footprint at the bottom of
+  // the screen; we mirror that in paddingBottom on the scrollable areas
+  // so the last suggestion / message is never covered.
+  // Tab bar height: ~49 (iOS) or 56 (Android). SafeArea handled by tabs.
+  const composerH = 68;
+  const bottomChrome = composerH + (Platform.OS === 'ios' ? 49 : 56) + insets.bottom + spacing.md;
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
@@ -158,13 +165,19 @@ export default function AssistantScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 64 : 0}
       >
         <View style={{ flex: 1, paddingHorizontal: spacing.md }}>
           {loading ? (
             <View style={styles.center}><ActivityIndicator color={colors.brandPrimary} /></View>
           ) : messages.length === 0 ? (
-            <View style={styles.emptyState}>
+            // Empty state IS scrollable: on shorter phones the suggestion
+            // grid + hero would otherwise overflow behind the composer.
+            <ScrollView
+              testID="assistant-empty-scroll"
+              contentContainerStyle={[styles.emptyState, { paddingBottom: bottomChrome }]}
+              showsVerticalScrollIndicator={false}
+            >
               <View style={[styles.heroIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
                 <Ionicons name="sparkles" size={44} color={colors.brandPrimary} />
               </View>
@@ -182,14 +195,16 @@ export default function AssistantScreen() {
                   </Pressable>
                 ))}
               </View>
-            </View>
+            </ScrollView>
           ) : (
             <FlatList
               ref={listRef}
               testID="chat-list"
               data={messages}
               keyExtractor={(m) => m.id}
-              contentContainerStyle={{ paddingVertical: spacing.md }}
+              // Reserve space so the last message clears the sticky composer.
+              contentContainerStyle={{ paddingVertical: spacing.md, paddingBottom: bottomChrome }}
+              onContentSizeChange={() => listRef.current?.scrollToEnd?.({ animated: true })}
               renderItem={({ item }) => (
                 <View style={[styles.msgRow, item.role === 'user' ? styles.rowRight : styles.rowLeft]}>
                   <View
@@ -224,8 +239,13 @@ export default function AssistantScreen() {
           )}
         </View>
 
-        {/* Input dock */}
-        <View style={[styles.inputDock, { backgroundColor: colors.surface, borderTopColor: colors.surfaceTertiary }]}>
+        {/* Input dock — sticky over the tab bar, respects safe-area
+            bottom on notch-less devices. */}
+        <View style={[styles.inputDock, {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.surfaceTertiary,
+          paddingBottom: spacing.sm + Math.max(0, insets.bottom - spacing.sm),
+        }]}>
           <View style={[styles.inputWrap, { backgroundColor: colors.surfaceSecondary }]}>
             <TextInput
               testID="chat-input"
@@ -266,7 +286,7 @@ const styles = StyleSheet.create({
   headerIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   h1: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...elevation.card },
-  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  emptyState: { alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: spacing.xl, paddingTop: spacing.xxl },
   heroIcon: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg },
   emptyTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, marginBottom: 8, textAlign: 'center' },
   emptyBody: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: spacing.xl, paddingHorizontal: spacing.md },

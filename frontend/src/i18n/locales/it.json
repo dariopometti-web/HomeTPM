@@ -124,7 +124,8 @@
     "all": "Tutte",
     "optional": "opzionale",
     "yes": "Sì",
-    "no": "No"
+    "no": "No",
+    "skip": "Salta"
   },
   "tabs": {
     "home": "Home",
@@ -556,6 +557,7 @@
     "linked_tasks": "Manutenzioni programmate",
     "no_linked_tasks": "Nessuna manutenzione programmata per questo elettrodomestico.",
     "suggest_title": "Manutenzioni consigliate",
+    "suggest_body": "Per mantenere il tuo elettrodomestico efficiente, abbiamo preparato alcune attività consigliate. Scegli quelle che vuoi e le pianifichiamo noi.",
     "suggest_intro": "Ti suggeriamo queste routine per il tuo elettrodomestico. Scegli quelle da aggiungere: potrai sempre modificarle.",
     "suggest_add_selected": "Aggiungi selezionate",
     "suggest_skip": "Salta",

@@ -1,0 +1,51 @@
+{
+  "summary": "Targeted UX bug-fix verification for HomeTPM (Expo web preview). BUG 1 (i18n missing keys in new-appliance Recommended maintenance modal) — FIXED. BUG 2 (Assistant screen scrollability & sticky composer) — FIXED. All regression checks pass. i18n_audit.py returns 0 mismatches between IT and EN (1059 keys each, exit code 0). No raw dotted i18n keys surface anywhere in the tested flows.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "new-appliance -> Recommended maintenance modal",
+        "issues": [
+          "Suggestion rows render 'Every 0 days · 20 min' / 'Every 0 days · 30 min' for the Fridge preset. The i18n interpolation is CORRECT (tasks.freq.every_n_days is properly resolved), but the underlying suggestion data has recurrence.value=0 — this is a data/seed bug, not an i18n bug. Users will see '0 days' cadence which is meaningless. Investigate the fridge suggestions source (backend seed or client-side default in new-appliance.tsx around the recommended list) and populate a real cadence (e.g. 90 days for condenser coils, 180 days for deep clean)."
+        ]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "Global (multiple screens)",
+        "issue": "Repeated console warnings on web: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' and '\"textShadow*\" style props are deprecated. Use \"textShadow\".' and 'props.pointerEvents is deprecated. Use style.pointerEvents'. These are RN Web deprecation warnings — not blocking but should be migrated across the StyleSheet definitions."
+      },
+      {
+        "component": "expo-notifications (web)",
+        "issue": "Console warning: '[expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' Non-blocking on web; verify the listener is only attached on native or guarded by Platform.OS !== 'web'."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/tmp/07_recommended_modal.png",
+    "/tmp/13_empty_state.png",
+    "/tmp/14_empty_scrolled.png"
+  ],
+  "action_items": [
+    "OPTIONAL — Fix data bug: the Fridge (and likely other categories) 'Recommended maintenance' suggestions ship with recurrence.value=0, producing 'Every 0 days · N min' rows. Populate real cadences either in the appliance suggestions seed (backend) or in the default preset in new-appliance.tsx.",
+    "LOW — Migrate deprecated RN Web style props (shadow*, textShadow*, pointerEvents) to their non-deprecated equivalents to silence noisy warnings.",
+    "LOW — Guard expo-notifications push-token listener with Platform.OS !== 'web' to remove the web warning."
+  ],
+  "critical_code_review_comments": [
+    "i18n/index.ts parseMissingKeyHandler implementation is correct: honours defaultValue when provided, warns loudly in __DEV__, and returns '' in production so raw keys never leak to users. saveMissing:false is appropriate.",
+    "new-appliance.tsx line 634 correctly uses t('tasks.freq.every_n_days', { n, defaultValue: `Every ${n} days` }) — this is defensive both via translation key AND defaultValue fallback.",
+    "assistant.tsx correctly uses useSafeAreaInsets, computes bottomChrome = composerH + tabBarH + insets.bottom + spacing.md, applies it to BOTH the empty-state ScrollView contentContainerStyle.paddingBottom and the FlatList contentContainerStyle.paddingBottom. onContentSizeChange autoscroll on FlatList is wired. Sticky composer verified at y=696 across scrolls."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (not requested)", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The 'Every 0 days' text on the Fridge Recommended maintenance modal is NOT an i18n issue — the interpolation works. It's a data issue in the fridge preset suggestions (recurrence.value=0). If main agent fixes it, retest by navigating /new-appliance → pick Fridge → Next×4 → Create passport → verify each suggestion shows a realistic cadence like 'Every 90 days · 20 min'.",
+  "rca_of_issue": "BUG 1 RCA: Root cause was two-fold — (a) two literal translation keys existed only in one locale or nowhere ('appliance.suggest_body' and 'common.skip' were missing in either IT or EN); (b) the call site in new-appliance.tsx used a non-existent key 'appliance.every_n_days' instead of the existing 'tasks.freq.every_n_days'. When i18next cannot resolve a key AND fallbackLng also lacks it, by default it returns the raw dotted key, which was surfacing to the user. Mitigation (already applied by main agent): added the missing keys in IT+EN, corrected the call site to the existing key with an inline defaultValue, and added a global parseMissingKeyHandler in i18n/index.ts that returns '' in production and warns in dev so no raw key can ever leak again. Verified via i18n_audit.py (0 mismatches) and end-to-end wizard walkthrough. BUG 2 RCA: The Assistant empty state used a fixed height View that clipped suggestion chips behind the composer/tab-bar, and the composer did not respect insets.bottom. Mitigation: replaced empty state with ScrollView (testID assistant-empty-scroll), computed bottomChrome from composer + tab bar + insets.bottom, applied as paddingBottom, and rendered composer as sticky with paddingBottom = spacing.sm + Math.max(0, insets.bottom - spacing.sm). Verified: composer sticky at y=696 pre/post scroll; all 4 chips fit within viewport; tab bar remains clickable across Home/Tasks/My Home/Assistant."
+}

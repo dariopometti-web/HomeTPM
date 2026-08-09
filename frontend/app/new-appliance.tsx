@@ -631,7 +631,7 @@ export default function NewAppliance() {
                     <View style={{ flex: 1 }}>
                       <Text style={[typography.emphasized, { color: colors.onSurface }]}>{s.default_name}</Text>
                       <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
-                        {t('appliance.every_n_days', { n: s.recurrence?.value || 0 })} · {s.duration} min
+                        {t('tasks.freq.every_n_days', { n: s.recurrence?.value || 0, defaultValue: `Every ${s.recurrence?.value || 0} days` })} · {s.duration} min
                       </Text>
                     </View>
                   </PremiumCard>
