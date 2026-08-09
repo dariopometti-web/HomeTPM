@@ -13,6 +13,7 @@ import { HomeTPM, Task, Appliance, Completion, Preferences, RobotType, localized
 import { cancelForTask, scheduleForTask } from '@/src/notifications';
 import { pickCompletionPhoto } from '@/src/utils/photo';
 import { confirm } from '@/src/utils/confirm';
+import { useSubscription } from '@/src/subscription-context';
 import { Image } from 'expo-image';
 
 export default function TaskDetail() {
@@ -36,6 +37,7 @@ export default function TaskDetail() {
   const [mode, setMode] = useState<'manual' | 'robot'>('manual');
   const [robots, setRobots] = useState<Appliance[]>([]);
   const [robotType, setRobotType] = useState<RobotType>('none');
+  const { isPremium } = useSubscription();
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -144,6 +146,12 @@ export default function TaskDetail() {
 
   const fetchTips = async () => {
     if (!task) return;
+    // Hard-guard: never call Claude for free users. Redirect to paywall.
+    if (!isPremium) {
+      Haptics.selectionAsync();
+      router.push('/premium');
+      return;
+    }
     setTipsLoading(true);
     setTipsError(null);
     try {
@@ -302,20 +310,52 @@ export default function TaskDetail() {
           </>
         ) : null; })()}
 
-        {/* AI Assistant */}
+        {/* AI Assistant — visible to everyone as a discoverability
+            surface. Execution is gated: free users tap the button and
+            land straight on the paywall (no Claude/AI call is made). */}
         <View style={[styles.aiBlock, { backgroundColor: colors.surfaceSecondary }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <Ionicons name="sparkles" size={18} color={colors.brandPrimary} />
-            <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '700' }}>{t('tasks.ai_assistant_title')}</Text>
+            <Text style={{ color: colors.onSurface, fontSize: 16, fontWeight: '700' }}>
+              {t('tasks.ai_assistant_title')}
+            </Text>
+            {!isPremium && (
+              <View style={[styles.proBadge, { backgroundColor: colors.brandPrimary + '18' }]}>
+                <Text style={{ color: colors.brandPrimary, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 }}>PRO</Text>
+              </View>
+            )}
           </View>
-          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginTop: 4 }}>{t('tasks.ai_assistant_body')}</Text>
+          <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginTop: 4 }}>
+            {isPremium
+              ? t('tasks.ai_assistant_body')
+              : t('tasks.ai_assistant_teaser', { defaultValue: 'Get intelligent, room-aware suggestions for this task.' })}
+          </Text>
           <Pressable
             testID="ai-tips-btn"
             onPress={fetchTips}
-            style={({ pressed }) => [styles.aiBtn, { backgroundColor: colors.brandPrimary, opacity: pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [
+              styles.aiBtn,
+              {
+                backgroundColor: isPremium ? colors.brandPrimary : colors.surface,
+                borderWidth: isPremium ? 0 : StyleSheet.hairlineWidth,
+                borderColor: colors.brandPrimary,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
           >
-            {tipsLoading ? <ActivityIndicator color={colors.onBrandPrimary} /> :
-              <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{tips ? t('tasks.ai_refresh_tips') : t('tasks.ai_get_tips')}</Text>}
+            {tipsLoading ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {!isPremium && <Ionicons name="lock-closed" size={14} color={colors.brandPrimary} />}
+                <Text style={{
+                  color: isPremium ? colors.onBrandPrimary : colors.brandPrimary,
+                  fontWeight: '700',
+                }}>
+                  {!isPremium
+                    ? t('tasks.ai_unlock_cta', { defaultValue: 'Unlock with Premium' })
+                    : (tips ? t('tasks.ai_refresh_tips') : t('tasks.ai_get_tips'))}
+                </Text>
+              </View>
+            )}
           </Pressable>
           {tipsError && (
             <View style={{ marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.error }} testID="ai-tips-error">
@@ -470,6 +510,10 @@ const styles = StyleSheet.create({
   tipRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.sm },
   aiBlock: { padding: spacing.lg, borderRadius: radius.md, marginTop: spacing.xl },
   aiBtn: { marginTop: spacing.md, paddingVertical: 12, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  proBadge: {
+    paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6,
+    marginLeft: 'auto',
+  },
   notes: { minHeight: 80, borderRadius: radius.md, padding: spacing.md, fontSize: 15, textAlignVertical: 'top' },
   photoCta: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed' },
   photoPreview: { height: 200, borderRadius: radius.md, overflow: 'hidden' },

@@ -19,27 +19,35 @@ export type CanonicalRoom =
 export type RoomAssetScale = 'micro' | 'large';
 
 // Static requires so Metro can bundle them.
+// NOTE: The `_large.webp` originals shipped by nano banana embed a
+// checkerboard/gray rasterized background because the source model
+// couldn't produce true alpha. The `_iso.webp` variants are the
+// alpha-extracted versions (RGBA, tightly cropped to opaque bounds)
+// used everywhere in the app — including the room-detail hero — so
+// the room floats on the app surface with no bounding-box residue.
+// The room CONTENT is identical: only the transparent margin was
+// promoted from baked gray to a real alpha channel.
 const MICRO: Record<CanonicalRoom, ImageSourcePropType> = {
-  kitchen:     require('@/assets/rooms/kitchen_micro.webp'),
-  living_room: require('@/assets/rooms/living_room_micro.webp'),
-  bedroom:     require('@/assets/rooms/bedroom_micro.webp'),
-  bathroom:    require('@/assets/rooms/bathroom_micro.webp'),
-  laundry:     require('@/assets/rooms/laundry_micro.webp'),
-  garage:      require('@/assets/rooms/garage_micro.webp'),
-  garden:      require('@/assets/rooms/garden_micro.webp'),
-  balcony:     require('@/assets/rooms/balcony_micro.webp'),
-  office:      require('@/assets/rooms/office_micro.webp'),
+  kitchen:     require('@/assets/rooms_iso/kitchen_iso.webp'),
+  living_room: require('@/assets/rooms_iso/living_room_iso.webp'),
+  bedroom:     require('@/assets/rooms_iso/bedroom_iso.webp'),
+  bathroom:    require('@/assets/rooms_iso/bathroom_iso.webp'),
+  laundry:     require('@/assets/rooms_iso/laundry_iso.webp'),
+  garage:      require('@/assets/rooms_iso/garage_iso.webp'),
+  garden:      require('@/assets/rooms_iso/garden_iso.webp'),
+  balcony:     require('@/assets/rooms_iso/balcony_iso.webp'),
+  office:      require('@/assets/rooms_iso/office_iso.webp'),
 };
 const LARGE: Record<CanonicalRoom, ImageSourcePropType> = {
-  kitchen:     require('@/assets/rooms/kitchen_large.webp'),
-  living_room: require('@/assets/rooms/living_room_large.webp'),
-  bedroom:     require('@/assets/rooms/bedroom_large.webp'),
-  bathroom:    require('@/assets/rooms/bathroom_large.webp'),
-  laundry:     require('@/assets/rooms/laundry_large.webp'),
-  garage:      require('@/assets/rooms/garage_large.webp'),
-  garden:      require('@/assets/rooms/garden_large.webp'),
-  balcony:     require('@/assets/rooms/balcony_large.webp'),
-  office:      require('@/assets/rooms/office_large.webp'),
+  kitchen:     require('@/assets/rooms_iso/kitchen_iso.webp'),
+  living_room: require('@/assets/rooms_iso/living_room_iso.webp'),
+  bedroom:     require('@/assets/rooms_iso/bedroom_iso.webp'),
+  bathroom:    require('@/assets/rooms_iso/bathroom_iso.webp'),
+  laundry:     require('@/assets/rooms_iso/laundry_iso.webp'),
+  garage:      require('@/assets/rooms_iso/garage_iso.webp'),
+  garden:      require('@/assets/rooms_iso/garden_iso.webp'),
+  balcony:     require('@/assets/rooms_iso/balcony_iso.webp'),
+  office:      require('@/assets/rooms_iso/office_iso.webp'),
 };
 
 export const HERO_AMBIENT: ImageSourcePropType =

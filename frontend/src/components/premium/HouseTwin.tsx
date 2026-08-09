@@ -74,14 +74,21 @@ const CANVAS_H_MINI = 200;
 const ROOM_TOP_OVERHANG = 0.66;
 const ROOM_BOTTOM_OVERHANG = 0.34;
 
-// Estimated total vertical extent of the placed silhouette in projected
-// pixels (floor plane + top/bottom room overhang), used by the airy
-// variant to size its container tight around the twin.
+// Top / bottom padding around the silhouette inside the airy container.
+// Increased top pad shifts the whole group visually downward while the
+// container itself stays snug — no dead space below the last floor row.
+const AIRY_TOP_PAD = 22;
+const AIRY_BOTTOM_PAD = 8;
+
 function computeAdaptiveHeight(cols: number, rows: number, tileW: number): number {
   if (cols === 0 || rows === 0) return 200;
-  const worldFloorH = (cols + rows) * (tileW / 4);
+  // Vertical distance between the top-most cell center (gy=0, gx=0)
+  // and the bottom-most cell center (gy=rows-1, gx=cols-1) in the
+  // isometric projection. NOT `(cols+rows) * tileW/4` — cells at the
+  // extremes are (cols-1 + rows-1) steps apart along +y.
+  const floorSpan = Math.max(0, (cols + rows - 2)) * (tileW / 4);
   const overhang = (ROOM_TOP_OVERHANG + ROOM_BOTTOM_OVERHANG) * tileW;
-  return Math.round(worldFloorH + overhang + 12);
+  return Math.round(floorSpan + overhang + AIRY_TOP_PAD + AIRY_BOTTOM_PAD);
 }
 
 export default function HouseTwin({
@@ -133,7 +140,10 @@ export default function HouseTwin({
     // legacy centered offset for visual rhythm inside their fixed box.
     let oy: number;
     if (variant === 'airy') {
-      oy = ROOM_TOP_OVERHANG * tileW + 6 - bbox.min_y * (tileW / 4);
+      // Anchor the top-most cell center at y = ROOM_TOP_OVERHANG·tileW + PAD
+      // The top-most cell has y = (min_x + min_y) · tileW/4 in world coords
+      // (cellCenterPx uses gx+gy, no bbox subtraction), so we compensate.
+      oy = ROOM_TOP_OVERHANG * tileW + AIRY_TOP_PAD - (bbox.min_x + bbox.min_y) * (tileW / 4);
     } else {
       const minY = (bbox.min_x + bbox.min_y) * tileW / 4;
       const maxY = (bbox.max_x + bbox.max_y) * tileW / 4;
@@ -206,9 +216,9 @@ export default function HouseTwin({
         )}
         {isAiry && (
           <>
-            {/* Airy variant: subtle radial-ish glows to lift the twin from the page. */}
-            <View pointerEvents="none" style={[styles.airyGlowTop, { backgroundColor: colors.brandPrimary + '10' }]} />
-            <View pointerEvents="none" style={[styles.airyGlowBottom, { backgroundColor: '#FFE7B0' + '22' }]} />
+            {/* Airy variant: a single soft top glow so the twin lifts
+                from the page without adding vertical dead space below. */}
+            <View pointerEvents="none" style={[styles.airyGlowTop, { backgroundColor: colors.brandPrimary + '0D' }]} />
           </>
         )}
         <GestureDetector gesture={composed}>
@@ -257,7 +267,7 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     shadowOpacity: 0,
     elevation: 0,
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   plateMini: {
     borderRadius: 22,
@@ -267,7 +277,6 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   glow: { position: 'absolute', top: -30, left: '10%', right: '10%', height: 260, borderRadius: 260, opacity: 0.9 },
-  airyGlowTop: { position: 'absolute', top: -30, left: '20%', right: '20%', height: 140, borderRadius: 140, opacity: 0.75 },
-  airyGlowBottom: { position: 'absolute', bottom: -20, left: '15%', right: '15%', height: 100, borderRadius: 100, opacity: 0.6 },
+  airyGlowTop: { position: 'absolute', top: -20, left: '20%', right: '20%', height: 140, borderRadius: 140, opacity: 0.75 },
   dot: { position: 'absolute', width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
 });

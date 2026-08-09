@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Modal, TextInput, Alert } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -37,19 +37,34 @@ const ROOM_TYPE_OPTIONS: { key: string; icon: keyof typeof Ionicons.glyphMap; co
   { key: 'custom', icon: 'add-circle-outline', color: '#636366' },
 ];
 
-const CATEGORY_ICONS: Record<string, { icon: string; color: string }> = {
-  ac: { icon: 'snow-outline', color: '#5AC8FA' },
-  washer: { icon: 'water-outline', color: '#248A59' },
-  dryer: { icon: 'flame-outline', color: '#FF9500' },
-  fridge: { icon: 'thermometer-outline', color: '#AF52DE' },
-  oven: { icon: 'flame', color: '#FF3B30' },
-  dishwasher: { icon: 'sparkles-outline', color: '#34C759' },
-  coffee: { icon: 'cafe-outline', color: '#8E4B2A' },
-  robot_vacuum: { icon: 'disc-outline', color: '#8E8E93' },
-  tv: { icon: 'tv-outline', color: '#248A59' },
-  boiler: { icon: 'flame-outline', color: '#FF9F0A' },
-  other: { icon: 'hardware-chip-outline', color: '#636366' },
+// Icon mapping for appliance categories. We prefer the shape from
+// MaterialCommunityIcons when it provides an unambiguous appliance
+// silhouette (fridge, dishwasher, washer/dryer…) and fall back to
+// Ionicons for the more generic categories.
+type ApplianceIconSpec = { set: 'ionicons' | 'mci'; name: string; color: string };
+const CATEGORY_ICONS: Record<string, ApplianceIconSpec> = {
+  ac:           { set: 'ionicons', name: 'snow-outline',            color: '#5AC8FA' },
+  washer:       { set: 'mci',      name: 'washing-machine',          color: '#248A59' },
+  dryer:        { set: 'mci',      name: 'tumble-dryer',             color: '#FF9500' },
+  fridge:       { set: 'mci',      name: 'fridge-outline',           color: '#AF52DE' },
+  oven:         { set: 'mci',      name: 'stove',                    color: '#FF3B30' },
+  dishwasher:   { set: 'mci',      name: 'dishwasher',               color: '#34C759' },
+  coffee:       { set: 'ionicons', name: 'cafe-outline',             color: '#8E4B2A' },
+  robot_vacuum: { set: 'mci',      name: 'robot-vacuum',             color: '#8E8E93' },
+  tv:           { set: 'ionicons', name: 'tv-outline',               color: '#248A59' },
+  boiler:       { set: 'mci',      name: 'water-boiler',             color: '#FF9F0A' },
+  other:        { set: 'ionicons', name: 'hardware-chip-outline',    color: '#636366' },
 };
+
+// Tiny helper that renders the right icon set for a given appliance
+// category. Keeps JSX at the call site clean and readable.
+function ApplianceIcon({ spec, size, color }: { spec: ApplianceIconSpec; size: number; color?: string }) {
+  const tint = color ?? spec.color;
+  if (spec.set === 'mci') {
+    return <MaterialCommunityIcons name={spec.name as never} size={size} color={tint} />;
+  }
+  return <Ionicons name={spec.name as never} size={size} color={tint} />;
+}
 
 export default function MyHomeScreen() {
   const { colors, dark } = useTheme();
@@ -91,7 +106,8 @@ export default function MyHomeScreen() {
     const overdue = roomTasks.filter(t => new Date(t.next_due) < now).length;
     const total = Math.max(1, roomTasks.length);
     const score = Math.round(Math.max(0, 1 - overdue / total) * 100);
-    return { total: roomTasks.length, overdue, score };
+    const applianceCount = appliances.filter(a => a.room_id === roomId).length;
+    return { total: roomTasks.length, overdue, score, applianceCount };
   };
 
   const openCreateRoom = () => {
@@ -279,8 +295,9 @@ export default function MyHomeScreen() {
                       <Ionicons name={r.icon as any} size={26} color={accentForRoom(r.key, dark).fg} />
                     </View>
                     <Text style={[styles.name, { color: colors.onSurface }]}>{translateRoomName(r)}</Text>
-                    <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]}>
+                    <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
                       {t('my_home.tasks_count', { count: s.total })}{overdueLabel}
+                      {s.applianceCount > 0 ? ` · ${t('my_home.devices_count', { count: s.applianceCount, defaultValue: `${s.applianceCount} devices` })}` : ''}
                     </Text>
                     <View style={[styles.bar, { backgroundColor: colors.surfaceTertiary }]}>
                       <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? accentForRoom(r.key, dark).fg : s.score > 40 ? colors.warning : colors.error }]} />
@@ -312,37 +329,88 @@ export default function MyHomeScreen() {
               </Text>
             </View>
           ) : (
-            <View style={styles.grid}>
+            // 1 appliance → single full-width horizontal card so half the
+            // screen isn't empty. 2+ appliances → tight 2-col grid.
+            <View style={appliances.length === 1 ? styles.stack : styles.grid}>
               {appliances.map(a => {
-                const cat = CATEGORY_ICONS[a.category_key] || CATEGORY_ICONS.other;
+                const spec = CATEGORY_ICONS[a.category_key] || CATEGORY_ICONS.other;
                 const warrantyDate = a.warranty_expiry ? new Date(a.warranty_expiry) : null;
                 const warrantyActive = warrantyDate && warrantyDate > new Date();
+                const room = rooms.find(rr => rr.id === a.room_id);
+                const isSingle = appliances.length === 1;
+                const cardStyle = isSingle ? styles.applianceHCard : styles.applianceCard;
                 return (
                   <Pressable
                     key={a.id} testID={`appliance-card-${a.id}`}
                     onPress={() => { Haptics.selectionAsync(); router.push(`/appliance/${a.id}`); }}
-                    style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
+                    style={({ pressed }) => [
+                      cardStyle,
+                      { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 },
+                    ]}
                   >
-                    {a.photo_base64 ? (
-                      <View style={styles.cardPhoto}>
-                        <Image source={{ uri: a.photo_base64 }} style={StyleSheet.absoluteFill as any} contentFit="cover" />
-                      </View>
+                    {isSingle ? (
+                      // Horizontal full-width card: icon on the left,
+                      // dense info on the right, chevron at the end.
+                      <>
+                        {a.photo_base64 ? (
+                          <View style={styles.hPhoto}>
+                            <Image source={{ uri: a.photo_base64 }} style={StyleSheet.absoluteFill as any} contentFit="cover" />
+                          </View>
+                        ) : (
+                          <View style={[styles.hIcon, { backgroundColor: spec.color + '22' }]}>
+                            <ApplianceIcon spec={spec} size={28} />
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>
+                            {getApplianceDisplayName(a)}
+                          </Text>
+                          <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
+                            {room ? translateRoomName(room) : translateApplianceCategory(a.category_key)}
+                            {a.brand ? ` · ${a.brand}` : ''}
+                          </Text>
+                          <View style={styles.applianceStatusRow}>
+                            <View style={[styles.statusDot, { backgroundColor: warrantyDate && !warrantyActive ? colors.error : colors.brandPrimary }]} />
+                            <Text style={[typography.caption, { color: colors.onSurfaceSecondary, fontWeight: '600' }]}>
+                              {warrantyDate
+                                ? (warrantyActive
+                                    ? t('appliance.warranty_until', { date: warrantyDate.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), defaultValue: `Warranty until ${warrantyDate.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}` })
+                                    : t('appliance.warranty_expired', { defaultValue: 'Warranty expired' }))
+                                : t('appliance.status_ok', { defaultValue: 'OK' })
+                              }
+                            </Text>
+                          </View>
+                        </View>
+                        <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+                      </>
                     ) : (
-                      <View style={[styles.icon, { backgroundColor: cat.color + '22' }]}>
-                        <Ionicons name={cat.icon as any} size={22} color={cat.color} />
-                      </View>
-                    )}
-                    <Text style={[styles.name, { color: colors.onSurface }]} numberOfLines={1}>{getApplianceDisplayName(a)}</Text>
-                    <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
-                      {translateApplianceCategory(a.category_key)}{a.brand && !a.model ? ` · ${a.brand}` : ''}
-                    </Text>
-                    {warrantyDate && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 }}>
-                        <Ionicons name={warrantyActive ? 'shield-checkmark' : 'alert-circle'} size={12} color={warrantyActive ? colors.brandPrimary : colors.error} />
-                        <Text style={{ color: warrantyActive ? colors.brandPrimary : colors.error, fontSize: 11, fontWeight: '600' }}>
-                          {warrantyDate.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}
+                      // 2-col compact card: small icon halo, tight
+                      // vertical stack, status pill.
+                      <>
+                        {a.photo_base64 ? (
+                          <View style={styles.cardPhoto}>
+                            <Image source={{ uri: a.photo_base64 }} style={StyleSheet.absoluteFill as any} contentFit="cover" />
+                          </View>
+                        ) : (
+                          <View style={[styles.icon, { backgroundColor: spec.color + '22' }]}>
+                            <ApplianceIcon spec={spec} size={22} />
+                          </View>
+                        )}
+                        <Text style={[styles.name, { color: colors.onSurface, fontSize: 15 }]} numberOfLines={1}>
+                          {getApplianceDisplayName(a)}
                         </Text>
-                      </View>
+                        <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
+                          {room ? translateRoomName(room) : translateApplianceCategory(a.category_key)}
+                        </Text>
+                        <View style={styles.applianceStatusRow}>
+                          <View style={[styles.statusDot, { backgroundColor: warrantyDate && !warrantyActive ? colors.error : colors.brandPrimary }]} />
+                          <Text style={[typography.caption, { color: colors.onSurfaceSecondary, fontWeight: '600', fontSize: 11 }]} numberOfLines={1}>
+                            {warrantyDate && !warrantyActive
+                              ? t('appliance.warranty_expired', { defaultValue: 'Warranty expired' })
+                              : t('appliance.status_ok', { defaultValue: 'OK' })}
+                          </Text>
+                        </View>
+                      </>
                     )}
                   </Pressable>
                 );
@@ -455,8 +523,19 @@ const styles = StyleSheet.create({
   segItem: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: radius.md - 3 },
   segText: { fontSize: 14, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  stack: { gap: spacing.md },
   card: { width: '48%', borderRadius: radius.md, padding: spacing.lg, minHeight: 140, ...elevation.card },
+  applianceCard: { width: '48%', borderRadius: radius.md, padding: spacing.lg, minHeight: 140, ...elevation.card },
+  applianceHCard: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    borderRadius: radius.md, padding: spacing.lg,
+    ...elevation.card,
+  },
   cardPhoto: { height: 60, borderRadius: radius.md, overflow: 'hidden', marginBottom: spacing.sm },
+  hPhoto: { width: 56, height: 56, borderRadius: radius.md, overflow: 'hidden' },
+  hIcon: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  applianceStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
   icon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   name: { fontSize: 16, fontWeight: '700', letterSpacing: -0.3 },
   metaSub: { fontSize: 12, marginTop: 2 },
