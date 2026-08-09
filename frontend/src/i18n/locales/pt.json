@@ -52,7 +52,19 @@
     "empty_today_title": "Nada para hoje",
     "empty_today_body": "Aproveite o dia — a sua casa está em ordem.",
     "empty_upcoming_title": "Semana tranquila",
-    "empty_upcoming_body": "Sem tarefas nos próximos 7 dias."
+    "empty_upcoming_body": "Sem tarefas nos próximos 7 dias.",
+    "greeting_night": "Boa noite",
+    "greeting_morning": "Bom dia",
+    "greeting_afternoon": "Boa tarde",
+    "greeting_evening": "Boa noite",
+    "focus_today_eyebrow": "Foco de hoje",
+    "headline_excellent": "A sua casa brilha.",
+    "headline_great": "Tudo sob controlo.",
+    "headline_catchup": "Um pouco de recuperação hoje.",
+    "headline_good": "Um ritmo constante.",
+    "headline_gentle": "Pequenos passos, progresso real.",
+    "your_home_eyebrow": "A sua casa",
+    "see_all": "Ver tudo"
   },
   "tasks": {
     "title": "Tarefas",
@@ -217,7 +229,7 @@
     "serial": "Número de série",
     "room": "Divisão",
     "purchase_date": "Data de compra",
-    "warranty_expiry": "Fim da garantia",
+    "warranty_expiry": "Garantia até",
     "photo": "Foto",
     "manual": "Manual",
     "invoice": "Fatura",
@@ -257,7 +269,47 @@
       "tv": "Televisão",
       "boiler": "Caldeira",
       "other": "Outro"
-    }
+    },
+    "passport_eyebrow": "Passaporte digital",
+    "specs_eyebrow": "Especificações",
+    "attachments_eyebrow": "Anexos",
+    "next_maint": "Próxima: {{date}}",
+    "wizard": {
+      "category": {
+        "eyebrow": "Categoria",
+        "title": "O que vamos adicionar?",
+        "body": "Escolha uma categoria. Vamos criar o plano de manutenção certo."
+      },
+      "brand_model": {
+        "eyebrow": "Identidade",
+        "title": "Qual é?",
+        "body": "Marca e modelo ajudam-nos a personalizar o plano e as sugestões."
+      },
+      "room": {
+        "eyebrow": "Localização",
+        "title": "Onde vive?",
+        "body": "Atribua a uma divisão para as tarefas aparecerem lá."
+      },
+      "details": {
+        "eyebrow": "Detalhes",
+        "title": "Mais alguma coisa?",
+        "body": "Tudo opcional. Salte o que não precisa."
+      },
+      "ready": {
+        "eyebrow": "Quase pronto",
+        "title": "Pronto para adicionar",
+        "body": "Pré-visualização do seu novo passaporte digital."
+      }
+    },
+    "brand_placeholder": "ex. Bosch, Samsung",
+    "model_placeholder": "ex. WQG23507IT",
+    "add_photo": "Adicionar uma foto",
+    "photo_hint": "Opcional — deixa o passaporte mais bonito.",
+    "custom_name": "Nome personalizado",
+    "no_room": "Sem divisão específica",
+    "no_room_desc": "Deixe sem atribuir por agora.",
+    "create": "Criar passaporte",
+    "suggest_apply": "Adicionar {{count}}"
   },
   "timeline": {
     "title": "Cronologia",
@@ -561,5 +613,28 @@
   "plan": {
     "finale_title": "A sua casa digital está pronta",
     "finale_subtitle": "HomeTPM cuidará do resto."
+  },
+  "room": {
+    "seg_tasks": "Tarefas",
+    "seg_appliances": "Aparelhos",
+    "seg_consumables": "Consumíveis",
+    "seg_suggested": "Sugeridas",
+    "health_eyebrow": "Saúde do quarto",
+    "health_all_good": "Tudo em ordem",
+    "health_overdue_one": "{{count}} em atraso",
+    "health_overdue_other": "{{count}} em atraso",
+    "tasks_count_one": "{{count}} tarefa",
+    "tasks_count_other": "{{count}} tarefas",
+    "appliances_count_one": "{{count}} aparelho",
+    "appliances_count_other": "{{count}} aparelhos",
+    "tasks_empty_title": "Sem tarefas",
+    "tasks_empty_body": "Adicione uma no + ou escolha uma sugestão.",
+    "appliances_empty_title": "Sem aparelhos",
+    "appliances_empty_body": "Adicione um aparelho para ativar o seu plano de manutenção.",
+    "consumables_empty_title": "Sem consumíveis",
+    "consumables_empty_body": "Acompanhe filtros, detergentes e pilhas ligados aos seus aparelhos.",
+    "suggested_empty_title": "Tudo em dia",
+    "suggested_empty_body": "Sem mais sugestões para este quarto.",
+    "add_appliance": "Adicionar aparelho"
   }
 }

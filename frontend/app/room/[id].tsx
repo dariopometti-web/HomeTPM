@@ -1,19 +1,23 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Pressable, Modal, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-
-import { spacing, radius, elevation } from '@/src/theme';
-import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Room, Task, RoomPreset, translateRoomName, translateTaskName } from '@/src/api';
-import TaskRow from '@/src/components/TaskRow';
 import { useTranslation } from 'react-i18next';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
-// Curated set of icons + colors offered in the room-edit modal. Kept small on
-// purpose so the picker stays tap-friendly and coherent with the rest of the
-// design system.
+import { spacing, radius, typography, shadows } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
+import { HomeTPM, Room, Task, Appliance, Consumable, RoomPreset, translateRoomName, translateTaskName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
+import TaskRow from '@/src/components/TaskRow';
+import PremiumCard from '@/src/components/premium/PremiumCard';
+import EmptyState from '@/src/components/premium/EmptyState';
+import SegmentedControl from '@/src/components/premium/SegmentedControl';
+import RoomScene from '@/src/components/illustrations/RoomScene';
+import ApplianceIllustration from '@/src/components/illustrations/ApplianceIllustration';
+
+// Curated icons for the edit-room picker.
 const ICON_CHOICES: { icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { icon: 'restaurant-outline', color: '#FF9500' },
   { icon: 'water-outline', color: '#5AC8FA' },
@@ -33,6 +37,8 @@ const ICON_CHOICES: { icon: keyof typeof Ionicons.glyphMap; color: string }[] = 
   { icon: 'brush-outline', color: '#EC4899' },
 ];
 
+type Tab = 'tasks' | 'appliances' | 'consumables' | 'suggested';
+
 export default function RoomDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
@@ -40,8 +46,11 @@ export default function RoomDetail() {
   const router = useRouter();
   const [room, setRoom] = useState<Room | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [appliances, setAppliances] = useState<Appliance[]>([]);
+  const [consumables, setConsumables] = useState<Consumable[]>([]);
   const [suggested, setSuggested] = useState<RoomPreset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>('tasks');
 
   // Edit modal state
   const [editOpen, setEditOpen] = useState(false);
@@ -52,23 +61,41 @@ export default function RoomDetail() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [rooms, ts] = await Promise.all([HomeTPM.rooms(), HomeTPM.tasks({ room_id: id })]);
+    const [rooms, ts, apps] = await Promise.all([
+      HomeTPM.rooms(),
+      HomeTPM.tasks({ room_id: id }),
+      HomeTPM.appliances(id),
+    ]);
     const r = rooms.find(x => x.id === id) ?? null;
     setRoom(r);
     setTasks(ts);
-    // Fetch preset suggestions based on the room's type key. Filter out
-    // presets already added (matched by preset `key` on the task).
+    setAppliances(apps);
+
+    // Consumables filtered by appliance ids of this room.
+    try {
+      const allCons = await HomeTPM.consumables();
+      const appIds = new Set(apps.map(a => a.id));
+      setConsumables(allCons.filter(c => c.appliance_id && appIds.has(c.appliance_id)));
+    } catch { setConsumables([]); }
+
     if (r?.key) {
       try {
         const presets = await HomeTPM.roomPresets(r.key);
         const existingKeys = new Set(ts.map(tk => tk.key).filter(Boolean));
         setSuggested(presets.filter(p => !existingKeys.has(p.key)));
       } catch { setSuggested([]); }
-    } else { setSuggested([]); }
+    } else {
+      setSuggested([]);
+    }
     setLoading(false);
   }, [id]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const now = new Date();
+  const overdueCount = useMemo(() => tasks.filter(tk => new Date(tk.next_due) < now).length, [tasks, now]);
+  const healthScore = tasks.length === 0 ? 100 : Math.round(Math.max(0, 1 - overdueCount / tasks.length) * 100);
+  const lowConsumables = useMemo(() => consumables.filter(c => c.low_stock || (c.quantity ?? 0) <= (c.threshold_low ?? 0)).length, [consumables]);
 
   const openEdit = () => {
     if (!room) return;
@@ -104,87 +131,185 @@ export default function RoomDetail() {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
   }
 
-  const now = new Date();
-  const overdue = tasks.filter(tk => new Date(tk.next_due) < now).length;
-  const score = Math.round(Math.max(0, 1 - overdue / Math.max(1, tasks.length)) * 100);
+  const accent = room.color || colors.brandPrimary;
+  const options = [
+    { key: 'tasks' as const,       label: t('room.seg_tasks',       { defaultValue: 'Tasks' }),       icon: 'checkmark-done-outline' as const, badge: overdueCount },
+    { key: 'appliances' as const,  label: t('room.seg_appliances',  { defaultValue: 'Devices' }),     icon: 'cube-outline' as const },
+    { key: 'consumables' as const, label: t('room.seg_consumables', { defaultValue: 'Consumables' }), icon: 'flask-outline' as const, badge: lowConsumables },
+    { key: 'suggested' as const,   label: t('room.seg_suggested',   { defaultValue: 'Suggested' }),   icon: 'sparkles-outline' as const },
+  ];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="room-detail">
       <SafeAreaView edges={['top']}>
         <View style={styles.header}>
-          <Pressable testID="back-btn" onPress={() => router.back()} style={{ padding: spacing.sm }}>
-            <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
+          <Pressable testID="back-btn" onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+            <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
           </Pressable>
-          <Text style={[styles.h1, { color: colors.onSurface }]} numberOfLines={1}>{translateRoomName(room)}</Text>
-          <Pressable testID="edit-room-btn" onPress={openEdit} style={{ padding: spacing.sm }}>
-            <Ionicons name="create-outline" size={22} color={colors.onSurface} />
+          <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>{translateRoomName(room)}</Text>
+          <Pressable testID="edit-room-btn" onPress={openEdit} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+            <Ionicons name="create-outline" size={18} color={colors.onSurface} />
           </Pressable>
         </View>
       </SafeAreaView>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 120 }}>
-        <View style={[styles.summary, { backgroundColor: colors.surfaceSecondary }]}>
-          <View style={[styles.icon, { backgroundColor: room.color + '22' }]}>
-            <Ionicons name={room.icon as any} size={26} color={room.color} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.onSurface, fontSize: 22, fontWeight: '700' }}>{t('my_home.health_label', { n: score })}</Text>
-            <Text style={{ color: colors.onSurfaceTertiary, marginTop: 2 }}>
-              {t('my_home.tasks_count', { count: tasks.length })}{overdue > 0 ? t('my_home.overdue_count', { count: overdue }) : ''}
-            </Text>
-          </View>
+
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+        {/* Hero — isometric scene of the room */}
+        <Animated.View entering={FadeIn.duration(320)} style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
+          <PremiumCard elevated="floating" bordered padded={false} style={{ padding: spacing.lg, backgroundColor: accent + '10', borderColor: accent + '30' }}>
+            <RoomScene kind={room.key || 'default'} color={accent} size={280} />
+            <View style={{ marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <HealthMini value={healthScore} accent={accent} colors={colors} />
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.eyebrow, { color: accent }]}>
+                  {t('room.health_eyebrow', { defaultValue: 'Room health' })}
+                </Text>
+                <Text style={[typography.emphasized, { color: colors.onSurface, marginTop: 2 }]}>
+                  {overdueCount === 0
+                    ? t('room.health_all_good', { defaultValue: 'All good' })
+                    : t('room.health_overdue', { count: overdueCount, defaultValue: `${overdueCount} overdue` })}
+                </Text>
+                <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
+                  {t('room.tasks_count', { count: tasks.length, defaultValue: `${tasks.length} tasks` })}
+                  {appliances.length > 0 ? ` · ${t('room.appliances_count', { count: appliances.length, defaultValue: `${appliances.length} devices` })}` : ''}
+                </Text>
+              </View>
+            </View>
+          </PremiumCard>
+        </Animated.View>
+
+        {/* Segmented control */}
+        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
+          <SegmentedControl testID="room-tabs" options={options} value={tab} onChange={setTab} />
         </View>
 
-        <Text style={[styles.section, { color: colors.onSurface }]}>{t('tabs.tasks')}</Text>
-        {tasks.length === 0 && (
-          <Text style={{ color: colors.onSurfaceTertiary, marginBottom: spacing.md }}>{t('my_home.no_tasks_room')}</Text>
-        )}
-        {tasks.map(tk => <TaskRow key={tk.id} task={tk} onPress={() => router.push(`/task/${tk.id}`)} />)}
+        {/* Content per tab */}
+        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+          {tab === 'tasks' && (
+            tasks.length === 0 ? (
+              <EmptyState
+                icon="clipboard-outline"
+                title={t('room.tasks_empty_title', { defaultValue: 'No tasks yet' })}
+                body={t('room.tasks_empty_body', { defaultValue: 'Add one from the FAB or pick a suggestion.' })}
+              />
+            ) : (
+              <View style={{ gap: spacing.sm }}>
+                {tasks.map(tk => <TaskRow key={tk.id} task={tk} onPress={() => router.push(`/task/${tk.id}`)} />)}
+              </View>
+            )
+          )}
 
-        {/* Suggested tasks — presets for the room type not yet added.
-            This gives every room a native path to grow without leaving the page. */}
-        {suggested.length > 0 && (
-          <>
-            <Text style={[styles.section, { color: colors.onSurface }]}>{t('room.suggested_activities')}</Text>
-            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.md }}>
-              {t('room.suggested_activities_sub')}
-            </Text>
-            <View style={{ gap: spacing.sm }}>
-              {suggested.map(preset => {
-                // Reuse translateTaskName by constructing a minimal Task-shaped object.
-                const localName = translateTaskName({ key: preset.key, name: preset.name } as any);
-                return (
-                  <View key={preset.key} style={[styles.suggestedRow, { backgroundColor: colors.surfaceSecondary }]}>
-                    <View style={[styles.suggestedIcon, { backgroundColor: colors.surfaceTertiary }]}>
-                      <Ionicons name={preset.icon as any} size={20} color={colors.onSurfaceSecondary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.onSurface, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>{localName}</Text>
-                      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
-                        {t('room.est_min', { n: preset.estimated_duration_min })}
+          {tab === 'appliances' && (
+            appliances.length === 0 ? (
+              <EmptyState
+                icon="cube-outline"
+                title={t('room.appliances_empty_title', { defaultValue: 'No devices here' })}
+                body={t('room.appliances_empty_body', { defaultValue: 'Add an appliance to unlock its maintenance plan.' })}
+                action={
+                  <Pressable
+                    onPress={() => router.push('/new-appliance')}
+                    style={[styles.ctaBtn, { backgroundColor: accent }, shadows.floating]}
+                  >
+                    <Ionicons name="add" size={18} color={colors.onBrandPrimary} />
+                    <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>
+                      {t('room.add_appliance', { defaultValue: 'Add appliance' })}
+                    </Text>
+                  </Pressable>
+                }
+              />
+            ) : (
+              <View style={{ gap: spacing.md }}>
+                {appliances.map(a => (
+                  <PremiumCard
+                    key={a.id}
+                    testID={`room-appliance-${a.id}`}
+                    onPress={() => router.push(`/appliance/${a.id}`)}
+                    elevated="soft"
+                    bordered
+                    padded={false}
+                    style={{ padding: spacing.md, flexDirection: 'row', alignItems: 'center' }}
+                  >
+                    <ApplianceIllustration kind={a.category_key} color={accent} size={60} />
+                    <View style={{ flex: 1, marginLeft: spacing.md }}>
+                      <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>
+                        {getApplianceDisplayName(a)}
+                      </Text>
+                      <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]} numberOfLines={1}>
+                        {translateApplianceCategory(a.category_key)}
                       </Text>
                     </View>
-                    <Pressable
-                      testID={`add-preset-${preset.key}`}
-                      onPress={() => addSuggested(preset)}
-                      style={[styles.addBtn, { backgroundColor: colors.brandPrimary }]}
+                    <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+                  </PremiumCard>
+                ))}
+              </View>
+            )
+          )}
+
+          {tab === 'consumables' && (
+            consumables.length === 0 ? (
+              <EmptyState
+                icon="flask-outline"
+                title={t('room.consumables_empty_title', { defaultValue: 'No consumables tracked' })}
+                body={t('room.consumables_empty_body', { defaultValue: 'Track filters, detergents and batteries linked to your devices.' })}
+              />
+            ) : (
+              <View style={{ gap: spacing.sm }}>
+                {consumables.map(c => (
+                  <ConsumableRow key={c.id} c={c} accent={accent} colors={colors} onPress={() => router.push('/consumables')} />
+                ))}
+              </View>
+            )
+          )}
+
+          {tab === 'suggested' && (
+            suggested.length === 0 ? (
+              <EmptyState
+                icon="checkmark-circle-outline"
+                title={t('room.suggested_empty_title', { defaultValue: "You're all caught up" })}
+                body={t('room.suggested_empty_body', { defaultValue: 'No further suggestions for this room.' })}
+              />
+            ) : (
+              <View style={{ gap: spacing.sm }}>
+                {suggested.map(preset => {
+                  const localName = translateTaskName({ key: preset.key, name: preset.name } as any);
+                  return (
+                    <PremiumCard
+                      key={preset.key}
+                      elevated="soft"
+                      bordered
+                      padded={false}
+                      style={{ padding: spacing.md, flexDirection: 'row', alignItems: 'center' }}
                     >
-                      <Ionicons name="add" size={20} color={colors.onBrandPrimary} />
-                    </Pressable>
-                  </View>
-                );
-              })}
-            </View>
-          </>
-        )}
+                      <View style={[styles.suggestedIcon, { backgroundColor: accent + '18' }]}>
+                        <Ionicons name={preset.icon as any} size={20} color={accent} />
+                      </View>
+                      <View style={{ flex: 1, marginLeft: spacing.md }}>
+                        <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>{localName}</Text>
+                        <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
+                          {t('room.est_min', { n: preset.estimated_duration_min })}
+                        </Text>
+                      </View>
+                      <Pressable
+                        testID={`add-preset-${preset.key}`}
+                        onPress={() => addSuggested(preset)}
+                        style={[styles.addBtn, { backgroundColor: accent }]}
+                      >
+                        <Ionicons name="add" size={20} color={colors.onBrandPrimary} />
+                      </Pressable>
+                    </PremiumCard>
+                  );
+                })}
+              </View>
+            )
+          )}
+        </View>
       </ScrollView>
 
-      {/* Edit modal — name + icon (with color) picker */}
+      {/* Edit modal */}
       <Modal visible={editOpen} transparent animationType="fade" onRequestClose={() => setEditOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-            <Text style={{ color: colors.onSurface, fontSize: 18, fontWeight: '700' }}>
-              {t('room.edit_title')}
-            </Text>
+            <Text style={[typography.heading, { color: colors.onSurface }]}>{t('room.edit_title')}</Text>
 
             <Text style={[styles.label, { color: colors.onSurfaceTertiary }]}>{t('room.name_label')}</Text>
             <TextInput
@@ -239,16 +364,65 @@ export default function RoomDetail() {
   );
 }
 
+// ─── Sub components ─────────────────────────────────────────────────────
+
+function HealthMini({ value, accent, colors }: { value: number; accent: string; colors: any }) {
+  return (
+    <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: accent + '18', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: accent + '55' }}>
+      <Text style={[typography.number, { fontSize: 20, lineHeight: 22, color: colors.onSurface }]}>{value}</Text>
+      <Text style={[typography.caption, { fontSize: 9, color: colors.onSurfaceTertiary, marginTop: -2 }]}>/ 100</Text>
+    </View>
+  );
+}
+
+function ConsumableRow({ c, accent, colors, onPress }: { c: Consumable; accent: string; colors: any; onPress: () => void }) {
+  const low = c.low_stock || (c.quantity ?? 0) <= (c.threshold_low ?? 0);
+  return (
+    <PremiumCard
+      onPress={onPress}
+      elevated="soft"
+      bordered
+      padded={false}
+      style={{ padding: spacing.md, flexDirection: 'row', alignItems: 'center' }}
+    >
+      <View style={[styles.suggestedIcon, { backgroundColor: (low ? colors.error : accent) + '18' }]}>
+        <Ionicons name={low ? 'alert-circle-outline' : 'flask-outline'} size={20} color={low ? colors.error : accent} />
+      </View>
+      <View style={{ flex: 1, marginLeft: spacing.md }}>
+        <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>{c.name}</Text>
+        <Text style={[typography.caption, { color: low ? colors.error : colors.onSurfaceTertiary, marginTop: 3 }]}>
+          {`${c.quantity ?? 0} · ${c.category ?? ''}`}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+    </PremiumCard>
+  );
+}
+
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  h1: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, flex: 1, textAlign: 'center', marginHorizontal: spacing.sm },
-  summary: { flexDirection: 'row', gap: spacing.md, alignItems: 'center', padding: spacing.lg, borderRadius: radius.md, marginTop: spacing.md },
-  icon: { width: 52, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  section: { fontSize: 18, fontWeight: '700', marginTop: spacing.xl, marginBottom: spacing.md },
-  suggestedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md },
-  suggestedIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', ...elevation.card },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.sm,
+  },
+  iconBtn: {
+    width: 36, height: 36, borderRadius: 18,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  suggestedIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  ctaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.lg,
+    borderRadius: 999,
+  },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   modalCard: { width: '100%', maxWidth: 400, borderRadius: radius.lg, padding: spacing.xl },
   label: { fontSize: 12, fontWeight: '600', marginTop: spacing.md, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.4 },

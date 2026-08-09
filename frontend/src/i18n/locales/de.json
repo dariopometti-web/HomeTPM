@@ -52,7 +52,19 @@
     "empty_today_title": "Heute nichts fällig",
     "empty_today_body": "Genieße deinen Tag — dein Zuhause läuft rund.",
     "empty_upcoming_title": "Ruhige Woche",
-    "empty_upcoming_body": "Keine Aufgaben in den nächsten 7 Tagen."
+    "empty_upcoming_body": "Keine Aufgaben in den nächsten 7 Tagen.",
+    "greeting_night": "Gute Nacht",
+    "greeting_morning": "Guten Morgen",
+    "greeting_afternoon": "Guten Nachmittag",
+    "greeting_evening": "Guten Abend",
+    "focus_today_eyebrow": "Fokus heute",
+    "headline_excellent": "Dein Zuhause strahlt.",
+    "headline_great": "Alles unter Kontrolle.",
+    "headline_catchup": "Ein kleiner Aufholtag.",
+    "headline_good": "Ein stetiger Rhythmus.",
+    "headline_gentle": "Kleine Schritte, echter Fortschritt.",
+    "your_home_eyebrow": "Dein Zuhause",
+    "see_all": "Alle ansehen"
   },
   "tasks": {
     "title": "Aufgaben",
@@ -217,7 +229,7 @@
     "serial": "Seriennummer",
     "room": "Raum",
     "purchase_date": "Kaufdatum",
-    "warranty_expiry": "Garantieende",
+    "warranty_expiry": "Garantie bis",
     "photo": "Foto",
     "manual": "Handbuch",
     "invoice": "Rechnung",
@@ -257,7 +269,47 @@
       "tv": "Fernseher",
       "boiler": "Heizkessel",
       "other": "Sonstiges"
-    }
+    },
+    "passport_eyebrow": "Digitaler Pass",
+    "specs_eyebrow": "Spezifikationen",
+    "attachments_eyebrow": "Anhänge",
+    "next_maint": "Nächste: {{date}}",
+    "wizard": {
+      "category": {
+        "eyebrow": "Kategorie",
+        "title": "Was fügen wir hinzu?",
+        "body": "Wähle eine Kategorie. Wir erstellen den passenden Wartungsplan."
+      },
+      "brand_model": {
+        "eyebrow": "Identität",
+        "title": "Welches ist es?",
+        "body": "Marke und Modell helfen uns beim Anpassen des Plans."
+      },
+      "room": {
+        "eyebrow": "Ort",
+        "title": "Wo steht es?",
+        "body": "Weise einen Raum zu, damit seine Aufgaben dort erscheinen."
+      },
+      "details": {
+        "eyebrow": "Details",
+        "title": "Noch etwas?",
+        "body": "Alles optional. Überspringe, was du nicht brauchst."
+      },
+      "ready": {
+        "eyebrow": "Fast fertig",
+        "title": "Bereit zum Hinzufügen",
+        "body": "Vorschau deines neuen digitalen Passes."
+      }
+    },
+    "brand_placeholder": "z. B. Bosch, Samsung",
+    "model_placeholder": "z. B. WQG23507IT",
+    "add_photo": "Foto hinzufügen",
+    "photo_hint": "Optional — macht den Pass schöner.",
+    "custom_name": "Eigener Name",
+    "no_room": "Kein bestimmter Raum",
+    "no_room_desc": "Vorerst nicht zuweisen.",
+    "create": "Pass erstellen",
+    "suggest_apply": "{{count}} hinzufügen"
   },
   "timeline": {
     "title": "Zeitachse",
@@ -561,5 +613,28 @@
   "plan": {
     "finale_title": "Dein digitales Zuhause ist bereit",
     "finale_subtitle": "HomeTPM kümmert sich um den Rest."
+  },
+  "room": {
+    "seg_tasks": "Aufgaben",
+    "seg_appliances": "Geräte",
+    "seg_consumables": "Verbrauchsmaterial",
+    "seg_suggested": "Vorschläge",
+    "health_eyebrow": "Raum-Gesundheit",
+    "health_all_good": "Alles in Ordnung",
+    "health_overdue_one": "{{count}} überfällig",
+    "health_overdue_other": "{{count}} überfällig",
+    "tasks_count_one": "{{count}} Aufgabe",
+    "tasks_count_other": "{{count}} Aufgaben",
+    "appliances_count_one": "{{count}} Gerät",
+    "appliances_count_other": "{{count}} Geräte",
+    "tasks_empty_title": "Keine Aufgaben",
+    "tasks_empty_body": "Füge eine über das + hinzu oder wähle einen Vorschlag.",
+    "appliances_empty_title": "Keine Geräte hier",
+    "appliances_empty_body": "Füge ein Gerät hinzu, um seinen Wartungsplan zu aktivieren.",
+    "consumables_empty_title": "Keine Verbrauchsmaterialien",
+    "consumables_empty_body": "Verfolge Filter, Reinigungsmittel und Batterien deiner Geräte.",
+    "suggested_empty_title": "Alles aktuell",
+    "suggested_empty_body": "Keine weiteren Vorschläge für diesen Raum.",
+    "add_appliance": "Gerät hinzufügen"
   }
 }

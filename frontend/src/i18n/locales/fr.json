@@ -52,7 +52,19 @@
     "empty_today_title": "Rien à faire aujourd'hui",
     "empty_today_body": "Profitez de votre journée — votre maison est en ordre.",
     "empty_upcoming_title": "Semaine tranquille",
-    "empty_upcoming_body": "Aucune tâche prévue dans les 7 prochains jours."
+    "empty_upcoming_body": "Aucune tâche prévue dans les 7 prochains jours.",
+    "greeting_night": "Bonne nuit",
+    "greeting_morning": "Bonjour",
+    "greeting_afternoon": "Bon après-midi",
+    "greeting_evening": "Bonsoir",
+    "focus_today_eyebrow": "Focus du jour",
+    "headline_excellent": "Votre maison rayonne.",
+    "headline_great": "Tout sous contrôle.",
+    "headline_catchup": "Un peu de rattrapage.",
+    "headline_good": "Un rythme constant.",
+    "headline_gentle": "De petits pas, de vrais progrès.",
+    "your_home_eyebrow": "Votre maison",
+    "see_all": "Voir tout"
   },
   "tasks": {
     "title": "Tâches",
@@ -217,7 +229,7 @@
     "serial": "Numéro de série",
     "room": "Pièce",
     "purchase_date": "Date d'achat",
-    "warranty_expiry": "Fin de garantie",
+    "warranty_expiry": "Garantie jusqu'au",
     "photo": "Photo",
     "manual": "Manuel",
     "invoice": "Facture",
@@ -257,7 +269,47 @@
       "tv": "Télévision",
       "boiler": "Chaudière",
       "other": "Autre"
-    }
+    },
+    "passport_eyebrow": "Passeport numérique",
+    "specs_eyebrow": "Spécifications",
+    "attachments_eyebrow": "Pièces jointes",
+    "next_maint": "Prochaine : {{date}}",
+    "wizard": {
+      "category": {
+        "eyebrow": "Catégorie",
+        "title": "Qu'ajoutons-nous ?",
+        "body": "Choisissez une catégorie. Nous créerons le bon plan d'entretien."
+      },
+      "brand_model": {
+        "eyebrow": "Identité",
+        "title": "Lequel est-ce ?",
+        "body": "La marque et le modèle nous aident à personnaliser le plan."
+      },
+      "room": {
+        "eyebrow": "Emplacement",
+        "title": "Où vit-il ?",
+        "body": "Affectez une pièce pour que ses tâches y apparaissent."
+      },
+      "details": {
+        "eyebrow": "Détails",
+        "title": "Un peu plus ?",
+        "body": "Tout est optionnel. Sautez ce dont vous n'avez pas besoin."
+      },
+      "ready": {
+        "eyebrow": "Presque fini",
+        "title": "Prêt à ajouter",
+        "body": "Aperçu de votre nouveau passeport numérique."
+      }
+    },
+    "brand_placeholder": "ex. Bosch, Samsung",
+    "model_placeholder": "ex. WQG23507IT",
+    "add_photo": "Ajouter une photo",
+    "photo_hint": "Optionnel — embellit le passeport.",
+    "custom_name": "Nom personnalisé",
+    "no_room": "Pas de pièce spécifique",
+    "no_room_desc": "Laissez non affecté pour l'instant.",
+    "create": "Créer le passeport",
+    "suggest_apply": "Ajouter {{count}}"
   },
   "timeline": {
     "title": "Chronologie",
@@ -561,5 +613,28 @@
   "plan": {
     "finale_title": "Votre maison numérique est prête",
     "finale_subtitle": "HomeTPM s'occupe du reste."
+  },
+  "room": {
+    "seg_tasks": "Tâches",
+    "seg_appliances": "Appareils",
+    "seg_consumables": "Consommables",
+    "seg_suggested": "Suggérées",
+    "health_eyebrow": "Santé de la pièce",
+    "health_all_good": "Tout va bien",
+    "health_overdue_one": "{{count}} en retard",
+    "health_overdue_other": "{{count}} en retard",
+    "tasks_count_one": "{{count}} tâche",
+    "tasks_count_other": "{{count}} tâches",
+    "appliances_count_one": "{{count}} appareil",
+    "appliances_count_other": "{{count}} appareils",
+    "tasks_empty_title": "Aucune tâche",
+    "tasks_empty_body": "Ajoutez-en une depuis le + ou choisissez une suggestion.",
+    "appliances_empty_title": "Aucun appareil ici",
+    "appliances_empty_body": "Ajoutez un appareil pour activer son plan d'entretien.",
+    "consumables_empty_title": "Aucun consommable",
+    "consumables_empty_body": "Suivez filtres, détergents et piles liés à vos appareils.",
+    "suggested_empty_title": "Tout est à jour",
+    "suggested_empty_body": "Pas d'autres suggestions pour cette pièce.",
+    "add_appliance": "Ajouter un appareil"
   }
 }

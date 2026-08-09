@@ -274,7 +274,19 @@
     "empty_today_title": "Nessuna attività per oggi",
     "empty_today_body": "Goditi la giornata — la tua casa è in ordine.",
     "empty_upcoming_title": "La settimana è tranquilla",
-    "empty_upcoming_body": "Nessuna attività programmata nei prossimi 7 giorni."
+    "empty_upcoming_body": "Nessuna attività programmata nei prossimi 7 giorni.",
+    "greeting_night": "Buonanotte",
+    "greeting_morning": "Buongiorno",
+    "greeting_afternoon": "Buon pomeriggio",
+    "greeting_evening": "Buonasera",
+    "focus_today_eyebrow": "Focus di oggi",
+    "headline_excellent": "La tua casa splende.",
+    "headline_great": "Tutto sotto controllo.",
+    "headline_catchup": "Piccolo recupero oggi.",
+    "headline_good": "Un ritmo costante.",
+    "headline_gentle": "Piccoli passi, progresso reale.",
+    "your_home_eyebrow": "La tua casa",
+    "see_all": "Vedi tutte"
   },
   "tasks": {
     "title": "Attività",
@@ -511,7 +523,7 @@
     "serial": "Numero di serie",
     "room": "Stanza",
     "purchase_date": "Data di acquisto",
-    "warranty_expiry": "Scadenza garanzia",
+    "warranty_expiry": "Garanzia fino al",
     "photo": "Foto",
     "manual": "Manuale",
     "invoice": "Fattura",
@@ -544,13 +556,13 @@
     "save": "Salva",
     "custom_name_placeholder": "es. Climatizzatore soggiorno",
     "custom_name_hint": "Assegna un nome personale (lascia vuoto per usare la categoria).",
-    "brand_placeholder": "es. Daikin",
+    "brand_placeholder": "es. Bosch, Samsung",
     "custom_brand": "Personalizzata",
     "custom_model_hint": "Non trovi il tuo modello? Scrivilo qui sotto.",
-    "model_placeholder": "es. Perfera 12000 BTU",
+    "model_placeholder": "es. WQG23507IT",
     "serial_placeholder": "Numero di serie",
     "notes_placeholder": "Note personali su questo elettrodomestico…",
-    "no_room": "Nessuna stanza",
+    "no_room": "Nessuna stanza specifica",
     "categories": {
       "ac": "Climatizzatore",
       "washer": "Lavatrice",
@@ -563,7 +575,44 @@
       "tv": "Televisore",
       "boiler": "Caldaia",
       "other": "Altro"
-    }
+    },
+    "passport_eyebrow": "Passaporto digitale",
+    "specs_eyebrow": "Specifiche",
+    "attachments_eyebrow": "Allegati",
+    "next_maint": "Prossima: {{date}}",
+    "wizard": {
+      "category": {
+        "eyebrow": "Categoria",
+        "title": "Cosa stiamo aggiungendo?",
+        "body": "Scegli una categoria. Prepareremo il piano di manutenzione giusto."
+      },
+      "brand_model": {
+        "eyebrow": "Identità",
+        "title": "Quale modello è?",
+        "body": "Marca e modello ci aiutano a personalizzare pianificazione e suggerimenti."
+      },
+      "room": {
+        "eyebrow": "Posizione",
+        "title": "Dove si trova?",
+        "body": "Assegnalo a una stanza per farlo apparire nel posto giusto."
+      },
+      "details": {
+        "eyebrow": "Dettagli",
+        "title": "Un altro tocco?",
+        "body": "Tutto opzionale. Salta ciò che non serve."
+      },
+      "ready": {
+        "eyebrow": "Quasi fatto",
+        "title": "Pronto per il passaporto",
+        "body": "Anteprima del tuo nuovo passaporto digitale."
+      }
+    },
+    "add_photo": "Aggiungi una foto",
+    "photo_hint": "Opzionale — rende il passaporto più bello.",
+    "custom_name": "Nome personalizzato",
+    "no_room_desc": "Lascialo non assegnato per ora.",
+    "create": "Crea passaporto",
+    "suggest_apply": "Aggiungi {{count}}"
   },
   "timeline": {
     "title": "Cronologia",
@@ -1133,7 +1182,28 @@
     "icon_label": "Icona",
     "suggested_activities": "Attività suggerite",
     "suggested_activities_sub": "Aggiungi con un tocco. Le frequenze si adattano al tuo stile di casa.",
-    "est_min": "≈ {{n}} min"
+    "est_min": "≈ {{n}} min",
+    "seg_tasks": "Attività",
+    "seg_appliances": "Dispositivi",
+    "seg_consumables": "Consumabili",
+    "seg_suggested": "Suggerite",
+    "health_eyebrow": "Salute stanza",
+    "health_all_good": "Tutto in ordine",
+    "health_overdue_one": "{{count}} in ritardo",
+    "health_overdue_other": "{{count}} in ritardo",
+    "tasks_count_one": "{{count}} attività",
+    "tasks_count_other": "{{count}} attività",
+    "appliances_count_one": "{{count}} dispositivo",
+    "appliances_count_other": "{{count}} dispositivi",
+    "tasks_empty_title": "Nessuna attività",
+    "tasks_empty_body": "Aggiungine una dal + o scegli tra i suggerimenti.",
+    "appliances_empty_title": "Nessun dispositivo",
+    "appliances_empty_body": "Aggiungi un elettrodomestico per attivare il suo piano di manutenzione.",
+    "consumables_empty_title": "Nessun consumabile",
+    "consumables_empty_body": "Traccia filtri, detergenti e batterie collegati ai tuoi dispositivi.",
+    "suggested_empty_title": "Sei aggiornato",
+    "suggested_empty_body": "Nessun altro suggerimento per questa stanza.",
+    "add_appliance": "Aggiungi dispositivo"
   },
   "photo": {
     "pick_title": "Aggiungi una foto",

@@ -274,7 +274,19 @@
     "empty_today_title": "Nothing due today",
     "empty_today_body": "Enjoy your day — your home is on track.",
     "empty_upcoming_title": "Your week is quiet",
-    "empty_upcoming_body": "No scheduled tasks in the next 7 days."
+    "empty_upcoming_body": "No scheduled tasks in the next 7 days.",
+    "greeting_night": "Good night",
+    "greeting_morning": "Good morning",
+    "greeting_afternoon": "Good afternoon",
+    "greeting_evening": "Good evening",
+    "focus_today_eyebrow": "Today's focus",
+    "headline_excellent": "Your home is thriving.",
+    "headline_great": "Everything under control.",
+    "headline_catchup": "A little catch-up today.",
+    "headline_good": "A steady rhythm.",
+    "headline_gentle": "Small steps, real progress.",
+    "your_home_eyebrow": "Your home",
+    "see_all": "See all"
   },
   "tasks": {
     "title": "Tasks",
@@ -511,7 +523,7 @@
     "serial": "Serial number",
     "room": "Room",
     "purchase_date": "Purchase date",
-    "warranty_expiry": "Warranty expiry",
+    "warranty_expiry": "Warranty expires",
     "photo": "Photo",
     "manual": "Manual",
     "invoice": "Invoice",
@@ -544,13 +556,13 @@
     "save": "Save",
     "custom_name_placeholder": "e.g. Living room AC",
     "custom_name_hint": "Give this appliance a personal name (leave blank to use category).",
-    "brand_placeholder": "e.g. Daikin",
+    "brand_placeholder": "e.g. Bosch, Samsung",
     "custom_brand": "Custom brand",
     "custom_model_hint": "Can't find your model? Type it below.",
-    "model_placeholder": "e.g. Perfera 12000 BTU",
+    "model_placeholder": "e.g. WQG23507IT",
     "serial_placeholder": "Serial number",
     "notes_placeholder": "Personal notes about this appliance…",
-    "no_room": "No room",
+    "no_room": "No specific room",
     "categories": {
       "ac": "Air conditioner",
       "washer": "Washing machine",
@@ -563,7 +575,44 @@
       "tv": "TV",
       "boiler": "Boiler",
       "other": "Other"
-    }
+    },
+    "passport_eyebrow": "Digital passport",
+    "specs_eyebrow": "Specifications",
+    "attachments_eyebrow": "Attachments",
+    "next_maint": "Next: {{date}}",
+    "wizard": {
+      "category": {
+        "eyebrow": "Category",
+        "title": "What are we adding?",
+        "body": "Pick a category. We will build the right maintenance plan for it."
+      },
+      "brand_model": {
+        "eyebrow": "Identity",
+        "title": "Which one is it?",
+        "body": "Brand and model help us tailor the schedule and suggestions."
+      },
+      "room": {
+        "eyebrow": "Location",
+        "title": "Where does it live?",
+        "body": "Assign a room so its tasks appear in the right place."
+      },
+      "details": {
+        "eyebrow": "Details",
+        "title": "A little more?",
+        "body": "All optional. Skip anything you don't need."
+      },
+      "ready": {
+        "eyebrow": "Almost done",
+        "title": "Ready to add",
+        "body": "Preview your new digital passport."
+      }
+    },
+    "add_photo": "Add a photo",
+    "photo_hint": "Optional — makes the passport prettier.",
+    "custom_name": "Custom name",
+    "no_room_desc": "Leave unassigned for now.",
+    "create": "Create passport",
+    "suggest_apply": "Add {{count}}"
   },
   "timeline": {
     "title": "Timeline",
@@ -1133,7 +1182,28 @@
     "icon_label": "Icon",
     "suggested_activities": "Suggested activities",
     "suggested_activities_sub": "Add with one tap. Frequencies adapt to your home style.",
-    "est_min": "≈ {{n}} min"
+    "est_min": "≈ {{n}} min",
+    "seg_tasks": "Tasks",
+    "seg_appliances": "Devices",
+    "seg_consumables": "Consumables",
+    "seg_suggested": "Suggested",
+    "health_eyebrow": "Room health",
+    "health_all_good": "All good",
+    "health_overdue_one": "{{count}} overdue",
+    "health_overdue_other": "{{count}} overdue",
+    "tasks_count_one": "{{count}} task",
+    "tasks_count_other": "{{count}} tasks",
+    "appliances_count_one": "{{count}} device",
+    "appliances_count_other": "{{count}} devices",
+    "tasks_empty_title": "No tasks yet",
+    "tasks_empty_body": "Add one from the FAB or pick a suggestion.",
+    "appliances_empty_title": "No devices here",
+    "appliances_empty_body": "Add an appliance to unlock its maintenance plan.",
+    "consumables_empty_title": "No consumables tracked",
+    "consumables_empty_body": "Track filters, detergents and batteries linked to your devices.",
+    "suggested_empty_title": "You're all caught up",
+    "suggested_empty_body": "No further suggestions for this room.",
+    "add_appliance": "Add appliance"
   },
   "photo": {
     "pick_title": "Add a photo",

@@ -52,7 +52,19 @@
     "empty_today_title": "Nada pendiente hoy",
     "empty_today_body": "Disfruta el día — tu hogar está en orden.",
     "empty_upcoming_title": "Semana tranquila",
-    "empty_upcoming_body": "Sin tareas programadas los próximos 7 días."
+    "empty_upcoming_body": "Sin tareas programadas los próximos 7 días.",
+    "greeting_night": "Buenas noches",
+    "greeting_morning": "Buenos días",
+    "greeting_afternoon": "Buenas tardes",
+    "greeting_evening": "Buenas noches",
+    "focus_today_eyebrow": "Foco de hoy",
+    "headline_excellent": "Tu hogar brilla.",
+    "headline_great": "Todo bajo control.",
+    "headline_catchup": "Un poco de recuperación hoy.",
+    "headline_good": "Un ritmo constante.",
+    "headline_gentle": "Pequeños pasos, progreso real.",
+    "your_home_eyebrow": "Tu hogar",
+    "see_all": "Ver todas"
   },
   "tasks": {
     "title": "Tareas",
@@ -217,7 +229,7 @@
     "serial": "Número de serie",
     "room": "Habitación",
     "purchase_date": "Fecha de compra",
-    "warranty_expiry": "Fin de la garantía",
+    "warranty_expiry": "Garantía hasta",
     "photo": "Foto",
     "manual": "Manual",
     "invoice": "Factura",
@@ -257,7 +269,47 @@
       "tv": "Televisor",
       "boiler": "Caldera",
       "other": "Otro"
-    }
+    },
+    "passport_eyebrow": "Pasaporte digital",
+    "specs_eyebrow": "Especificaciones",
+    "attachments_eyebrow": "Adjuntos",
+    "next_maint": "Próxima: {{date}}",
+    "wizard": {
+      "category": {
+        "eyebrow": "Categoría",
+        "title": "¿Qué añadimos?",
+        "body": "Elige una categoría. Crearemos el plan de mantenimiento adecuado."
+      },
+      "brand_model": {
+        "eyebrow": "Identidad",
+        "title": "¿Cuál es?",
+        "body": "Marca y modelo nos ayudan a personalizar el plan y las sugerencias."
+      },
+      "room": {
+        "eyebrow": "Ubicación",
+        "title": "¿Dónde vive?",
+        "body": "Asígnalo a una habitación para que sus tareas aparezcan allí."
+      },
+      "details": {
+        "eyebrow": "Detalles",
+        "title": "¿Algo más?",
+        "body": "Todo opcional. Salta lo que no necesites."
+      },
+      "ready": {
+        "eyebrow": "Casi listo",
+        "title": "Listo para añadir",
+        "body": "Vista previa de tu nuevo pasaporte digital."
+      }
+    },
+    "brand_placeholder": "ej. Bosch, Samsung",
+    "model_placeholder": "ej. WQG23507IT",
+    "add_photo": "Añadir una foto",
+    "photo_hint": "Opcional — hace más bonito el pasaporte.",
+    "custom_name": "Nombre personalizado",
+    "no_room": "Sin habitación específica",
+    "no_room_desc": "Déjalo sin asignar por ahora.",
+    "create": "Crear pasaporte",
+    "suggest_apply": "Añadir {{count}}"
   },
   "timeline": {
     "title": "Cronología",
@@ -561,5 +613,28 @@
   "plan": {
     "finale_title": "Tu hogar digital está listo",
     "finale_subtitle": "HomeTPM se ocupará del resto."
+  },
+  "room": {
+    "seg_tasks": "Tareas",
+    "seg_appliances": "Dispositivos",
+    "seg_consumables": "Consumibles",
+    "seg_suggested": "Sugeridas",
+    "health_eyebrow": "Salud de la habitación",
+    "health_all_good": "Todo bien",
+    "health_overdue_one": "{{count}} atrasada",
+    "health_overdue_other": "{{count}} atrasadas",
+    "tasks_count_one": "{{count}} tarea",
+    "tasks_count_other": "{{count}} tareas",
+    "appliances_count_one": "{{count}} dispositivo",
+    "appliances_count_other": "{{count}} dispositivos",
+    "tasks_empty_title": "Sin tareas",
+    "tasks_empty_body": "Añade una desde + o elige entre las sugerencias.",
+    "appliances_empty_title": "Sin dispositivos",
+    "appliances_empty_body": "Añade un electrodoméstico para activar su plan de mantenimiento.",
+    "consumables_empty_title": "Sin consumibles",
+    "consumables_empty_body": "Rastrea filtros, detergentes y baterías vinculados a tus dispositivos.",
+    "suggested_empty_title": "Todo al día",
+    "suggested_empty_body": "No hay más sugerencias para esta habitación.",
+    "add_appliance": "Añadir electrodoméstico"
   }
 }

@@ -1,29 +1,37 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { spacing, radius, elevation, typography, shadows } from '@/src/theme';
+import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Dashboard, Room, translateRoomName } from '@/src/api';
+import { HomeTPM, Dashboard, Room, Task, translateRoomName, translateTaskName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
-import HeroSlideshow from '@/src/components/HeroSlideshow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
+import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
+import RoomScene from '@/src/components/illustrations/RoomScene';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
-// Warm, minimal ambient photos that fade behind the greeting + health ring.
-// Curated to have a calm center where the ring sits on top comfortably.
-const HERO_IMAGES = [
-  'https://images.pexels.com/photos/20297143/pexels-photo-20297143.jpeg',
-  'https://images.unsplash.com/photo-1649083048770-82e8ffd80431',
-  'https://images.pexels.com/photos/7303842/pexels-photo-7303842.jpeg',
-  'https://images.unsplash.com/photo-1609081144289-eacc3108cd03',
-];
+// -----------------------------------------------------------------------
+// Home tab — editorial premium redesign (Phase 2).
+//
+// Composition:
+//   • Warm ivory background (no more full-bleed stock photo)
+//   • Header: eyebrow greeting + brand + settings icon
+//   • Hero card: Health Ring left, motivational + today's snapshot right
+//   • Focus card: highlighted "Today's focus" (first non-completed task)
+//   • Inline stat pills (Today · Overdue · Done 7d · Rooms) — only when
+//     there is actual data (new users skip these; onboarding stays clean)
+//   • "Your home" preview: rooms strip with mini RoomScene teasers
+//   • Weather + AI Insight
+//   • Sections: Today · Overdue · This week
+// -----------------------------------------------------------------------
 
 export default function HomeScreen() {
   const { colors } = useTheme();
@@ -42,9 +50,7 @@ export default function HomeScreen() {
       const [d, r] = await Promise.all([HomeTPM.dashboard(), HomeTPM.rooms()]);
       setData(d);
       setRooms(r);
-      // Best-effort — fetch preferences so we can label the Weather card.
       try { const p = await HomeTPM.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
-      // Fire-and-forget notification sync (never blocks UI). Debounced to once/5 min.
       (async () => {
         try {
           const now = Date.now();
@@ -55,7 +61,6 @@ export default function HomeScreen() {
           await syncSchedule(all);
           lastNotifSyncRef.current = now;
         } catch (e) {
-          // Non-fatal — notifications are a UX enhancement.
           console.log('notif sync error', e);
         }
       })();
@@ -73,6 +78,21 @@ export default function HomeScreen() {
 
   const onRefresh = () => { setRefreshing(true); Haptics.selectionAsync(); load(); };
 
+  const focusTask: Task | undefined = useMemo(() => {
+    if (!data) return undefined;
+    if (data.overdue.length > 0) return data.overdue[0];
+    if (data.today.length > 0) return data.today[0];
+    return undefined;
+  }, [data]);
+
+  const timeOfDayGreeting = useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 6) return t('home.greeting_night', { defaultValue: 'Good night' });
+    if (h < 12) return t('home.greeting_morning', { defaultValue: 'Good morning' });
+    if (h < 18) return t('home.greeting_afternoon', { defaultValue: 'Good afternoon' });
+    return t('home.greeting_evening', { defaultValue: 'Good evening' });
+  }, [t]);
+
   if (loading) {
     return (
       <View style={[styles.center, { backgroundColor: colors.surface }]}>
@@ -83,59 +103,96 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="dashboard-screen">
+      <SafeAreaView edges={['top']}>
+        <View style={styles.appBar}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <View style={[styles.brandDot, { backgroundColor: colors.brandPrimary }]} />
+            <Text style={[typography.emphasized, { color: colors.onSurface, letterSpacing: -0.2 }]}>HomeTPM</Text>
+          </View>
+          <Pressable
+            testID="settings-btn"
+            onPress={() => { Haptics.selectionAsync(); router.push('/settings'); }}
+            style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
+          >
+            <Ionicons name="settings-outline" size={18} color={colors.onSurface} />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+
       <ScrollView
         contentContainerStyle={{ paddingBottom: spacing.xxxl }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brandPrimary} />}
         showsVerticalScrollIndicator={false}
       >
-        {/* Hero — ambient photo slideshow behind greeting + health ring */}
-        <View style={styles.heroContainer} testID="hero-container">
-          <View style={StyleSheet.absoluteFillObject as any}>
-            <HeroSlideshow
-              images={HERO_IMAGES}
-              height={420}
-              intervalMs={7000}
-              fadeMs={1200}
-              fadeToColor={colors.surface}
-            />
-          </View>
-          <SafeAreaView edges={['top']}>
-            <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.md, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.hello, { color: '#ffffff', opacity: 0.92, textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }]}>
-                  {t('home.greeting')}
-                </Text>
-                <Text style={[styles.title, { color: '#ffffff', textShadowColor: 'rgba(0,0,0,0.65)', textShadowRadius: 10, textShadowOffset: { width: 0, height: 2 } }]}>
-                  {t('home.tagline')}
-                </Text>
-              </View>
-              <Pressable testID="settings-btn" onPress={() => router.push('/settings')} style={[styles.settingsBtn, { backgroundColor: colors.surfaceSecondary }]}> 
-                <Ionicons name="settings-outline" size={20} color={colors.onSurface} />
-              </Pressable>
-            </View>
+        {/* Greeting eyebrow */}
+        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
+          <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>{timeOfDayGreeting}</Text>
+          <Text style={[typography.title, { color: colors.onSurface, marginTop: 4 }]}>
+            {motivationalHeadline(data?.health_score ?? 0, data?.counts.overdue ?? 0, t)}
+          </Text>
+        </View>
 
-            {/* Health ring — center stage, sitting on a soft frosted disc for readability */}
+        {/* Hero — Health Ring + at-a-glance snapshot */}
+        <Animated.View entering={FadeIn.duration(320)} style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+          <PremiumCard elevated="floating" bordered padded={false} style={{ padding: spacing.lg, flexDirection: 'row', alignItems: 'center' }}>
             <Pressable
               testID="health-ring-btn"
               onPress={() => { Haptics.selectionAsync(); router.push('/health-detail'); }}
-              style={styles.ringWrap}
+              hitSlop={8}
             >
-              <View style={[styles.ringBackdrop, { backgroundColor: colors.surfaceSecondary + 'E6' }]}>
-                <HealthRing value={data?.health_score ?? 0} size={196} stroke={16} label={t('home.health_label')} />
-              </View>
-              <Text style={[styles.motivational, { color: colors.onSurfaceSecondary }]}>
+              <HealthRing value={data?.health_score ?? 0} size={124} stroke={12} label={t('home.health_label')} />
+            </Pressable>
+            <View style={{ flex: 1, marginLeft: spacing.lg }}>
+              <Text style={[typography.caption, { color: colors.onSurfaceTertiary }]}>{t('home.health_label').toUpperCase()}</Text>
+              <Text style={[typography.body, { color: colors.onSurface, marginTop: 6, lineHeight: 20 }]}>
                 {motivationalMessage(data?.health_score ?? 0, data?.counts.overdue ?? 0, t)}
               </Text>
-            </Pressable>
-          </SafeAreaView>
-        </View>
+            </View>
+          </PremiumCard>
+        </Animated.View>
 
-        {/* Stat cards — hidden for a brand-new home so we don't display 0s
-            everywhere. Instead a single warm empty state welcomes the user. */}
+        {/* Focus of the day — highlighted card with the next task to tackle */}
+        {focusTask ? (
+          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+            <Text style={[typography.eyebrow, { color: colors.brandPrimary, marginBottom: spacing.sm }]}>
+              {t('home.focus_today_eyebrow', { defaultValue: "Today's focus" })}
+            </Text>
+            <PremiumCard
+              testID="focus-card"
+              onPress={() => router.push(`/task/${focusTask.id}`)}
+              elevated="floating"
+              bordered
+              padded={false}
+              style={{
+                padding: spacing.lg,
+                backgroundColor: colors.brandPrimary + '10',
+                borderColor: colors.brandPrimary + '35',
+                borderWidth: 1,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={[styles.focusIcon, { backgroundColor: colors.brandPrimary }]}>
+                  <Ionicons name="star" size={22} color={colors.onBrandPrimary} />
+                </View>
+                <View style={{ flex: 1, marginLeft: spacing.md }}>
+                  <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>
+                    {translateTaskName(focusTask)}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]} numberOfLines={1}>
+                    {roomById(focusTask.room_id)}{focusTask.estimated_duration_min ? ` · ${focusTask.estimated_duration_min} min` : ''}
+                  </Text>
+                </View>
+                <Ionicons name="arrow-forward-circle" size={26} color={colors.brandPrimary} />
+              </View>
+            </PremiumCard>
+          </View>
+        ) : null}
+
+        {/* New-user welcome card OR inline stat pills */}
         {data?.is_new_user ? (
-          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
-            <View style={[styles.newHomeCard, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-              <View style={[styles.newHomeIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
+          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+            <PremiumCard elevated="soft" bordered padded={false} style={{ padding: spacing.lg, flexDirection: 'row', alignItems: 'center' }}>
+              <View style={[styles.welcomeIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
                 <Ionicons name="sparkles" size={22} color={colors.brandPrimary} />
               </View>
               <View style={{ flex: 1, marginLeft: spacing.md }}>
@@ -143,40 +200,87 @@ export default function HomeScreen() {
                   {t('home.new_home_title', { defaultValue: 'Welcome home' })}
                 </Text>
                 <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, marginTop: 4 }]}>
-                  {t('home.new_home_body', { defaultValue: 'Your history starts today. Complete your first task to see stats and streaks grow here.' })}
+                  {t('home.new_home_body', { defaultValue: 'Your history starts today.' })}
                 </Text>
               </View>
-            </View>
+            </PremiumCard>
           </View>
         ) : (
-          <View style={styles.statsGrid}>
-            <StatCard color={colors} label={t('home.today')} value={data?.counts.today ?? 0} icon="today-outline" testID="stat-today" />
-            <StatCard color={colors} label={t('home.overdue')} value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
-            <StatCard color={colors} label={t('home.done_7d')} value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" testID="stat-done" />
-            <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
+          <View style={styles.pillRow}>
+            <StatPill colors={colors} label={t('home.today')} value={data?.counts.today ?? 0} icon="today-outline" />
+            <StatPill colors={colors} label={t('home.overdue')} value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
+            <StatPill colors={colors} label={t('home.done_7d')} value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" />
           </View>
         )}
 
-        {/* Weather + AI Advice — HomeTPM AI Assistant surfaces here */}
-        <View style={{ marginTop: spacing.lg, paddingHorizontal: spacing.xl }}>
+        {/* Your home — mini room preview strip. Tap to enter room detail. */}
+        {rooms.length > 0 && (
+          <View style={{ marginTop: spacing.xl }}>
+            <View style={{ paddingHorizontal: spacing.xl, marginBottom: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
+                {t('home.your_home_eyebrow', { defaultValue: 'Your home' })}
+              </Text>
+              <Pressable
+                onPress={() => { Haptics.selectionAsync(); router.push('/(tabs)/my-home'); }}
+                hitSlop={8}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+              >
+                <Text style={[typography.caption, { color: colors.brandPrimary }]}>
+                  {t('home.see_all', { defaultValue: 'See all' })}
+                </Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.brandPrimary} />
+              </Pressable>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: spacing.xl, gap: spacing.md }}
+            >
+              {rooms.map(r => (
+                <RoomMini
+                  key={r.id}
+                  room={r}
+                  colors={colors}
+                  onPress={() => { Haptics.selectionAsync(); router.push(`/room/${r.id}`); }}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Weather + AI Advice */}
+        <View style={{ marginTop: spacing.xl, paddingHorizontal: spacing.xl }}>
           <WeatherAdviceBlock locationLabel={locationLabel} />
         </View>
 
-        {/* Timeline quick access */}
+        {/* Timeline quick-access */}
         <Pressable
           testID="timeline-btn"
           onPress={() => { Haptics.selectionAsync(); router.push('/timeline'); }}
-          style={({ pressed }) => [styles.timelineBtn, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [
+            styles.timelineBtn,
+            { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, opacity: pressed ? 0.85 : 1 },
+            shadows.soft,
+          ]}
         >
           <View style={[styles.timelineIcon, { backgroundColor: colors.brandSecondary }]}>
             <Ionicons name="time-outline" size={20} color={colors.onBrandSecondary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }}>{t('timeline.title')}</Text>
-            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('timeline.subtitle')}</Text>
+            <Text style={[typography.emphasized, { color: colors.onSurface }]}>{t('timeline.title')}</Text>
+            <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>{t('timeline.subtitle')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
         </Pressable>
+
+        {/* Overdue first (only when > 0) */}
+        {data && data.overdue.length > 0 && (
+          <Section title={t('home.overdue')} colors={colors} tone={colors.error}>
+            {data.overdue.map(tk => (
+              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
+            ))}
+          </Section>
+        )}
 
         {/* Today */}
         <Section title={t('home.today')} colors={colors}>
@@ -193,15 +297,6 @@ export default function HomeScreen() {
             ))
           )}
         </Section>
-
-        {/* Overdue */}
-        {data && data.overdue.length > 0 && (
-          <Section title={t('home.overdue')} colors={colors} tone={colors.error}>
-            {data.overdue.map(tk => (
-              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
-            ))}
-          </Section>
-        )}
 
         {/* Upcoming */}
         <Section title={t('home.upcoming_week')} colors={colors}>
@@ -224,12 +319,26 @@ export default function HomeScreen() {
       <Pressable
         testID="add-task-fab"
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); router.push('/new-task'); }}
-        style={({ pressed }) => [styles.fab, { backgroundColor: colors.brandPrimary, bottom: 84 + insets.bottom / 2 + spacing.md, opacity: pressed ? 0.9 : 1 }]}
+        style={({ pressed }) => [
+          styles.fab,
+          { backgroundColor: colors.brandPrimary, bottom: 84 + insets.bottom / 2 + spacing.md, opacity: pressed ? 0.9 : 1 },
+          shadows.hover,
+        ]}
       >
         <Ionicons name="add" size={28} color={colors.onBrandPrimary} />
       </Pressable>
     </View>
   );
+}
+
+// ─── Sub-components ───────────────────────────────────────────────────────
+
+function motivationalHeadline(score: number, overdue: number, t: any): string {
+  if (score >= 90) return t('home.headline_excellent', { defaultValue: 'Your home is thriving.' });
+  if (score >= 75) return t('home.headline_great',     { defaultValue: 'Everything under control.' });
+  if (overdue >= 5) return t('home.headline_catchup',  { defaultValue: 'A little catch-up today.' });
+  if (score >= 60) return t('home.headline_good',      { defaultValue: 'A steady rhythm.' });
+  return t('home.headline_gentle',                     { defaultValue: 'Small steps, real progress.' });
 }
 
 function motivationalMessage(score: number, overdue: number, t: any): string {
@@ -240,20 +349,44 @@ function motivationalMessage(score: number, overdue: number, t: any): string {
   return t('home.msg_keep_going');
 }
 
-function StatCard({ color, label, value, icon, tone, testID }: { color: any; label: string; value: number; icon: any; tone?: string; testID?: string }) {
+function StatPill({ colors, label, value, icon, tone, testID }: { colors: any; label: string; value: number; icon: any; tone?: string; testID?: string }) {
   return (
-    <View style={[styles.stat, { backgroundColor: color.surfaceSecondary }]} testID={testID}>
-      <Ionicons name={icon} size={18} color={tone ?? color.onSurfaceTertiary} />
-      <Text style={[styles.statValue, { color: tone ?? color.onSurface }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: color.onSurfaceTertiary }]}>{label}</Text>
+    <View testID={testID} style={[styles.pill, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }, shadows.soft]}>
+      <View style={[styles.pillIcon, { backgroundColor: (tone ?? colors.brandPrimary) + '18' }]}>
+        <Ionicons name={icon} size={14} color={tone ?? colors.brandPrimary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[typography.number, { color: tone ?? colors.onSurface, fontSize: 20, lineHeight: 24 }]}>{value}</Text>
+        <Text style={[typography.caption, { color: colors.onSurfaceTertiary, fontWeight: '500' }]}>{label}</Text>
+      </View>
     </View>
+  );
+}
+
+function RoomMini({ room, colors, onPress }: { room: Room; colors: any; onPress: () => void }) {
+  const accent = room.color || colors.brandPrimary;
+  return (
+    <PremiumCard
+      onPress={onPress}
+      elevated="soft"
+      bordered
+      padded={false}
+      style={{ width: 156, padding: spacing.md }}
+    >
+      <RoomScene kind={room.key || 'default'} color={accent} size={130} />
+      <Text style={[typography.emphasized, { color: colors.onSurface, marginTop: spacing.sm }]} numberOfLines={1}>
+        {translateRoomName(room)}
+      </Text>
+    </PremiumCard>
   );
 }
 
 function Section({ title, tone, children, colors }: { title: string; tone?: string; children: React.ReactNode; colors: any }) {
   return (
     <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
-      <Text style={[styles.sectionTitle, { color: tone ?? colors.onSurface }]}>{title}</Text>
+      <Text style={[typography.eyebrow, { color: tone ?? colors.brandPrimary, marginBottom: spacing.md }]}>
+        {title}
+      </Text>
       {children}
     </View>
   );
@@ -261,30 +394,43 @@ function Section({ title, tone, children, colors }: { title: string; tone?: stri
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  heroContainer: { position: 'relative', overflow: 'hidden' },
-  hello: { fontSize: 13, letterSpacing: 0.6, textTransform: 'uppercase', fontWeight: '700', textShadowColor: 'rgba(255,255,255,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
-  title: { fontSize: 24, fontWeight: '700', marginTop: 4, letterSpacing: -0.5, lineHeight: 30, textShadowColor: 'rgba(255,255,255,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
-  settingsBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...elevation.card },
-  ringWrap: { alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.md },
-  ringBackdrop: { padding: spacing.sm, borderRadius: 999, ...elevation.card },
-  motivational: { fontSize: 14, marginTop: spacing.md, textAlign: 'center', paddingHorizontal: spacing.xxl, lineHeight: 20, fontWeight: '600', textShadowColor: 'rgba(255,255,255,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 5 },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.xl, gap: spacing.md, marginTop: spacing.xl },
-  stat: { flexGrow: 1, minWidth: '46%', borderRadius: radius.md, padding: spacing.lg, ...elevation.card },
-  statValue: { fontSize: 26, fontWeight: '800', marginTop: 6, letterSpacing: -0.5 },
-  statLabel: { fontSize: 12, marginTop: 2, fontWeight: '500' },
-  sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: spacing.md, letterSpacing: 0.3, textTransform: 'uppercase' },
-  fab: { position: 'absolute', right: spacing.xl, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', ...elevation.cardStrong },
-  timelineBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.xl, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, ...elevation.card },
-  timelineIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  newHomeCard: {
-    flexDirection: 'row', alignItems: 'center',
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    ...shadows.soft,
+  appBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.xl, paddingVertical: spacing.sm,
   },
-  newHomeIcon: {
-    width: 44, height: 44, borderRadius: 22,
+  brandDot: { width: 10, height: 10, borderRadius: 5 },
+  iconBtn: {
+    width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  focusIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  welcomeIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  pillRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingHorizontal: spacing.xl,
+    marginTop: spacing.lg,
+  },
+  pill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  pillIcon: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  fab: {
+    position: 'absolute', right: spacing.xl,
+    width: 56, height: 56, borderRadius: 28,
     alignItems: 'center', justifyContent: 'center',
   },
+  timelineBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    marginHorizontal: spacing.xl, marginTop: spacing.xl,
+    padding: spacing.lg, borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  timelineIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
 });
