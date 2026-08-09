@@ -48,7 +48,7 @@ const ROOM_FLOOR = {
 // Reference room asset native sizes (measured after alpha-strip + crop).
 const REF_SIZE: Record<CanonicalRoom, [number, number]> = {
   bedroom:     [873, 792],
-  living_room: [1137, 682],
+  living_room: [913, 889],   // regenerated 2026-06 — dense furnishing to match bedroom weight
   kitchen:     [871, 740],
   bathroom:    [814, 724],
   laundry:     [751, 715],
@@ -63,7 +63,7 @@ const REF_SIZE: Record<CanonicalRoom, [number, number]> = {
 // Bedroom = 1.0 anchor. Reference impl: scripts/measure_content_scale.py.
 const CONTENT_SCALE: Record<CanonicalRoom, number> = {
   bedroom:     1.000,
-  living_room: 1.100,
+  living_room: 1.006,        // regenerated asset — now closely matches bedroom
   kitchen:     0.993,
   bathroom:    1.007,
   laundry:     1.030,
