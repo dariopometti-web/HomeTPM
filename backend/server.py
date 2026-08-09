@@ -2711,12 +2711,13 @@ TIER_HIERARCHY: Dict[str, int] = {
 }
 
 # RevenueCat entitlement identifier → HomeTPM tier.
-# The dashboard uses "HomeFlow Pro" (created during initial setup and can't be
-# renamed once products are attached). We also accept the lowercase alias
-# "premium" so future RC projects that follow the standard naming still work
-# without a code change. Adding new tiers = 1-line addition here.
+# The dashboard is now configured with "HomeTPM Pro" (post-rebrand). We keep
+# the legacy "HomeFlow Pro" mapping so any pre-existing customer purchases
+# tied to that identifier still resolve to Premium, and we accept the
+# lowercase alias "premium" as the future-standard identifier.
 ENTITLEMENT_TO_TIER: Dict[str, str] = {
-    "HomeFlow Pro": "premium",   # ← current dashboard identifier (can't rename on RC)
+    "HomeTPM Pro": "premium",     # ← current dashboard identifier
+    "HomeFlow Pro": "premium",    # legacy pre-rebrand purchases
     "premium": "premium",         # alias for future standardisation
     # "HomeTPM Family":  "family",
     # "HomeTPM Business":"business",

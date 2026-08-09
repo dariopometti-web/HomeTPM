@@ -98,7 +98,7 @@ class TestSubscriptionContext:
 class TestRevenueCatConstants:
     def test_entitlement_and_products(self):
         src = RC_TS.read_text()
-        assert "ENTITLEMENT_PREMIUM = 'HomeFlow Pro'" in src
+        assert "ENTITLEMENT_PREMIUM = 'HomeTPM Pro'" in src
         assert "PRODUCT_MONTHLY = 'homeflow_premium_monthly'" in src
         assert "PRODUCT_YEARLY = 'hometpm_premium_yearly'" in src
 
@@ -107,7 +107,7 @@ class TestRevenueCatConstants:
 class TestServerEntitlement:
     def test_mapping(self):
         src = SERVER_PY.read_text()
-        assert '"HomeFlow Pro": "premium"' in src
+        assert '"HomeTPM Pro": "premium"' in src
 
 
 # --------------------- Live backend regression ----------------------------

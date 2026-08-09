@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 24 — RevenueCat rebrand to HomeTPM verified end-to-end. All 9 backend/static tests pass (frontend .env has EXPO_PUBLIC_RC_IOS_KEY=appl_ICrdBnrPkLBEKuYCEHeVtXEMAyH, revenuecat.ts constants correct — ENTITLEMENT_PREMIUM='HomeTPM Pro', PRODUCT_MONTHLY='homeflow_premium_monthly', PRODUCT_YEARLY='hometpm_premium_yearly', OFFERING_DEFAULT='default'; backend ENTITLEMENT_TO_TIER maps both 'HomeTPM Pro' and legacy 'HomeFlow Pro' -> 'premium'). Live GET /api/subscription/status returns 200 with tier/is_premium/features/tier_hierarchy/feature_matrix. Synthetic RC webhook INITIAL_PURCHASE with entitlement 'HomeTPM Pro' AND legacy 'HomeFlow Pro' both correctly elevate the singleton to premium tier (verified via follow-up GET). Webhook dedup by event.id and EXPIRATION downgrade also verified. Paywall UI (/premium) renders on web preview with the localised 'HomeTPM Premium' hero, Monthly/Yearly plans, 7-day trial pill, Start Premium CTA, Restore purchases button and close button — subscribe tap safely shows the 'coming soon' Alert on web (purchasesSupported=false). Home tab loads normally with no red screen and no console errors. Real store purchase cannot be exercised outside TestFlight and was NOT attempted, per the review-request note.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_revenuecat_iter24.py",
+    "/app/test_reports/pytest/iter24_revenuecat.xml"
+  ],
+  "action_items": [
+    "Optional cleanup: /app/frontend/.metro-cache still contains a stale bundle of billing/revenuecat.ts with the old 'HomeFlow Pro' string and PRODUCT_YEARLY='homeflow_premium_yearly'. The source file is correct and Expo has already served the updated bundle to the preview, but you may want to clear the cache (`rm -rf /app/frontend/.metro-cache && sudo supervisorctl restart expo`) before shipping a release build so no stale artefact is packaged.",
+    "Real purchase / restore flow can only be exercised via TestFlight or a Google Play internal test track with the correct signing + entitlement — schedule a smoke test there once a build is uploaded."
+  ],
+  "critical_code_review_comments": [
+    "revenuecat.ts wrapper is well-guarded (dynamic import in try/catch, deferred RC init, mock fallback on web/Expo Go) — no changes needed.",
+    "Backend correctly keeps the legacy 'HomeFlow Pro' mapping alongside the new 'HomeTPM Pro' identifier, ensuring pre-rebrand customers keep premium entitlement — good backwards-compat approach."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_revenuecat_iter24.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (9/9 pytest cases pass)",
+    "frontend": "100% (paywall + home mounted, all key testIDs visible, no errors, no red screen)"
+  },
+  "seed_data_creation": "Test webhooks used TEST_ prefixed app_user_id and event_id strings; subscription singleton is reset to 'free' at teardown so no leakage into subsequent iterations.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend RC webhook auth is disabled in dev (REVENUECAT_WEBHOOK_AUTH and REVENUECAT_WEBHOOK_HMAC_SECRET both empty in /app/backend/.env). Public URL is https://homepm-pro.preview.emergentagent.com. Paywall (/premium) is fully wired; subscribe/restore taps on web preview intentionally short-circuit to Alerts because nativePurchasesSupported() returns false on web — that is expected behaviour, not a bug. Use the Settings dev-toggle for local premium/free QA.",
+  "rca_of_issue": "N/A — this iteration was a config/mapping change only, no bugs uncovered."
+}
