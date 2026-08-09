@@ -65,7 +65,7 @@ export default function TermsScreen() {
               'Legge italiana. Foro competente: Milano (salvo diritti inderogabili del consumatore).'
             } />
             <S c={colors} t="10. Contatti" b={
-              'support@hometpm.app'
+              'hometpm.app@outlook.com'
             } />
           </>
         ) : (
@@ -102,7 +102,7 @@ export default function TermsScreen() {
               'Italian law. Courts of Milan (subject to mandatory consumer rights).'
             } />
             <S c={colors} t="10. Contact" b={
-              'support@hometpm.app'
+              'hometpm.app@outlook.com'
             } />
           </>
         )}

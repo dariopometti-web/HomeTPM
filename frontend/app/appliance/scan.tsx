@@ -12,11 +12,16 @@ import * as Linking from 'expo-linking';
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, VisionApplianceResult } from '@/src/api';
+import { useSubscription } from '@/src/subscription-context';
 
 // Two scanning modes on a single screen — a segmented control at the top
 // lets the user flip between "Snap a photo" (AI Vision) and "Scan barcode"
 // (QR/UPC/EAN via expo-camera's built-in scanner). Both funnels feed the
 // same "new appliance" form pre-filled with what the AI returned.
+//
+// PREMIUM GATE: AI Vision is a HomeTPM Premium feature. Free users that
+// deep-link into this screen are redirected to the paywall immediately —
+// no camera stream is opened and NO Claude call is made.
 
 type Mode = 'photo' | 'barcode';
 
@@ -24,6 +29,7 @@ export default function ApplianceScanScreen() {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const router = useRouter();
+  const { isPremium } = useSubscription();
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState<Mode>('photo');
   const [busy, setBusy] = useState(false);
@@ -31,6 +37,15 @@ export default function ApplianceScanScreen() {
   const [flashOn, setFlashOn] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const barcodeCooldownRef = useRef(0);
+
+  // Hard-gate: send free users to the paywall before we even mount the
+  // camera. Runs once on mount to avoid loops.
+  useEffect(() => {
+    if (!isPremium) {
+      router.replace('/premium');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Ask for camera permission the first time the screen mounts.
   useEffect(() => {

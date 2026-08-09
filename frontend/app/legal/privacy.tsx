@@ -37,7 +37,7 @@ export default function PrivacyPolicyScreen() {
         {isIT ? (
           <>
             <Section c={colors} title="1. Chi siamo" body={
-              'HomeTPM ("noi") è un\'applicazione di gestione domestica basata sul metodo Total Productive Maintenance. Titolare del trattamento: HomeTPM Team, contatto: privacy@hometpm.app.'
+              'HomeTPM ("noi") è un\'applicazione di gestione domestica basata sul metodo Total Productive Maintenance. Titolare del trattamento: HomeTPM Team, contatto: hometpm.app@outlook.com.'
             } />
             <Section c={colors} title="2. Dati che raccogliamo" body={
               '• Posizione approssimata (solo per meteo e qualità dell\'aria)\n' +
@@ -53,7 +53,7 @@ export default function PrivacyPolicyScreen() {
               '• Legittimo interesse (art. 6.1.f): sicurezza e prevenzione abusi.'
             } />
             <Section c={colors} title="4. Con chi condividiamo" body={
-              '• Anthropic (Claude Sonnet 4.5) — per generare consigli AI, chat, analisi foto. I dati inviati NON vengono usati per addestrare modelli.\n' +
+              '• Anthropic (modelli della famiglia Claude, es. Claude Sonnet) — per generare consigli AI, chat e analisi foto. Viene inviato solo il payload della singola richiesta (contesto attività/stanza/elettrodomestico o la foto scattata). I dati inviati NON vengono usati per addestrare modelli.\n' +
               '• RevenueCat — gestione abbonamenti e ricevute.\n' +
               '• Apple/Google — solo per i pagamenti in-app.\n' +
               '• Open-Meteo — coordinate per meteo (non identificabili).\n\n' +
@@ -79,13 +79,13 @@ export default function PrivacyPolicyScreen() {
               'Ti avviseremo in-app di ogni modifica sostanziale.'
             } />
             <Section c={colors} title="10. Contatti" body={
-              'privacy@hometpm.app'
+              'hometpm.app@outlook.com'
             } />
           </>
         ) : (
           <>
             <Section c={colors} title="1. Who we are" body={
-              'HomeTPM ("we") is a home management app based on the Total Productive Maintenance method. Data controller: HomeTPM Team, contact: privacy@hometpm.app.'
+              'HomeTPM ("we") is a home management app based on the Total Productive Maintenance method. Data controller: HomeTPM Team, contact: hometpm.app@outlook.com.'
             } />
             <Section c={colors} title="2. Data we collect" body={
               '• Approximate location (only for weather and air quality)\n' +
@@ -101,10 +101,10 @@ export default function PrivacyPolicyScreen() {
               '• Legitimate interest (art. 6.1.f): security and abuse prevention.'
             } />
             <Section c={colors} title="4. Who we share it with" body={
-              '• Anthropic (Claude Sonnet 4.5) — to generate AI tips, chat, photo analysis. Data sent is NOT used to train models.\n' +
+              '• Anthropic (Claude family models, e.g. Claude Sonnet) — to generate AI tips, chat and photo analysis. Only the specific request payload is sent (task/room/appliance context, or the captured photo). Data sent is NOT used to train models.\n' +
               '• RevenueCat — subscription and receipt management.\n' +
-              '• Apple/Google — for in-app payments only.\n' +
-              '• Open-Meteo — coordinates for weather (non-identifying).\n\n' +
+              '• Apple / Google — for in-app payments only.\n' +
+              '• Open-Meteo — coordinates for weather forecasts (non-identifying).\n\n' +
               'We never sell your data to third parties. No advertising.'
             } />
             <Section c={colors} title="5. Where data resides" body={
@@ -127,7 +127,7 @@ export default function PrivacyPolicyScreen() {
               'We will notify you in-app of any material changes.'
             } />
             <Section c={colors} title="10. Contact" body={
-              'privacy@hometpm.app'
+              'hometpm.app@outlook.com'
             } />
           </>
         )}

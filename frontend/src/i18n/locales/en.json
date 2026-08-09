@@ -507,7 +507,7 @@
       "maintenance_none": "No maintenance defined yet — add appliances to unlock",
       "consistency_good": "You've been completing tasks regularly",
       "consistency_low": "Complete more tasks weekly to improve consistency",
-      "streak_days_one": "{{n}} day streak",
+      "streak_days_one": "1 day streak",
       "streak_days_other": "{{n}} days streak"
     },
     "tip": {
@@ -519,6 +519,7 @@
   "appliance": {
     "scan_cta": "Scan with AI",
     "scan_cta_sub": "Photo or barcode — magic in 3 seconds",
+    "scan_cta_locked_sub": "Unlock instant appliance recognition with Premium",
     "ai_prefilled": "AI-filled · review and confirm",
     "title": "Appliance",
     "add_title": "New appliance",
@@ -563,6 +564,12 @@
     "qr_body": "Print this code and stick it on the appliance to open its details instantly with any QR reader that supports links.",
     "qr_none": "No QR code yet.",
     "qr_regenerate": "Regenerate code",
+    "qr_print": "Print",
+    "qr_share": "Share",
+    "qr_print_title": "HomeTPM · Digital passport",
+    "qr_print_hint": "Scan to open the digital passport",
+    "qr_print_error": "Could not open print dialog",
+    "qr_share_error": "Sharing not available on this device",
     "edit": "Edit",
     "edit_title": "Edit appliance",
     "save": "Save",

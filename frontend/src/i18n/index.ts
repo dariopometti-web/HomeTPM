@@ -10,8 +10,18 @@ import fr from './locales/fr.json';
 import es from './locales/es.json';
 import pt from './locales/pt.json';
 
+// SUPPORTED_LANGS is the full list of translation files bundled with
+// the app — used by i18next as `resources`. It stays complete so any
+// legacy stored preference (e.g. "de" from a previous release) still
+// resolves.
 export const SUPPORTED_LANGS = ['en', 'it', 'de', 'fr', 'es', 'pt'] as const;
 export type SupportedLang = typeof SUPPORTED_LANGS[number];
+// COMPLETE_LANGS is the subset that ships at 100% coverage — the
+// language selector on Settings only exposes these to avoid a broken
+// mixed-language UI. Others fall back to English automatically via
+// i18next's `fallbackLng`. Keep this list in sync with i18n_audit.py.
+export const COMPLETE_LANGS = ['en', 'it'] as const;
+export type CompleteLang = typeof COMPLETE_LANGS[number];
 export const LANG_STORAGE_KEY = 'homeflow.language';
 
 const resources = {

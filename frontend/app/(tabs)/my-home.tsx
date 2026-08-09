@@ -11,7 +11,9 @@ import { spacing, radius, elevation, accentForRoom, typography } from '@/src/the
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Room, Task, Appliance, HouseLayoutPlacement, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
-import HouseTwin from '@/src/components/premium/HouseTwin';
+import HouseTwin from '@/src/components/premium/HouseTwin'; // eslint-disable-line @typescript-eslint/no-unused-vars
+import { isoAsset } from '@/src/assets/roomIsoAssets';
+import { canonicalRoom } from '@/src/assets/roomAssets';
 
 type Segment = 'rooms' | 'appliances';
 
@@ -234,42 +236,34 @@ export default function MyHomeScreen() {
 
         {segment === 'rooms' && (
           <>
-            {/* Read-only 2.5D mini-map of the house — a scenic preview
-                that mirrors the composition on the Home tab. Tapping a
-                room jumps into its detail screen. Tapping the pencil in
-                the corner opens the Twin Editor. */}
+            {/* Twin Editor entry — a discreet pill row. The full 3D
+                overview lives on the Home tab and Twin Editor already;
+                repeating it here would be redundant. */}
             {rooms.length > 0 && (
-              <View style={{ marginBottom: spacing.lg }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm }}>
-                  <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
-                    {t('my_home.mini_map_eyebrow', { defaultValue: 'PANORAMICA' })}
+              <View style={{
+                flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+                marginBottom: spacing.md,
+              }}>
+                <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
+                  {t('my_home.segment_rooms', { defaultValue: 'ROOMS' }).toUpperCase()}
+                </Text>
+                <Pressable
+                  testID="my-home-twin-editor"
+                  onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+                  hitSlop={12}
+                  style={({ pressed }) => ({
+                    opacity: pressed ? 0.55 : 1,
+                    flexDirection: 'row', alignItems: 'center', gap: 6,
+                    paddingHorizontal: 10, paddingVertical: 5,
+                    borderRadius: 999,
+                    backgroundColor: colors.brandPrimary + '14',
+                  })}
+                >
+                  <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
+                  <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
+                    {t('twin.edit', { defaultValue: 'Edit' })}
                   </Text>
-                  <Pressable
-                    testID="my-home-twin-editor"
-                    onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
-                    hitSlop={12}
-                    style={({ pressed }) => ({
-                      opacity: pressed ? 0.55 : 1,
-                      flexDirection: 'row', alignItems: 'center', gap: 6,
-                      paddingHorizontal: 10, paddingVertical: 5,
-                      borderRadius: 999,
-                      backgroundColor: colors.brandPrimary + '14',
-                    })}
-                  >
-                    <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
-                    <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
-                      {t('twin.edit', { defaultValue: 'Modifica' })}
-                    </Text>
-                  </Pressable>
-                </View>
-                <HouseTwin
-                  rooms={rooms}
-                  layout={houseLayout}
-                  variant="mini"
-                  interactive={false}
-                  onPressRoom={(id) => router.push(`/room/${id}`)}
-                  testID="my-home-mini-map"
-                />
+                </Pressable>
               </View>
             )}
 
@@ -277,6 +271,8 @@ export default function MyHomeScreen() {
               {rooms.map(r => {
                 const s = roomStats(r.id);
                 const overdueLabel = s.overdue > 0 ? t('my_home.overdue_count', { count: s.overdue }) : '';
+                const accent = accentForRoom(r.key, dark);
+                const key = canonicalRoom(r.key || r.name);
                 return (
                   <Pressable
                     key={r.id} testID={`room-card-${r.id}`}
@@ -291,16 +287,27 @@ export default function MyHomeScreen() {
                     }}
                     style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
                   >
-                    <View style={[styles.icon, { backgroundColor: accentForRoom(r.key, dark).bg }]}>
-                      <Ionicons name={r.icon as any} size={26} color={accentForRoom(r.key, dark).fg} />
+                    {/* 3D room thumbnail — reuses the existing alpha
+                        iso asset (no new artwork generated). A soft
+                        accent halo behind adds depth without a hard
+                        rectangle. */}
+                    <View style={[styles.roomThumb, { backgroundColor: accent.bg }]}>
+                      <Image
+                        source={isoAsset(key)}
+                        style={StyleSheet.absoluteFill as any}
+                        contentFit="contain"
+                        contentPosition="center"
+                      />
                     </View>
-                    <Text style={[styles.name, { color: colors.onSurface }]}>{translateRoomName(r)}</Text>
+                    <Text style={[styles.name, { color: colors.onSurface, marginTop: spacing.sm }]} numberOfLines={1}>
+                      {translateRoomName(r)}
+                    </Text>
                     <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
                       {t('my_home.tasks_count', { count: s.total })}{overdueLabel}
                       {s.applianceCount > 0 ? ` · ${t('my_home.devices_count', { count: s.applianceCount, defaultValue: `${s.applianceCount} devices` })}` : ''}
                     </Text>
                     <View style={[styles.bar, { backgroundColor: colors.surfaceTertiary }]}>
-                      <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? accentForRoom(r.key, dark).fg : s.score > 40 ? colors.warning : colors.error }]} />
+                      <View style={[styles.barFill, { width: `${s.score}%`, backgroundColor: s.score > 70 ? accent.fg : s.score > 40 ? colors.warning : colors.error }]} />
                     </View>
                     <Text style={[styles.score, { color: colors.onSurfaceSecondary }]}>{t('my_home.health_label', { n: s.score })}</Text>
                   </Pressable>
@@ -525,6 +532,13 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   stack: { gap: spacing.md },
   card: { width: '48%', borderRadius: radius.md, padding: spacing.lg, minHeight: 140, ...elevation.card },
+  roomThumb: {
+    height: 84, borderRadius: radius.md,
+    alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
+    // Slight inner padding so the iso asset breathes inside the halo.
+    padding: 4,
+  },
   applianceCard: { width: '48%', borderRadius: radius.md, padding: spacing.lg, minHeight: 140, ...elevation.card },
   applianceHCard: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,

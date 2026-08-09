@@ -67,6 +67,15 @@ function screenToCell(sx: number, sy: number): { gx: number; gy: number } {
   return { gx: Math.round(gx), gy: Math.round(gy) };
 }
 
+// Clamp a candidate cell to the grid bounds so a drop just past the
+// canvas edge still snaps to the closest valid cell (magnetic snap).
+function clampToGrid(cell: { gx: number; gy: number }): { gx: number; gy: number } {
+  return {
+    gx: Math.max(0, Math.min(GRID_COLS - 1, cell.gx)),
+    gy: Math.max(0, Math.min(GRID_ROWS - 1, cell.gy)),
+  };
+}
+
 export default function TwinEditor() {
   const { colors, dark } = useTheme();
   const { t } = useTranslation();
@@ -79,7 +88,8 @@ export default function TwinEditor() {
   const [placements, setPlacements] = useState<HouseLayoutPlacement[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [hover, setHover] = useState<{ gx: number; gy: number } | null>(null);
+  const [hover, setHover] = useState<{ gx: number; gy: number; conflict: boolean } | null>(null);
+  const [draggingRoomId, setDraggingRoomId] = useState<string | null>(null);
   const [canvasW, setCanvasW] = useState(0);
   const canvasRectRef = useRef({ x: 0, y: 0, width: 0, height: 0 });
 
@@ -128,22 +138,32 @@ export default function TwinEditor() {
 
   const commitDrop = (roomId: string, pageX: number, pageY: number, from: 'palette' | 'canvas') => {
     setHover(null);
+    setDraggingRoomId(null);
     const rect = canvasRectRef.current;
-    const inside = pageX >= rect.x && pageX <= rect.x + rect.width &&
-                   pageY >= rect.y && pageY <= rect.y + rect.height;
-    if (!inside) {
+
+    // Magnetic snap: if the release is outside the canvas but close to
+    // it, still snap to the nearest edge cell. Only cancel the drop
+    // when the release is *far* outside (>60 px past any edge).
+    const OUTSIDE_TOL = 60;
+    const farOutside =
+      pageX < rect.x - OUTSIDE_TOL || pageX > rect.x + rect.width + OUTSIDE_TOL ||
+      pageY < rect.y - OUTSIDE_TOL || pageY > rect.y + rect.height + OUTSIDE_TOL;
+    if (farOutside) {
       if (from === 'canvas') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         setPlacements(prev => prev.filter(p => p.room_id !== roomId));
       }
       return;
     }
+
     const sx = pageX - rect.x - originX;
     const sy = pageY - rect.y - originY;
-    const cell = screenToCell(sx, sy);
-    if (cell.gx < 0 || cell.gy < 0 || cell.gx >= GRID_COLS || cell.gy >= GRID_ROWS) return;
+    const cell = clampToGrid(screenToCell(sx, sy));
     const conflict = placements.some(p => p.room_id !== roomId && p.gx === cell.gx && p.gy === cell.gy);
-    if (conflict) { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); return; }
+    if (conflict) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setPlacements(prev => {
       const others = prev.filter(p => p.room_id !== roomId);
@@ -152,15 +172,23 @@ export default function TwinEditor() {
   };
 
   const onDragMove = (roomId: string, pageX: number, pageY: number) => {
+    setDraggingRoomId(roomId);
     const rect = canvasRectRef.current;
-    const inside = pageX >= rect.x && pageX <= rect.x + rect.width &&
-                   pageY >= rect.y && pageY <= rect.y + rect.height;
-    if (!inside) { setHover(null); return; }
+    // Compute candidate cell even when the finger is slightly outside
+    // the canvas — the user gets clear feedback about where the room
+    // WILL land if they release now.
     const sx = pageX - rect.x - originX;
     const sy = pageY - rect.y - originY;
-    const cell = screenToCell(sx, sy);
-    if (cell.gx < 0 || cell.gy < 0 || cell.gx >= GRID_COLS || cell.gy >= GRID_ROWS) { setHover(null); return; }
-    setHover(h => (h && h.gx === cell.gx && h.gy === cell.gy) ? h : cell);
+    const cell = clampToGrid(screenToCell(sx, sy));
+    const conflict = placements.some(p => p.room_id !== roomId && p.gx === cell.gx && p.gy === cell.gy);
+    setHover(h => {
+      if (h && h.gx === cell.gx && h.gy === cell.gy && h.conflict === conflict) return h;
+      // Gentle haptic tick when snapping to a NEW cell.
+      if (!conflict && (!h || h.gx !== cell.gx || h.gy !== cell.gy)) {
+        Haptics.selectionAsync();
+      }
+      return { gx: cell.gx, gy: cell.gy, conflict };
+    });
   };
 
   const save = async () => {
@@ -281,19 +309,49 @@ export default function TwinEditor() {
     for (let gx = 0; gx < GRID_COLS; gx++) {
       const c = cellCenterPx(gx, gy, TILE_W);
       const hi = hover && hover.gx === gx && hover.gy === gy;
+      const isConflict = !!(hi && hover?.conflict);
       const occupied = !!cellAt(gx, gy);
+      const highlightColor = isConflict ? '#DC2626' : colors.brandPrimary;
       const d = `M ${originX + c.x} ${originY + c.y - TILE_W / 4}
                  L ${originX + c.x + TILE_W / 2} ${originY + c.y}
                  L ${originX + c.x} ${originY + c.y + TILE_W / 4}
                  L ${originX + c.x - TILE_W / 2} ${originY + c.y} Z`;
       cells.push(
         <Path key={`c-${gx}-${gy}`} d={d}
-          stroke={colors.brandPrimary}
+          stroke={highlightColor}
           strokeOpacity={hi ? 0.95 : (occupied ? 0 : 0.28)}
-          strokeWidth={hi ? 2 : 1}
-          fill={colors.brandPrimary}
-          fillOpacity={hi ? 0.24 : (occupied ? 0 : 0.05)}
+          strokeWidth={hi ? 2.5 : 1}
+          fill={highlightColor}
+          fillOpacity={hi ? (isConflict ? 0.22 : 0.30) : (occupied ? 0 : 0.05)}
         />
+      );
+    }
+  }
+
+  // Ghost preview: while dragging, render a translucent copy of the
+  // room asset centered on the candidate cell. Gives instant visual
+  // feedback about WHERE the room will land, so the user doesn't have
+  // to be precise with their finger.
+  let ghostNode: React.ReactNode = null;
+  if (hover && draggingRoomId) {
+    const dragRoom = roomById.get(draggingRoomId);
+    if (dragRoom) {
+      const key = canonicalRoom(dragRoom.key || dragRoom.name);
+      const rect = renderRectForCell(hover.gx, hover.gy, key, TILE_W);
+      ghostNode = (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            left: originX + rect.x,
+            top: originY + rect.y,
+            width: rect.width,
+            height: rect.height,
+            opacity: hover.conflict ? 0.25 : 0.55,
+          }}
+        >
+          <RNImage source={isoAsset(key)} style={{ width: '100%', height: '100%' }} resizeMode="stretch" />
+        </View>
       );
     }
   }
@@ -371,6 +429,7 @@ export default function TwinEditor() {
           }}
         />
         <Svg width="100%" height={CANVAS_H} style={StyleSheet.absoluteFill} pointerEvents="none">{cells}</Svg>
+        {ghostNode}
         {glowNode}
 
         {sortedPlacements.map(p => {
@@ -379,6 +438,7 @@ export default function TwinEditor() {
           const key = canonicalRoom(r.key || r.name);
           const rect = renderRectForCell(p.gx, p.gy, key, TILE_W);
           const isSelected = selectedRoomId === p.room_id;
+          const isDragging = draggingRoomId === p.room_id;
           return (
             <IsoDraggable
               key={p.room_id}
@@ -387,11 +447,11 @@ export default function TwinEditor() {
               selected={isSelected}
               screenX={originX + rect.x} screenY={originY + rect.y}
               width={rect.width} height={rect.height}
-              zIndex={Math.round(rect.z * 100)}
+              zIndex={Math.round(rect.z * 100) + (isDragging ? 500 : 0)}
               onTap={() => openRoomActions(p.room_id)}
               onDragMove={(x: number, y: number) => onDragMove(p.room_id, x, y)}
               onDragEnd={(x: number, y: number) => commitDrop(p.room_id, x, y, 'canvas')}
-              onCancel={() => setHover(null)}
+              onCancel={() => { setHover(null); setDraggingRoomId(null); }}
             />
           );
         })}
@@ -688,10 +748,19 @@ function IsoDraggable({
   }, [selected, selGlow]);
 
   const tap = Gesture.Tap().maxDuration(220).onEnd((_, s) => { if (s) runOnJS(onTap)(); });
-  const pan = Gesture.Pan().activateAfterLongPress(180)
-    .onStart(() => { runOnJS(Haptics.selectionAsync)(); scale.value = withSpring(1.06, motion.springSnappy); opacity.value = withTiming(0.92, { duration: 140 }); })
+  const pan = Gesture.Pan().activateAfterLongPress(120)
+    .onStart(() => { runOnJS(Haptics.selectionAsync)(); scale.value = withSpring(1.08, motion.springSnappy); opacity.value = withTiming(0.86, { duration: 120 }); })
     .onUpdate(e => { tx.value = e.translationX; ty.value = e.translationY; runOnJS(onDragMove)(e.absoluteX, e.absoluteY); })
-    .onEnd(e => { runOnJS(onDragEnd)(e.absoluteX, e.absoluteY); tx.value = withSpring(0, motion.springSoft); ty.value = withSpring(0, motion.springSoft); scale.value = withSpring(1, motion.springSoft); opacity.value = withTiming(1, { duration: 180 }); })
+    .onEnd(e => {
+      runOnJS(onDragEnd)(e.absoluteX, e.absoluteY);
+      // Springy return to origin — placement will land at the target
+      // cell via state update, so this animation just resets the local
+      // translation. Use snappy spring so the room "lands" quickly.
+      tx.value = withSpring(0, motion.springSnappy);
+      ty.value = withSpring(0, motion.springSnappy);
+      scale.value = withSpring(1, motion.springSnappy);
+      opacity.value = withTiming(1, { duration: 160 });
+    })
     .onFinalize((_, s) => { if (!s) runOnJS(onCancel)(); });
   const gesture = Gesture.Exclusive(pan, tap);
 
@@ -718,10 +787,16 @@ function IsoDraggable({
 function PaletteItem({ room, colors, onDragMove, onDragEnd, onCancel }: any) {
   const tx = useSharedValue(0); const ty = useSharedValue(0);
   const scale = useSharedValue(1); const active = useSharedValue(0);
-  const pan = Gesture.Pan().activateAfterLongPress(180)
-    .onStart(() => { runOnJS(Haptics.selectionAsync)(); scale.value = withSpring(1.15, motion.springSnappy); active.value = withTiming(1, { duration: 140 }); })
+  const pan = Gesture.Pan().activateAfterLongPress(120)
+    .onStart(() => { runOnJS(Haptics.selectionAsync)(); scale.value = withSpring(1.18, motion.springSnappy); active.value = withTiming(1, { duration: 120 }); })
     .onUpdate(e => { tx.value = e.translationX; ty.value = e.translationY; runOnJS(onDragMove)(e.absoluteX, e.absoluteY); })
-    .onEnd(e => { runOnJS(onDragEnd)(e.absoluteX, e.absoluteY); tx.value = withSpring(0, motion.springSoft); ty.value = withSpring(0, motion.springSoft); scale.value = withSpring(1, motion.springSoft); active.value = withTiming(0, { duration: 180 }); })
+    .onEnd(e => {
+      runOnJS(onDragEnd)(e.absoluteX, e.absoluteY);
+      tx.value = withSpring(0, motion.springSnappy);
+      ty.value = withSpring(0, motion.springSnappy);
+      scale.value = withSpring(1, motion.springSnappy);
+      active.value = withTiming(0, { duration: 160 });
+    })
     .onFinalize((_, s) => { if (!s) runOnJS(onCancel)(); });
   const style = useAnimatedStyle(() => ({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],

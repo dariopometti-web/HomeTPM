@@ -9,8 +9,9 @@ import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import Animated, { FadeIn, SlideInRight, SlideOutLeft } from 'react-native-reanimated';
 
-import { spacing, radius, typography, shadows } from '@/src/theme';
+import { spacing, radius, typography, shadows, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
+import { useSubscription } from '@/src/subscription-context';
 import { HomeTPM, Room, MaintenanceSuggestion, translateRoomName, translateApplianceCategory } from '@/src/api';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import SelectableCard from '@/src/components/premium/SelectableCard';
@@ -50,6 +51,7 @@ const TOTAL_STEPS = 5;
 
 export default function NewAppliance() {
   const { colors } = useTheme();
+  const { isPremium } = useSubscription();
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams<{ name?: string; category?: string; brand?: string; model?: string; from_ai?: string }>();
@@ -238,6 +240,49 @@ export default function NewAppliance() {
               <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.sm }]}>
                 {t('appliance.wizard.category.body', { defaultValue: 'Pick a category. We will build the right maintenance plan for it.' })}
               </Text>
+
+              {/* AI Vision CTA — PREMIUM. Free users see the affordance
+                  with a PRO badge and land on /premium when tapped. No
+                  Claude call is made on the free path. */}
+              <Pressable
+                testID="scan-ai-cta"
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  if (!isPremium) { router.push('/premium'); return; }
+                  router.push('/appliance/scan');
+                }}
+                style={({ pressed }) => [
+                  styles.scanCta,
+                  {
+                    backgroundColor: colors.brandPrimary + (isPremium ? 'FF' : '18'),
+                    borderColor: colors.brandPrimary,
+                    borderWidth: isPremium ? 0 : StyleSheet.hairlineWidth,
+                    opacity: pressed ? 0.86 : 1,
+                    marginTop: spacing.lg,
+                  },
+                ]}
+              >
+                <Ionicons name={isPremium ? 'sparkles' : 'lock-closed'} size={20} color={isPremium ? colors.onBrandPrimary : colors.brandPrimary} />
+                <View style={{ flex: 1, marginLeft: spacing.md }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={{ color: isPremium ? colors.onBrandPrimary : colors.brandPrimary, fontWeight: '800', fontSize: 15 }}>
+                      {t('appliance.scan_cta', { defaultValue: 'Scan with AI' })}
+                    </Text>
+                    {!isPremium && (
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, backgroundColor: colors.brandPrimary + '30' }}>
+                        <Text style={{ color: colors.brandPrimary, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 }}>PRO</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={{ color: isPremium ? colors.onBrandPrimary : colors.brandPrimary, fontSize: 12, opacity: 0.85, marginTop: 2 }}>
+                    {isPremium
+                      ? t('appliance.scan_cta_sub', { defaultValue: 'Photo or barcode — magic in 3 seconds' })
+                      : t('appliance.scan_cta_locked_sub', { defaultValue: 'Unlock instant appliance recognition with Premium' })}
+                  </Text>
+                </View>
+                <Ionicons name="arrow-forward" size={18} color={isPremium ? colors.onBrandPrimary : colors.brandPrimary} />
+              </Pressable>
+
               <View style={styles.grid}>
                 {CATEGORIES.map(c => (
                   <CategoryTile
@@ -695,6 +740,12 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.xl },
   chipStrip: { gap: spacing.sm, paddingTop: spacing.sm, paddingRight: spacing.xl },
   suggChip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
+  scanCta: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: spacing.lg, paddingVertical: 14,
+    borderRadius: radius.md,
+    ...elevation.card,
+  },
   photoDrop: {
     marginTop: spacing.xl,
     height: 160, borderRadius: radius.lg,

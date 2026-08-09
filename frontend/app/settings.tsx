@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme, useThemeCtx, ThemePref } from '@/src/theme-context';
-import { setLanguage, getStoredLangPreference, SUPPORTED_LANGS, SupportedLang } from '@/src/i18n';
+import { setLanguage, getStoredLangPreference, COMPLETE_LANGS, SupportedLang } from '@/src/i18n';
 
 // Native names of the supported languages — always shown in the language's own tongue
 // so foreign users can spot their language even if the app is currently in another one.
@@ -261,7 +261,10 @@ export default function SettingsScreen() {
   };
 
   const themes: ThemePref[] = ['system', 'light', 'dark'];
-  const langs: ('system' | SupportedLang)[] = ['system', ...SUPPORTED_LANGS];
+  // Only expose fully-translated languages in the selector; other
+  // locales remain available under the hood for legacy stored prefs
+  // (they'll fall back to English until they hit 100% coverage).
+  const langs: ('system' | SupportedLang)[] = ['system', ...COMPLETE_LANGS];
   const currentLangActive = (l: 'system' | SupportedLang) => l === langPref;
 
   return (

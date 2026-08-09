@@ -9,6 +9,23 @@ import { typography, spacing } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HERO_AMBIENT } from '@/src/assets/roomAssets';
 
+// Accepts #RRGGBB or #RGB (with or without leading #) and returns an
+// rgba() string with the given alpha, degrading gracefully to a plain
+// dark surface when the color is not in a recognisable format.
+function hexToRgba(hex: string, alpha: number): string {
+  if (!hex) return `rgba(20,20,24,${alpha})`;
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  const full = clean.length === 3
+    ? clean.split('').map(c => c + c).join('')
+    : clean;
+  if (full.length !== 6) return `rgba(20,20,24,${alpha})`;
+  const n = parseInt(full, 16);
+  const r = (n >> 16) & 0xff;
+  const g = (n >> 8) & 0xff;
+  const b = n & 0xff;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
 // -----------------------------------------------------------------------
 // HeroHome — the premium editorial hero at the top of Home.
 //
@@ -36,31 +53,49 @@ type Props = {
 };
 
 export default function HeroHome({ greeting, headline, status, healthScore, onPress, testID }: Props) {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
+
+  // Overlay palette. In LIGHT mode we lay down warm ivory tints so the
+  // creamy hero background stays cinematic. In DARK mode we lay down
+  // the theme surface color at high opacity — enough that any future
+  // hero image can appear behind and text still remains legible. The
+  // rgba() strings are computed from `colors.surface` so light/dark are
+  // symmetric and future-image proof.
+  const overlayColor = dark ? hexToRgba(colors.surface, 1) : 'rgba(250,247,242,1)';
+  const baseColors = dark
+    ? [hexToRgba(colors.surface, 0.55), hexToRgba(colors.surface, 0.82), overlayColor]
+    : ['rgba(250,247,242,0.35)', 'rgba(250,247,242,0.78)', overlayColor];
+  const sunGlow = dark
+    ? ['rgba(255,214,110,0.10)', 'rgba(255,214,110,0.04)', 'transparent']
+    : ['rgba(255,236,182,0.55)', 'rgba(255,236,182,0.15)', 'transparent'];
+  const bottomTint = dark
+    ? ['transparent', hexToRgba(colors.brandPrimary, 0.14)]
+    : ['transparent', 'rgba(36,138,89,0.10)'];
+
   return (
     <Animated.View entering={FadeIn.duration(420)} testID={testID}>
       <Pressable onPress={() => { if (onPress) { Haptics.selectionAsync(); onPress(); } }}>
         <View style={styles.wrap}>
           <ImageBackground source={HERO_AMBIENT} style={styles.bg} imageStyle={styles.bgImg} resizeMode="cover">
-            {/* Warm ivory diagonal gradient — protects readability while leaving atmosphere. */}
+            {/* Diagonal readability gradient — theme-aware. */}
             <LinearGradient
-              colors={['rgba(250,247,242,0.35)', 'rgba(250,247,242,0.78)', 'rgba(250,247,242,0.96)']}
+              colors={baseColors as [string, string, string]}
               locations={[0, 0.55, 1]}
               start={{ x: 0.05, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            {/* Cinematic top-left warm sun glow */}
+            {/* Cinematic top-left warm-sun glow (mild in dark). */}
             <LinearGradient
-              colors={['rgba(255,236,182,0.55)', 'rgba(255,236,182,0.15)', 'transparent']}
+              colors={sunGlow as [string, string, string]}
               locations={[0, 0.35, 1]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0.65, y: 0.7 }}
               style={StyleSheet.absoluteFill}
             />
-            {/* Subtle bottom sage tint anchor */}
+            {/* Subtle bottom brand tint anchor. */}
             <LinearGradient
-              colors={['transparent', 'rgba(36,138,89,0.10)']}
+              colors={bottomTint as [string, string]}
               start={{ x: 0.5, y: 0.5 }}
               end={{ x: 0.5, y: 1 }}
               style={StyleSheet.absoluteFill}

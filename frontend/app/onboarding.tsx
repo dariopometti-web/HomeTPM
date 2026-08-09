@@ -228,7 +228,7 @@ export default function OnboardingScreen() {
         />
       )}
       {!showWelcome && (<>
-      <SafeAreaView edges={['top']}>
+      <SafeAreaView edges={['top']} style={{ paddingTop: 4 }}>
         <View style={styles.header}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <View style={[styles.brandDot, { backgroundColor: colors.brandPrimary }]} />
@@ -240,7 +240,9 @@ export default function OnboardingScreen() {
             </Pressable>
           )}
         </View>
-        <OnboardingProgress step={step} total={TOTAL_STEPS} />
+        <View style={{ paddingTop: spacing.xs, paddingBottom: spacing.md }}>
+          <OnboardingProgress step={step} total={TOTAL_STEPS} />
+        </View>
       </SafeAreaView>
 
       <Animated.View
@@ -703,10 +705,19 @@ function ApplianceTile({
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl, paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl, paddingVertical: spacing.lg,
   },
   brandDot: { width: 10, height: 10, borderRadius: 5 },
-  scrollBody: { padding: spacing.xl, paddingBottom: 140, paddingTop: spacing.lg },
+  scrollBody: {
+    paddingHorizontal: spacing.xl,
+    // Extra top padding so the chapter eyebrow doesn't hug the progress
+    // bar. Combined with the eyebrow's own line-height this gives ~24px
+    // of clean breathing room even on notched devices.
+    paddingTop: spacing.xl,
+    // Enough bottom padding so the last card is never covered by the
+    // floating CTA footer (which uses insets.bottom + 100px approx).
+    paddingBottom: 160,
+  },
   narrativeChip: {
     flexDirection: 'row',
     alignItems: 'center',

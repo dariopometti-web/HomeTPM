@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, Linking, Modal } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert, Linking, Modal, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +7,9 @@ import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'react-native-qrcode-svg';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as Haptics from 'expo-haptics';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
@@ -16,6 +19,17 @@ import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import ApplianceIllustration from '@/src/components/illustrations/ApplianceIllustration';
 import { confirm } from '@/src/utils/confirm';
+
+// Small helper to keep HTML injection safe when building the print
+// document. QR codes and names come from user data.
+function escapeHtml(s: string): string {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // -----------------------------------------------------------------------
 // Digital Passport — premium appliance detail (Phase 2).
@@ -40,6 +54,96 @@ export default function ApplianceDetail() {
   const [loading, setLoading] = useState(true);
   const [qrOpen, setQrOpen] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
+  const [qrActionBusy, setQrActionBusy] = useState<null | 'print' | 'share'>(null);
+  const qrRef = useRef<any>(null);
+
+  // Convert the currently-rendered QR SVG into a PNG data URL. Uses
+  // `react-native-qrcode-svg`'s built-in `toDataURL` bridge. Returns
+  // null when the QR isn't mounted yet.
+  const captureQrDataUrl = (): Promise<string | null> => new Promise((resolve) => {
+    const c = qrRef.current;
+    if (!c || typeof c.toDataURL !== 'function') { resolve(null); return; }
+    try {
+      c.toDataURL((base64: string) => resolve(`data:image/png;base64,${base64}`));
+    } catch { resolve(null); }
+  });
+
+  // Build the print/share HTML for the appliance passport. Kept simple
+  // and B/W-friendly: works when the user prints from a receipt printer
+  // or a colour laser. NO app data other than the QR itself is included.
+  const buildPassportHtml = (qrDataUrl: string) => {
+    if (!appliance) return '';
+    const title = t('appliance.qr_print_title', { defaultValue: 'HomeTPM · Digital passport' });
+    const scanHint = t('appliance.qr_print_hint', { defaultValue: 'Scan to open the digital passport' });
+    const name = escapeHtml(getApplianceDisplayName(appliance));
+    const brand = escapeHtml(appliance.brand || '');
+    const model = escapeHtml(appliance.model || '');
+    const cat = escapeHtml(translateApplianceCategory(appliance.category_key));
+    const meta = [brand, model].filter(Boolean).join(' · ') || cat;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+<style>
+  @page { margin: 24mm; }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; color: #111; background: #FFFFFF; }
+  .wrap { padding: 48px; max-width: 620px; margin: 0 auto; }
+  .brand { font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: #555; margin-bottom: 32px; }
+  .name  { font-size: 34px; font-weight: 700; line-height: 1.15; margin: 0; }
+  .meta  { font-size: 16px; color: #444; margin-top: 8px; }
+  .qr    { margin-top: 40px; text-align: center; }
+  .qr img { width: 320px; height: 320px; image-rendering: pixelated; }
+  .hint  { font-size: 14px; color: #333; margin-top: 24px; text-align: center; }
+  .rule  { border-top: 1px solid #DDD; margin: 40px 0 12px; }
+  .foot  { font-size: 11px; color: #888; text-align: center; }
+</style></head><body>
+  <div class="wrap">
+    <div class="brand">HomeTPM</div>
+    <div class="name">${name || cat}</div>
+    ${meta ? `<div class="meta">${meta}</div>` : ''}
+    <div class="qr"><img src="${qrDataUrl}" alt="QR" /></div>
+    <div class="hint">${scanHint}</div>
+    <div class="rule"></div>
+    <div class="foot">${title}</div>
+  </div>
+</body></html>`;
+  };
+
+  const onPrintQr = async () => {
+    if (!appliance?.qr_token || qrActionBusy) return;
+    setQrActionBusy('print');
+    try {
+      Haptics.selectionAsync();
+      const qr = await captureQrDataUrl();
+      if (!qr) throw new Error('qr_capture_failed');
+      const html = buildPassportHtml(qr);
+      await Print.printAsync({ html });
+    } catch (e: any) {
+      // User cancel on iOS throws — swallow silently.
+      const msg = String(e?.message || '');
+      if (!msg.toLowerCase().includes('cancel')) {
+        Alert.alert(t('appliance.qr_print_error', { defaultValue: 'Could not open print dialog' }));
+      }
+    } finally { setQrActionBusy(null); }
+  };
+
+  const onShareQr = async () => {
+    if (!appliance?.qr_token || qrActionBusy) return;
+    setQrActionBusy('share');
+    try {
+      Haptics.selectionAsync();
+      const qr = await captureQrDataUrl();
+      if (!qr) throw new Error('qr_capture_failed');
+      const html = buildPassportHtml(qr);
+      const { uri } = await Print.printToFileAsync({ html });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { UTI: 'com.adobe.pdf', mimeType: 'application/pdf', dialogTitle: getApplianceDisplayName(appliance) });
+      } else if (Platform.OS === 'ios') {
+        await Linking.openURL(uri);
+      } else {
+        Alert.alert(t('appliance.qr_share_error', { defaultValue: 'Sharing not available on this device' }));
+      }
+    } catch {
+      Alert.alert(t('appliance.qr_share_error', { defaultValue: 'Sharing not available on this device' }));
+    } finally { setQrActionBusy(null); }
+  };
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -309,23 +413,73 @@ export default function ApplianceDetail() {
             </Text>
             <View style={[styles.qrBox, { backgroundColor: '#FFFFFF' }]}>
               {appliance.qr_token ? (
-                <QRCode value={`homeflow://appliance/${appliance.qr_token}`} size={220} backgroundColor="#FFFFFF" color="#111111" />
+                <QRCode
+                  value={`homeflow://appliance/${appliance.qr_token}`}
+                  size={220}
+                  backgroundColor="#FFFFFF"
+                  color="#111111"
+                  getRef={(c) => { qrRef.current = c; }}
+                />
               ) : (
                 <Text style={{ color: '#111', textAlign: 'center' }}>{t('appliance.qr_none')}</Text>
               )}
             </View>
+
+            {/* Primary actions: Print + Share */}
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
+              <Pressable
+                testID="qr-print-btn"
+                onPress={onPrintQr}
+                disabled={qrActionBusy || !appliance.qr_token}
+                style={({ pressed }) => [
+                  styles.qrPrimaryBtn,
+                  { backgroundColor: colors.brandPrimary, opacity: pressed || qrActionBusy ? 0.85 : 1 },
+                ]}
+              >
+                {qrActionBusy === 'print'
+                  ? <ActivityIndicator color={colors.onBrandPrimary} />
+                  : <><Ionicons name="print-outline" size={16} color={colors.onBrandPrimary} />
+                      <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>{t('appliance.qr_print', { defaultValue: 'Print' })}</Text></>}
+              </Pressable>
+              <Pressable
+                testID="qr-share-btn"
+                onPress={onShareQr}
+                disabled={qrActionBusy || !appliance.qr_token}
+                style={({ pressed }) => [
+                  styles.qrPrimaryBtn,
+                  {
+                    backgroundColor: 'transparent',
+                    borderWidth: StyleSheet.hairlineWidth,
+                    borderColor: colors.brandPrimary,
+                    opacity: pressed || qrActionBusy ? 0.85 : 1,
+                  },
+                ]}
+              >
+                {qrActionBusy === 'share'
+                  ? <ActivityIndicator color={colors.brandPrimary} />
+                  : <><Ionicons name="share-outline" size={16} color={colors.brandPrimary} />
+                      <Text style={[typography.emphasized, { color: colors.brandPrimary }]}>{t('appliance.qr_share', { defaultValue: 'Share' })}</Text></>}
+              </Pressable>
+            </View>
+
+            {/* Secondary: regenerate — de-emphasised text link. */}
             <Pressable
               testID="qr-regen-btn"
               onPress={onRegenerateQr}
               disabled={regenBusy}
-              style={({ pressed }) => [styles.qrBtn, { backgroundColor: colors.brandPrimary, opacity: pressed ? 0.85 : 1 }]}
+              hitSlop={10}
+              style={({ pressed }) => ({
+                marginTop: spacing.md, alignSelf: 'center',
+                opacity: pressed || regenBusy ? 0.65 : 1,
+                flexDirection: 'row', alignItems: 'center', gap: 6,
+              })}
             >
-              {regenBusy ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
-                <>
-                  <Ionicons name="refresh-outline" size={16} color={colors.onBrandPrimary} />
-                  <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>{t('appliance.qr_regenerate')}</Text>
-                </>
-              )}
+              {regenBusy
+                ? <ActivityIndicator size="small" color={colors.onSurfaceTertiary} />
+                : <><Ionicons name="refresh-outline" size={14} color={colors.onSurfaceTertiary} />
+                    <Text style={[typography.caption, { color: colors.onSurfaceTertiary, fontWeight: '600' }]}>
+                      {t('appliance.qr_regenerate')}
+                    </Text></>}
             </Pressable>
           </View>
         </View>
@@ -421,4 +575,8 @@ const styles = StyleSheet.create({
   qrHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
   qrBox: { padding: spacing.md, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   qrBtn: { marginTop: spacing.lg, flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: radius.md },
+  qrPrimaryBtn: {
+    flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 12, borderRadius: radius.md,
+  },
 });
