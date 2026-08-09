@@ -516,3 +516,64 @@ agent_communication:
   - agent: "main"
     message: "Iteration 13 (Verifica Premium): Ultimo item completato è il gating Premium delle feature AI. Verifica richiesta dall'utente prima di procedere a integrazione RevenueCat reale. Test da eseguire: (1) BACKEND — GET /api/subscription/status ritorna is_premium, plan, allowed_features; POST /api/subscription/dev-toggle {on:true} flippa lo stato; POST /api/ai/chat e GET /api/ai/daily-advice restituiscono 402/403 quando non premium e 200 quando premium; GET /api/weather funziona per tutti (non gated). (2) FRONTEND — tab Assistant mostra paywall con bottone 'Sblocca Premium' quando non premium; tap apre /premium; pagina /premium mostra hero, feature grid, tabella confronto Free vs Premium, 2 piani (monthly €3,99 / yearly €29,99), CTA Abbonati mostra alert 'coming soon' (IAP non ancora integrato); Settings ha toggle __DEV__ per attivare Premium; dopo toggle ON → assistant sblocca la chat e mostra il messaggio di benvenuto/suggerimenti; home dashboard WeatherAdviceBlock: se non premium mostra teaser paywall, se premium mostra i consigli reali. IMPORTANTE: le testID chiave sono `assistant-paywall`, `assistant-screen`, `unlock-premium-btn`, `premium-screen`, `close-premium`, `plan-monthly`, `plan-yearly`, `subscribe-btn`, `restore-btn`, `manage-btn`. Il dev-toggle è disponibile solo quando l'app gira in DEV — nel preview Kubernetes __DEV__ è true. Nessun bug atteso, si tratta di verifica end-to-end."
 
+
+
+# =====================================================================
+# Iteration 22 — Twin Editor v1 POC (June 2026)
+# =====================================================================
+user_problem_statement: "Twin Editor v1 POC. Users can drag & drop existing rooms to compose their 2.5D Digital Twin. rooms collection = source of truth for what rooms exist; house_layout stores only position/dimension/rotation. HouseTwin on Home and Twin Editor must render the same schema."
+
+backend:
+  - task: "GET/PUT /api/house-layout"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "Iteration 22 backend test: 10/10 passed. Fresh account returns empty placements + zero bbox; PUT persists correctly; unknown room_ids are silently dropped (both write and read); duplicate room_ids collapse; w/h clamped [1,6]; rotation normalized mod 360; deleting a room removes its placement on next GET; bbox computed correctly with negative coords; GET /api/preferences still works with new house_layout field."
+
+frontend:
+  - task: "Twin Editor screen (drag/drop composer)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/twin-editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Editor screen created. Loads rooms + saved layout, seeds with autoLayout if empty. Drag from palette to canvas (activateAfterLongPress 180ms). Drag placed room around, or drop outside to remove. Sage diamond grid appears ONLY during active drag (rule 1A). Footprints per canonical room: 1x1 small / 2x2 medium / 3x3 large — all square so raster assets never deform (rule 2B). Reachable from onboarding final overlay (query 'from=onboarding') with skip button + from My Home rooms tab (rule 3C). Save button PUTs /api/house-layout then navigates back or to home. Web preview cannot simulate long-press+drag reliably; needs device/manual QA."
+  - task: "HouseTwin reads shared layout"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/components/premium/HouseTwin.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "HouseTwin v3 accepts optional layout prop. reconcileLayout keeps stored placements and appends any new room to the right so newly created rooms appear on Home without editor re-open. Screenshot verified visual continuity between Editor and Home."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.2"
+  test_sequence: 22
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Twin Editor drag/drop UX (needs manual device QA)"
+    - "Layout persistence across app restart"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 22 (Twin Editor v1 POC): backend endpoints implemented + 10/10 pytest cases green. Frontend Twin Editor screen at /twin-editor. Entry points: My Home rooms tab (button 'Compose your home') + optional final step of onboarding (from=onboarding). HouseTwin on Home reads the same schema so composition is identical. Footprint mapping: living_room/kitchen/garage=3x3, bedroom/office/garden=2x2, bathroom/laundry/balcony=1x1 (all square — no asset deformation). Auto-layout is seeded when no user layout exists. Rooms deleted from My Home are auto-removed from GET /api/house-layout thanks to server-side filter. Manual QA needed for drag/drop on real device — web preview cannot exercise long-press gestures."
