@@ -47,6 +47,7 @@ export default function RootLayout() {
             <Stack.Screen name="premium" options={{ presentation: "modal" }} />
             <Stack.Screen name="twin-editor" options={{ presentation: "card", gestureEnabled: false }} />
             <Stack.Screen name="twin-poc" options={{ presentation: "card" }} />
+            <Stack.Screen name="twin-grid-poc" options={{ presentation: "card" }} />
           </Stack>
           </SubscriptionProvider>
         </ThemeProvider>
