@@ -65,13 +65,31 @@ type Props = {
 const CANVAS_H_DEFAULT = 340;
 const CANVAS_H_MINI = 200;
 
+// Estimated vertical overhangs of a room asset relative to its cell
+// center, expressed as fractions of tileW. Derived from the shared
+// ROOM_FLOOR anchor (center_v = 0.67) and the typical ah/aw aspect
+// ratio of the WebP room assets (~0.90). A small safety margin is
+// added on the top edge so tall assets (living room, office) never
+// clip when the container is snug.
+const ROOM_TOP_OVERHANG = 0.66;
+const ROOM_BOTTOM_OVERHANG = 0.34;
+
+// Estimated total vertical extent of the placed silhouette in projected
+// pixels (floor plane + top/bottom room overhang), used by the airy
+// variant to size its container tight around the twin.
+function computeAdaptiveHeight(cols: number, rows: number, tileW: number): number {
+  if (cols === 0 || rows === 0) return 200;
+  const worldFloorH = (cols + rows) * (tileW / 4);
+  const overhang = (ROOM_TOP_OVERHANG + ROOM_BOTTOM_OVERHANG) * tileW;
+  return Math.round(worldFloorH + overhang + 12);
+}
+
 export default function HouseTwin({
   rooms, layout, statusById, onPressRoom,
   variant = 'card', interactive = true, height, testID,
 }: Props) {
   const { colors } = useTheme();
   const [containerW, setContainerW] = useState(0);
-  const CANVAS_H = height ?? (variant === 'mini' ? CANVAS_H_MINI : CANVAS_H_DEFAULT);
 
   const placements = useMemo(() => {
     if (layout && layout.length > 0) return reconcileLayout(rooms, layout);
@@ -80,21 +98,49 @@ export default function HouseTwin({
 
   const bbox = useMemo(() => layoutBBox(placements), [placements]);
 
+  // For airy variant, the canvas height adapts to the silhouette so the
+  // whole house feels like a mini floorplan (no big empty band below).
+  // Card/mini keep fixed heights for visual rhythm.
+  const CANVAS_H = useMemo(() => {
+    if (height) return height;
+    if (variant === 'mini') return CANVAS_H_MINI;
+    if (variant === 'airy') {
+      const sideCells = Math.max(bbox.cols + bbox.rows, 3);
+      const targetTileW = containerW > 0
+        ? Math.min(TILE_W_BASE, (containerW * 0.92 * 2) / sideCells)
+        : TILE_W_BASE;
+      return computeAdaptiveHeight(bbox.cols, bbox.rows, targetTileW);
+    }
+    return CANVAS_H_DEFAULT;
+  }, [bbox, containerW, variant, height]);
+
   // Auto-fit tileW so the whole house sits in the viewport.
   const fit = useMemo(() => {
     if (!containerW || bbox.cols === 0) return { tileW: TILE_W_BASE, ox: 0, oy: 0 };
     const sideCells = Math.max(bbox.cols + bbox.rows, 3);
-    const cellFromW = (containerW * 0.9 * 2) / sideCells;
-    const cellFromH = (CANVAS_H * 0.75 * 4) / sideCells;
+    const cellFromW = (containerW * 0.92 * 2) / sideCells;
+    // For airy variant we relax the height clamp because the container
+    // itself grows to fit — no need to shrink tiles below the width
+    // constraint. For card/mini variants keep the strict height clamp.
+    const heightRatio = variant === 'airy' ? 0.98 : 0.75;
+    const cellFromH = (CANVAS_H * heightRatio * 4) / sideCells;
     const tileW = Math.max(48, Math.min(TILE_W_BASE, Math.min(cellFromW, cellFromH)));
     const minX = (bbox.min_x - bbox.max_y) * tileW / 2;
     const maxX = (bbox.max_x - bbox.min_y) * tileW / 2;
-    const minY = (bbox.min_x + bbox.min_y) * tileW / 4;
-    const maxY = (bbox.max_x + bbox.max_y) * tileW / 4;
     const ox = (containerW - (maxX - minX)) / 2 - minX;
-    const oy = (CANVAS_H - (maxY - minY)) / 2 - minY - tileW * 0.25;
+    // Airy variant: TOP-ANCHOR the silhouette so top overhang fits and
+    // the container sits snug at the bottom too. Card/mini: keep the
+    // legacy centered offset for visual rhythm inside their fixed box.
+    let oy: number;
+    if (variant === 'airy') {
+      oy = ROOM_TOP_OVERHANG * tileW + 6 - bbox.min_y * (tileW / 4);
+    } else {
+      const minY = (bbox.min_x + bbox.min_y) * tileW / 4;
+      const maxY = (bbox.max_x + bbox.max_y) * tileW / 4;
+      oy = (CANVAS_H - (maxY - minY)) / 2 - minY - tileW * 0.18;
+    }
     return { tileW, ox, oy };
-  }, [containerW, bbox, CANVAS_H]);
+  }, [containerW, bbox, CANVAS_H, variant]);
 
   const scale = useSharedValue(1);
   const startScale = useSharedValue(1);
@@ -221,7 +267,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   glow: { position: 'absolute', top: -30, left: '10%', right: '10%', height: 260, borderRadius: 260, opacity: 0.9 },
-  airyGlowTop: { position: 'absolute', top: -60, left: '15%', right: '15%', height: 220, borderRadius: 220 },
-  airyGlowBottom: { position: 'absolute', bottom: -40, left: '5%', right: '5%', height: 180, borderRadius: 180 },
+  airyGlowTop: { position: 'absolute', top: -30, left: '20%', right: '20%', height: 140, borderRadius: 140, opacity: 0.75 },
+  airyGlowBottom: { position: 'absolute', bottom: -20, left: '15%', right: '15%', height: 100, borderRadius: 100, opacity: 0.6 },
   dot: { position: 'absolute', width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
 });

@@ -21,6 +21,7 @@ import { HomeTPM, Room, HouseLayoutPlacement, translateRoomName } from '@/src/ap
 import { canonicalRoom } from '@/src/assets/roomAssets';
 import { isoAsset } from '@/src/assets/roomIsoAssets';
 import { cellCenterPx, renderRectForCell } from '@/src/components/premium/HouseTwin';
+import { autoLayout, reconcileLayout } from '@/src/houseLayout';
 import PremiumSheet, { SheetActionRow } from '@/src/components/premium/PremiumSheet';
 import { confirm } from '@/src/utils/confirm';
 
@@ -103,9 +104,10 @@ export default function TwinEditor() {
       ]);
       setRooms(r);
       const stored = layoutResp?.placements ?? [];
-      const initial = stored.length > 0
-        ? stored.filter(p => r.some(rr => rr.id === p.room_id)).map(p => ({ ...p, w: 1, h: 1 }))
-        : r.map((rr, i) => ({ room_id: rr.id, gx: i % GRID_COLS, gy: Math.floor(i / GRID_COLS), w: 1, h: 1, rotation: 0 }));
+      // Use the shared layout engine: it migrates legacy sparse layouts,
+      // preserves user placements and BFS-fills missing rooms. When
+      // nothing is stored, autoLayout produces the compact silhouette.
+      const initial = stored.length > 0 ? reconcileLayout(r, stored) : autoLayout(r);
       setPlacements(initial);
     } catch (e) { console.log('editor load err', e); }
     finally { setLoading(false); }

@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -33,7 +33,6 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -181,9 +180,9 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* ② DIGITAL TWIN — più aereo, meno card, sospeso nell'atmosfera */}
-        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xxl }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm }}>
+        {/* ② DIGITAL TWIN — mini planimetria 2.5D compatta */}
+        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs }}>
             <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
               {t('home.your_home_eyebrow', { defaultValue: 'LA TUA CASA' })}
             </Text>
@@ -217,7 +216,7 @@ export default function HomeScreen() {
 
         {/* ③ FOCUS DI OGGI */}
         {focusTask && (
-          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xxl }}>
+          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
             <Text style={[typography.eyebrow, { color: colors.brandPrimary, marginBottom: spacing.sm }]}>
               {t('home.focus_today_eyebrow')}
             </Text>
@@ -316,19 +315,6 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
         </Pressable>
       </ScrollView>
-
-      {/* FAB */}
-      <Pressable
-        testID="add-task-fab"
-        onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); router.push('/new-task'); }}
-        style={({ pressed }) => [
-          styles.fab,
-          { backgroundColor: colors.brandPrimary, bottom: 84 + insets.bottom / 2 + spacing.md, opacity: pressed ? 0.9 : 1 },
-          shadows.hover,
-        ]}
-      >
-        <Ionicons name="add" size={28} color={colors.onBrandPrimary} />
-      </Pressable>
     </View>
   );
 }
@@ -356,11 +342,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   focusIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  fab: {
-    position: 'absolute', right: spacing.xl,
-    width: 56, height: 56, borderRadius: 28,
-    alignItems: 'center', justifyContent: 'center',
-  },
   timelineBtn: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
     marginHorizontal: spacing.xl, marginTop: spacing.xl,
