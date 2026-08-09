@@ -348,6 +348,15 @@
     "mode_helper": "This task can be done with your {{appliance}}.",
     "history_mode_robot": "Done with robot",
     "history_mode_manual": "Done manually",
+    "next_due_label": "Next due",
+    "postpone_cta": "Postpone",
+    "postpone_title": "Postpone task",
+    "postpone_body": "Push this task forward without breaking your streak.",
+    "postpone_tomorrow": "Tomorrow",
+    "postpone_3_days": "In 3 days",
+    "postpone_1_week": "In 1 week",
+    "suggestion_body": "Not tracked in your Health score yet. Plan it when it makes sense.",
+    "check_all_cta": "Check all remaining ({{count}})",
     "robot_checklist": {
       "lift_chairs": "Lift up chairs and small furniture",
       "clear_floor": "Clear objects from the floor",
@@ -672,7 +681,18 @@
     "custom_name": "Custom name",
     "no_room_desc": "Leave unassigned for now.",
     "create": "Create passport",
-    "suggest_apply": "Add {{count}}"
+    "suggest_apply": "Add {{count}}",
+    "last_service_title": "When was this last serviced?",
+    "last_service_unknown_hint": "We'll add them as gentle suggestions that don't affect your Health score.",
+    "last_service_opt": {
+      "unknown": "I'm not sure",
+      "recent": "Recently",
+      "weeks": "Weeks ago",
+      "months": "Months ago"
+    },
+    "suggestion_badge": "Suggested",
+    "plan_it_cta": "Plan it",
+    "planned_toast": "Added to your schedule!"
   },
   "timeline": {
     "title": "Timeline",

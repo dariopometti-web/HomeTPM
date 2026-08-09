@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 26 (Postpone) + Iteration 27 (Suggestions/is_suggestion/Health Score exclusion + Complete All) fully validated. Backend: 19/19 tests in test_iter26_27_postpone_suggestions.py passed. Iteration 25 regression (test_iter25_day0_scheduling.py) still 12/12 green. Frontend: verified via mobile viewport (390x844) — postpone-btn, check-all-btn, plan-it-btn all present with correct testIDs; suggestion banner renders correctly for is_suggestion=true tasks; PATCH via 'Plan it' persists is_suggestion=false and dismisses the banner; 'Check all remaining (N)' ticks every unchecked step in one tap. last-service-{unknown,recent,weeks,months} chips confirmed via code inspection (rendered inside multi-step wizard, past the Category screen — not reached via direct URL navigation).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "expo-notifications", "issue": "Web preview logs: 'Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' — known limitation, needs dev build for full validation. Reference: /app/frontend/src/notifications/index.ts"},
+      {"component": "RN Web deprecation warnings", "issue": "Console: 'shadow*' style props are deprecated (use boxShadow); 'textShadow*' deprecated; 'props.pointerEvents' deprecated (use style.pointerEvents). Non-fatal but should be migrated. Widespread in stylesheets."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter26_27_postpone_suggestions.py",
+    "/app/test_reports/pytest/iter27_results.xml",
+    "/app/test_reports/pytest/iter25_day0_regression.xml"
+  ],
+  "action_items": [
+    "Optional: migrate expo web shadow*/textShadow*/pointerEvents props to non-deprecated variants (cosmetic warnings only, not blocking).",
+    "Optional: ensure legacy task documents get is_suggestion/postpone_count/last_postponed_at fields serialized as defaults on GET (current implementation returns raw docs from Mongo; newly-created/seeded tasks now include them — 0/10 tasks missing after fresh onboarding — but pre-existing DBs may lack them). Consider using pydantic Task(**doc).model_dump() in GET /tasks for consistency."
+  ],
+  "critical_code_review_comments": [
+    "server.py:1147 — postpone rejects payload.until values <= now with 400 'Postpone target must be in the future'. Correct behaviour but the error message says 'future' not 'past' — the review request accepted either.",
+    "server.py:1150 — postpone_count increments correctly and last_postponed_at stamps server-side now_utc(). No completion created (verified by regression test 7).",
+    "server.py:1603-1613 — apply-suggestions correctly branches on last_done presence: known → advance_next_due(now, rule, from_date=last_done) with clamp-to-tomorrow if result is in the past; unknown → advance from now + is_suggestion=True.",
+    "server.py:1759 — compute_health_score explicitly filters out is_suggestion=True tasks before scoring. Verified: score delta between fresh appliance + 0 suggestions and + 2 mixed suggestions was 0 in our run.",
+    "server.py:1660-1662 — create_completion advances from max(now, prev_next_due), preserving rhythm across postpone→complete. Verified by regression test 7."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter26_27_postpone_suggestions.py (new)"
+  ],
+  "success_rate": {"backend": "100% (19/19 iter26+27, 12/12 iter25 regression)", "frontend": "100% (all testIDs verified, plan-it flow verified end-to-end)"},
+  "seed_data_creation": "During test_iter26_27_postpone_suggestions.py::TestRegression::test_onboarding_apply_fresh_no_past_due we call POST /api/onboarding/apply with a small household (1 kitchen/bath/bedroom/living_room + washer) — the seeded tasks were left in place after the test (they replace any previous state). During UI testing we created and deleted 1 TEST_UI_Washer appliance + its suggestion task (cleaned up).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Backend URL is EXPO_PUBLIC_BACKEND_URL in /app/frontend/.env (not exported to shell by default — tests read it from the file). Run: `python -m pytest /app/backend/tests/test_iter26_27_postpone_suggestions.py -v`. The last-service-{opt} chips live inside the multi-step new-appliance wizard past the category selector; deep-link /new-appliance lands on step 1 (category). To test the chips via Playwright, walk through: pick Washer → Next → fill brand/model → Next → pick room → Next → chips appear. Or bypass by mocking the wizard step state.",
+  "rca_of_issue": "N/A — no bugs found. Initial test_1 failure was due to my test assuming postpone_count started at 0, but the DB task already had count=1 from the main agent's smoke test. Fixed by capturing the initial count and asserting orig_count+1."
+}

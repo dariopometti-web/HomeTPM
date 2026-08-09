@@ -188,6 +188,60 @@ export default function TaskDetail() {
     }
   };
 
+  // FASE 2 — Postpone / Reschedule. A soft reschedule that pushes next_due
+  // forward without creating a completion or hurting the health score.
+  const [postponeBusy, setPostponeBusy] = useState(false);
+  const applyPostpone = async (days: number) => {
+    if (!task || postponeBusy) return;
+    setPostponeBusy(true);
+    Haptics.selectionAsync();
+    try {
+      const updated = await HomeTPM.postponeTask(task.id, { days });
+      setTask(updated);
+      // Reschedule notifications to the new due date.
+      try { await scheduleForTask(updated); } catch {}
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    } finally {
+      setPostponeBusy(false);
+    }
+  };
+  const onPostpone = () => {
+    if (!task) return;
+    // Actions localized separately so the labels reflect the current locale.
+    Alert.alert(
+      t('tasks.postpone_title'),
+      t('tasks.postpone_body'),
+      [
+        { text: t('tasks.postpone_tomorrow'), onPress: () => applyPostpone(1) },
+        { text: t('tasks.postpone_3_days'), onPress: () => applyPostpone(3) },
+        { text: t('tasks.postpone_1_week'), onPress: () => applyPostpone(7) },
+        { text: t('common.cancel'), style: 'cancel' },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  // FASE 3 — a "Plan it" action turns a suggestion-task into a live task
+  // (is_suggestion=False). The user is telling us "yes, keep tracking this
+  // one for real from now on". Health score starts counting it.
+  const [planBusy, setPlanBusy] = useState(false);
+  const onPlanSuggestion = async () => {
+    if (!task || planBusy) return;
+    setPlanBusy(true);
+    Haptics.selectionAsync();
+    try {
+      const updated = await HomeTPM.updateTask(task.id, { is_suggestion: false });
+      setTask(updated);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      Alert.alert(t('common.retry'));
+    } finally {
+      setPlanBusy(false);
+    }
+  };
+
   if (!task) {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
   }
@@ -213,6 +267,76 @@ export default function TaskDetail() {
         <Text style={[styles.subtitle, { color: colors.onSurfaceTertiary }]}>
           {localizedFrequencyLabel(task.recurrence, task.frequency_label)} · {task.estimated_duration_min} min · {t(`tasks.difficulty_${task.difficulty}`)}
         </Text>
+
+        {/* FASE 3 — Suggestion banner. Visible only for is_suggestion tasks.
+            Tapping "Plan it" flips is_suggestion=false and starts counting it
+            against the health score. */}
+        {task.is_suggestion && (
+          <View style={[styles.suggestionBanner, { backgroundColor: colors.brandSecondary, borderColor: colors.brandPrimary + '40' }]}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="bulb-outline" size={14} color={colors.brandPrimary} />
+                <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' }}>
+                  {t('appliance.suggestion_badge', { defaultValue: 'Suggested' })}
+                </Text>
+              </View>
+              <Text style={{ color: colors.onBrandSecondary, fontSize: 13 }}>
+                {t('tasks.suggestion_body', { defaultValue: 'Not tracked in your Health score yet. Add it to plan when it makes sense for you.' })}
+              </Text>
+            </View>
+            <Pressable
+              testID="plan-it-btn"
+              onPress={onPlanSuggestion}
+              disabled={planBusy}
+              style={({ pressed }) => [
+                styles.planCta,
+                { backgroundColor: colors.brandPrimary, opacity: pressed || planBusy ? 0.85 : 1 },
+              ]}
+            >
+              {planBusy ? (
+                <ActivityIndicator size="small" color={colors.onBrandPrimary} />
+              ) : (
+                <>
+                  <Ionicons name="calendar" size={14} color={colors.onBrandPrimary} />
+                  <Text style={{ color: colors.onBrandPrimary, fontWeight: '700', fontSize: 13 }}>
+                    {t('appliance.plan_it_cta', { defaultValue: 'Plan it' })}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        )}
+
+        {/* Postpone / Reschedule row — soft rescheduling that doesn't hurt the
+            health score. Three quick chips + one custom. */}
+        <View style={styles.postponeRow}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+            <Ionicons name="time-outline" size={14} color={colors.onSurfaceTertiary} />
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, flex: 1 }} numberOfLines={1}>
+              {t('tasks.next_due_label')}: {new Date(task.next_due).toLocaleDateString()}
+            </Text>
+          </View>
+          <Pressable
+            testID="postpone-btn"
+            onPress={onPostpone}
+            disabled={postponeBusy}
+            style={({ pressed }) => [
+              styles.postponeChip,
+              { backgroundColor: colors.surfaceSecondary, opacity: pressed || postponeBusy ? 0.7 : 1 },
+            ]}
+          >
+            {postponeBusy ? (
+              <ActivityIndicator size="small" color={colors.brandPrimary} />
+            ) : (
+              <>
+                <Ionicons name="calendar-outline" size={14} color={colors.brandPrimary} />
+                <Text style={{ color: colors.brandPrimary, fontWeight: '600', fontSize: 13 }}>
+                  {t('tasks.postpone_cta')}
+                </Text>
+              </>
+            )}
+          </Pressable>
+        </View>
 
         {/* Mode selector — visible only if the task supports robot mode and a robot is present */}
         {supportsRobotMode && (
@@ -280,6 +404,29 @@ export default function TaskDetail() {
             </Pressable>
           );
         })}
+
+        {/* FASE 4 — Complete All shortcut. Appears when the checklist has 2+
+            items and NOT everything is already checked. Ticks all items in
+            one tap; the user still confirms the completion with the sticky
+            CTA below, so this is a UX accelerator, not an auto-complete. */}
+        {activeChecklist.length >= 2 && checked.size < activeChecklist.length && (
+          <Pressable
+            testID="check-all-btn"
+            onPress={() => {
+              Haptics.selectionAsync();
+              setChecked(new Set(activeChecklist.map(c => c.id)));
+            }}
+            style={({ pressed }) => [
+              styles.checkAllBtn,
+              { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <Ionicons name="checkmark-done" size={16} color={colors.brandPrimary} />
+            <Text style={{ color: colors.brandPrimary, fontWeight: '600', fontSize: 14 }}>
+              {t('tasks.check_all_cta', { count: activeChecklist.length - checked.size, defaultValue: `Check all remaining (${activeChecklist.length - checked.size})` })}
+            </Text>
+          </Pressable>
+        )}
 
         {/* Products & Tools */}
         {(() => { const arr = translatePresetStringList(task, 'products', task.products); return arr.length > 0 ? (
@@ -520,6 +667,11 @@ const styles = StyleSheet.create({
   photoRemove: { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   historyPhoto: { marginTop: spacing.sm, height: 120, borderRadius: radius.sm, overflow: 'hidden' },
   modeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 1, flex: 1, justifyContent: 'center' },
+  postponeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  postponeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.pill },
+  suggestionBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginTop: spacing.md, borderWidth: 1 },
+  planCta: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, paddingVertical: 10, borderRadius: radius.pill },
+  checkAllBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, borderRadius: radius.pill, marginTop: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderStyle: 'dashed', borderColor: 'rgba(120,120,120,0.3)' },
   historyRow: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
   ctaWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.xl, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(120,120,120,0.2)' },
   cta: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: radius.md },

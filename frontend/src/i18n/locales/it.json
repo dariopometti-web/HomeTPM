@@ -348,6 +348,15 @@
     "mode_helper": "Questo task può essere svolto dal tuo {{appliance}}.",
     "history_mode_robot": "Completato con robot",
     "history_mode_manual": "Completato manualmente",
+    "next_due_label": "Prossima scadenza",
+    "postpone_cta": "Rimanda",
+    "postpone_title": "Rimanda attività",
+    "postpone_body": "Sposta in avanti l'attività senza intaccare la tua serie.",
+    "postpone_tomorrow": "A domani",
+    "postpone_3_days": "Fra 3 giorni",
+    "postpone_1_week": "Fra 1 settimana",
+    "suggestion_body": "Non ancora conteggiata nell'Health score. Pianificala quando ti serve davvero.",
+    "check_all_cta": "Segna tutti i rimanenti ({{count}})",
     "robot_checklist": {
       "lift_chairs": "Solleva sedie e piccoli mobili",
       "clear_floor": "Togli oggetti dal pavimento",
@@ -672,7 +681,18 @@
     "custom_name": "Nome personalizzato",
     "no_room_desc": "Lascialo non assegnato per ora.",
     "create": "Crea passaporto",
-    "suggest_apply": "Aggiungi {{count}}"
+    "suggest_apply": "Aggiungi {{count}}",
+    "last_service_title": "Quando l'hai controllato l'ultima volta?",
+    "last_service_unknown_hint": "Le aggiungiamo come suggerimenti gentili che non incidono sull'Health score.",
+    "last_service_opt": {
+      "unknown": "Non lo so",
+      "recent": "Di recente",
+      "weeks": "Qualche settimana fa",
+      "months": "Mesi fa"
+    },
+    "suggestion_badge": "Suggerimento",
+    "plan_it_cta": "Pianifica",
+    "planned_toast": "Aggiunto alla programmazione!"
   },
   "timeline": {
     "title": "Cronologia",

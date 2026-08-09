@@ -64,6 +64,9 @@ export type Task = {
   last_completed_at?: string | null;
   robot_capability?: 'vacuum' | 'mop' | null;
   execution_mode?: 'manual' | 'robot' | 'both';
+  postpone_count?: number | null;
+  last_postponed_at?: string | null;
+  is_suggestion?: boolean | null;
   created_at: string;
 };
 
@@ -213,6 +216,8 @@ export const HomeTPM = {
   createTask: (data: any) => api.post<Task>('/tasks', data).then(r => r.data),
   updateTask: (id: string, data: any) => api.patch<Task>(`/tasks/${id}`, data).then(r => r.data),
   deleteTask: (id: string) => api.delete(`/tasks/${id}`),
+  postponeTask: (id: string, payload: { days?: number; until?: string }) =>
+    api.post<Task>(`/tasks/${id}/postpone`, payload).then(r => r.data),
   appliances: (room_id?: string) => api.get<Appliance[]>('/appliances', { params: room_id ? { room_id } : {} }).then(r => r.data),
   appliance: (id: string) => api.get<Appliance>(`/appliances/${id}`).then(r => r.data),
   createAppliance: (data: any) => api.post<Appliance>('/appliances', data).then(r => r.data),
@@ -220,8 +225,8 @@ export const HomeTPM = {
   deleteAppliance: (id: string) => api.delete(`/appliances/${id}`),
   maintenanceSuggestions: (category_key: string) =>
     api.get<{ category_key: string; suggestions: MaintenanceSuggestion[] }>(`/maintenance-suggestions/${category_key}`).then(r => r.data),
-  applySuggestions: (appId: string, indices: number[]) =>
-    api.post<{ created_task_ids: string[]; count: number }>(`/appliances/${appId}/apply-suggestions`, { indices }).then(r => r.data),
+  applySuggestions: (appId: string, indices: number[], last_done?: Record<string, string | null>) =>
+    api.post<{ created_task_ids: string[]; count: number }>(`/appliances/${appId}/apply-suggestions`, { indices, last_done }).then(r => r.data),
   applianceByQr: (token: string) => api.get<Appliance>(`/appliances/by-qr/${token}`).then(r => r.data),
   regenerateQr: (appId: string) => api.post<{ qr_token: string }>(`/appliances/${appId}/qr/regenerate`).then(r => r.data),
   timeline: (opts?: { days_past?: number; days_future?: number; limit?: number }) =>

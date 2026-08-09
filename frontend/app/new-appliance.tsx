@@ -85,6 +85,10 @@ export default function NewAppliance() {
   const [suggestSelected, setSuggestSelected] = useState<Set<number>>(new Set());
   const [createdApplianceId, setCreatedApplianceId] = useState<string | null>(null);
   const [suggestBusy, setSuggestBusy] = useState(false);
+  // FASE 3 (June 2026) — last maintenance timing. Applies to ALL selected
+  // suggestions of this appliance. `unknown` (default) creates
+  // is_suggestion=True tasks that DO NOT hurt the health score.
+  const [lastServiceOption, setLastServiceOption] = useState<'unknown' | 'recent' | 'weeks' | 'months'>('unknown');
 
   useEffect(() => { HomeTPM.rooms().then(setRooms).catch(() => {}); }, []);
 
@@ -170,7 +174,27 @@ export default function NewAppliance() {
     try {
       const indices = Array.from(suggestSelected);
       if (indices.length > 0) {
-        const result = await HomeTPM.applySuggestions(createdApplianceId, indices);
+        // Map the coarse "last maintenance" chip into a concrete ISO date
+        // (or null for "unknown"). The backend will set is_suggestion=True
+        // when a date is missing so the task doesn't dent the health score.
+        const isoOffset = (days: number) => {
+          const d = new Date();
+          d.setDate(d.getDate() - days);
+          return d.toISOString();
+        };
+        const dateForOption = () => {
+          switch (lastServiceOption) {
+            case 'recent': return isoOffset(3);
+            case 'weeks': return isoOffset(21);
+            case 'months': return isoOffset(90);
+            default: return null;
+          }
+        };
+        const value = dateForOption();
+        const last_done: Record<string, string | null> = {};
+        for (const i of indices) last_done[String(i)] = value;
+
+        const result = await HomeTPM.applySuggestions(createdApplianceId, indices, last_done);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (Platform.OS !== 'web') Alert.alert(t('appliance.suggest_added', { count: result.count }));
       }
@@ -606,6 +630,47 @@ export default function NewAppliance() {
               <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, marginTop: 4 }]}>
                 {t('appliance.suggest_body')}
               </Text>
+              {/* FASE 3 — last maintenance timing. "Unknown" defaults to
+                  is_suggestion=True so the tasks don't hurt the health score
+                  until the user confirms them. */}
+              <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: spacing.md, letterSpacing: 0.4, textTransform: 'uppercase' }]}>
+                {t('appliance.last_service_title', { defaultValue: 'When was this last serviced?' })}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm }}>
+                {(['unknown', 'recent', 'weeks', 'months'] as const).map(opt => {
+                  const active = lastServiceOption === opt;
+                  const label = t(`appliance.last_service_opt.${opt}`, {
+                    defaultValue: opt === 'unknown' ? "I'm not sure"
+                      : opt === 'recent' ? 'Recently'
+                      : opt === 'weeks' ? 'Weeks ago'
+                      : 'Months ago',
+                  });
+                  return (
+                    <Pressable
+                      key={opt}
+                      testID={`last-service-${opt}`}
+                      onPress={() => { Haptics.selectionAsync(); setLastServiceOption(opt); }}
+                      style={[
+                        styles.lastServiceChip,
+                        {
+                          backgroundColor: active ? activeCategory.accent + '20' : colors.surfaceSecondary,
+                          borderColor: active ? activeCategory.accent : 'transparent',
+                          borderWidth: 1,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: active ? activeCategory.accent : colors.onSurfaceSecondary, fontWeight: '600', fontSize: 13 }}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {lastServiceOption === 'unknown' && (
+                <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: spacing.sm }]}>
+                  {t('appliance.last_service_unknown_hint', { defaultValue: "We'll add them as gentle suggestions that don't affect your Health score." })}
+                </Text>
+              )}
             </View>
             <ScrollView contentContainerStyle={{ padding: spacing.xl, gap: spacing.sm }}>
               {suggestList.map((s, i) => {
@@ -783,4 +848,5 @@ const styles = StyleSheet.create({
   },
   suggestSkip: { flex: 1, paddingVertical: 15, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   suggestApply: { flex: 2, flexDirection: 'row', gap: 6, paddingVertical: 15, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  lastServiceChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
 });

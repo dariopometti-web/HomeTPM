@@ -107,6 +107,15 @@ class Task(BaseModel):
     #   Defaults to `manual` when robot_capability is None.
     robot_capability: Optional[Literal["vacuum", "mop"]] = None
     execution_mode: Literal["manual", "robot", "both"] = "manual"
+    # Postpone tracking (FASE 2, June 2026). Both fields are optional/nullable
+    # and default to None so pre-existing task documents remain valid.
+    postpone_count: Optional[int] = 0
+    last_postponed_at: Optional[datetime] = None
+    # Suggestion flag (FASE 3, June 2026). When True the task represents a
+    # maintenance the user hasn't confirmed as due yet — it is shown as a
+    # "Plan" CTA rather than a live overdue item, and is EXCLUDED from the
+    # health score calculation.
+    is_suggestion: Optional[bool] = False
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -148,6 +157,7 @@ class TaskUpdate(BaseModel):
     next_due: Optional[datetime] = None
     robot_capability: Optional[Literal["vacuum", "mop"]] = None
     execution_mode: Optional[Literal["manual", "robot", "both"]] = None
+    is_suggestion: Optional[bool] = None
 
 
 class Appliance(BaseModel):
@@ -408,6 +418,21 @@ def initial_next_due_offset(rule: Any) -> int:
     return max(1, _recurrence_interval_days(rule))
 
 
+def _schedule_anchor() -> datetime:
+    """Baseline used to compute `next_due` for freshly-created tasks.
+
+    We snap to 09:00 UTC to keep due dates on a clean human-friendly time,
+    but we always move forward when the current instant is already past
+    today's 09:00 — otherwise `today + 1d` would land in ~10 hours instead
+    of a full day ahead (violates the Day 0 contract).
+    """
+    now = now_utc()
+    anchor = now.replace(hour=9, minute=0, second=0, microsecond=0)
+    if anchor <= now:
+        anchor = anchor + timedelta(days=1)
+    return anchor
+
+
 def parse_dt(v: Any) -> Optional[datetime]:
     if v is None:
         return None
@@ -430,7 +455,7 @@ def _serialize(doc: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
     return doc
 
 
-def serialize_task(d): return _serialize(d, ["next_due", "last_completed_at", "created_at"])
+def serialize_task(d): return _serialize(d, ["next_due", "last_completed_at", "created_at", "last_postponed_at"])
 def serialize_completion(d): return _serialize(d, ["completed_at"])
 def serialize_room(d): return _serialize(d, ["created_at"])
 def serialize_appliance(d): return _serialize(d, ["purchase_date", "warranty_expiry", "created_at"])
@@ -737,7 +762,7 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
     profile = normalize_house_profile(profile)
     presets = ROOM_TASK_PRESETS.get(room_key, [])
     tasks: List[Dict[str, Any]] = []
-    today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
+    today = _schedule_anchor()
     for idx, p in enumerate(presets):
         recurrence = scaled_recurrence(p["recurrence"], profile)
         checklist = [ChecklistItem(**c) for c in p.get("checklist", [])]
@@ -866,7 +891,7 @@ async def seed_if_empty():
             await db.rooms.insert_one(room.model_dump())
             rooms_by_name[r["name"]] = room.id
         if await db.tasks.count_documents({}) == 0:
-            today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
+            today = _schedule_anchor()
             for idx, t in enumerate(DEFAULT_TASKS):
                 data = dict(t)
                 # Day 0 rule (June 2026): the legacy preset offsets (0-30 days
@@ -1076,6 +1101,62 @@ async def update_task(task_id: str, payload: TaskUpdate):
     doc = await db.tasks.find_one({"id": task_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Task not found")
+    return serialize_task(doc)
+
+
+class PostponePayload(BaseModel):
+    """Body for POST /api/tasks/{id}/postpone.
+
+    Accept EITHER `days` (integer offset from current next_due, min 1) OR
+    `until` (explicit ISO datetime). If both are provided, `until` wins.
+    """
+    days: Optional[int] = None
+    until: Optional[datetime] = None
+
+
+@api_router.post("/tasks/{task_id}/postpone")
+async def postpone_task(task_id: str, payload: PostponePayload):
+    """Reschedule a task's `next_due` WITHOUT creating a completion.
+
+    Postponing does not touch the recurrence rule or the health score — it is
+    a soft rescheduling operation that lets the user push a task forward when
+    life gets in the way. The count of postpones is tracked on the task doc
+    for analytics/UX (e.g. to show "postponed twice" as a nudge).
+    """
+    task = await db.tasks.find_one({"id": task_id}, {"_id": 0})
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    now = now_utc()
+    prev_nd = parse_dt(task.get("next_due")) or now
+
+    if payload.until is not None:
+        new_nd = payload.until
+        if new_nd.tzinfo is None:
+            new_nd = new_nd.replace(tzinfo=timezone.utc)
+    elif payload.days is not None:
+        days = max(1, int(payload.days))
+        # Anchor from the LATER of `now` and current `next_due` so users can't
+        # accidentally push a future task INTO the past by choosing a small
+        # positive delta relative to `now`.
+        base = max(now, prev_nd)
+        new_nd = base + timedelta(days=days)
+    else:
+        raise HTTPException(status_code=400, detail="Provide either `days` or `until`")
+
+    if new_nd <= now:
+        raise HTTPException(status_code=400, detail="Postpone target must be in the future")
+
+    postpone_count = int(task.get("postpone_count") or 0) + 1
+    await db.tasks.update_one(
+        {"id": task_id},
+        {"$set": {
+            "next_due": new_nd,
+            "postpone_count": postpone_count,
+            "last_postponed_at": now,
+        }},
+    )
+    doc = await db.tasks.find_one({"id": task_id}, {"_id": 0})
     return serialize_task(doc)
 
 
@@ -1302,6 +1383,11 @@ async def list_appliance_models(category_key: str, brand: Optional[str] = None):
 
 class ApplySuggestionsPayload(BaseModel):
     indices: List[int]  # indices into MAINTENANCE_SUGGESTIONS[category_key]
+    # FASE 3 (June 2026) — user can optionally tell us when they last performed
+    # each suggested maintenance. Map is keyed by str(index) → ISO datetime.
+    # When absent for a given index, we treat the maintenance as a SUGGESTION
+    # (is_suggestion=True) and defer any health-score impact.
+    last_done: Optional[Dict[str, Optional[datetime]]] = None
 
 
 # =====================================================================
@@ -1489,13 +1575,43 @@ async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
     catalog = MAINTENANCE_SUGGESTIONS.get(appliance["category_key"], [])
     created_ids: List[str] = []
     now = now_utc()
+    last_done_map = payload.last_done or {}
     for idx in payload.indices:
         if idx < 0 or idx >= len(catalog):
             continue
         s = catalog[idx]
         rule = RecurrenceRule(**s["recurrence"])
-        first_due = advance_next_due(now, rule, from_date=now)
         preset_key = s.get("name_key")
+
+        # FASE 3: if the user told us WHEN they last performed this
+        # maintenance, schedule next_due = last_done + interval (concrete,
+        # health-score eligible). Otherwise mark it as a SUGGESTION — the
+        # task is added but ignored by the health score until the user
+        # confirms it via the "Plan" CTA in Task Detail.
+        raw_last = last_done_map.get(str(idx))
+        last_done_at: Optional[datetime] = None
+        if raw_last is not None:
+            if isinstance(raw_last, datetime):
+                last_done_at = raw_last if raw_last.tzinfo else raw_last.replace(tzinfo=timezone.utc)
+            else:
+                try:
+                    parsed = datetime.fromisoformat(str(raw_last).replace("Z", "+00:00"))
+                    last_done_at = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+                except Exception:
+                    last_done_at = None
+
+        if last_done_at is not None:
+            first_due = advance_next_due(now, rule, from_date=last_done_at)
+            # If the resulting next_due is in the past (user hasn't done it in
+            # a long time), schedule it to run TODAY + 1d so it lands cleanly
+            # in the upcoming queue instead of showing up as ancient overdue.
+            if first_due < now:
+                first_due = now + timedelta(days=1)
+            is_suggestion = False
+        else:
+            first_due = advance_next_due(now, rule, from_date=now)
+            is_suggestion = True
+
         task = Task(
             key=f"maintenance.{preset_key}" if preset_key else None,
             name=s["default_name"],
@@ -1510,6 +1626,8 @@ async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
             checklist=[ChecklistItem(key=f"maintenance.{preset_key}.step_{i}" if preset_key else None, label=c, mandatory=True)
                        for i, c in enumerate(s.get("checklist", []))],
             next_due=first_due,
+            last_completed_at=last_done_at,
+            is_suggestion=is_suggestion,
         )
         await db.tasks.insert_one(task.model_dump())
         created_ids.append(task.id)
@@ -1534,7 +1652,14 @@ async def create_completion(payload: CompletionCreate):
     completion = Completion(**payload.model_dump())
     await db.completions.insert_one(completion.model_dump())
     rule = RecurrenceRule(**task["recurrence"])
-    next_due = advance_next_due(now_utc(), rule, from_date=now_utc())
+    # Advance from the LATER of `now` and the previously scheduled next_due.
+    # This preserves rhythm when a user completes a task early (a daily task
+    # done today doesn't move its next occurrence *before* the originally
+    # scheduled tomorrow).
+    now = now_utc()
+    prev_nd = parse_dt(task.get("next_due")) or now
+    base = max(now, prev_nd)
+    next_due = advance_next_due(now, rule, from_date=base)
     await db.tasks.update_one(
         {"id": payload.task_id},
         {"$set": {"last_completed_at": completion.completed_at, "next_due": next_due}},
@@ -1626,6 +1751,12 @@ async def compute_health_score() -> Dict[str, Any]:
     tasks = await db.tasks.find({}, {"_id": 0}).to_list(2000)
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    # FASE 3 (June 2026): suggestion-tasks are hidden from the health score
+    # until the user confirms them. Otherwise a fresh appliance with unknown
+    # maintenance history would dent the score before the user even
+    # interacted with it.
+    tasks = [t for t in tasks if not t.get("is_suggestion")]
 
     cleaning = [t for t in tasks if t.get("category", "cleaning") == "cleaning"]
     maintenance = [t for t in tasks if t.get("category") == "maintenance"]
@@ -2226,7 +2357,7 @@ async def onboarding_apply(payload: OnboardingApply):
 
     # 8. Distribute across days respecting the daily budget.
     offsets = _distribute_next_due(filtered_tasks, daily_budget)
-    today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
+    today = _schedule_anchor()
     for i, t in enumerate(filtered_tasks):
         checklist_items: List[ChecklistItem] = []
         # Preset cleaning checklists carry {key,label,mandatory}

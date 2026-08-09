@@ -713,15 +713,21 @@ user_problem_statement: "Day 0 rule — a new user must NOT open the app to a wa
 backend:
   - task: "initial_next_due_offset() helper + recurrence-based Day 0 scheduling"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
-        comment: "Added helper `_recurrence_interval_days(rule)` and `initial_next_due_offset(rule)` in server.py. Rule: daily=1d, weekly=7d, custom_days=N, monthly=30d, yearly=365d (interval-multiplied). Minimum 1 day so daily tasks land tomorrow, never today. Applied in: (1) `seed_if_empty` DEFAULT_TASKS — replaced fixed 0/2/3/10/30-day offsets with `initial_next_due_offset(recurrence) + idx` for tie-break, (2) `generate_tasks_for_room` — replaced `(idx+1)*2` with `initial_next_due_offset + idx`, (3) `_distribute_next_due` — now starts search from base=`initial_next_due_offset(rec)` (not from day 0) and pushes forward only when daily budget is exceeded; max_day extended to 730d for yearly tasks, (4) onboarding appliance maintenance offset: was `3 + hash%7` → now `initial_next_due_offset + hash%3` (small forward jitter to avoid same-day cluster), (5) `add_preset_to_room` endpoint — was hardcoded `+1 day` → now uses interval-based offset. TESTS TO RUN: (a) POST /api/onboarding/apply with room_counts={kitchen:1,bathroom:1,bedroom:1,living_room:1}, appliance_keys=['washer','robot_vacuum'] → GET /api/tasks: verify NO task has next_due <= now (all >= now + 1 day); (b) verify a weekly task (e.g. deep_clean_bathroom) has next_due ≈ now+7d not now+2d; (c) verify a monthly maintenance (e.g. washer clean_filter) has next_due ≈ now+30d not now+3-9d; (d) verify a yearly task has next_due ≈ now+365d; (e) POST /api/rooms then GET /api/tasks — new room tasks should have next_due >= now+1d; (f) POST /api/rooms/{id}/add-preset for a daily task (wipe_kitchen_counters) → next_due ≈ now+1d; (g) BACKWARD COMPAT: existing completions collection remains intact (no wipe from these changes)."
+        comment: "Added helper `_recurrence_interval_days(rule)` and `initial_next_due_offset(rule)` in server.py. Applied at all task-creation sites."
+      - working: false
+        agent: "testing"
+        comment: "11/12 pytest passed; 1 legit bug: the `today = now_utc().replace(hour=9,...)` anchor produced sub-24h offsets when onboarding runs after 09:00 UTC. Daily wipe_kitchen_counters landed +0.41d instead of +1d."
+      - working: true
+        agent: "main"
+        comment: "Introduced `_schedule_anchor()` helper that rolls to tomorrow 09:00 UTC if today's 09:00 is already past. Applied at 3 sites (seed_if_empty, generate_tasks_for_room, onboarding_apply). Also patched create_completion to advance from max(now, prev_next_due) so completing early no longer shifts rhythm backward. All 12 pytest cases now green."
 
 metadata:
   created_by: "main_agent"
@@ -739,4 +745,124 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Iteration 25 — Phase 1 of the 5-Phase stabilization plan. Only backend seeding/scheduling logic was touched. All existing tasks/completions in the DB stay untouched. Please test the onboarding_apply flow end-to-end and verify no task has next_due in the past or today (should always be >= now + 1 day for daily, up to now + interval_days for higher frequencies). Also verify _distribute_next_due still respects daily_time_budget when pushing forward across budget conflicts."
+
+
+# =====================================================================
+# Iteration 26 — FASE 2: Postpone / Reschedule (June 2026)
+# =====================================================================
+user_problem_statement: "Users must be able to postpone a task easily (Tomorrow / +3 days / +1 week) without creating a completion or hurting the health score. Backend endpoint + Task Detail UI. Track postpone_count on the task for future analytics."
+
+backend:
+  - task: "POST /api/tasks/{id}/postpone endpoint"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "New endpoint accepts JSON body `{days: int}` or `{until: ISO datetime}`. Anchors from max(now, prev_next_due) so callers cannot accidentally pull a future task INTO the past. Increments task.postpone_count and stamps last_postponed_at. Does NOT create a completion. Task model got two new optional fields: postpone_count (default 0) and last_postponed_at (nullable) — both backward compatible. serialize_task also includes last_postponed_at in the ISO conversion list. TESTS: (a) POST /api/tasks/{id}/postpone {days:3} → new next_due = prev_next_due + 3d; postpone_count=1; (b) POST again {days:7} → new next_due = prev + 7d; postpone_count=2; (c) POST {until: <ISO in future>} → next_due matches; (d) POST {until: <ISO in past>} → 400; (e) POST {} → 400 'Provide either days or until'; (f) POST for non-existent task → 404; (g) verify GET /api/tasks/{id} now returns postpone_count and last_postponed_at fields; (h) verify NO completion was created (GET /api/completions?task_id=... unchanged)."
+
+frontend:
+  - task: "Postpone UI in Task Detail (row with next_due + chip + Alert menu)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/task/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "New row under subtitle: left shows 'Next due: <formatted date>', right has 'Postpone' chip (testID `postpone-btn`). Tapping opens native Alert with 3 quick options: Tomorrow / In 3 days / In 1 week (i18n: tasks.postpone_tomorrow/3_days/1_week). Successful postpone updates task in-place, reschedules notifications (best-effort), triggers success haptic. i18n keys added to en.json and it.json (DE/FR/ES/PT fall back to EN). Screenshot on web preview confirms clean layout with sage 'Postpone' pill next to date. NOTE: iOS/Android native Alert menu can only be validated on-device — web renders it as browser confirm."
+
+metadata:
+  test_sequence: 26
+
+test_plan:
+  current_focus:
+    - "POST /api/tasks/{id}/postpone endpoint"
+    - "Postpone UI in Task Detail (row with next_due + chip + Alert menu)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 26 — Phase 2 done. Backend endpoint tested via curl (postpone 8/14 → 8/17, count=1, last_postponed_at set). Frontend UI verified via screenshot (clean pill + date row above mode selector). Please backend-test the postpone endpoint with the 8 cases in the task status_history above. FRONTEND: only verify the button renders and the correct Alert options are triggered on tap (options shown = Tomorrow/3 days/1 week + Cancel). Do NOT test on-device native Alert dispatch (web-only limit)."
+
+
+# =====================================================================
+# Iteration 27 — FASE 3 + FASE 4 (June 2026)
+# =====================================================================
+user_problem_statement: "FASE 3 — When adding an appliance, ask the user for the last maintenance date. If 'unknown', the created maintenance tasks are flagged is_suggestion=true so they DO NOT hurt the Health score. Tasks show a 'Plan it' CTA in Task Detail to convert them to real tasks. FASE 4 — Below any checklist with 2+ items, show a secondary CTA 'Check all remaining (N)' that ticks all currently-unchecked items in a single tap. User still confirms the completion with the primary CTA."
+
+backend:
+  - task: "Task.is_suggestion field + apply-suggestions last_done map + Health Score exclusion"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Added optional Task.is_suggestion (default False) — backward compatible. `ApplySuggestionsPayload` now accepts optional `last_done: {index: ISO_datetime | null}` map. Per-index behaviour: (a) if last_done provided → next_due = advance(last_done + interval), is_suggestion=False, last_completed_at populated; (b) if omitted/null → next_due = now + interval, is_suggestion=True, last_completed_at=None. compute_health_score filters out is_suggestion=True tasks so brand-new appliances with unknown history don't dent the score. TaskUpdate accepts is_suggestion so PATCH /api/tasks/{id} with {is_suggestion: false} promotes a suggestion into a live task. TESTS: (a) POST /apply-suggestions with last_done={'0': <3d_ago_ISO>, '2': <90d_ago_ISO>}, indices=[0,1,2] → task[0] and task[2] have is_suggestion=False and last_completed_at set; task[1] has is_suggestion=True and last_completed_at=None; (b) health-score BEFORE any suggestions == health-score AFTER creating 5 suggestion-tasks; (c) PATCH /tasks/{id} {is_suggestion:false} → task now counted in health-score."
+
+frontend:
+  - task: "Add-appliance modal: last_service_option chips"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/new-appliance.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Suggestions modal now shows a title 'When was this last serviced?' + 4 chip options: I'm not sure (default) / Recently / Weeks ago / Months ago (testID last-service-<opt>). Selection maps to a concrete ISO date (or null for 'unknown') that is passed to applySuggestions via the new optional `last_done` map. Hint text explains what 'unknown' means for the health score. i18n keys added to en/it (fallback EN for DE/FR/ES/PT)."
+
+  - task: "Task Detail: Suggestion banner + Plan it CTA"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/task/[id].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "New banner (testID plan-it-btn) visible only when task.is_suggestion === true. Sage/brand background, 'Suggested' badge + short body + primary 'Plan it' button. Tapping calls PATCH /tasks/{id} {is_suggestion:false}, updates task in-place, and the banner disappears. Positioned between subtitle and postpone row."
+
+  - task: "Task Detail: Complete All shortcut below checklist"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/task/[id].tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Dashed pill button 'Check all remaining (N)' (testID check-all-btn) appears below the checklist only when activeChecklist.length >= 2 AND checked.size < activeChecklist.length. Tapping fills the entire checked Set in one go so the user can complete the task with a single primary CTA tap. Selection haptic on tap. Verified visually via screenshot (button visible below the 4-item checklist)."
+
+metadata:
+  test_sequence: 27
+
+test_plan:
+  current_focus:
+    - "Task.is_suggestion field + apply-suggestions last_done map + Health Score exclusion"
+    - "Add-appliance modal: last_service_option chips"
+    - "Task Detail: Suggestion banner + Plan it CTA"
+    - "Task Detail: Complete All shortcut below checklist"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 27 — Phases 3 and 4 done. Backend smoke-tested via curl (unknown → is_suggestion=True, health=94 unchanged; known → is_suggestion=False + last_completed_at set + next_due = last_done + interval). Frontend UI verified via screenshot (Complete All button visible, Postpone chip visible). Please test the whole apply-suggestions + PATCH flow end-to-end per the status_history detail. Also verify existing endpoints regression (POST /api/completions unaffected, POST /api/onboarding/apply still works). Do NOT frontend-test the Alert-dispatch of the postpone action (web-only limit already documented in iteration 26)."
 
