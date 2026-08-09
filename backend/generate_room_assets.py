@@ -1,0 +1,218 @@
+"""
+generate_room_assets.py — one-shot generator for HomeTPM room diorama art.
+
+This script calls Gemini "nano banana" (image generation) with a locked
+style-prompt and emits PNG assets for every room type at two resolutions:
+
+  • micro  →  ~1:1  (used inside the Home Digital Twin planogram)
+  • large  →  ~4:3  (used inside the Room detail hero)
+
+The style prompt is intentionally verbose and rigid so all rooms feel
+like the same set: same isometric angle, same warm ivory + sage palette,
+same wood/black-countertop material vocabulary, same morning light.
+
+Usage:
+    cd /app/backend
+    python generate_room_assets.py --room kitchen
+    python generate_room_assets.py --all      # generate every room
+
+Assets land in /app/frontend/assets/rooms/{room}_{scale}.png
+"""
+from __future__ import annotations
+import argparse
+import asyncio
+import base64
+import os
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+from emergentintegrations.llm.chat import LlmChat, UserMessage
+
+load_dotenv()
+
+API_KEY = os.getenv("EMERGENT_LLM_KEY")
+if not API_KEY:
+    print("ERROR: EMERGENT_LLM_KEY missing from backend/.env", file=sys.stderr)
+    sys.exit(1)
+
+# ---------------------------------------------------------------------------
+# STYLE LOCK — this string is prepended to every room prompt so the assets
+# share the same visual signature (angle, palette, light, mood).
+# ---------------------------------------------------------------------------
+STYLE_LOCK = """Isometric 2.5D room diorama, top-down view at 30-degree angle,
+rendered in the style of a premium interior-design 3D render for a smart-home
+app called HomeTPM. High-end architectural digital illustration, adult and
+minimal, absolutely no cartoon look. Materials must feel real: honed wood,
+matte-black stone countertops, brushed metal, glass, warm ivory walls with
+subtle plaster texture. Global palette locked to warm ivory (#FAF7F2),
+soft cream, muted sage green (#248A59) accents only where natural,
+walnut / oak wood tones, off-white ceramics, black metal. Natural morning
+sunlight enters from one side casting soft realistic shadows on the floor;
+gentle ambient occlusion where objects meet the floor. Furniture must be
+credible and richly detailed — real cabinets with handles, real appliances,
+real fabric on sofas or beds. Empty transparent background. No people,
+no text, no logos, no watermarks, no UI, no borders, no floor grid lines,
+no floating objects, no shadow gradient on background. The room floats
+in empty transparency. Consistent proportions and camera angle with the
+rest of the HomeTPM room set."""
+
+
+# ---------------------------------------------------------------------------
+# Per-room prompts (verbs, furniture, atmosphere). Add rooms here as we
+# roll out; the current file lights up kitchen only until the style is
+# approved by the design lead.
+# ---------------------------------------------------------------------------
+ROOM_PROMPTS: dict[str, str] = {
+    "kitchen": (
+        "A modern L-shaped kitchen. Two full walls visible (back and left). "
+        "Along the walls: floor-to-ceiling cabinetry in warm oak wood with matte "
+        "black handles, an integrated tall fridge, a built-in oven, an induction "
+        "cooktop with a slim stainless range hood above it. The countertop is "
+        "matte black stone. In the middle of the room a floating central island "
+        "with the same black stone top, two elegant walnut bar stools tucked "
+        "under it. A large window on the back wall lets warm morning sunlight "
+        "spill diagonally across the pale herringbone wood floor. Small details: "
+        "wooden cutting board with fresh herbs on the island, a single ceramic "
+        "coffee cup, a small potted olive plant. Everything spotless, magazine "
+        "editorial mood."
+    ),
+    "bedroom": (
+        "A serene modern bedroom. Two walls visible (back and left). Centered "
+        "against the back wall a king-sized bed with soft ivory linen bedding, "
+        "a warm oak headboard and two matching nightstands with brass table "
+        "lamps. To the left a full-height oak wardrobe with matte black handles. "
+        "A soft sage-green throw folded at the foot of the bed. A small "
+        "abstract framed art above the headboard. Wide oak plank floor with "
+        "a low-pile cream rug under the bed. Morning sunlight from the left."
+    ),
+    "living_room": (
+        "A modern minimalist living room. Two walls visible. A large L-shaped "
+        "sofa in warm cream boucle fabric against the back wall, three plump "
+        "linen cushions and a soft sage throw. In front, a low walnut coffee "
+        "table with a stack of books and a ceramic vase holding olive branches. "
+        "Against the left wall, a slim wall-mounted TV over a floating oak "
+        "sideboard. A tall potted fig tree in the corner. Pale oak flooring "
+        "with a soft area rug. Warm morning light from left."
+    ),
+    "bathroom": (
+        "A serene modern bathroom. Two walls visible in tadelakt plaster. "
+        "A freestanding oval matte-white bathtub against the back wall with a "
+        "slim brushed-brass floor tap. To the left a walnut vanity with an "
+        "integrated white ceramic sink, a round wall mirror above, brushed "
+        "brass sconces. A walk-in shower area suggested by a glass partition. "
+        "Micro-mosaic sage stone floor. Fluffy folded towel on the vanity, a "
+        "small trailing plant. Soft daylight."
+    ),
+    "laundry": (
+        "A compact laundry room. Front-load washing machine and dryer stacked, "
+        "framed by warm oak cabinetry with a matte black stone countertop over "
+        "them serving as folding surface. Neatly stacked white folded towels, "
+        "a woven laundry basket on the floor, a bottle of detergent, a small "
+        "hanging rail with linen shirts. Simple warm ivory walls, pale wood "
+        "floor, soft light."
+    ),
+    "garage": (
+        "A tidy modern residential garage bay. Polished light-grey concrete "
+        "floor. Along the left wall, floor-to-ceiling matte-black perforated "
+        "storage panels with neatly hung tools and a workbench. A single "
+        "modern electric-car silhouette suggested only as a subtle low form "
+        "in the middle of the room (no branding). Warm ivory wall, one small "
+        "window with soft light. Clean and minimal."
+    ),
+    "garden": (
+        "A calm outdoor garden patio corner. Pale limestone paving. A small "
+        "walnut lounge chair with a linen cushion, a low round side table, a "
+        "large potted olive tree, mediterranean shrubs, a small brass "
+        "watering can. Soft morning sunlight from the left, low warm shadows."
+    ),
+    "balcony": (
+        "A minimalist balcony corner. Warm terracotta tile floor. A slim iron "
+        "railing along the back edge suggesting a city skyline gently blurred "
+        "beyond. A single walnut bistro chair with a folded linen cushion, "
+        "a small round bistro side table with a cup of coffee, two potted "
+        "plants (olive and lavender). Warm morning light."
+    ),
+    "office": (
+        "A calm modern home office. Two walls visible. A walnut writing desk "
+        "against the back wall with a slim monitor, closed leather notebook, "
+        "brass task lamp and a single ceramic mug. A tan leather chair. To "
+        "the left, a floor-to-ceiling oak bookcase with neatly arranged "
+        "books and a couple of framed photos. Pale oak flooring, a small "
+        "sage-green rug. Warm daylight from the left."
+    ),
+}
+
+
+ASSETS_DIR = Path("/app/frontend/assets/rooms")
+ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+async def generate_one(room: str, scale: str) -> Path:
+    """Generate one PNG asset for a room at a given scale."""
+    if room not in ROOM_PROMPTS:
+        raise KeyError(f"Unknown room '{room}'")
+
+    scale_hint = {
+        "micro": "Small isometric icon-scale render for a home planogram tile. "
+                 "Keep only the most iconic elements of the room, tightly framed, "
+                 "square 1:1 composition.",
+        "large": "Full-detail isometric diorama for the room detail hero. Wide "
+                 "4:3 composition with breathing room and complete furniture.",
+    }[scale]
+
+    prompt = (
+        f"{STYLE_LOCK}\n\n"
+        f"ROOM: {ROOM_PROMPTS[room]}\n\n"
+        f"SCALE: {scale_hint}"
+    )
+
+    chat = LlmChat(
+        api_key=API_KEY,
+        session_id=f"hometpm-room-{room}-{scale}",
+        system_message="You are a premium interior-design 3D renderer.",
+    )
+    chat.with_model("gemini", "gemini-3.1-flash-image-preview").with_params(modalities=["image", "text"])
+
+    msg = UserMessage(text=prompt)
+    text, images = await chat.send_message_multimodal_response(msg)
+
+    if not images:
+        raise RuntimeError(f"No image returned for {room}/{scale}. Text: {text[:120]}")
+
+    img = images[0]
+    out_path = ASSETS_DIR / f"{room}_{scale}.png"
+    with open(out_path, "wb") as fh:
+        fh.write(base64.b64decode(img["data"]))
+    return out_path
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--room", type=str, default=None, help="single room key")
+    parser.add_argument("--all", action="store_true", help="generate every room")
+    parser.add_argument("--scales", type=str, default="micro,large")
+    args = parser.parse_args()
+
+    scales = [s.strip() for s in args.scales.split(",") if s.strip()]
+
+    if args.all:
+        targets = list(ROOM_PROMPTS.keys())
+    elif args.room:
+        targets = [args.room]
+    else:
+        parser.error("Pass --room <key> or --all")
+
+    for room in targets:
+        for scale in scales:
+            print(f"→ generating {room}/{scale} ...", flush=True)
+            try:
+                path = await generate_one(room, scale)
+                size = path.stat().st_size
+                print(f"  OK  {path.name}  ({size / 1024:.1f} KB)")
+            except Exception as e:  # noqa: BLE001
+                print(f"  FAIL {room}/{scale}: {e}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
