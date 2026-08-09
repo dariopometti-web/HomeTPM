@@ -184,6 +184,7 @@ export type Dashboard = {
   overdue: Task[];
   counts: { today: number; upcoming: number; overdue: number; total_tasks: number; completed_last_7_days: number };
   health_score: number;
+  is_new_user?: boolean;
   completion_pct: number;
 };
 
@@ -195,6 +196,7 @@ export type Stats = {
   most_delayed_days: number;
   consistency_pct: number;
   home_health_score: number;
+  is_new_user?: boolean;
 };
 
 export const HomeTPM = {

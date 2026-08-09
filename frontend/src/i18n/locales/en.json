@@ -39,14 +39,27 @@
     "low_banner": "{{count}} items below threshold — restock!",
     "next_due": "Next {{d}}",
     "category": {
-      "filter": "Filter", "detergent": "Detergent", "battery": "Battery",
-      "cartridge": "Cartridge", "bag": "Bag", "bulb": "Bulb",
-      "cleaner": "Cleaner", "descaler": "Descaler", "cloth": "Cloth",
-      "sponge": "Sponge", "other": "Other"
+      "filter": "Filter",
+      "detergent": "Detergent",
+      "battery": "Battery",
+      "cartridge": "Cartridge",
+      "bag": "Bag",
+      "bulb": "Bulb",
+      "cleaner": "Cleaner",
+      "descaler": "Descaler",
+      "cloth": "Cloth",
+      "sponge": "Sponge",
+      "other": "Other"
     },
     "unit": {
-      "piece": "pc", "pack": "pack", "bottle": "btl", "roll": "roll",
-      "kg": "kg", "g": "g", "l": "L", "ml": "ml"
+      "piece": "pc",
+      "pack": "pack",
+      "bottle": "btl",
+      "roll": "roll",
+      "kg": "kg",
+      "g": "g",
+      "l": "L",
+      "ml": "ml"
     }
   },
   "plan": {
@@ -57,7 +70,9 @@
     "step_appliances": "Adding appliances",
     "step_cadences": "Calculating optimal cadences",
     "step_ready": "All set!",
-    "finalising": "Finalising…"
+    "finalising": "Finalising…",
+    "finale_title": "Your digital home is ready",
+    "finale_subtitle": "HomeTPM will take care of the rest."
   },
   "scan": {
     "mode_photo": "Photo",
@@ -124,8 +139,11 @@
     "set_location_title": "Set your location",
     "set_location_sub": "Needed for real-time weather and AI tips.",
     "error": "Weather unavailable right now.",
-    "aqi_excellent": "Excellent", "aqi_good": "Good", "aqi_moderate": "Moderate",
-    "aqi_poor": "Poor", "aqi_bad": "Bad"
+    "aqi_excellent": "Excellent",
+    "aqi_good": "Good",
+    "aqi_moderate": "Moderate",
+    "aqi_poor": "Poor",
+    "aqi_bad": "Bad"
   },
   "advice": {
     "title": "Today's tips",
@@ -178,8 +196,10 @@
   },
   "premium": {
     "section_title": "HomeTPM Premium",
-    "manage": "Manage subscription", "manage_sub": "Your Premium is active",
-    "upgrade_cta": "Upgrade to Premium", "upgrade_sub": "Unlock the AI Assistant and smart tips",
+    "manage": "Manage subscription",
+    "manage_sub": "Your Premium is active",
+    "upgrade_cta": "Upgrade to Premium",
+    "upgrade_sub": "Unlock the AI Assistant and smart tips",
     "hero_title": "HomeTPM Premium",
     "hero_sub": "Your intelligent home consultant, always by your side.",
     "active_badge": "Premium active",
@@ -205,9 +225,12 @@
     "compare_ai_chat": "AI Assistant Chat",
     "compare_ai_advice": "Daily AI tips",
     "pick_plan": "Pick your plan",
-    "plan_monthly": "Monthly", "plan_monthly_sub": "Billed every month",
-    "plan_yearly": "Yearly", "plan_yearly_sub": "Billed once a year",
-    "per_month": "per month", "per_year": "per year",
+    "plan_monthly": "Monthly",
+    "plan_monthly_sub": "Billed every month",
+    "plan_yearly": "Yearly",
+    "plan_yearly_sub": "Billed once a year",
+    "per_month": "per month",
+    "per_year": "per year",
     "plan_save_badge": "-{{pct}}%",
     "subscribe_cta": "Start Premium",
     "trial_badge": "7-day free trial",
@@ -245,7 +268,13 @@
     "msg_great": "Great rhythm — your home is thriving.",
     "msg_good": "You're doing well. Just a few things to tidy up.",
     "msg_catch_up": "A few things are waiting for you. One at a time.",
-    "msg_keep_going": "Every small task moves your home forward."
+    "msg_keep_going": "Every small task moves your home forward.",
+    "new_home_title": "Welcome home",
+    "new_home_body": "Your history starts today. Complete your first task to see stats and streaks grow here.",
+    "empty_today_title": "Nothing due today",
+    "empty_today_body": "Enjoy your day — your home is on track.",
+    "empty_upcoming_title": "Your week is quiet",
+    "empty_upcoming_body": "No scheduled tasks in the next 7 days."
   },
   "tasks": {
     "title": "Tasks",
@@ -358,7 +387,9 @@
   },
   "insights": {
     "title": "Insights",
-    "period_7d": "Week", "period_30d": "Month", "period_1y": "Year",
+    "period_7d": "Week",
+    "period_30d": "Month",
+    "period_1y": "Year",
     "consistency": "Consistency",
     "completed_30d": "Completed · 30d",
     "completed_7d": "Completed · 7d",
@@ -385,7 +416,9 @@
     "top_rooms_empty": "No activity recorded in your rooms yet.",
     "attention_rooms": "Rooms needing attention",
     "n_completions": "{{n}} completed",
-    "n_overdue": "{{n}} overdue"
+    "n_overdue": "{{n}} overdue",
+    "new_user_title": "Your insights start today",
+    "new_user_body": "Complete a few tasks and this tab will fill with your streaks, momentum and top rooms."
   },
   "settings": {
     "privacy_section": "Privacy & data",
@@ -549,74 +582,319 @@
       "vacuum_living_room": {
         "name": "Vacuum Living Room",
         "products": [],
-        "tools": ["Vacuum cleaner"],
-        "safety_tips": ["Unplug electronics before vacuuming near them"]
+        "tools": [
+          "Vacuum cleaner"
+        ],
+        "safety_tips": [
+          "Unplug electronics before vacuuming near them"
+        ]
       },
       "vacuum_bedroom": {
         "name": "Vacuum Bedroom",
         "products": [],
-        "tools": ["Vacuum cleaner"],
+        "tools": [
+          "Vacuum cleaner"
+        ],
         "safety_tips": []
       },
       "mop_floors": {
         "name": "Mop Floors",
-        "products": ["Neutral floor detergent"],
-        "tools": ["Bucket", "Microfiber mop"],
-        "safety_tips": ["Place wet-floor sign", "Rinse mop after use"]
+        "products": [
+          "Neutral floor detergent"
+        ],
+        "tools": [
+          "Bucket",
+          "Microfiber mop"
+        ],
+        "safety_tips": [
+          "Place wet-floor sign",
+          "Rinse mop after use"
+        ]
       },
       "deep_clean_bathroom": {
         "name": "Deep Clean Bathroom",
-        "products": ["Bathroom disinfectant", "Limescale remover"],
-        "tools": ["Rubber gloves", "Scrub brush", "Microfiber cloths"],
-        "safety_tips": ["Ventilate the room", "Wear gloves", "Never mix bleach and ammonia"]
+        "products": [
+          "Bathroom disinfectant",
+          "Limescale remover"
+        ],
+        "tools": [
+          "Rubber gloves",
+          "Scrub brush",
+          "Microfiber cloths"
+        ],
+        "safety_tips": [
+          "Ventilate the room",
+          "Wear gloves",
+          "Never mix bleach and ammonia"
+        ]
       },
       "change_bed_sheets": {
         "name": "Change Bed Sheets",
-        "products": [], "tools": [], "safety_tips": []
+        "products": [],
+        "tools": [],
+        "safety_tips": []
       },
       "clean_windows": {
         "name": "Clean Windows",
-        "products": ["Glass cleaner"],
-        "tools": ["Squeegee", "Microfiber cloth"],
-        "safety_tips": ["Do not lean out of windows"]
+        "products": [
+          "Glass cleaner"
+        ],
+        "tools": [
+          "Squeegee",
+          "Microfiber cloth"
+        ],
+        "safety_tips": [
+          "Do not lean out of windows"
+        ]
       },
       "replace_hvac_filter": {
         "name": "Replace HVAC Filter",
-        "products": ["Replacement filter"], "tools": ["Screwdriver"],
-        "safety_tips": ["Turn off HVAC before service"]
+        "products": [
+          "Replacement filter"
+        ],
+        "tools": [
+          "Screwdriver"
+        ],
+        "safety_tips": [
+          "Turn off HVAC before service"
+        ]
       },
       "wipe_kitchen_counters": {
         "name": "Wipe Kitchen Counters",
-        "products": ["Kitchen degreaser"], "tools": ["Microfiber cloth"], "safety_tips": []
+        "products": [
+          "Kitchen degreaser"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
       },
-      "dust_studio_desk": { "name": "Dust desk & shelves", "products": [], "tools": ["Microfiber cloth"], "safety_tips": [] },
-      "vacuum_studio": { "name": "Vacuum studio", "products": [], "tools": ["Vacuum cleaner"], "safety_tips": [] },
-      "organize_papers": { "name": "Organize papers", "products": [], "tools": [], "safety_tips": [] },
-      "check_cellar_humidity": { "name": "Check cellar humidity", "products": [], "tools": ["Hygrometer"], "safety_tips": [] },
-      "sweep_cellar": { "name": "Sweep cellar floor", "products": [], "tools": ["Broom"], "safety_tips": [] },
-      "check_stored_items": { "name": "Inspect stored items", "products": [], "tools": [], "safety_tips": [] },
-      "check_attic_ventilation": { "name": "Check attic ventilation", "products": [], "tools": [], "safety_tips": ["Watch the steps"] },
-      "dust_attic": { "name": "Dust attic surfaces", "products": [], "tools": ["Duster"], "safety_tips": [] },
-      "sweep_terrace": { "name": "Sweep terrace", "products": [], "tools": ["Broom"], "safety_tips": [] },
-      "clean_terrace_furniture": { "name": "Clean outdoor furniture", "products": ["Multi-purpose cleaner"], "tools": ["Cloth"], "safety_tips": [] },
-      "water_plants_terrace": { "name": "Water terrace plants", "products": [], "tools": ["Watering can"], "safety_tips": [] },
-      "clean_washer_gasket": { "name": "Wipe washer gasket", "products": ["Descaler"], "tools": ["Cloth"], "safety_tips": [] },
-      "sweep_laundry": { "name": "Sweep laundry floor", "products": [], "tools": ["Broom"], "safety_tips": [] },
-      "organize_storage": { "name": "Organize storage", "products": [], "tools": [], "safety_tips": [] },
-      "dust_storage_shelves": { "name": "Dust shelves", "products": [], "tools": ["Cloth"], "safety_tips": [] },
-      "sweep_entryway": { "name": "Sweep entryway", "products": [], "tools": ["Broom"], "safety_tips": [] },
-      "clean_shoe_rack": { "name": "Clean shoe rack", "products": [], "tools": ["Cloth"], "safety_tips": [] },
-      "polish_dining_table": { "name": "Polish dining table", "products": ["Wood polish"], "tools": ["Soft cloth"], "safety_tips": [] },
-      "vacuum_dining": { "name": "Vacuum dining area", "products": [], "tools": ["Vacuum cleaner"], "safety_tips": [] },
-      "sweep_garage": { "name": "Sweep garage", "products": [], "tools": ["Broom"], "safety_tips": [] },
-      "check_car_tools": { "name": "Check car tools", "products": [], "tools": [], "safety_tips": [] },
-      "water_garden": { "name": "Water the garden", "products": [], "tools": ["Watering can or hose"], "safety_tips": [] },
-      "trim_hedges": { "name": "Trim hedges", "products": [], "tools": ["Garden shears"], "safety_tips": ["Wear thick gloves"] },
-      "sweep_balcony": { "name": "Sweep balcony", "products": [], "tools": ["Broom"], "safety_tips": [] },
-      "water_plants_balcony": { "name": "Water balcony plants", "products": [], "tools": ["Watering can"], "safety_tips": [] },
-      "pet_clean_litter_box": { "name": "Clean litter box", "products": [], "tools": ["Scoop"], "safety_tips": ["Wash hands after handling"] },
-      "pet_clean_dog_bed": { "name": "Clean dog bed", "products": ["Pet-safe detergent"], "tools": [], "safety_tips": [] },
-      "pet_wash_pet_bowls": { "name": "Wash pet bowls", "products": ["Mild soap"], "tools": [], "safety_tips": [] }
+      "dust_studio_desk": {
+        "name": "Dust desk & shelves",
+        "products": [],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_studio": {
+        "name": "Vacuum studio",
+        "products": [],
+        "tools": [
+          "Vacuum cleaner"
+        ],
+        "safety_tips": []
+      },
+      "organize_papers": {
+        "name": "Organize papers",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "check_cellar_humidity": {
+        "name": "Check cellar humidity",
+        "products": [],
+        "tools": [
+          "Hygrometer"
+        ],
+        "safety_tips": []
+      },
+      "sweep_cellar": {
+        "name": "Sweep cellar floor",
+        "products": [],
+        "tools": [
+          "Broom"
+        ],
+        "safety_tips": []
+      },
+      "check_stored_items": {
+        "name": "Inspect stored items",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "check_attic_ventilation": {
+        "name": "Check attic ventilation",
+        "products": [],
+        "tools": [],
+        "safety_tips": [
+          "Watch the steps"
+        ]
+      },
+      "dust_attic": {
+        "name": "Dust attic surfaces",
+        "products": [],
+        "tools": [
+          "Duster"
+        ],
+        "safety_tips": []
+      },
+      "sweep_terrace": {
+        "name": "Sweep terrace",
+        "products": [],
+        "tools": [
+          "Broom"
+        ],
+        "safety_tips": []
+      },
+      "clean_terrace_furniture": {
+        "name": "Clean outdoor furniture",
+        "products": [
+          "Multi-purpose cleaner"
+        ],
+        "tools": [
+          "Cloth"
+        ],
+        "safety_tips": []
+      },
+      "water_plants_terrace": {
+        "name": "Water terrace plants",
+        "products": [],
+        "tools": [
+          "Watering can"
+        ],
+        "safety_tips": []
+      },
+      "clean_washer_gasket": {
+        "name": "Wipe washer gasket",
+        "products": [
+          "Descaler"
+        ],
+        "tools": [
+          "Cloth"
+        ],
+        "safety_tips": []
+      },
+      "sweep_laundry": {
+        "name": "Sweep laundry floor",
+        "products": [],
+        "tools": [
+          "Broom"
+        ],
+        "safety_tips": []
+      },
+      "organize_storage": {
+        "name": "Organize storage",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "dust_storage_shelves": {
+        "name": "Dust shelves",
+        "products": [],
+        "tools": [
+          "Cloth"
+        ],
+        "safety_tips": []
+      },
+      "sweep_entryway": {
+        "name": "Sweep entryway",
+        "products": [],
+        "tools": [
+          "Broom"
+        ],
+        "safety_tips": []
+      },
+      "clean_shoe_rack": {
+        "name": "Clean shoe rack",
+        "products": [],
+        "tools": [
+          "Cloth"
+        ],
+        "safety_tips": []
+      },
+      "polish_dining_table": {
+        "name": "Polish dining table",
+        "products": [
+          "Wood polish"
+        ],
+        "tools": [
+          "Soft cloth"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_dining": {
+        "name": "Vacuum dining area",
+        "products": [],
+        "tools": [
+          "Vacuum cleaner"
+        ],
+        "safety_tips": []
+      },
+      "sweep_garage": {
+        "name": "Sweep garage",
+        "products": [],
+        "tools": [
+          "Broom"
+        ],
+        "safety_tips": []
+      },
+      "check_car_tools": {
+        "name": "Check car tools",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "water_garden": {
+        "name": "Water the garden",
+        "products": [],
+        "tools": [
+          "Watering can or hose"
+        ],
+        "safety_tips": []
+      },
+      "trim_hedges": {
+        "name": "Trim hedges",
+        "products": [],
+        "tools": [
+          "Garden shears"
+        ],
+        "safety_tips": [
+          "Wear thick gloves"
+        ]
+      },
+      "sweep_balcony": {
+        "name": "Sweep balcony",
+        "products": [],
+        "tools": [
+          "Broom"
+        ],
+        "safety_tips": []
+      },
+      "water_plants_balcony": {
+        "name": "Water balcony plants",
+        "products": [],
+        "tools": [
+          "Watering can"
+        ],
+        "safety_tips": []
+      },
+      "pet_clean_litter_box": {
+        "name": "Clean litter box",
+        "products": [],
+        "tools": [
+          "Scoop"
+        ],
+        "safety_tips": [
+          "Wash hands after handling"
+        ]
+      },
+      "pet_clean_dog_bed": {
+        "name": "Clean dog bed",
+        "products": [
+          "Pet-safe detergent"
+        ],
+        "tools": [],
+        "safety_tips": []
+      },
+      "pet_wash_pet_bowls": {
+        "name": "Wash pet bowls",
+        "products": [
+          "Mild soap"
+        ],
+        "tools": [],
+        "safety_tips": []
+      }
     },
     "checklist": {
       "move_furniture": "Move chairs and small furniture",
@@ -655,12 +933,12 @@
       "remove_dead_leaves": "Remove dead leaves",
       "wipe_gasket": "Wipe rubber gasket",
       "leave_door_open": "Leave door open to dry",
-      "mop_floor": "Mop the floor",
+      "mop_floor": "Mop floor",
       "sort_items": "Sort items by category",
       "label_boxes": "Label the boxes",
       "donate_unused": "Set aside what to donate",
       "empty_shelves": "Empty each shelf",
-      "put_back": "Put items back",
+      "put_back": "Put everything back",
       "shake_doormat": "Shake doormat outside",
       "empty_rack": "Empty the rack",
       "wipe_rack": "Wipe the shelves",
@@ -686,7 +964,6 @@
       "scrub_shower": "Scrub shower and tub",
       "clean_sink": "Clean sink and faucet",
       "wipe_mirror": "Wipe mirror",
-      "mop_floor": "Mop floor",
       "strip_sheets": "Strip old sheets",
       "put_fresh": "Put on fresh sheets",
       "change_pillowcases": "Change pillowcases",
@@ -710,24 +987,127 @@
       "dry_replace": "Dry and put back",
       "remove_cover": "Remove bed cover",
       "wash_cover": "Wash cover on gentle cycle",
-      "vacuum_pad": "Vacuum the mattress pad",
-      "put_back": "Put everything back"
+      "vacuum_pad": "Vacuum the mattress pad"
     },
     "maintenance": {
-      "clean_ac_filters": { "name": "Clean AC filters", "checklist": ["Turn off the unit", "Remove the filters", "Wash and dry", "Reinstall"] },
-      "sanitize_ac": { "name": "Sanitize AC coils", "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"] },
-      "wash_drum_clean": { "name": "Drum self-clean cycle", "checklist": ["Empty drum", "Add drum cleaner", "Run hot self-clean cycle"] },
-      "clean_lint_filter": { "name": "Clean lint / pump filter", "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"] },
-      "clean_lint_dryer": { "name": "Clean lint trap", "checklist": ["Remove lint trap", "Clear the lint", "Reinstall"] },
-      "clean_fridge_coils": { "name": "Clean condenser coils", "checklist": ["Unplug fridge", "Vacuum coils", "Wipe down", "Plug back in"] },
-      "clean_fridge_interior": { "name": "Deep clean interior", "checklist": ["Empty shelves", "Wash with mild soap", "Dry and restock"] },
-      "clean_oven": { "name": "Clean oven interior", "checklist": ["Remove racks", "Apply oven cleaner", "Wipe interior", "Reinstall racks"] },
-      "clean_dishwasher_filter": { "name": "Clean dishwasher filter", "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"] },
-      "descale_coffee": { "name": "Descale coffee machine", "checklist": ["Add descaler", "Run descale cycle", "Rinse twice"] },
-      "clean_robot_brushes": { "name": "Clean brushes and rollers", "checklist": ["Turn off", "Remove main brush", "Clear hair", "Reinstall"] },
-      "replace_hepa": { "name": "Replace HEPA filter", "checklist": ["Open filter compartment", "Replace filter", "Close"] },
-      "clean_tv_screen": { "name": "Clean TV screen", "checklist": ["Turn off TV", "Use microfiber cloth", "Wipe gently"] },
-      "boiler_service": { "name": "Annual boiler service", "checklist": ["Book qualified technician", "Perform service", "Store certificate"] }
+      "clean_ac_filters": {
+        "name": "Clean AC filters",
+        "checklist": [
+          "Turn off the unit",
+          "Remove the filters",
+          "Wash and dry",
+          "Reinstall"
+        ]
+      },
+      "sanitize_ac": {
+        "name": "Sanitize AC coils",
+        "checklist": [
+          "Turn off breaker",
+          "Access coils",
+          "Apply sanitizer",
+          "Rinse & dry"
+        ]
+      },
+      "wash_drum_clean": {
+        "name": "Drum self-clean cycle",
+        "checklist": [
+          "Empty drum",
+          "Add drum cleaner",
+          "Run hot self-clean cycle"
+        ]
+      },
+      "clean_lint_filter": {
+        "name": "Clean lint / pump filter",
+        "checklist": [
+          "Place towel below",
+          "Unscrew filter",
+          "Rinse and reinstall"
+        ]
+      },
+      "clean_lint_dryer": {
+        "name": "Clean lint trap",
+        "checklist": [
+          "Remove lint trap",
+          "Clear the lint",
+          "Reinstall"
+        ]
+      },
+      "clean_fridge_coils": {
+        "name": "Clean condenser coils",
+        "checklist": [
+          "Unplug fridge",
+          "Vacuum coils",
+          "Wipe down",
+          "Plug back in"
+        ]
+      },
+      "clean_fridge_interior": {
+        "name": "Deep clean interior",
+        "checklist": [
+          "Empty shelves",
+          "Wash with mild soap",
+          "Dry and restock"
+        ]
+      },
+      "clean_oven": {
+        "name": "Clean oven interior",
+        "checklist": [
+          "Remove racks",
+          "Apply oven cleaner",
+          "Wipe interior",
+          "Reinstall racks"
+        ]
+      },
+      "clean_dishwasher_filter": {
+        "name": "Clean dishwasher filter",
+        "checklist": [
+          "Remove bottom rack",
+          "Unscrew filter",
+          "Rinse",
+          "Reinstall"
+        ]
+      },
+      "descale_coffee": {
+        "name": "Descale coffee machine",
+        "checklist": [
+          "Add descaler",
+          "Run descale cycle",
+          "Rinse twice"
+        ]
+      },
+      "clean_robot_brushes": {
+        "name": "Clean brushes and rollers",
+        "checklist": [
+          "Turn off",
+          "Remove main brush",
+          "Clear hair",
+          "Reinstall"
+        ]
+      },
+      "replace_hepa": {
+        "name": "Replace HEPA filter",
+        "checklist": [
+          "Open filter compartment",
+          "Replace filter",
+          "Close"
+        ]
+      },
+      "clean_tv_screen": {
+        "name": "Clean TV screen",
+        "checklist": [
+          "Turn off TV",
+          "Use microfiber cloth",
+          "Wipe gently"
+        ]
+      },
+      "boiler_service": {
+        "name": "Annual boiler service",
+        "checklist": [
+          "Book qualified technician",
+          "Perform service",
+          "Store certificate"
+        ]
+      }
     }
   },
   "rooms": {
@@ -783,20 +1163,24 @@
       "eyebrow": "Welcome to HomeTPM",
       "title": "Your home,\nquietly taking care of itself.",
       "body": "In under two minutes, we'll build a personalised plan of cleaning and maintenance that fits YOUR home — not a generic checklist.",
-      "cta": "Let's begin"
+      "cta": "Let's begin",
+      "chip_1": "We start from your rooms",
+      "chip_2": "We learn how you live",
+      "chip_3": "We build your care plan"
     },
     "household": {
       "title": "Who lives with you?",
       "body": "The more people (and pets) in the house, the more often we suggest cleaning.",
       "people_label": "People in the household",
       "pets_label": "Any pets?",
-      "cats": "Cats 🐈",
-      "dogs": "Dogs 🐕"
+      "cats": "Cats",
+      "dogs": "Dogs"
     },
     "rooms": {
       "title": "Which rooms do you have?",
       "body": "Set how many of each. Multiple bedrooms or bathrooms? Just increase the count.",
-      "hint": "Tap +/– to adjust"
+      "hint": "Tap +/– to adjust",
+      "total": "{{count}} rooms in total"
     },
     "appliances": {
       "title": "What's in your home?",
@@ -806,20 +1190,50 @@
     "profile": {
       "title": "Choose your home style",
       "body": "This defines how often tasks are suggested. You can change it any time in Settings.",
-      "minimalist": { "title": "🍃 Minimalist", "desc": "Only the essentials, nothing more." },
-      "relaxed": { "title": "🌿 Relaxed", "desc": "Light rhythm, a lived-in home." },
-      "balanced": { "title": "✨ Balanced", "desc": "A tidy home, without stress." },
-      "impeccable": { "title": "💎 Impeccable", "desc": "Always at its best, full care." },
-      "relax": { "title": "🌿 Relaxed", "desc": "Light rhythm, a lived-in home." },
-      "premium": { "title": "💎 Impeccable", "desc": "Always at its best, full care." }
+      "minimalist": {
+        "title": "Minimalist",
+        "desc": "Only the essentials, nothing more."
+      },
+      "relaxed": {
+        "title": "Relaxed",
+        "desc": "Light rhythm, a lived-in home."
+      },
+      "balanced": {
+        "title": "Balanced",
+        "desc": "A tidy home, without stress."
+      },
+      "impeccable": {
+        "title": "Impeccable",
+        "desc": "Always at its best, full care."
+      },
+      "relax": {
+        "title": "Relaxed",
+        "desc": "Light rhythm, a lived-in home."
+      },
+      "premium": {
+        "title": "Impeccable",
+        "desc": "Always at its best, full care."
+      }
     },
     "pace": {
       "title": "What pace do you want?",
       "body": "HomeTPM will spread tasks across the week according to your rhythm. No minutes to hit — just a hint.",
-      "minimum": { "title": "🌱 Minimum", "desc": "Just the priorities, no pressure." },
-      "light": { "title": "🌿 Light", "desc": "A little each day, at ease." },
-      "steady": { "title": "⚡ Steady", "desc": "A regular rhythm, no slippage." },
-      "intense": { "title": "🔥 Intense", "desc": "Nothing left to chance." }
+      "minimum": {
+        "title": "Minimum",
+        "desc": "Just the priorities, no pressure."
+      },
+      "light": {
+        "title": "Light",
+        "desc": "A little each day, at ease."
+      },
+      "steady": {
+        "title": "Steady",
+        "desc": "A regular rhythm, no slippage."
+      },
+      "intense": {
+        "title": "Intense",
+        "desc": "Nothing left to chance."
+      }
     },
     "location": {
       "title": "Where is your home?",
@@ -829,9 +1243,18 @@
     "robot": {
       "title": "Do you have a cleaning robot?",
       "body": "If you do, we'll adapt compatible tasks so you can choose between doing them by hand or by robot.",
-      "none": { "title": "🚫 No robot", "desc": "I do everything by hand." },
-      "vacuum": { "title": "🌀 Vacuum only", "desc": "My robot only vacuums." },
-      "vacuum_mop": { "title": "💧 Vacuum + Mop", "desc": "My robot vacuums and mops the floor." }
+      "none": {
+        "title": "No robot",
+        "desc": "I do everything by hand."
+      },
+      "vacuum": {
+        "title": "Vacuum only",
+        "desc": "My robot only vacuums."
+      },
+      "vacuum_mop": {
+        "title": "Vacuum + Mop",
+        "desc": "My robot vacuums and mops the floor."
+      }
     },
     "time": {
       "title": "How much time per day?",
@@ -850,13 +1273,24 @@
       "rooms_count_other": "{{count}} rooms",
       "people_count_one": "{{count}} person",
       "people_count_other": "{{count}} people",
-      "pets_line": "🐈 {{cats}} · 🐕 {{dogs}}",
+      "pets_line": "{{cats}} cats · {{dogs}} dogs",
       "appliances_count_one": "{{count}} appliance",
       "appliances_count_other": "{{count}} appliances",
       "estimated_tasks": "~{{n}} tasks / month",
       "creating": "Creating your home…",
       "success": "You're all set!",
       "success_body": "We've created a plan with {{tasks}} tasks and {{appliances}} appliances. Ready when you are."
+    },
+    "chapter": {
+      "begin": "Your beginning",
+      "who": "Who lives here",
+      "space": "Your spaces",
+      "things": "Your things",
+      "helpers": "Your helpers",
+      "style": "Your style",
+      "rhythm": "Your rhythm",
+      "place": "Where you are",
+      "ready": "Almost ready"
     }
   }
 }

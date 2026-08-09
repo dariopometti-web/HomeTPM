@@ -6,10 +6,11 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { BarChart, LineChart } from 'react-native-gifted-charts';
 
-import { spacing, radius, elevation } from '@/src/theme';
+import { spacing, radius, elevation, typography } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Stats, InsightsTimeseries } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
+import EmptyState from '@/src/components/premium/EmptyState';
 import { useTranslation } from 'react-i18next';
 
 type Period = '7d' | '30d' | '1y';
@@ -133,19 +134,32 @@ export default function InsightsScreen() {
           <Text style={[styles.ringSub, { color: colors.onSurfaceTertiary }]}>{t('insights.health_sub')}</Text>
         </View>
 
+        {/* NEW-USER STATE — hide stats + charts, show a single premium
+            empty-state so the tab doesn't scream "0s everywhere". */}
+        {stats?.is_new_user ? (
+          <EmptyState
+            icon="analytics-outline"
+            title={t('insights.new_user_title', { defaultValue: 'Your insights start today' })}
+            body={t('insights.new_user_body', { defaultValue: 'Complete a few tasks and this tab will fill with your streaks, momentum and top rooms.' })}
+            style={{ marginTop: spacing.xl }}
+          />
+        ) : (
+        <>
         {/* Hero streak & totals block — soul of the insights tab */}
         <View style={styles.heroRow}>
           <StatBig
             testID="streak-current"
             colors={colors}
-            emoji="🔥"
+            icon="flame-outline"
+            iconColor="#FF9500"
             value={String(ts.streak_current)}
             label={t('insights.streak_current')}
           />
           <StatBig
             testID="streak-best"
             colors={colors}
-            emoji="🏆"
+            icon="trophy-outline"
+            iconColor="#FFCC00"
             value={String(ts.streak_best)}
             label={t('insights.streak_best')}
           />
@@ -154,14 +168,16 @@ export default function InsightsScreen() {
           <StatBig
             testID="totals-completions"
             colors={colors}
-            emoji="✅"
+            icon="checkmark-done-outline"
+            iconColor={colors.brandPrimary}
             value={String(ts.totals.completions)}
             label={t('insights.total_completions')}
           />
           <StatBig
             testID="totals-minutes"
             colors={colors}
-            emoji="⏱️"
+            icon="time-outline"
+            iconColor="#5AC8FA"
             value={humanMinutes(ts.totals.minutes, t)}
             label={t('insights.total_minutes')}
           />
@@ -268,6 +284,8 @@ export default function InsightsScreen() {
             </View>
           </>
         )}
+        </>
+        )}
       </ScrollView>
     </View>
   );
@@ -281,10 +299,12 @@ function humanMinutes(min: number, t: any): string {
   return `${h}h ${m}m`;
 }
 
-function StatBig({ colors, emoji, value, label, testID }: { colors: any; emoji: string; value: string; label: string; testID?: string }) {
+function StatBig({ colors, icon, iconColor, value, label, testID }: { colors: any; icon: keyof typeof Ionicons.glyphMap; iconColor: string; value: string; label: string; testID?: string }) {
   return (
     <View testID={testID} style={[styles.statBig, { backgroundColor: colors.surfaceSecondary }]}>
-      <Text style={{ fontSize: 22 }}>{emoji}</Text>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: iconColor + '18' }}>
+        <Ionicons name={icon} size={20} color={iconColor} />
+      </View>
       <Text style={[styles.statBigValue, { color: colors.onSurface }]}>{value}</Text>
       <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, fontWeight: '500' }}>{label}</Text>
     </View>

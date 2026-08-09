@@ -1,36 +1,95 @@
 {
-  "language": { "en": "Inglés", "it": "Italiano", "de": "Alemán", "fr": "Francés", "es": "Español", "pt": "Portugués", "system": "Sistema" },
-  "theme": { "system": "Sistema", "light": "Claro", "dark": "Oscuro" },
-  "common": { "cancel": "Cancelar", "save": "Guardar", "delete": "Eliminar", "confirm": "Confirmar", "retry": "Reintentar", "back": "Atrás", "close": "Cerrar", "ok": "OK", "loading": "Cargando…", "none": "Ninguna", "all": "Todas", "optional": "opcional", "yes": "Sí", "no": "No" },
-  "tabs": { "home": "Inicio", "tasks": "Tareas", "my_home": "Mi casa", "insights": "Estadísticas" },
+  "language": {
+    "en": "Inglés",
+    "it": "Italiano",
+    "de": "Alemán",
+    "fr": "Francés",
+    "es": "Español",
+    "pt": "Portugués",
+    "system": "Sistema"
+  },
+  "theme": {
+    "system": "Sistema",
+    "light": "Claro",
+    "dark": "Oscuro"
+  },
+  "common": {
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "delete": "Eliminar",
+    "confirm": "Confirmar",
+    "retry": "Reintentar",
+    "back": "Atrás",
+    "close": "Cerrar",
+    "ok": "OK",
+    "loading": "Cargando…",
+    "none": "Ninguna",
+    "all": "Todas",
+    "optional": "opcional",
+    "yes": "Sí",
+    "no": "No"
+  },
+  "tabs": {
+    "home": "Inicio",
+    "tasks": "Tareas",
+    "my_home": "Mi casa",
+    "insights": "Estadísticas"
+  },
   "home": {
-    "greeting": "Buen día", "tagline": "Tu hogar,\nque se cuida solo.",
-    "today": "Hoy", "overdue": "Atrasadas", "done_7d": "Hechas · 7d", "rooms": "Habitaciones",
+    "greeting": "Buen día",
+    "tagline": "Tu hogar,\nque se cuida solo.",
+    "today": "Hoy",
+    "overdue": "Atrasadas",
+    "done_7d": "Hechas · 7d",
+    "rooms": "Habitaciones",
     "upcoming_week": "Próximas esta semana",
     "empty_today": "Nada previsto para hoy. Disfruta la calma.",
     "empty_upcoming": "Sin tareas próximas.",
     "health_label": "Salud del hogar",
-    "tap_score_hint": "Toca la puntuación para saber por qué"
+    "tap_score_hint": "Toca la puntuación para saber por qué",
+    "new_home_title": "Bienvenido",
+    "new_home_body": "Tu historia comienza hoy. Completa tu primera tarea para ver estadísticas y rachas crecer aquí.",
+    "empty_today_title": "Nada pendiente hoy",
+    "empty_today_body": "Disfruta el día — tu hogar está en orden.",
+    "empty_upcoming_title": "Semana tranquila",
+    "empty_upcoming_body": "Sin tareas programadas los próximos 7 días."
   },
   "tasks": {
     "title": "Tareas",
-    "segment_scheduler": "Agenda", "segment_library": "Biblioteca",
+    "segment_scheduler": "Agenda",
+    "segment_library": "Biblioteca",
     "empty": "Aún no hay tareas. Toca + para añadir una.",
-    "new_task": "Nueva tarea", "name": "Nombre", "name_placeholder": "Ej. Aspirar la habitación",
-    "room": "Habitación", "category": "Categoría",
-    "category_cleaning": "Limpieza", "category_maintenance": "Mantenimiento",
-    "frequency": "Frecuencia", "every_x_hint": "Cada X ({{label}})",
-    "duration_min": "Duración (min)", "difficulty": "Dificultad",
-    "difficulty_easy": "fácil", "difficulty_medium": "media", "difficulty_hard": "difícil",
-    "checklist": "Checklist", "checklist_steps": "Pasos",
-    "step_placeholder": "Paso {{n}}", "add_step": "Añadir paso",
+    "new_task": "Nueva tarea",
+    "name": "Nombre",
+    "name_placeholder": "Ej. Aspirar la habitación",
+    "room": "Habitación",
+    "category": "Categoría",
+    "category_cleaning": "Limpieza",
+    "category_maintenance": "Mantenimiento",
+    "frequency": "Frecuencia",
+    "every_x_hint": "Cada X ({{label}})",
+    "duration_min": "Duración (min)",
+    "difficulty": "Dificultad",
+    "difficulty_easy": "fácil",
+    "difficulty_medium": "media",
+    "difficulty_hard": "difícil",
+    "checklist": "Checklist",
+    "checklist_steps": "Pasos",
+    "step_placeholder": "Paso {{n}}",
+    "add_step": "Añadir paso",
     "complete_task": "Completar tarea",
-    "steps_left_one": "queda {{count}} paso", "steps_left_other": "quedan {{count}} pasos",
+    "steps_left_one": "queda {{count}} paso",
+    "steps_left_other": "quedan {{count}} pasos",
     "no_checklist": "Sin pasos.",
-    "products": "Productos", "tools": "Herramientas", "safety": "Seguridad",
-    "notes": "Notas", "notes_placeholder": "Añade una nota sobre esta finalización…",
-    "history": "Historial", "no_history": "Aún sin finalizaciones.",
-    "delete_confirm_title": "¿Eliminar la tarea?", "delete_confirm_body": "Esta acción no se puede deshacer.",
+    "products": "Productos",
+    "tools": "Herramientas",
+    "safety": "Seguridad",
+    "notes": "Notas",
+    "notes_placeholder": "Añade una nota sobre esta finalización…",
+    "history": "Historial",
+    "no_history": "Aún sin finalizaciones.",
+    "delete_confirm_title": "¿Eliminar la tarea?",
+    "delete_confirm_body": "Esta acción no se puede deshacer.",
     "steps_progress": "{{done}}/{{total}} pasos",
     "ai_assistant_title": "Asistente IA",
     "ai_assistant_body": "Consejos inteligentes para esta tarea, con la potencia de Claude.",
@@ -39,35 +98,75 @@
     "ai_budget_error": "El saldo de Emergent Universal Key está agotado. Recárgalo en Perfil → Universal Key para activar los consejos IA.",
     "ai_generic_error": "No se pudieron obtener los consejos. Inténtalo más tarde.",
     "ai_key_error": "El servicio IA no está configurado. Contacta con soporte.",
-    "completion_photo": "Foto de finalización", "add_photo": "Añadir foto",
-    "tip_label": "Consejo", "avoid_label": "Evita", "detergent_label": "Detergente", "equipment_label": "Equipo", "time_label": "Tiempo",
-    "freq": { "daily": "Diaria", "weekly": "Semanal", "monthly": "Mensual", "yearly": "Anual", "custom_days": "Cada X días", "every_n_days": "Cada {{n}} días", "every_n_weeks": "Cada {{n}} semanas", "every_n_months": "Cada {{n}} meses", "every_n_years": "Cada {{n}} años" },
-    "relative": { "due_now": "Ahora", "just_now": "Justo ahora", "in_hours": "En {{n}}h", "hours_overdue": "{{n}}h de retraso", "today": "Hoy", "tomorrow": "Mañana", "in_days": "En {{n}}d", "days_overdue_one": "1d de retraso", "days_overdue_other": "{{n}}d de retraso" }
+    "completion_photo": "Foto de finalización",
+    "add_photo": "Añadir foto",
+    "tip_label": "Consejo",
+    "avoid_label": "Evita",
+    "detergent_label": "Detergente",
+    "equipment_label": "Equipo",
+    "time_label": "Tiempo",
+    "freq": {
+      "daily": "Diaria",
+      "weekly": "Semanal",
+      "monthly": "Mensual",
+      "yearly": "Anual",
+      "custom_days": "Cada X días",
+      "every_n_days": "Cada {{n}} días",
+      "every_n_weeks": "Cada {{n}} semanas",
+      "every_n_months": "Cada {{n}} meses",
+      "every_n_years": "Cada {{n}} años"
+    },
+    "relative": {
+      "due_now": "Ahora",
+      "just_now": "Justo ahora",
+      "in_hours": "En {{n}}h",
+      "hours_overdue": "{{n}}h de retraso",
+      "today": "Hoy",
+      "tomorrow": "Mañana",
+      "in_days": "En {{n}}d",
+      "days_overdue_one": "1d de retraso",
+      "days_overdue_other": "{{n}}d de retraso"
+    }
   },
   "my_home": {
-    "title": "Mi casa", "subtitle": "Gestiona habitaciones y electrodomésticos",
-    "segment_rooms": "Habitaciones", "segment_appliances": "Electrodomésticos",
-    "tasks_count_one": "1 tarea", "tasks_count_other": "{{count}} tareas",
+    "title": "Mi casa",
+    "subtitle": "Gestiona habitaciones y electrodomésticos",
+    "segment_rooms": "Habitaciones",
+    "segment_appliances": "Electrodomésticos",
+    "tasks_count_one": "1 tarea",
+    "tasks_count_other": "{{count}} tareas",
     "overdue_count": " · {{count}} atrasadas",
     "no_tasks_room": "Aún no hay tareas para esta habitación.",
     "health_label": "{{n}}% de salud"
   },
   "insights": {
     "title": "Estadísticas",
-    "consistency": "Constancia", "completed_30d": "Hechas · 30d", "completed_7d": "Hechas · 7d", "missed_7d": "Saltadas · 7d",
+    "consistency": "Constancia",
+    "completed_30d": "Hechas · 30d",
+    "completed_7d": "Hechas · 7d",
+    "missed_7d": "Saltadas · 7d",
     "most_delayed": "Más atrasada",
-    "days_overdue_one": "1 día de retraso", "days_overdue_other": "{{n}} días de retraso",
-    "recent_history": "Historial reciente", "nothing_completed": "Nada finalizado aún.",
-    "task_completed": "Tarea finalizada", "minutes_short": "{{n}} min",
-    "health_sub": "Puntuación ponderada: limpieza, mantenimiento y constancia"
+    "days_overdue_one": "1 día de retraso",
+    "days_overdue_other": "{{n}} días de retraso",
+    "recent_history": "Historial reciente",
+    "nothing_completed": "Nada finalizado aún.",
+    "task_completed": "Tarea finalizada",
+    "minutes_short": "{{n}} min",
+    "health_sub": "Puntuación ponderada: limpieza, mantenimiento y constancia",
+    "new_user_title": "Tus estadísticas empiezan hoy",
+    "new_user_body": "Completa algunas tareas y esta pestaña se llenará con tus rachas, tu progreso y las habitaciones más cuidadas."
   },
   "settings": {
-    "title": "Ajustes", "appearance": "Apariencia",
-    "language": "Idioma", "theme": "Tema", "data": "Datos",
+    "title": "Ajustes",
+    "appearance": "Apariencia",
+    "language": "Idioma",
+    "theme": "Tema",
+    "data": "Datos",
     "reset_demo": "Restablecer datos de demo",
     "reset_demo_body": "Se eliminarán todas las tareas, habitaciones e historial, y se recrearán los ejemplos iniciales.",
     "reset_success": "Datos de demo restablecidos.",
-    "about": "Acerca de", "version": "Versión",
+    "about": "Acerca de",
+    "version": "Versión",
     "notifications": "Notificaciones",
     "notif_enable": "Recordatorios de tareas",
     "notif_active_hint": "Te avisaremos 3 días, 1 día y 3 horas antes de cada vencimiento.",
@@ -76,11 +175,16 @@
     "notif_denied_body": "Las notificaciones están bloqueadas. Activalas en los ajustes del sistema."
   },
   "health": {
-    "title": "Salud del hogar", "score_label": "Puntuación de salud",
+    "title": "Salud del hogar",
+    "score_label": "Puntuación de salud",
     "explanation_intro": "Tu puntuación refleja el estado general del hogar en tres áreas.",
-    "cleaning": "Limpieza", "maintenance": "Mantenimiento", "consistency": "Constancia",
+    "cleaning": "Limpieza",
+    "maintenance": "Mantenimiento",
+    "consistency": "Constancia",
     "weight": "{{n}}%",
-    "why_up": "Por qué sube", "why_down": "Por qué baja", "how_to_improve": "Cómo mejorar",
+    "why_up": "Por qué sube",
+    "why_down": "Por qué baja",
+    "how_to_improve": "Cómo mejorar",
     "reason": {
       "cleaning_good": "Toda la limpieza al día",
       "cleaning_some_overdue": "{{n}} limpieza(s) atrasada(s)",
@@ -90,7 +194,8 @@
       "maintenance_none": "Sin mantenimientos definidos — añade electrodomésticos",
       "consistency_good": "Estás completando tareas con regularidad",
       "consistency_low": "Completa más tareas por semana",
-      "streak_days_one": "1 día seguido", "streak_days_other": "{{n}} días seguidos"
+      "streak_days_one": "1 día seguido",
+      "streak_days_other": "{{n}} días seguidos"
     },
     "tip": {
       "add_appliance": "Añade tus electrodomésticos para activar los mantenimientos automáticos",
@@ -140,7 +245,19 @@
     "qr_body": "Imprime este código y pégalo en el electrodoméstico para abrir sus detalles con cualquier lector QR compatible con enlaces.",
     "qr_none": "Aún sin código QR.",
     "qr_regenerate": "Regenerar código",
-    "categories": { "ac": "Aire acondicionado", "washer": "Lavadora", "dryer": "Secadora", "fridge": "Frigorífico", "oven": "Horno", "dishwasher": "Lavavajillas", "coffee": "Cafetera", "robot_vacuum": "Robot aspirador", "tv": "Televisor", "boiler": "Caldera", "other": "Otro" }
+    "categories": {
+      "ac": "Aire acondicionado",
+      "washer": "Lavadora",
+      "dryer": "Secadora",
+      "fridge": "Frigorífico",
+      "oven": "Horno",
+      "dishwasher": "Lavavajillas",
+      "coffee": "Cafetera",
+      "robot_vacuum": "Robot aspirador",
+      "tv": "Televisor",
+      "boiler": "Caldera",
+      "other": "Otro"
+    }
   },
   "timeline": {
     "title": "Cronología",
@@ -149,18 +266,95 @@
     "type_completion": "Finalizada",
     "type_scheduled": "Programada",
     "type_appliance_added": "Electrodoméstico añadido",
-    "today": "Hoy", "yesterday": "Ayer", "tomorrow": "Mañana",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "tomorrow": "Mañana",
     "open": "Abrir"
   },
   "presets": {
     "tasks": {
-      "vacuum_living_room": { "name": "Aspirar el salón", "products": [], "tools": ["Aspiradora"], "safety_tips": ["Desenchufa la electrónica antes de aspirar cerca"] },
-      "mop_floors": { "name": "Fregar los suelos", "products": ["Detergente neutro para suelos"], "tools": ["Cubo", "Fregona de microfibra"], "safety_tips": ["Coloca señal de suelo mojado", "Enjuaga la fregona tras el uso"] },
-      "deep_clean_bathroom": { "name": "Limpieza profunda del baño", "products": ["Desinfectante de baño", "Antical"], "tools": ["Guantes de goma", "Cepillo", "Paños de microfibra"], "safety_tips": ["Ventila la habitación", "Usa guantes", "Nunca mezcles lejía y amoniaco"] },
-      "change_bed_sheets": { "name": "Cambiar las sábanas", "products": [], "tools": [], "safety_tips": [] },
-      "clean_windows": { "name": "Limpiar las ventanas", "products": ["Limpiacristales"], "tools": ["Escobilla", "Paño microfibra"], "safety_tips": ["No te asomes por las ventanas"] },
-      "replace_hvac_filter": { "name": "Sustituir el filtro HVAC", "products": ["Filtro de repuesto"], "tools": ["Destornillador"], "safety_tips": ["Apaga el HVAC antes"] },
-      "wipe_kitchen_counters": { "name": "Limpiar las encimeras", "products": ["Desengrasante de cocina"], "tools": ["Paño microfibra"], "safety_tips": [] }
+      "vacuum_living_room": {
+        "name": "Aspirar el salón",
+        "products": [],
+        "tools": [
+          "Aspiradora"
+        ],
+        "safety_tips": [
+          "Desenchufa la electrónica antes de aspirar cerca"
+        ]
+      },
+      "mop_floors": {
+        "name": "Fregar los suelos",
+        "products": [
+          "Detergente neutro para suelos"
+        ],
+        "tools": [
+          "Cubo",
+          "Fregona de microfibra"
+        ],
+        "safety_tips": [
+          "Coloca señal de suelo mojado",
+          "Enjuaga la fregona tras el uso"
+        ]
+      },
+      "deep_clean_bathroom": {
+        "name": "Limpieza profunda del baño",
+        "products": [
+          "Desinfectante de baño",
+          "Antical"
+        ],
+        "tools": [
+          "Guantes de goma",
+          "Cepillo",
+          "Paños de microfibra"
+        ],
+        "safety_tips": [
+          "Ventila la habitación",
+          "Usa guantes",
+          "Nunca mezcles lejía y amoniaco"
+        ]
+      },
+      "change_bed_sheets": {
+        "name": "Cambiar las sábanas",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "clean_windows": {
+        "name": "Limpiar las ventanas",
+        "products": [
+          "Limpiacristales"
+        ],
+        "tools": [
+          "Escobilla",
+          "Paño microfibra"
+        ],
+        "safety_tips": [
+          "No te asomes por las ventanas"
+        ]
+      },
+      "replace_hvac_filter": {
+        "name": "Sustituir el filtro HVAC",
+        "products": [
+          "Filtro de repuesto"
+        ],
+        "tools": [
+          "Destornillador"
+        ],
+        "safety_tips": [
+          "Apaga el HVAC antes"
+        ]
+      },
+      "wipe_kitchen_counters": {
+        "name": "Limpiar las encimeras",
+        "products": [
+          "Desengrasante de cocina"
+        ],
+        "tools": [
+          "Paño microfibra"
+        ],
+        "safety_tips": []
+      }
     },
     "checklist": {
       "move_furniture": "Aparta sillas y muebles pequeños",
@@ -196,23 +390,136 @@
       "dry_cloth": "Seca con un paño limpio"
     },
     "maintenance": {
-      "clean_ac_filters": { "name": "Limpiar filtros del aire acondicionado", "checklist": ["Apaga la unidad", "Retira los filtros", "Lava y seca", "Vuelve a instalar"] },
-      "sanitize_ac": { "name": "Sanitizar baterías del aire acondicionado", "checklist": ["Corta la corriente", "Accede a las baterías", "Aplica sanitizante", "Enjuaga y seca"] },
-      "wash_drum_clean": { "name": "Ciclo de autolimpieza del tambor", "checklist": ["Vacía el tambor", "Añade limpiador", "Lanza el ciclo caliente"] },
-      "clean_lint_filter": { "name": "Limpiar filtro de bomba", "checklist": ["Coloca un paño debajo", "Desenrosca el filtro", "Enjuaga y coloca"] },
-      "clean_lint_dryer": { "name": "Limpiar filtro de pelusas", "checklist": ["Retira el filtro", "Quita las pelusas", "Coloca de nuevo"] },
-      "clean_fridge_coils": { "name": "Limpiar serpentines del frigo", "checklist": ["Desenchufa el frigo", "Aspira los serpentines", "Pasa un paño", "Vuelve a enchufar"] },
-      "clean_fridge_interior": { "name": "Limpieza profunda del interior", "checklist": ["Vacía las bandejas", "Lava con jabón suave", "Seca y coloca"] },
-      "clean_oven": { "name": "Limpiar el interior del horno", "checklist": ["Retira las rejillas", "Aplica limpiahornos", "Limpia el interior", "Vuelve a colocar las rejillas"] },
-      "clean_dishwasher_filter": { "name": "Limpiar filtro del lavavajillas", "checklist": ["Saca la cesta inferior", "Desenrosca el filtro", "Enjuaga", "Coloca de nuevo"] },
-      "descale_coffee": { "name": "Descalcificar la cafetera", "checklist": ["Añade descalcificador", "Lanza el ciclo de descalcificación", "Enjuaga dos veces"] },
-      "clean_robot_brushes": { "name": "Limpiar cepillos y rodillos", "checklist": ["Apágalo", "Quita el cepillo principal", "Retira pelos", "Coloca de nuevo"] },
-      "replace_hepa": { "name": "Sustituir filtro HEPA", "checklist": ["Abre el compartimento", "Sustituye el filtro", "Cierra"] },
-      "clean_tv_screen": { "name": "Limpiar la pantalla del TV", "checklist": ["Apaga el TV", "Usa un paño microfibra", "Pasa con suavidad"] },
-      "boiler_service": { "name": "Mantenimiento anual de la caldera", "checklist": ["Concierta con técnico cualificado", "Realiza el servicio", "Guarda el certificado"] }
+      "clean_ac_filters": {
+        "name": "Limpiar filtros del aire acondicionado",
+        "checklist": [
+          "Apaga la unidad",
+          "Retira los filtros",
+          "Lava y seca",
+          "Vuelve a instalar"
+        ]
+      },
+      "sanitize_ac": {
+        "name": "Sanitizar baterías del aire acondicionado",
+        "checklist": [
+          "Corta la corriente",
+          "Accede a las baterías",
+          "Aplica sanitizante",
+          "Enjuaga y seca"
+        ]
+      },
+      "wash_drum_clean": {
+        "name": "Ciclo de autolimpieza del tambor",
+        "checklist": [
+          "Vacía el tambor",
+          "Añade limpiador",
+          "Lanza el ciclo caliente"
+        ]
+      },
+      "clean_lint_filter": {
+        "name": "Limpiar filtro de bomba",
+        "checklist": [
+          "Coloca un paño debajo",
+          "Desenrosca el filtro",
+          "Enjuaga y coloca"
+        ]
+      },
+      "clean_lint_dryer": {
+        "name": "Limpiar filtro de pelusas",
+        "checklist": [
+          "Retira el filtro",
+          "Quita las pelusas",
+          "Coloca de nuevo"
+        ]
+      },
+      "clean_fridge_coils": {
+        "name": "Limpiar serpentines del frigo",
+        "checklist": [
+          "Desenchufa el frigo",
+          "Aspira los serpentines",
+          "Pasa un paño",
+          "Vuelve a enchufar"
+        ]
+      },
+      "clean_fridge_interior": {
+        "name": "Limpieza profunda del interior",
+        "checklist": [
+          "Vacía las bandejas",
+          "Lava con jabón suave",
+          "Seca y coloca"
+        ]
+      },
+      "clean_oven": {
+        "name": "Limpiar el interior del horno",
+        "checklist": [
+          "Retira las rejillas",
+          "Aplica limpiahornos",
+          "Limpia el interior",
+          "Vuelve a colocar las rejillas"
+        ]
+      },
+      "clean_dishwasher_filter": {
+        "name": "Limpiar filtro del lavavajillas",
+        "checklist": [
+          "Saca la cesta inferior",
+          "Desenrosca el filtro",
+          "Enjuaga",
+          "Coloca de nuevo"
+        ]
+      },
+      "descale_coffee": {
+        "name": "Descalcificar la cafetera",
+        "checklist": [
+          "Añade descalcificador",
+          "Lanza el ciclo de descalcificación",
+          "Enjuaga dos veces"
+        ]
+      },
+      "clean_robot_brushes": {
+        "name": "Limpiar cepillos y rodillos",
+        "checklist": [
+          "Apágalo",
+          "Quita el cepillo principal",
+          "Retira pelos",
+          "Coloca de nuevo"
+        ]
+      },
+      "replace_hepa": {
+        "name": "Sustituir filtro HEPA",
+        "checklist": [
+          "Abre el compartimento",
+          "Sustituye el filtro",
+          "Cierra"
+        ]
+      },
+      "clean_tv_screen": {
+        "name": "Limpiar la pantalla del TV",
+        "checklist": [
+          "Apaga el TV",
+          "Usa un paño microfibra",
+          "Pasa con suavidad"
+        ]
+      },
+      "boiler_service": {
+        "name": "Mantenimiento anual de la caldera",
+        "checklist": [
+          "Concierta con técnico cualificado",
+          "Realiza el servicio",
+          "Guarda el certificado"
+        ]
+      }
     }
   },
-  "rooms": { "kitchen": "Cocina", "bathroom": "Baño", "bedroom": "Dormitorio", "living_room": "Salón", "laundry": "Lavadero", "garage": "Garaje", "garden": "Jardín", "balcony": "Balcón" },
+  "rooms": {
+    "kitchen": "Cocina",
+    "bathroom": "Baño",
+    "bedroom": "Dormitorio",
+    "living_room": "Salón",
+    "laundry": "Lavadero",
+    "garage": "Garaje",
+    "garden": "Jardín",
+    "balcony": "Balcón"
+  },
   "photo": {
     "pick_title": "Añadir una foto",
     "pick_body": "Muestra tu trabajo — adjunta una foto.",
@@ -229,5 +536,30 @@
     "title_hours_ahead": "En {{n}} horas",
     "title_due": "Es hora de cuidar tu hogar",
     "body": "{{task}}"
+  },
+  "onboarding": {
+    "chapter": {
+      "begin": "Tu inicio",
+      "who": "Quién vive aquí",
+      "space": "Tus espacios",
+      "things": "Tus cosas",
+      "helpers": "Tus ayudantes",
+      "style": "Tu estilo",
+      "rhythm": "Tu ritmo",
+      "place": "Dónde estás",
+      "ready": "Casi listo"
+    },
+    "welcome": {
+      "chip_1": "Empezamos por tus habitaciones",
+      "chip_2": "Aprendemos cómo vives",
+      "chip_3": "Creamos tu plan de cuidado"
+    },
+    "rooms": {
+      "total": "{{count}} habitaciones en total"
+    }
+  },
+  "plan": {
+    "finale_title": "Tu hogar digital está listo",
+    "finale_subtitle": "HomeTPM se ocupará del resto."
   }
 }

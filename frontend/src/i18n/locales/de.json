@@ -1,38 +1,95 @@
 {
   "language": {
-    "en": "Englisch", "it": "Italienisch", "de": "Deutsch", "fr": "Französisch", "es": "Spanisch", "pt": "Portugiesisch", "system": "System"
+    "en": "Englisch",
+    "it": "Italienisch",
+    "de": "Deutsch",
+    "fr": "Französisch",
+    "es": "Spanisch",
+    "pt": "Portugiesisch",
+    "system": "System"
   },
-  "theme": { "system": "System", "light": "Hell", "dark": "Dunkel" },
-  "common": { "cancel": "Abbrechen", "save": "Speichern", "delete": "Löschen", "confirm": "Bestätigen", "retry": "Erneut versuchen", "back": "Zurück", "close": "Schließen", "ok": "OK", "loading": "Wird geladen…", "none": "Keine", "all": "Alle", "optional": "optional", "yes": "Ja", "no": "Nein" },
-  "tabs": { "home": "Start", "tasks": "Aufgaben", "my_home": "Mein Zuhause", "insights": "Statistik" },
+  "theme": {
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "common": {
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "delete": "Löschen",
+    "confirm": "Bestätigen",
+    "retry": "Erneut versuchen",
+    "back": "Zurück",
+    "close": "Schließen",
+    "ok": "OK",
+    "loading": "Wird geladen…",
+    "none": "Keine",
+    "all": "Alle",
+    "optional": "optional",
+    "yes": "Ja",
+    "no": "Nein"
+  },
+  "tabs": {
+    "home": "Start",
+    "tasks": "Aufgaben",
+    "my_home": "Mein Zuhause",
+    "insights": "Statistik"
+  },
   "home": {
-    "greeting": "Guten Tag", "tagline": "Dein Zuhause,\nkümmert sich um sich selbst.",
-    "today": "Heute", "overdue": "Überfällig", "done_7d": "Erledigt · 7T", "rooms": "Räume",
+    "greeting": "Guten Tag",
+    "tagline": "Dein Zuhause,\nkümmert sich um sich selbst.",
+    "today": "Heute",
+    "overdue": "Überfällig",
+    "done_7d": "Erledigt · 7T",
+    "rooms": "Räume",
     "upcoming_week": "Diese Woche geplant",
     "empty_today": "Heute nichts geplant. Genieße die Ruhe.",
     "empty_upcoming": "Keine kommenden Aufgaben.",
     "health_label": "Hausgesundheit",
-    "tap_score_hint": "Tippe auf die Zahl für Details"
+    "tap_score_hint": "Tippe auf die Zahl für Details",
+    "new_home_title": "Willkommen",
+    "new_home_body": "Deine Geschichte beginnt heute. Erledige deine erste Aufgabe, um Statistiken hier wachsen zu sehen.",
+    "empty_today_title": "Heute nichts fällig",
+    "empty_today_body": "Genieße deinen Tag — dein Zuhause läuft rund.",
+    "empty_upcoming_title": "Ruhige Woche",
+    "empty_upcoming_body": "Keine Aufgaben in den nächsten 7 Tagen."
   },
   "tasks": {
     "title": "Aufgaben",
-    "segment_scheduler": "Zeitplan", "segment_library": "Bibliothek",
+    "segment_scheduler": "Zeitplan",
+    "segment_library": "Bibliothek",
     "empty": "Noch keine Aufgaben. Tippe +, um eine hinzuzufügen.",
-    "new_task": "Neue Aufgabe", "name": "Name", "name_placeholder": "z.B. Schlafzimmer saugen",
-    "room": "Raum", "category": "Kategorie",
-    "category_cleaning": "Reinigung", "category_maintenance": "Wartung",
-    "frequency": "Häufigkeit", "every_x_hint": "Alle X ({{label}})",
-    "duration_min": "Dauer (Min.)", "difficulty": "Schwierigkeit",
-    "difficulty_easy": "leicht", "difficulty_medium": "mittel", "difficulty_hard": "schwer",
-    "checklist": "Checkliste", "checklist_steps": "Checklisten-Schritte",
-    "step_placeholder": "Schritt {{n}}", "add_step": "Schritt hinzufügen",
+    "new_task": "Neue Aufgabe",
+    "name": "Name",
+    "name_placeholder": "z.B. Schlafzimmer saugen",
+    "room": "Raum",
+    "category": "Kategorie",
+    "category_cleaning": "Reinigung",
+    "category_maintenance": "Wartung",
+    "frequency": "Häufigkeit",
+    "every_x_hint": "Alle X ({{label}})",
+    "duration_min": "Dauer (Min.)",
+    "difficulty": "Schwierigkeit",
+    "difficulty_easy": "leicht",
+    "difficulty_medium": "mittel",
+    "difficulty_hard": "schwer",
+    "checklist": "Checkliste",
+    "checklist_steps": "Checklisten-Schritte",
+    "step_placeholder": "Schritt {{n}}",
+    "add_step": "Schritt hinzufügen",
     "complete_task": "Aufgabe abschließen",
-    "steps_left_one": "{{count}} Schritt übrig", "steps_left_other": "{{count}} Schritte übrig",
+    "steps_left_one": "{{count}} Schritt übrig",
+    "steps_left_other": "{{count}} Schritte übrig",
     "no_checklist": "Keine Checklisten-Punkte.",
-    "products": "Produkte", "tools": "Werkzeuge", "safety": "Sicherheit",
-    "notes": "Notizen", "notes_placeholder": "Notiz zu diesem Abschluss…",
-    "history": "Verlauf", "no_history": "Noch keine Abschlüsse.",
-    "delete_confirm_title": "Aufgabe löschen?", "delete_confirm_body": "Dies kann nicht rückgängig gemacht werden.",
+    "products": "Produkte",
+    "tools": "Werkzeuge",
+    "safety": "Sicherheit",
+    "notes": "Notizen",
+    "notes_placeholder": "Notiz zu diesem Abschluss…",
+    "history": "Verlauf",
+    "no_history": "Noch keine Abschlüsse.",
+    "delete_confirm_title": "Aufgabe löschen?",
+    "delete_confirm_body": "Dies kann nicht rückgängig gemacht werden.",
     "steps_progress": "{{done}}/{{total}} Schritte",
     "ai_assistant_title": "KI-Assistent",
     "ai_assistant_body": "Erhalte intelligente Tipps zu dieser Aufgabe, unterstützt von Claude.",
@@ -41,35 +98,75 @@
     "ai_budget_error": "Dein Emergent Universal Key ist aufgebraucht. Lade unter Profil → Universal Key auf, um KI-Tipps freizuschalten.",
     "ai_generic_error": "Tipps konnten nicht abgerufen werden. Bitte erneut versuchen.",
     "ai_key_error": "KI-Dienst nicht konfiguriert. Bitte kontaktiere den Support.",
-    "completion_photo": "Abschluss-Foto", "add_photo": "Foto hinzufügen",
-    "tip_label": "Tipp", "avoid_label": "Vermeiden", "detergent_label": "Reiniger", "equipment_label": "Ausrüstung", "time_label": "Zeit",
-    "freq": { "daily": "Täglich", "weekly": "Wöchentlich", "monthly": "Monatlich", "yearly": "Jährlich", "custom_days": "Alle X Tage", "every_n_days": "Alle {{n}} Tage", "every_n_weeks": "Alle {{n}} Wochen", "every_n_months": "Alle {{n}} Monate", "every_n_years": "Alle {{n}} Jahre" },
-    "relative": { "due_now": "Fällig jetzt", "just_now": "Gerade eben", "in_hours": "In {{n}}h", "hours_overdue": "{{n}}h überfällig", "today": "Heute", "tomorrow": "Morgen", "in_days": "In {{n}}T", "days_overdue_one": "1T überfällig", "days_overdue_other": "{{n}}T überfällig" }
+    "completion_photo": "Abschluss-Foto",
+    "add_photo": "Foto hinzufügen",
+    "tip_label": "Tipp",
+    "avoid_label": "Vermeiden",
+    "detergent_label": "Reiniger",
+    "equipment_label": "Ausrüstung",
+    "time_label": "Zeit",
+    "freq": {
+      "daily": "Täglich",
+      "weekly": "Wöchentlich",
+      "monthly": "Monatlich",
+      "yearly": "Jährlich",
+      "custom_days": "Alle X Tage",
+      "every_n_days": "Alle {{n}} Tage",
+      "every_n_weeks": "Alle {{n}} Wochen",
+      "every_n_months": "Alle {{n}} Monate",
+      "every_n_years": "Alle {{n}} Jahre"
+    },
+    "relative": {
+      "due_now": "Fällig jetzt",
+      "just_now": "Gerade eben",
+      "in_hours": "In {{n}}h",
+      "hours_overdue": "{{n}}h überfällig",
+      "today": "Heute",
+      "tomorrow": "Morgen",
+      "in_days": "In {{n}}T",
+      "days_overdue_one": "1T überfällig",
+      "days_overdue_other": "{{n}}T überfällig"
+    }
   },
   "my_home": {
-    "title": "Mein Zuhause", "subtitle": "Räume und Geräte verwalten",
-    "segment_rooms": "Räume", "segment_appliances": "Geräte",
-    "tasks_count_one": "1 Aufgabe", "tasks_count_other": "{{count}} Aufgaben",
+    "title": "Mein Zuhause",
+    "subtitle": "Räume und Geräte verwalten",
+    "segment_rooms": "Räume",
+    "segment_appliances": "Geräte",
+    "tasks_count_one": "1 Aufgabe",
+    "tasks_count_other": "{{count}} Aufgaben",
     "overdue_count": " · {{count}} überfällig",
     "no_tasks_room": "Für diesen Raum gibt es noch keine Aufgaben.",
     "health_label": "{{n}}% Gesundheit"
   },
   "insights": {
     "title": "Statistik",
-    "consistency": "Beständigkeit", "completed_30d": "Erledigt · 30T", "completed_7d": "Erledigt · 7T", "missed_7d": "Verpasst · 7T",
+    "consistency": "Beständigkeit",
+    "completed_30d": "Erledigt · 30T",
+    "completed_7d": "Erledigt · 7T",
+    "missed_7d": "Verpasst · 7T",
     "most_delayed": "Am stärksten überfällig",
-    "days_overdue_one": "1 Tag überfällig", "days_overdue_other": "{{n}} Tage überfällig",
-    "recent_history": "Neuer Verlauf", "nothing_completed": "Noch nichts abgeschlossen.",
-    "task_completed": "Aufgabe abgeschlossen", "minutes_short": "{{n}} Min.",
-    "health_sub": "Gewichteter Wert aus Reinigung, Wartung und Beständigkeit"
+    "days_overdue_one": "1 Tag überfällig",
+    "days_overdue_other": "{{n}} Tage überfällig",
+    "recent_history": "Neuer Verlauf",
+    "nothing_completed": "Noch nichts abgeschlossen.",
+    "task_completed": "Aufgabe abgeschlossen",
+    "minutes_short": "{{n}} Min.",
+    "health_sub": "Gewichteter Wert aus Reinigung, Wartung und Beständigkeit",
+    "new_user_title": "Deine Einblicke beginnen heute",
+    "new_user_body": "Erledige einige Aufgaben und dieser Tab füllt sich mit deinen Serien, deinem Fortschritt und deinen Top-Räumen."
   },
   "settings": {
-    "title": "Einstellungen", "appearance": "Darstellung",
-    "language": "Sprache", "theme": "Design", "data": "Daten",
+    "title": "Einstellungen",
+    "appearance": "Darstellung",
+    "language": "Sprache",
+    "theme": "Design",
+    "data": "Daten",
     "reset_demo": "Demo-Daten zurücksetzen",
     "reset_demo_body": "Alle Aufgaben, Räume und der Verlauf werden entfernt und die Beispiele neu erstellt.",
     "reset_success": "Demo-Daten zurückgesetzt.",
-    "about": "Über", "version": "Version",
+    "about": "Über",
+    "version": "Version",
     "notifications": "Benachrichtigungen",
     "notif_enable": "Aufgaben-Erinnerungen",
     "notif_active_hint": "Du wirst 3 Tage, 1 Tag und 3 Stunden vor jeder Fälligkeit erinnert.",
@@ -78,11 +175,16 @@
     "notif_denied_body": "Benachrichtigungen sind blockiert. Aktiviere sie in den Systemeinstellungen."
   },
   "health": {
-    "title": "Hausgesundheit", "score_label": "Hausgesundheits-Wert",
+    "title": "Hausgesundheit",
+    "score_label": "Hausgesundheits-Wert",
     "explanation_intro": "Dein Wert spiegelt den Gesamtzustand deines Zuhauses in drei Bereichen wider.",
-    "cleaning": "Reinigung", "maintenance": "Wartung", "consistency": "Beständigkeit",
+    "cleaning": "Reinigung",
+    "maintenance": "Wartung",
+    "consistency": "Beständigkeit",
     "weight": "{{n}}%",
-    "why_up": "Warum er steigt", "why_down": "Warum er sinkt", "how_to_improve": "Wie verbessern",
+    "why_up": "Warum er steigt",
+    "why_down": "Warum er sinkt",
+    "how_to_improve": "Wie verbessern",
     "reason": {
       "cleaning_good": "Alle Reinigungen im Plan",
       "cleaning_some_overdue": "{{n}} Reinigung(en) überfällig",
@@ -92,7 +194,8 @@
       "maintenance_none": "Noch keine Wartung definiert – füge Geräte hinzu",
       "consistency_good": "Du erledigst Aufgaben regelmäßig",
       "consistency_low": "Erledige mehr Aufgaben pro Woche",
-      "streak_days_one": "1-Tages-Serie", "streak_days_other": "{{n}}-Tage-Serie"
+      "streak_days_one": "1-Tages-Serie",
+      "streak_days_other": "{{n}}-Tage-Serie"
     },
     "tip": {
       "add_appliance": "Füge Geräte hinzu, um automatische Wartungen zu erhalten",
@@ -142,7 +245,19 @@
     "qr_body": "Drucke diesen Code und klebe ihn auf das Gerät, um die Details mit jedem QR-Reader zu öffnen.",
     "qr_none": "Noch kein QR-Code.",
     "qr_regenerate": "Code neu erstellen",
-    "categories": { "ac": "Klimaanlage", "washer": "Waschmaschine", "dryer": "Trockner", "fridge": "Kühlschrank", "oven": "Backofen", "dishwasher": "Geschirrspüler", "coffee": "Kaffeemaschine", "robot_vacuum": "Saugroboter", "tv": "Fernseher", "boiler": "Heizkessel", "other": "Sonstiges" }
+    "categories": {
+      "ac": "Klimaanlage",
+      "washer": "Waschmaschine",
+      "dryer": "Trockner",
+      "fridge": "Kühlschrank",
+      "oven": "Backofen",
+      "dishwasher": "Geschirrspüler",
+      "coffee": "Kaffeemaschine",
+      "robot_vacuum": "Saugroboter",
+      "tv": "Fernseher",
+      "boiler": "Heizkessel",
+      "other": "Sonstiges"
+    }
   },
   "timeline": {
     "title": "Zeitachse",
@@ -151,18 +266,95 @@
     "type_completion": "Abgeschlossen",
     "type_scheduled": "Geplant",
     "type_appliance_added": "Gerät hinzugefügt",
-    "today": "Heute", "yesterday": "Gestern", "tomorrow": "Morgen",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "tomorrow": "Morgen",
     "open": "Öffnen"
   },
   "presets": {
     "tasks": {
-      "vacuum_living_room": { "name": "Wohnzimmer saugen", "products": [], "tools": ["Staubsauger"], "safety_tips": ["Elektronik vor dem Saugen ausstecken"] },
-      "mop_floors": { "name": "Böden wischen", "products": ["Neutraler Bodenreiniger"], "tools": ["Eimer", "Mikrofaser-Mopp"], "safety_tips": ["Warnschild für nassen Boden aufstellen", "Mopp nach Gebrauch ausspülen"] },
-      "deep_clean_bathroom": { "name": "Bad gründlich reinigen", "products": ["Bad-Desinfektionsmittel", "Kalkentferner"], "tools": ["Gummihandschuhe", "Bürste", "Mikrofasertücher"], "safety_tips": ["Raum belüften", "Handschuhe tragen", "Nie Bleiche und Ammoniak mischen"] },
-      "change_bed_sheets": { "name": "Bettwäsche wechseln", "products": [], "tools": [], "safety_tips": [] },
-      "clean_windows": { "name": "Fenster putzen", "products": ["Glasreiniger"], "tools": ["Fensterabzieher", "Mikrofasertuch"], "safety_tips": ["Nicht aus dem Fenster lehnen"] },
-      "replace_hvac_filter": { "name": "HVAC-Filter wechseln", "products": ["Ersatzfilter"], "tools": ["Schraubendreher"], "safety_tips": ["HVAC vor dem Service ausschalten"] },
-      "wipe_kitchen_counters": { "name": "Küchentheken abwischen", "products": ["Küchenentfetter"], "tools": ["Mikrofasertuch"], "safety_tips": [] }
+      "vacuum_living_room": {
+        "name": "Wohnzimmer saugen",
+        "products": [],
+        "tools": [
+          "Staubsauger"
+        ],
+        "safety_tips": [
+          "Elektronik vor dem Saugen ausstecken"
+        ]
+      },
+      "mop_floors": {
+        "name": "Böden wischen",
+        "products": [
+          "Neutraler Bodenreiniger"
+        ],
+        "tools": [
+          "Eimer",
+          "Mikrofaser-Mopp"
+        ],
+        "safety_tips": [
+          "Warnschild für nassen Boden aufstellen",
+          "Mopp nach Gebrauch ausspülen"
+        ]
+      },
+      "deep_clean_bathroom": {
+        "name": "Bad gründlich reinigen",
+        "products": [
+          "Bad-Desinfektionsmittel",
+          "Kalkentferner"
+        ],
+        "tools": [
+          "Gummihandschuhe",
+          "Bürste",
+          "Mikrofasertücher"
+        ],
+        "safety_tips": [
+          "Raum belüften",
+          "Handschuhe tragen",
+          "Nie Bleiche und Ammoniak mischen"
+        ]
+      },
+      "change_bed_sheets": {
+        "name": "Bettwäsche wechseln",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "clean_windows": {
+        "name": "Fenster putzen",
+        "products": [
+          "Glasreiniger"
+        ],
+        "tools": [
+          "Fensterabzieher",
+          "Mikrofasertuch"
+        ],
+        "safety_tips": [
+          "Nicht aus dem Fenster lehnen"
+        ]
+      },
+      "replace_hvac_filter": {
+        "name": "HVAC-Filter wechseln",
+        "products": [
+          "Ersatzfilter"
+        ],
+        "tools": [
+          "Schraubendreher"
+        ],
+        "safety_tips": [
+          "HVAC vor dem Service ausschalten"
+        ]
+      },
+      "wipe_kitchen_counters": {
+        "name": "Küchentheken abwischen",
+        "products": [
+          "Küchenentfetter"
+        ],
+        "tools": [
+          "Mikrofasertuch"
+        ],
+        "safety_tips": []
+      }
     },
     "checklist": {
       "move_furniture": "Stühle und kleine Möbel wegschieben",
@@ -198,23 +390,136 @@
       "dry_cloth": "Mit sauberem Tuch trocknen"
     },
     "maintenance": {
-      "clean_ac_filters": { "name": "Klimaanlagen-Filter reinigen", "checklist": ["Gerät ausschalten", "Filter entnehmen", "Waschen und trocknen", "Wieder einsetzen"] },
-      "sanitize_ac": { "name": "AC-Kühlschlangen desinfizieren", "checklist": ["Sicherung aus", "Zugang zu den Schlangen", "Desinfektionsmittel auftragen", "Spülen und trocknen"] },
-      "wash_drum_clean": { "name": "Trommel-Selbstreinigung", "checklist": ["Trommel leeren", "Trommelreiniger hinzufügen", "Heißes Selbstreinigungsprogramm starten"] },
-      "clean_lint_filter": { "name": "Flusen-/Pumpenfilter reinigen", "checklist": ["Tuch darunter legen", "Filter abschrauben", "Spülen und wieder einsetzen"] },
-      "clean_lint_dryer": { "name": "Flusensieb reinigen", "checklist": ["Flusensieb entnehmen", "Flusen entfernen", "Wieder einsetzen"] },
-      "clean_fridge_coils": { "name": "Kondensator-Schlangen reinigen", "checklist": ["Kühlschrank ausstecken", "Schlangen absaugen", "Abwischen", "Wieder anschließen"] },
-      "clean_fridge_interior": { "name": "Innenraum gründlich reinigen", "checklist": ["Fächer leeren", "Mit milder Seife waschen", "Trocknen und einräumen"] },
-      "clean_oven": { "name": "Backofen innen reinigen", "checklist": ["Roste entfernen", "Backofenreiniger auftragen", "Innen abwischen", "Roste zurücksetzen"] },
-      "clean_dishwasher_filter": { "name": "Geschirrspüler-Filter reinigen", "checklist": ["Unteren Korb entfernen", "Filter abschrauben", "Spülen", "Wieder einsetzen"] },
-      "descale_coffee": { "name": "Kaffeemaschine entkalken", "checklist": ["Entkalker hinzufügen", "Entkalkungsprogramm starten", "Zweimal spülen"] },
-      "clean_robot_brushes": { "name": "Bürsten und Walzen reinigen", "checklist": ["Ausschalten", "Hauptbürste entfernen", "Haare entfernen", "Wieder einsetzen"] },
-      "replace_hepa": { "name": "HEPA-Filter wechseln", "checklist": ["Filterfach öffnen", "Filter tauschen", "Schließen"] },
-      "clean_tv_screen": { "name": "TV-Bildschirm reinigen", "checklist": ["TV ausschalten", "Mikrofasertuch verwenden", "Sanft abwischen"] },
-      "boiler_service": { "name": "Jährliche Kesselwartung", "checklist": ["Qualifizierten Techniker buchen", "Wartung durchführen lassen", "Zertifikat aufbewahren"] }
+      "clean_ac_filters": {
+        "name": "Klimaanlagen-Filter reinigen",
+        "checklist": [
+          "Gerät ausschalten",
+          "Filter entnehmen",
+          "Waschen und trocknen",
+          "Wieder einsetzen"
+        ]
+      },
+      "sanitize_ac": {
+        "name": "AC-Kühlschlangen desinfizieren",
+        "checklist": [
+          "Sicherung aus",
+          "Zugang zu den Schlangen",
+          "Desinfektionsmittel auftragen",
+          "Spülen und trocknen"
+        ]
+      },
+      "wash_drum_clean": {
+        "name": "Trommel-Selbstreinigung",
+        "checklist": [
+          "Trommel leeren",
+          "Trommelreiniger hinzufügen",
+          "Heißes Selbstreinigungsprogramm starten"
+        ]
+      },
+      "clean_lint_filter": {
+        "name": "Flusen-/Pumpenfilter reinigen",
+        "checklist": [
+          "Tuch darunter legen",
+          "Filter abschrauben",
+          "Spülen und wieder einsetzen"
+        ]
+      },
+      "clean_lint_dryer": {
+        "name": "Flusensieb reinigen",
+        "checklist": [
+          "Flusensieb entnehmen",
+          "Flusen entfernen",
+          "Wieder einsetzen"
+        ]
+      },
+      "clean_fridge_coils": {
+        "name": "Kondensator-Schlangen reinigen",
+        "checklist": [
+          "Kühlschrank ausstecken",
+          "Schlangen absaugen",
+          "Abwischen",
+          "Wieder anschließen"
+        ]
+      },
+      "clean_fridge_interior": {
+        "name": "Innenraum gründlich reinigen",
+        "checklist": [
+          "Fächer leeren",
+          "Mit milder Seife waschen",
+          "Trocknen und einräumen"
+        ]
+      },
+      "clean_oven": {
+        "name": "Backofen innen reinigen",
+        "checklist": [
+          "Roste entfernen",
+          "Backofenreiniger auftragen",
+          "Innen abwischen",
+          "Roste zurücksetzen"
+        ]
+      },
+      "clean_dishwasher_filter": {
+        "name": "Geschirrspüler-Filter reinigen",
+        "checklist": [
+          "Unteren Korb entfernen",
+          "Filter abschrauben",
+          "Spülen",
+          "Wieder einsetzen"
+        ]
+      },
+      "descale_coffee": {
+        "name": "Kaffeemaschine entkalken",
+        "checklist": [
+          "Entkalker hinzufügen",
+          "Entkalkungsprogramm starten",
+          "Zweimal spülen"
+        ]
+      },
+      "clean_robot_brushes": {
+        "name": "Bürsten und Walzen reinigen",
+        "checklist": [
+          "Ausschalten",
+          "Hauptbürste entfernen",
+          "Haare entfernen",
+          "Wieder einsetzen"
+        ]
+      },
+      "replace_hepa": {
+        "name": "HEPA-Filter wechseln",
+        "checklist": [
+          "Filterfach öffnen",
+          "Filter tauschen",
+          "Schließen"
+        ]
+      },
+      "clean_tv_screen": {
+        "name": "TV-Bildschirm reinigen",
+        "checklist": [
+          "TV ausschalten",
+          "Mikrofasertuch verwenden",
+          "Sanft abwischen"
+        ]
+      },
+      "boiler_service": {
+        "name": "Jährliche Kesselwartung",
+        "checklist": [
+          "Qualifizierten Techniker buchen",
+          "Wartung durchführen lassen",
+          "Zertifikat aufbewahren"
+        ]
+      }
     }
   },
-  "rooms": { "kitchen": "Küche", "bathroom": "Badezimmer", "bedroom": "Schlafzimmer", "living_room": "Wohnzimmer", "laundry": "Waschraum", "garage": "Garage", "garden": "Garten", "balcony": "Balkon" },
+  "rooms": {
+    "kitchen": "Küche",
+    "bathroom": "Badezimmer",
+    "bedroom": "Schlafzimmer",
+    "living_room": "Wohnzimmer",
+    "laundry": "Waschraum",
+    "garage": "Garage",
+    "garden": "Garten",
+    "balcony": "Balkon"
+  },
   "photo": {
     "pick_title": "Foto hinzufügen",
     "pick_body": "Zeig deine Arbeit — hänge ein Foto an.",
@@ -231,5 +536,30 @@
     "title_hours_ahead": "In {{n}} Stunden fällig",
     "title_due": "Zeit, dich um dein Zuhause zu kümmern",
     "body": "{{task}}"
+  },
+  "onboarding": {
+    "chapter": {
+      "begin": "Dein Anfang",
+      "who": "Wer hier lebt",
+      "space": "Deine Räume",
+      "things": "Deine Dinge",
+      "helpers": "Deine Helfer",
+      "style": "Dein Stil",
+      "rhythm": "Dein Rhythmus",
+      "place": "Wo du bist",
+      "ready": "Fast fertig"
+    },
+    "welcome": {
+      "chip_1": "Wir starten mit deinen Räumen",
+      "chip_2": "Wir lernen dein Leben kennen",
+      "chip_3": "Wir erstellen deinen Pflegeplan"
+    },
+    "rooms": {
+      "total": "{{count}} Räume insgesamt"
+    }
+  },
+  "plan": {
+    "finale_title": "Dein digitales Zuhause ist bereit",
+    "finale_subtitle": "HomeTPM kümmert sich um den Rest."
   }
 }

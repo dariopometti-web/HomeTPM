@@ -34,14 +34,20 @@ const STEPS: { icon: keyof typeof Ionicons.glyphMap; key: string; delay: number 
   { icon: 'sparkles',                key: 'plan.step_ready',      delay: 4000 },
 ];
 
+// Duration of the closing "your home is ready" scenographic moment.
+const FINALE_MS = 900;
+
 export default function PlanGenerationOverlay({ visible, onDone, apiFinished }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const [phase, setPhase] = useState(0);
+  const [finale, setFinale] = useState(false);
   const contentFade = useRef(new Animated.Value(0)).current;
   const iconPulse = useRef(new Animated.Value(1)).current;
   const iconRotate = useRef(new Animated.Value(0)).current;
   const ringDash = useRef(new Animated.Value(0)).current;
+  const finaleScale = useRef(new Animated.Value(0.6)).current;
+  const finaleOpacity = useRef(new Animated.Value(0)).current;
   const doneRef = useRef(false);
 
   // Subtle floating dots — pre-computed so their positions don't jitter.
@@ -62,8 +68,11 @@ export default function PlanGenerationOverlay({ visible, onDone, apiFinished }: 
   useEffect(() => {
     if (!visible) {
       setPhase(0);
+      setFinale(false);
       contentFade.setValue(0);
       ringDash.setValue(0);
+      finaleScale.setValue(0.6);
+      finaleOpacity.setValue(0);
       doneRef.current = false;
       return;
     }
@@ -109,11 +118,25 @@ export default function PlanGenerationOverlay({ visible, onDone, apiFinished }: 
     if (phase >= STEPS.length && apiFinished) {
       doneRef.current = true;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Animated.timing(contentFade, {
-        toValue: 0, duration: 320, useNativeDriver: true,
-      }).start(() => onDone());
+      // 1) Scenographic finale — checklist fades out, big check + copy zoom in.
+      setFinale(true);
+      Animated.parallel([
+        Animated.timing(finaleOpacity, {
+          toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+        }),
+        Animated.spring(finaleScale, {
+          toValue: 1, useNativeDriver: true, friction: 6, tension: 60,
+        }),
+      ]).start();
+      // 2) After a short moment, fade whole overlay out and call onDone.
+      setTimeout(() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        Animated.timing(contentFade, {
+          toValue: 0, duration: 380, useNativeDriver: true,
+        }).start(() => onDone());
+      }, FINALE_MS);
     }
-  }, [phase, apiFinished, visible, contentFade, onDone]);
+  }, [phase, apiFinished, visible, contentFade, finaleOpacity, finaleScale, onDone]);
 
   if (!visible) return null;
 
@@ -169,6 +192,53 @@ export default function PlanGenerationOverlay({ visible, onDone, apiFinished }: 
           ))}
         </View>
       </Animated.View>
+
+      {/* Scenographic finale — takes over the whole overlay with a big
+          check burst, "your home is ready" title, and warm brand glow. */}
+      {finale && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFillObject,
+            {
+              backgroundColor: colors.surface,
+              opacity: finaleOpacity,
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: spacing.xl,
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={[colors.brandPrimary + '2E', colors.surface, colors.surface]}
+            locations={[0, 0.55, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <Animated.View style={[
+            styles.finaleBadge,
+            { backgroundColor: colors.brandPrimary, transform: [{ scale: finaleScale }] },
+          ]}>
+            <Ionicons name="checkmark" size={64} color={colors.onBrandPrimary} />
+          </Animated.View>
+          <Animated.Text style={[
+            styles.title,
+            {
+              color: colors.onSurface,
+              opacity: finaleOpacity,
+              transform: [{ scale: finaleScale }],
+              marginTop: spacing.xl,
+            },
+          ]}>
+            {t('plan.finale_title', { defaultValue: 'Your home is ready' })}
+          </Animated.Text>
+          <Animated.Text style={[
+            styles.subtitle,
+            { color: colors.onSurfaceSecondary, opacity: finaleOpacity },
+          ]}>
+            {t('plan.finale_subtitle', { defaultValue: 'HomeTPM will take care of the rest.' })}
+          </Animated.Text>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -259,4 +329,9 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 15, marginTop: 8, textAlign: 'center', paddingHorizontal: spacing.md, lineHeight: 22 },
   stepList: { marginTop: spacing.xl * 1.5, gap: 14, minWidth: 280, width: '100%', maxWidth: 340 },
   stepIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  finaleBadge: {
+    width: 128, height: 128, borderRadius: 64,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#14281A', shadowOpacity: 0.18, shadowRadius: 40, shadowOffset: { width: 0, height: 16 }, elevation: 12,
+  },
 });

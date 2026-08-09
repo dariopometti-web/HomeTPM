@@ -39,14 +39,27 @@
     "low_banner": "{{count}} articoli sotto la soglia — ricomprali!",
     "next_due": "Prossima {{d}}",
     "category": {
-      "filter": "Filtro", "detergent": "Detersivo", "battery": "Batteria",
-      "cartridge": "Cartuccia", "bag": "Sacchetto", "bulb": "Lampadina",
-      "cleaner": "Detergente", "descaler": "Anticalcare", "cloth": "Panno",
-      "sponge": "Spugna", "other": "Altro"
+      "filter": "Filtro",
+      "detergent": "Detersivo",
+      "battery": "Batteria",
+      "cartridge": "Cartuccia",
+      "bag": "Sacchetto",
+      "bulb": "Lampadina",
+      "cleaner": "Detergente",
+      "descaler": "Anticalcare",
+      "cloth": "Panno",
+      "sponge": "Spugna",
+      "other": "Altro"
     },
     "unit": {
-      "piece": "pz", "pack": "pack", "bottle": "flac.", "roll": "rotolo",
-      "kg": "kg", "g": "g", "l": "L", "ml": "ml"
+      "piece": "pz",
+      "pack": "pack",
+      "bottle": "flac.",
+      "roll": "rotolo",
+      "kg": "kg",
+      "g": "g",
+      "l": "L",
+      "ml": "ml"
     }
   },
   "plan": {
@@ -57,7 +70,9 @@
     "step_appliances": "Aggiungo gli elettrodomestici",
     "step_cadences": "Calcolo le frequenze ottimali",
     "step_ready": "Tutto pronto!",
-    "finalising": "Finalizzo…"
+    "finalising": "Finalizzo…",
+    "finale_title": "La tua casa digitale è pronta",
+    "finale_subtitle": "HomeTPM si prenderà cura del resto."
   },
   "scan": {
     "mode_photo": "Foto",
@@ -90,22 +105,45 @@
     "pt": "Portoghese",
     "system": "Sistema"
   },
-  "theme": { "system": "Sistema", "light": "Chiaro", "dark": "Scuro" },
-  "common": {
-    "cancel": "Annulla", "save": "Salva", "delete": "Elimina", "confirm": "Conferma",
-    "retry": "Riprova", "back": "Indietro", "close": "Chiudi", "ok": "OK",
-    "loading": "Caricamento…", "none": "Nessuna", "all": "Tutte", "optional": "opzionale",
-    "yes": "Sì", "no": "No"
+  "theme": {
+    "system": "Sistema",
+    "light": "Chiaro",
+    "dark": "Scuro"
   },
-  "tabs": { "home": "Home", "tasks": "Attività", "my_home": "La mia casa", "insights": "Statistiche", "assistant": "Assistente" },
+  "common": {
+    "cancel": "Annulla",
+    "save": "Salva",
+    "delete": "Elimina",
+    "confirm": "Conferma",
+    "retry": "Riprova",
+    "back": "Indietro",
+    "close": "Chiudi",
+    "ok": "OK",
+    "loading": "Caricamento…",
+    "none": "Nessuna",
+    "all": "Tutte",
+    "optional": "opzionale",
+    "yes": "Sì",
+    "no": "No"
+  },
+  "tabs": {
+    "home": "Home",
+    "tasks": "Attività",
+    "my_home": "La mia casa",
+    "insights": "Statistiche",
+    "assistant": "Assistente"
+  },
   "weather": {
     "feels_like": "Percepiti {{n}}°",
     "humidity": "Umidità {{n}}%",
     "set_location_title": "Imposta la tua città",
     "set_location_sub": "Ci serve per meteo e consigli AI personalizzati.",
     "error": "Meteo non disponibile in questo momento.",
-    "aqi_excellent": "Ottima", "aqi_good": "Buona", "aqi_moderate": "Discreta",
-    "aqi_poor": "Scarsa", "aqi_bad": "Cattiva"
+    "aqi_excellent": "Ottima",
+    "aqi_good": "Buona",
+    "aqi_moderate": "Discreta",
+    "aqi_poor": "Scarsa",
+    "aqi_bad": "Cattiva"
   },
   "advice": {
     "title": "Consigli di oggi",
@@ -158,8 +196,10 @@
   },
   "premium": {
     "section_title": "HomeTPM Premium",
-    "manage": "Gestisci abbonamento", "manage_sub": "Il tuo Premium è attivo",
-    "upgrade_cta": "Passa a Premium", "upgrade_sub": "Sblocca l'AI Assistant e i consigli intelligenti",
+    "manage": "Gestisci abbonamento",
+    "manage_sub": "Il tuo Premium è attivo",
+    "upgrade_cta": "Passa a Premium",
+    "upgrade_sub": "Sblocca l'AI Assistant e i consigli intelligenti",
     "hero_title": "HomeTPM Premium",
     "hero_sub": "Il tuo consulente domestico intelligente, sempre al tuo fianco.",
     "active_badge": "Premium attivo",
@@ -185,9 +225,12 @@
     "compare_ai_chat": "AI Assistant Chat",
     "compare_ai_advice": "Consigli AI giornalieri",
     "pick_plan": "Scegli il tuo piano",
-    "plan_monthly": "Mensile", "plan_monthly_sub": "Fatturato ogni mese",
-    "plan_yearly": "Annuale", "plan_yearly_sub": "Fatturato una volta l'anno",
-    "per_month": "al mese", "per_year": "all'anno",
+    "plan_monthly": "Mensile",
+    "plan_monthly_sub": "Fatturato ogni mese",
+    "plan_yearly": "Annuale",
+    "plan_yearly_sub": "Fatturato una volta l'anno",
+    "per_month": "al mese",
+    "per_year": "all'anno",
     "plan_save_badge": "-{{pct}}%",
     "subscribe_cta": "Inizia con Premium",
     "trial_badge": "7 giorni gratis",
@@ -212,7 +255,10 @@
   "home": {
     "greeting": "Buona giornata",
     "tagline": "La tua casa,\nche si prende cura di sé.",
-    "today": "Oggi", "overdue": "In ritardo", "done_7d": "Fatte · 7g", "rooms": "Stanze",
+    "today": "Oggi",
+    "overdue": "In ritardo",
+    "done_7d": "Fatte · 7g",
+    "rooms": "Stanze",
     "upcoming_week": "Prossime della settimana",
     "empty_today": "Niente in programma oggi. Goditi la calma.",
     "empty_upcoming": "Nessuna attività in arrivo.",
@@ -222,28 +268,48 @@
     "msg_great": "Ottimo ritmo — la tua casa sta fiorendo.",
     "msg_good": "Stai andando bene. Solo qualche piccolezza da sistemare.",
     "msg_catch_up": "Alcune attività ti stanno aspettando. Una alla volta.",
-    "msg_keep_going": "Ogni piccolo gesto fa progredire la tua casa."
+    "msg_keep_going": "Ogni piccolo gesto fa progredire la tua casa.",
+    "new_home_title": "Benvenuto",
+    "new_home_body": "La tua storia inizia oggi. Completa la prima attività per vedere statistiche e streak crescere qui.",
+    "empty_today_title": "Nessuna attività per oggi",
+    "empty_today_body": "Goditi la giornata — la tua casa è in ordine.",
+    "empty_upcoming_title": "La settimana è tranquilla",
+    "empty_upcoming_body": "Nessuna attività programmata nei prossimi 7 giorni."
   },
   "tasks": {
     "title": "Attività",
-    "segment_scheduler": "Pianificazione", "segment_library": "Libreria",
+    "segment_scheduler": "Pianificazione",
+    "segment_library": "Libreria",
     "empty": "Nessuna attività. Tocca + per aggiungerne una.",
     "new_task": "Nuova attività",
-    "name": "Nome", "name_placeholder": "Es. Aspirare la camera",
-    "room": "Stanza", "category": "Categoria",
-    "category_cleaning": "Pulizia", "category_maintenance": "Manutenzione",
-    "frequency": "Frequenza", "every_x_hint": "Ogni X ({{label}})",
-    "duration_min": "Durata (min)", "difficulty": "Difficoltà",
-    "difficulty_easy": "facile", "difficulty_medium": "media", "difficulty_hard": "difficile",
-    "checklist": "Checklist", "checklist_steps": "Passaggi checklist",
-    "step_placeholder": "Passaggio {{n}}", "add_step": "Aggiungi passaggio",
+    "name": "Nome",
+    "name_placeholder": "Es. Aspirare la camera",
+    "room": "Stanza",
+    "category": "Categoria",
+    "category_cleaning": "Pulizia",
+    "category_maintenance": "Manutenzione",
+    "frequency": "Frequenza",
+    "every_x_hint": "Ogni X ({{label}})",
+    "duration_min": "Durata (min)",
+    "difficulty": "Difficoltà",
+    "difficulty_easy": "facile",
+    "difficulty_medium": "media",
+    "difficulty_hard": "difficile",
+    "checklist": "Checklist",
+    "checklist_steps": "Passaggi checklist",
+    "step_placeholder": "Passaggio {{n}}",
+    "add_step": "Aggiungi passaggio",
     "complete_task": "Completa attività",
     "steps_left_one": "{{count}} passaggio rimasto",
     "steps_left_other": "{{count}} passaggi rimasti",
     "no_checklist": "Nessun passaggio.",
-    "products": "Prodotti", "tools": "Attrezzi", "safety": "Sicurezza",
-    "notes": "Note", "notes_placeholder": "Aggiungi una nota su questo completamento…",
-    "history": "Storico", "no_history": "Nessun completamento ancora.",
+    "products": "Prodotti",
+    "tools": "Attrezzi",
+    "safety": "Sicurezza",
+    "notes": "Note",
+    "notes_placeholder": "Aggiungi una nota su questo completamento…",
+    "history": "Storico",
+    "no_history": "Nessun completamento ancora.",
     "delete_confirm_title": "Eliminare l'attività?",
     "delete_confirm_body": "Non potrà essere annullato.",
     "steps_progress": "{{done}}/{{total}} passaggi",
@@ -276,23 +342,35 @@
     "equipment_label": "Attrezzatura",
     "time_label": "Tempo",
     "freq": {
-      "daily": "Giornaliera", "weekly": "Settimanale", "monthly": "Mensile", "yearly": "Annuale",
+      "daily": "Giornaliera",
+      "weekly": "Settimanale",
+      "monthly": "Mensile",
+      "yearly": "Annuale",
       "custom_days": "Ogni X giorni",
-      "every_n_days": "Ogni {{n}} giorni", "every_n_weeks": "Ogni {{n}} settimane",
-      "every_n_months": "Ogni {{n}} mesi", "every_n_years": "Ogni {{n}} anni"
+      "every_n_days": "Ogni {{n}} giorni",
+      "every_n_weeks": "Ogni {{n}} settimane",
+      "every_n_months": "Ogni {{n}} mesi",
+      "every_n_years": "Ogni {{n}} anni"
     },
     "relative": {
-      "due_now": "In scadenza ora", "just_now": "Adesso",
-      "in_hours": "Tra {{n}}h", "hours_overdue": "{{n}}h in ritardo",
-      "today": "Oggi", "tomorrow": "Domani",
+      "due_now": "In scadenza ora",
+      "just_now": "Adesso",
+      "in_hours": "Tra {{n}}h",
+      "hours_overdue": "{{n}}h in ritardo",
+      "today": "Oggi",
+      "tomorrow": "Domani",
       "in_days": "Tra {{n}}g",
-      "days_overdue_one": "1g in ritardo", "days_overdue_other": "{{n}}g in ritardo"
+      "days_overdue_one": "1g in ritardo",
+      "days_overdue_other": "{{n}}g in ritardo"
     }
   },
   "my_home": {
-    "title": "La mia casa", "subtitle": "Gestisci stanze ed elettrodomestici",
-    "segment_rooms": "Stanze", "segment_appliances": "Elettrodomestici",
-    "tasks_count_one": "1 attività", "tasks_count_other": "{{count}} attività",
+    "title": "La mia casa",
+    "subtitle": "Gestisci stanze ed elettrodomestici",
+    "segment_rooms": "Stanze",
+    "segment_appliances": "Elettrodomestici",
+    "tasks_count_one": "1 attività",
+    "tasks_count_other": "{{count}} attività",
     "overdue_count": " · {{count}} in ritardo",
     "no_tasks_room": "Nessuna attività per questa stanza.",
     "health_label": "{{n}}% di salute",
@@ -302,20 +380,27 @@
     "pick_room_type": "Che tipo di stanza è?",
     "type_custom": "Personalizzata",
     "autogen_hint": "Genereremo alcune attività iniziali per questa stanza.",
-    "rename_room": "Rinomina stanza",    "delete_room_title": "Eliminare la stanza?",
+    "rename_room": "Rinomina stanza",
+    "delete_room_title": "Eliminare la stanza?",
     "delete_room_body": "La stanza verrà rimossa. Le attività e gli elettrodomestici collegati resteranno ma senza stanza assegnata.",
     "rename": "Rinomina"
   },
   "insights": {
     "title": "Statistiche",
-    "period_7d": "Settimana", "period_30d": "Mese", "period_1y": "Anno",
-    "consistency": "Costanza", "completed_30d": "Completate · 30g",
-    "completed_7d": "Completate · 7g", "missed_7d": "Saltate · 7g",
+    "period_7d": "Settimana",
+    "period_30d": "Mese",
+    "period_1y": "Anno",
+    "consistency": "Costanza",
+    "completed_30d": "Completate · 30g",
+    "completed_7d": "Completate · 7g",
+    "missed_7d": "Saltate · 7g",
     "most_delayed": "Più in ritardo",
     "days_overdue_one": "1 giorno in ritardo",
     "days_overdue_other": "{{n}} giorni in ritardo",
-    "recent_history": "Storico recente", "nothing_completed": "Nulla completato ancora.",
-    "task_completed": "Attività completata", "minutes_short": "{{n}} min",
+    "recent_history": "Storico recente",
+    "nothing_completed": "Nulla completato ancora.",
+    "task_completed": "Attività completata",
+    "minutes_short": "{{n}} min",
     "health_sub": "Punteggio ponderato tra pulizie, manutenzioni e costanza",
     "streak_current": "Giorni consecutivi",
     "streak_best": "Miglior striscia",
@@ -331,7 +416,9 @@
     "top_rooms_empty": "Ancora nessuna attività registrata nelle stanze.",
     "attention_rooms": "Stanze da rimettere in pari",
     "n_completions": "{{n}} attività",
-    "n_overdue": "{{n}} in ritardo"
+    "n_overdue": "{{n}} in ritardo",
+    "new_user_title": "I tuoi insight iniziano oggi",
+    "new_user_body": "Completa qualche attività e questa scheda si riempirà con le tue streak, il tuo momentum e le stanze più curate."
   },
   "settings": {
     "privacy_section": "Privacy e dati",
@@ -347,12 +434,16 @@
     "delete_account_confirm": "Vuoi davvero cancellare TUTTI i tuoi dati?\n\nQuesta azione è irreversibile: stanze, elettrodomestici, task, storico e preferenze verranno rimossi. L'abbonamento Premium eventuale non viene cancellato (gestiscilo dall'App Store / Play Store).",
     "delete_account_cta": "Elimina tutto",
     "delete_account_done": "I tuoi dati sono stati cancellati. Verrai riportato all'onboarding.",
-    "title": "Impostazioni", "appearance": "Aspetto",
-    "language": "Lingua", "theme": "Tema", "data": "Dati",
+    "title": "Impostazioni",
+    "appearance": "Aspetto",
+    "language": "Lingua",
+    "theme": "Tema",
+    "data": "Dati",
     "reset_demo": "Ripristina dati demo",
     "reset_demo_body": "Verranno rimosse tutte le attività, stanze e lo storico, e reinseriti gli esempi iniziali.",
     "reset_success": "Dati demo ripristinati.",
-    "about": "Informazioni", "version": "Versione",
+    "about": "Informazioni",
+    "version": "Versione",
     "notifications": "Notifiche",
     "notif_enable": "Promemoria attività",
     "notif_active_hint": "Ti ricorderemo 3 giorni, 1 giorno e 3 ore prima della scadenza di ogni attività.",
@@ -375,11 +466,15 @@
     "restart_onboarding_body": "Riavvia la procedura guidata. Lo storico viene mantenuto ma stanze, elettrodomestici e attività verranno sostituiti."
   },
   "health": {
-    "title": "Salute della casa", "score_label": "Punteggio Salute Casa",
+    "title": "Salute della casa",
+    "score_label": "Punteggio Salute Casa",
     "explanation_intro": "Il tuo punteggio riflette lo stato generale della casa in tre aree.",
-    "cleaning": "Pulizie", "maintenance": "Manutenzioni", "consistency": "Costanza",
+    "cleaning": "Pulizie",
+    "maintenance": "Manutenzioni",
+    "consistency": "Costanza",
     "weight": "{{n}}%",
-    "why_up": "Perché sta salendo", "why_down": "Perché sta scendendo",
+    "why_up": "Perché sta salendo",
+    "why_down": "Perché sta scendendo",
     "how_to_improve": "Come migliorare",
     "reason": {
       "cleaning_good": "Tutte le pulizie sono in linea",
@@ -457,10 +552,17 @@
     "notes_placeholder": "Note personali su questo elettrodomestico…",
     "no_room": "Nessuna stanza",
     "categories": {
-      "ac": "Climatizzatore", "washer": "Lavatrice", "dryer": "Asciugatrice",
-      "fridge": "Frigorifero", "oven": "Forno", "dishwasher": "Lavastoviglie",
-      "coffee": "Macchina del caffè", "robot_vacuum": "Robot aspirapolvere",
-      "tv": "Televisore", "boiler": "Caldaia", "other": "Altro"
+      "ac": "Climatizzatore",
+      "washer": "Lavatrice",
+      "dryer": "Asciugatrice",
+      "fridge": "Frigorifero",
+      "oven": "Forno",
+      "dishwasher": "Lavastoviglie",
+      "coffee": "Macchina del caffè",
+      "robot_vacuum": "Robot aspirapolvere",
+      "tv": "Televisore",
+      "boiler": "Caldaia",
+      "other": "Altro"
     }
   },
   "timeline": {
@@ -480,74 +582,319 @@
       "vacuum_living_room": {
         "name": "Aspirare il soggiorno",
         "products": [],
-        "tools": ["Aspirapolvere"],
-        "safety_tips": ["Scollega gli elettronici prima di aspirare vicino a essi"]
+        "tools": [
+          "Aspirapolvere"
+        ],
+        "safety_tips": [
+          "Scollega gli elettronici prima di aspirare vicino a essi"
+        ]
       },
       "vacuum_bedroom": {
         "name": "Aspirare la camera",
         "products": [],
-        "tools": ["Aspirapolvere"],
+        "tools": [
+          "Aspirapolvere"
+        ],
         "safety_tips": []
       },
       "mop_floors": {
         "name": "Lavare i pavimenti",
-        "products": ["Detergente neutro per pavimenti"],
-        "tools": ["Secchio", "Mop in microfibra"],
-        "safety_tips": ["Metti il cartello di pavimento bagnato", "Sciacqua il mop dopo l'uso"]
+        "products": [
+          "Detergente neutro per pavimenti"
+        ],
+        "tools": [
+          "Secchio",
+          "Mop in microfibra"
+        ],
+        "safety_tips": [
+          "Metti il cartello di pavimento bagnato",
+          "Sciacqua il mop dopo l'uso"
+        ]
       },
       "deep_clean_bathroom": {
         "name": "Pulizia profonda del bagno",
-        "products": ["Disinfettante per bagno", "Anticalcare"],
-        "tools": ["Guanti in gomma", "Spazzola", "Panni in microfibra"],
-        "safety_tips": ["Areare la stanza", "Indossa i guanti", "Non mescolare mai candeggina e ammoniaca"]
+        "products": [
+          "Disinfettante per bagno",
+          "Anticalcare"
+        ],
+        "tools": [
+          "Guanti in gomma",
+          "Spazzola",
+          "Panni in microfibra"
+        ],
+        "safety_tips": [
+          "Areare la stanza",
+          "Indossa i guanti",
+          "Non mescolare mai candeggina e ammoniaca"
+        ]
       },
       "change_bed_sheets": {
         "name": "Cambiare le lenzuola",
-        "products": [], "tools": [], "safety_tips": []
+        "products": [],
+        "tools": [],
+        "safety_tips": []
       },
       "clean_windows": {
         "name": "Pulire le finestre",
-        "products": ["Detergente per vetri"],
-        "tools": ["Tergivetro", "Panno in microfibra"],
-        "safety_tips": ["Non sporgerti dalle finestre"]
+        "products": [
+          "Detergente per vetri"
+        ],
+        "tools": [
+          "Tergivetro",
+          "Panno in microfibra"
+        ],
+        "safety_tips": [
+          "Non sporgerti dalle finestre"
+        ]
       },
       "replace_hvac_filter": {
         "name": "Sostituire il filtro HVAC",
-        "products": ["Filtro di ricambio"], "tools": ["Cacciavite"],
-        "safety_tips": ["Spegni l'HVAC prima dell'intervento"]
+        "products": [
+          "Filtro di ricambio"
+        ],
+        "tools": [
+          "Cacciavite"
+        ],
+        "safety_tips": [
+          "Spegni l'HVAC prima dell'intervento"
+        ]
       },
       "wipe_kitchen_counters": {
         "name": "Pulire i piani della cucina",
-        "products": ["Sgrassatore per cucina"], "tools": ["Panno in microfibra"], "safety_tips": []
+        "products": [
+          "Sgrassatore per cucina"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
       },
-      "dust_studio_desk": { "name": "Spolverare scrivania e mensole", "products": [], "tools": ["Panno in microfibra"], "safety_tips": [] },
-      "vacuum_studio": { "name": "Aspirare lo studio", "products": [], "tools": ["Aspirapolvere"], "safety_tips": [] },
-      "organize_papers": { "name": "Organizzare i documenti", "products": [], "tools": [], "safety_tips": [] },
-      "check_cellar_humidity": { "name": "Controllare l'umidità della cantina", "products": [], "tools": ["Igrometro"], "safety_tips": [] },
-      "sweep_cellar": { "name": "Spazzare la cantina", "products": [], "tools": ["Scopa"], "safety_tips": [] },
-      "check_stored_items": { "name": "Controllare gli oggetti riposti", "products": [], "tools": [], "safety_tips": [] },
-      "check_attic_ventilation": { "name": "Controllare la ventilazione del solaio", "products": [], "tools": [], "safety_tips": ["Attenzione ai gradini"] },
-      "dust_attic": { "name": "Spolverare il solaio", "products": [], "tools": ["Piumino"], "safety_tips": [] },
-      "sweep_terrace": { "name": "Spazzare la terrazza", "products": [], "tools": ["Scopa"], "safety_tips": [] },
-      "clean_terrace_furniture": { "name": "Pulire l'arredo da esterno", "products": ["Detergente multiuso"], "tools": ["Panno"], "safety_tips": [] },
-      "water_plants_terrace": { "name": "Innaffiare le piante della terrazza", "products": [], "tools": ["Annaffiatoio"], "safety_tips": [] },
-      "clean_washer_gasket": { "name": "Pulire la guarnizione della lavatrice", "products": ["Detergente anticalcare"], "tools": ["Panno"], "safety_tips": [] },
-      "sweep_laundry": { "name": "Spazzare la lavanderia", "products": [], "tools": ["Scopa"], "safety_tips": [] },
-      "organize_storage": { "name": "Riordinare il ripostiglio", "products": [], "tools": [], "safety_tips": [] },
-      "dust_storage_shelves": { "name": "Spolverare le mensole", "products": [], "tools": ["Panno"], "safety_tips": [] },
-      "sweep_entryway": { "name": "Spazzare l'ingresso", "products": [], "tools": ["Scopa"], "safety_tips": [] },
-      "clean_shoe_rack": { "name": "Pulire la scarpiera", "products": [], "tools": ["Panno"], "safety_tips": [] },
-      "polish_dining_table": { "name": "Lucidare il tavolo da pranzo", "products": ["Cera per legno"], "tools": ["Panno morbido"], "safety_tips": [] },
-      "vacuum_dining": { "name": "Aspirare la zona pranzo", "products": [], "tools": ["Aspirapolvere"], "safety_tips": [] },
-      "sweep_garage": { "name": "Spazzare il garage", "products": [], "tools": ["Scopa"], "safety_tips": [] },
-      "check_car_tools": { "name": "Verificare gli attrezzi auto", "products": [], "tools": [], "safety_tips": [] },
-      "water_garden": { "name": "Innaffiare il giardino", "products": [], "tools": ["Annaffiatoio o tubo"], "safety_tips": [] },
-      "trim_hedges": { "name": "Potare le siepi", "products": [], "tools": ["Forbici da giardino"], "safety_tips": ["Indossa guanti spessi"] },
-      "sweep_balcony": { "name": "Spazzare il balcone", "products": [], "tools": ["Scopa"], "safety_tips": [] },
-      "water_plants_balcony": { "name": "Innaffiare le piante del balcone", "products": [], "tools": ["Annaffiatoio"], "safety_tips": [] },
-      "pet_clean_litter_box": { "name": "Pulire la lettiera", "products": [], "tools": ["Paletta"], "safety_tips": ["Lava le mani dopo l'uso"] },
-      "pet_clean_dog_bed": { "name": "Pulire la cuccia", "products": ["Detergente pet-safe"], "tools": [], "safety_tips": [] },
-      "pet_wash_pet_bowls": { "name": "Lavare le ciotole degli animali", "products": ["Sapone neutro"], "tools": [], "safety_tips": [] }
+      "dust_studio_desk": {
+        "name": "Spolverare scrivania e mensole",
+        "products": [],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_studio": {
+        "name": "Aspirare lo studio",
+        "products": [],
+        "tools": [
+          "Aspirapolvere"
+        ],
+        "safety_tips": []
+      },
+      "organize_papers": {
+        "name": "Organizzare i documenti",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "check_cellar_humidity": {
+        "name": "Controllare l'umidità della cantina",
+        "products": [],
+        "tools": [
+          "Igrometro"
+        ],
+        "safety_tips": []
+      },
+      "sweep_cellar": {
+        "name": "Spazzare la cantina",
+        "products": [],
+        "tools": [
+          "Scopa"
+        ],
+        "safety_tips": []
+      },
+      "check_stored_items": {
+        "name": "Controllare gli oggetti riposti",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "check_attic_ventilation": {
+        "name": "Controllare la ventilazione del solaio",
+        "products": [],
+        "tools": [],
+        "safety_tips": [
+          "Attenzione ai gradini"
+        ]
+      },
+      "dust_attic": {
+        "name": "Spolverare il solaio",
+        "products": [],
+        "tools": [
+          "Piumino"
+        ],
+        "safety_tips": []
+      },
+      "sweep_terrace": {
+        "name": "Spazzare la terrazza",
+        "products": [],
+        "tools": [
+          "Scopa"
+        ],
+        "safety_tips": []
+      },
+      "clean_terrace_furniture": {
+        "name": "Pulire l'arredo da esterno",
+        "products": [
+          "Detergente multiuso"
+        ],
+        "tools": [
+          "Panno"
+        ],
+        "safety_tips": []
+      },
+      "water_plants_terrace": {
+        "name": "Innaffiare le piante della terrazza",
+        "products": [],
+        "tools": [
+          "Annaffiatoio"
+        ],
+        "safety_tips": []
+      },
+      "clean_washer_gasket": {
+        "name": "Pulire la guarnizione della lavatrice",
+        "products": [
+          "Detergente anticalcare"
+        ],
+        "tools": [
+          "Panno"
+        ],
+        "safety_tips": []
+      },
+      "sweep_laundry": {
+        "name": "Spazzare la lavanderia",
+        "products": [],
+        "tools": [
+          "Scopa"
+        ],
+        "safety_tips": []
+      },
+      "organize_storage": {
+        "name": "Riordinare il ripostiglio",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "dust_storage_shelves": {
+        "name": "Spolverare le mensole",
+        "products": [],
+        "tools": [
+          "Panno"
+        ],
+        "safety_tips": []
+      },
+      "sweep_entryway": {
+        "name": "Spazzare l'ingresso",
+        "products": [],
+        "tools": [
+          "Scopa"
+        ],
+        "safety_tips": []
+      },
+      "clean_shoe_rack": {
+        "name": "Pulire la scarpiera",
+        "products": [],
+        "tools": [
+          "Panno"
+        ],
+        "safety_tips": []
+      },
+      "polish_dining_table": {
+        "name": "Lucidare il tavolo da pranzo",
+        "products": [
+          "Cera per legno"
+        ],
+        "tools": [
+          "Panno morbido"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_dining": {
+        "name": "Aspirare la zona pranzo",
+        "products": [],
+        "tools": [
+          "Aspirapolvere"
+        ],
+        "safety_tips": []
+      },
+      "sweep_garage": {
+        "name": "Spazzare il garage",
+        "products": [],
+        "tools": [
+          "Scopa"
+        ],
+        "safety_tips": []
+      },
+      "check_car_tools": {
+        "name": "Verificare gli attrezzi auto",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "water_garden": {
+        "name": "Innaffiare il giardino",
+        "products": [],
+        "tools": [
+          "Annaffiatoio o tubo"
+        ],
+        "safety_tips": []
+      },
+      "trim_hedges": {
+        "name": "Potare le siepi",
+        "products": [],
+        "tools": [
+          "Forbici da giardino"
+        ],
+        "safety_tips": [
+          "Indossa guanti spessi"
+        ]
+      },
+      "sweep_balcony": {
+        "name": "Spazzare il balcone",
+        "products": [],
+        "tools": [
+          "Scopa"
+        ],
+        "safety_tips": []
+      },
+      "water_plants_balcony": {
+        "name": "Innaffiare le piante del balcone",
+        "products": [],
+        "tools": [
+          "Annaffiatoio"
+        ],
+        "safety_tips": []
+      },
+      "pet_clean_litter_box": {
+        "name": "Pulire la lettiera",
+        "products": [],
+        "tools": [
+          "Paletta"
+        ],
+        "safety_tips": [
+          "Lava le mani dopo l'uso"
+        ]
+      },
+      "pet_clean_dog_bed": {
+        "name": "Pulire la cuccia",
+        "products": [
+          "Detergente pet-safe"
+        ],
+        "tools": [],
+        "safety_tips": []
+      },
+      "pet_wash_pet_bowls": {
+        "name": "Lavare le ciotole degli animali",
+        "products": [
+          "Sapone neutro"
+        ],
+        "tools": [],
+        "safety_tips": []
+      }
     },
     "checklist": {
       "move_furniture": "Sposta sedie e piccoli mobili",
@@ -591,7 +938,7 @@
       "label_boxes": "Etichetta le scatole",
       "donate_unused": "Metti da parte cosa donare",
       "empty_shelves": "Svuota ogni mensola",
-      "put_back": "Rimetti a posto gli oggetti",
+      "put_back": "Rimonta tutto",
       "shake_doormat": "Scuoti lo zerbino all'esterno",
       "empty_rack": "Svuota la scarpiera",
       "wipe_rack": "Pulisci i ripiani",
@@ -607,7 +954,6 @@
       "check_hedges": "Ispeziona le siepi",
       "trim_hedges": "Taglia i rami cresciuti troppo",
       "collect_clippings": "Raccogli gli sfalci",
-      "move_chairs": "Sposta le sedie",
       "vacuum_first": "Aspira prima",
       "prepare_mop": "Prepara il mop con il detergente corretto",
       "mop_direction": "Passa il mop seguendo la direzione del pavimento",
@@ -618,7 +964,6 @@
       "scrub_shower": "Sfrega doccia e vasca",
       "clean_sink": "Pulisci lavandino e rubinetto",
       "wipe_mirror": "Pulisci lo specchio",
-      "mop_floor": "Lava il pavimento",
       "strip_sheets": "Rimuovi le vecchie lenzuola",
       "put_fresh": "Metti lenzuola pulite",
       "change_pillowcases": "Cambia le federe",
@@ -642,32 +987,144 @@
       "dry_replace": "Asciuga e riposiziona",
       "remove_cover": "Togli la fodera",
       "wash_cover": "Lava la fodera a ciclo delicato",
-      "vacuum_pad": "Aspira l'imbottitura",
-      "put_back": "Rimonta tutto"
+      "vacuum_pad": "Aspira l'imbottitura"
     },
     "maintenance": {
-      "clean_ac_filters": { "name": "Pulisci i filtri del climatizzatore", "checklist": ["Spegni l'unità", "Rimuovi i filtri", "Lava e asciuga", "Rimonta"] },
-      "sanitize_ac": { "name": "Sanifica le batterie del climatizzatore", "checklist": ["Stacca il salvavita", "Accedi alle batterie", "Applica il sanificante", "Sciacqua e asciuga"] },
-      "wash_drum_clean": { "name": "Ciclo autopulente del cestello", "checklist": ["Svuota il cestello", "Aggiungi il pulitore per cestello", "Avvia il ciclo autopulente a caldo"] },
-      "clean_lint_filter": { "name": "Pulisci il filtro pompa/lanugine", "checklist": ["Metti un panno sotto", "Svita il filtro", "Sciacqua e rimonta"] },
-      "clean_lint_dryer": { "name": "Pulisci il filtro lanugine", "checklist": ["Rimuovi il filtro", "Elimina la lanugine", "Rimonta"] },
-      "clean_fridge_coils": { "name": "Pulisci le serpentine del frigo", "checklist": ["Stacca il frigo", "Aspira le serpentine", "Passa un panno", "Ricollega"] },
-      "clean_fridge_interior": { "name": "Pulizia profonda dell'interno", "checklist": ["Svuota i ripiani", "Lava con sapone delicato", "Asciuga e riponi"] },
-      "clean_oven": { "name": "Pulisci l'interno del forno", "checklist": ["Rimuovi le griglie", "Applica il detergente per forno", "Pulisci l'interno", "Rimonta le griglie"] },
-      "clean_dishwasher_filter": { "name": "Pulisci il filtro della lavastoviglie", "checklist": ["Estrai il cestello inferiore", "Svita il filtro", "Sciacqua", "Rimonta"] },
-      "descale_coffee": { "name": "Decalcifica la macchina del caffè", "checklist": ["Aggiungi il decalcificante", "Avvia il ciclo di decalcificazione", "Sciacqua due volte"] },
-      "clean_robot_brushes": { "name": "Pulisci spazzole e rulli", "checklist": ["Spegni", "Rimuovi la spazzola principale", "Rimuovi capelli e peli", "Rimonta"] },
-      "replace_hepa": { "name": "Sostituisci il filtro HEPA", "checklist": ["Apri il vano filtro", "Sostituisci il filtro", "Chiudi"] },
-      "clean_tv_screen": { "name": "Pulisci lo schermo TV", "checklist": ["Spegni la TV", "Usa un panno in microfibra", "Passa delicatamente"] },
-      "boiler_service": { "name": "Manutenzione annuale caldaia", "checklist": ["Prenota un tecnico qualificato", "Esegui il servizio", "Conserva il certificato"] }
+      "clean_ac_filters": {
+        "name": "Pulisci i filtri del climatizzatore",
+        "checklist": [
+          "Spegni l'unità",
+          "Rimuovi i filtri",
+          "Lava e asciuga",
+          "Rimonta"
+        ]
+      },
+      "sanitize_ac": {
+        "name": "Sanifica le batterie del climatizzatore",
+        "checklist": [
+          "Stacca il salvavita",
+          "Accedi alle batterie",
+          "Applica il sanificante",
+          "Sciacqua e asciuga"
+        ]
+      },
+      "wash_drum_clean": {
+        "name": "Ciclo autopulente del cestello",
+        "checklist": [
+          "Svuota il cestello",
+          "Aggiungi il pulitore per cestello",
+          "Avvia il ciclo autopulente a caldo"
+        ]
+      },
+      "clean_lint_filter": {
+        "name": "Pulisci il filtro pompa/lanugine",
+        "checklist": [
+          "Metti un panno sotto",
+          "Svita il filtro",
+          "Sciacqua e rimonta"
+        ]
+      },
+      "clean_lint_dryer": {
+        "name": "Pulisci il filtro lanugine",
+        "checklist": [
+          "Rimuovi il filtro",
+          "Elimina la lanugine",
+          "Rimonta"
+        ]
+      },
+      "clean_fridge_coils": {
+        "name": "Pulisci le serpentine del frigo",
+        "checklist": [
+          "Stacca il frigo",
+          "Aspira le serpentine",
+          "Passa un panno",
+          "Ricollega"
+        ]
+      },
+      "clean_fridge_interior": {
+        "name": "Pulizia profonda dell'interno",
+        "checklist": [
+          "Svuota i ripiani",
+          "Lava con sapone delicato",
+          "Asciuga e riponi"
+        ]
+      },
+      "clean_oven": {
+        "name": "Pulisci l'interno del forno",
+        "checklist": [
+          "Rimuovi le griglie",
+          "Applica il detergente per forno",
+          "Pulisci l'interno",
+          "Rimonta le griglie"
+        ]
+      },
+      "clean_dishwasher_filter": {
+        "name": "Pulisci il filtro della lavastoviglie",
+        "checklist": [
+          "Estrai il cestello inferiore",
+          "Svita il filtro",
+          "Sciacqua",
+          "Rimonta"
+        ]
+      },
+      "descale_coffee": {
+        "name": "Decalcifica la macchina del caffè",
+        "checklist": [
+          "Aggiungi il decalcificante",
+          "Avvia il ciclo di decalcificazione",
+          "Sciacqua due volte"
+        ]
+      },
+      "clean_robot_brushes": {
+        "name": "Pulisci spazzole e rulli",
+        "checklist": [
+          "Spegni",
+          "Rimuovi la spazzola principale",
+          "Rimuovi capelli e peli",
+          "Rimonta"
+        ]
+      },
+      "replace_hepa": {
+        "name": "Sostituisci il filtro HEPA",
+        "checklist": [
+          "Apri il vano filtro",
+          "Sostituisci il filtro",
+          "Chiudi"
+        ]
+      },
+      "clean_tv_screen": {
+        "name": "Pulisci lo schermo TV",
+        "checklist": [
+          "Spegni la TV",
+          "Usa un panno in microfibra",
+          "Passa delicatamente"
+        ]
+      },
+      "boiler_service": {
+        "name": "Manutenzione annuale caldaia",
+        "checklist": [
+          "Prenota un tecnico qualificato",
+          "Esegui il servizio",
+          "Conserva il certificato"
+        ]
+      }
     }
   },
   "rooms": {
-    "kitchen": "Cucina", "bathroom": "Bagno", "bedroom": "Camera",
-    "living_room": "Soggiorno", "laundry": "Lavanderia",
-    "garage": "Garage", "garden": "Giardino", "balcony": "Balcone",
-    "studio": "Studio", "cellar": "Cantina", "attic": "Solaio",
-    "terrace": "Terrazza", "storage": "Ripostiglio", "entryway": "Ingresso",
+    "kitchen": "Cucina",
+    "bathroom": "Bagno",
+    "bedroom": "Camera",
+    "living_room": "Soggiorno",
+    "laundry": "Lavanderia",
+    "garage": "Garage",
+    "garden": "Giardino",
+    "balcony": "Balcone",
+    "studio": "Studio",
+    "cellar": "Cantina",
+    "attic": "Solaio",
+    "terrace": "Terrazza",
+    "storage": "Ripostiglio",
+    "entryway": "Ingresso",
     "dining": "Sala da pranzo"
   },
   "room": {
@@ -706,20 +1163,24 @@
       "eyebrow": "Benvenuto in HomeTPM",
       "title": "La tua casa,\nche si prende cura di sé.",
       "body": "In meno di due minuti creiamo un piano personalizzato di pulizie e manutenzioni cucito sulla TUA casa, non una checklist generica.",
-      "cta": "Iniziamo"
+      "cta": "Iniziamo",
+      "chip_1": "Iniziamo dalle tue stanze",
+      "chip_2": "Impariamo come vivi",
+      "chip_3": "Costruiamo il tuo piano di cura"
     },
     "household": {
       "title": "Chi vive con te?",
       "body": "Più persone (e animali) in casa, più spesso ti suggeriamo di pulire.",
       "people_label": "Persone in casa",
       "pets_label": "Animali domestici",
-      "cats": "Gatti 🐈",
-      "dogs": "Cani 🐕"
+      "cats": "Gatti",
+      "dogs": "Cani"
     },
     "rooms": {
       "title": "Quali stanze hai?",
       "body": "Imposta quante ce ne sono per categoria. Hai più camere o bagni? Aumenta il numero.",
-      "hint": "Tocca +/- per regolare"
+      "hint": "Tocca +/- per regolare",
+      "total": "{{count}} stanze in totale"
     },
     "appliances": {
       "title": "Cosa c'è nella tua casa?",
@@ -729,20 +1190,50 @@
     "profile": {
       "title": "Scegli lo stile della tua casa",
       "body": "Definisce quanto spesso vengono suggerite le attività. Puoi cambiarlo quando vuoi dalle Impostazioni.",
-      "minimalist": { "title": "🍃 Minimalista", "desc": "Solo l'essenziale, niente di più." },
-      "relaxed": { "title": "🌿 Rilassato", "desc": "Ritmo leggero, casa vissuta." },
-      "balanced": { "title": "✨ Bilanciato", "desc": "Casa in ordine, senza stress." },
-      "impeccable": { "title": "💎 Impeccabile", "desc": "Sempre al meglio, cura completa." },
-      "relax": { "title": "🌿 Rilassato", "desc": "Ritmo leggero, casa vissuta." },
-      "premium": { "title": "💎 Impeccabile", "desc": "Sempre al meglio, cura completa." }
+      "minimalist": {
+        "title": "Minimalista",
+        "desc": "Solo l'essenziale, niente di più."
+      },
+      "relaxed": {
+        "title": "Rilassato",
+        "desc": "Ritmo leggero, casa vissuta."
+      },
+      "balanced": {
+        "title": "Bilanciato",
+        "desc": "Casa in ordine, senza stress."
+      },
+      "impeccable": {
+        "title": "Impeccabile",
+        "desc": "Sempre al meglio, cura completa."
+      },
+      "relax": {
+        "title": "Rilassato",
+        "desc": "Ritmo leggero, casa vissuta."
+      },
+      "premium": {
+        "title": "Impeccabile",
+        "desc": "Sempre al meglio, cura completa."
+      }
     },
     "pace": {
       "title": "Che ritmo vuoi tenere?",
       "body": "HomeTPM distribuirà le attività nella settimana in base al tuo ritmo. Nessun minuto da rispettare — è solo un'indicazione.",
-      "minimum": { "title": "🌱 Minimo", "desc": "Solo le priorità, senza pressione." },
-      "light": { "title": "🌿 Leggero", "desc": "Un po' ogni giorno, con calma." },
-      "steady": { "title": "⚡ Costante", "desc": "Ritmo regolare, senza cedimenti." },
-      "intense": { "title": "🔥 Intenso", "desc": "Non lascio niente al caso." }
+      "minimum": {
+        "title": "Minimo",
+        "desc": "Solo le priorità, senza pressione."
+      },
+      "light": {
+        "title": "Leggero",
+        "desc": "Un po' ogni giorno, con calma."
+      },
+      "steady": {
+        "title": "Costante",
+        "desc": "Ritmo regolare, senza cedimenti."
+      },
+      "intense": {
+        "title": "Intenso",
+        "desc": "Non lascio niente al caso."
+      }
     },
     "location": {
       "title": "Dov'è la tua casa?",
@@ -752,9 +1243,18 @@
     "robot": {
       "title": "Hai un robot pulizia?",
       "body": "Se hai un robot, adatteremo automaticamente le attività compatibili così potrai scegliere se farle a mano o con il robot.",
-      "none": { "title": "🚫 Nessun robot", "desc": "Faccio tutto manualmente." },
-      "vacuum": { "title": "🌀 Solo aspirazione", "desc": "Il mio robot aspira soltanto." },
-      "vacuum_mop": { "title": "💧 Aspirazione + Lavaggio", "desc": "Il mio robot aspira e lava i pavimenti." }
+      "none": {
+        "title": "Nessun robot",
+        "desc": "Faccio tutto manualmente."
+      },
+      "vacuum": {
+        "title": "Solo aspirazione",
+        "desc": "Il mio robot aspira soltanto."
+      },
+      "vacuum_mop": {
+        "title": "Aspirazione + Lavaggio",
+        "desc": "Il mio robot aspira e lava i pavimenti."
+      }
     },
     "time": {
       "title": "Quanto tempo al giorno?",
@@ -773,13 +1273,24 @@
       "rooms_count_other": "{{count}} stanze",
       "people_count_one": "{{count}} persona",
       "people_count_other": "{{count}} persone",
-      "pets_line": "🐈 {{cats}} · 🐕 {{dogs}}",
+      "pets_line": "{{cats}} gatti · {{dogs}} cani",
       "appliances_count_one": "{{count}} elettrodomestico",
       "appliances_count_other": "{{count}} elettrodomestici",
       "estimated_tasks": "~{{n}} task / mese",
       "creating": "Sto creando la tua casa…",
       "success": "Tutto pronto!",
       "success_body": "Abbiamo creato un piano con {{tasks}} attività e {{appliances}} elettrodomestici. Quando vuoi, cominciamo."
+    },
+    "chapter": {
+      "begin": "Il tuo inizio",
+      "who": "Chi vive qui",
+      "space": "I tuoi spazi",
+      "things": "Le tue cose",
+      "helpers": "Gli aiutanti",
+      "style": "Il tuo stile",
+      "rhythm": "Il tuo ritmo",
+      "place": "Dove sei",
+      "ready": "Quasi pronto"
     }
   }
 }

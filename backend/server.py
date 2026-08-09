@@ -1465,6 +1465,7 @@ async def dashboard():
             "completed_last_7_days": completed_recent,
         },
         "health_score": health["score"],
+        "is_new_user": health.get("is_new_user", False),
         "completion_pct": completion_pct,
     }
 
@@ -1583,6 +1584,20 @@ async def compute_health_score() -> Dict[str, Any]:
     # Global floor: the home is never below 30.
     final_score = int(max(30, min(100, round(weighted))))
 
+    # ---- New-user override -------------------------------------------------
+    # A brand-new home (or one right after an onboarding reset) has zero
+    # overdue tasks AND zero completion history. In that case the home is
+    # "pristine" by definition, and the UI should show a 100 % score with an
+    # empty-state message instead of an artificial 55–65 baseline.
+    # This ONLY kicks in when nothing is overdue anywhere; as soon as a task
+    # slips or a completion is recorded, the normal weighted score takes over.
+    total_overdue = cleaning_stats["overdue"] + maintenance_stats["overdue"]
+    total_history = len(completions_30d)
+    is_new_user = (total_overdue == 0 and total_history == 0)
+    if is_new_user:
+        final_score = 100
+        consistency_score = 100
+
     # ---- Reasons & tips ---------------------------------------------------
     reasons_down: List[Dict[str, Any]] = []
     reasons_up: List[Dict[str, Any]] = []
@@ -1619,6 +1634,7 @@ async def compute_health_score() -> Dict[str, Any]:
     return {
         "score": final_score,
         "weights": w,
+        "is_new_user": is_new_user,
         "breakdown": {
             "cleaning": {"score": cleaning_stats["score"], "overdue": cleaning_stats["overdue"], "count": cleaning_stats["count"]},
             "maintenance": {"score": maintenance_stats["score"], "overdue": maintenance_stats["overdue"], "count": maintenance_stats["count"], "defined": maintenance_defined},
@@ -1674,6 +1690,7 @@ async def stats():
         "most_delayed_days": max(0, most_delayed_days),
         "consistency_pct": consistency,
         "home_health_score": hs["score"],
+        "is_new_user": hs.get("is_new_user", False),
     }
 
 

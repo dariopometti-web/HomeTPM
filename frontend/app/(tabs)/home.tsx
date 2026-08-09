@@ -6,13 +6,14 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 
-import { spacing, radius, elevation } from '@/src/theme';
+import { spacing, radius, elevation, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Dashboard, Room, translateRoomName } from '@/src/api';
 import HealthRing from '@/src/components/HealthRing';
 import TaskRow from '@/src/components/TaskRow';
 import HeroSlideshow from '@/src/components/HeroSlideshow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
+import EmptyState from '@/src/components/premium/EmptyState';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // Warm, minimal ambient photos that fade behind the greeting + health ring.
@@ -129,13 +130,32 @@ export default function HomeScreen() {
           </SafeAreaView>
         </View>
 
-        {/* Stat cards */}
-        <View style={styles.statsGrid}>
-          <StatCard color={colors} label={t('home.today')} value={data?.counts.today ?? 0} icon="today-outline" testID="stat-today" />
-          <StatCard color={colors} label={t('home.overdue')} value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
-          <StatCard color={colors} label={t('home.done_7d')} value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" testID="stat-done" />
-          <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
-        </View>
+        {/* Stat cards — hidden for a brand-new home so we don't display 0s
+            everywhere. Instead a single warm empty state welcomes the user. */}
+        {data?.is_new_user ? (
+          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
+            <View style={[styles.newHomeCard, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+              <View style={[styles.newHomeIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
+                <Ionicons name="sparkles" size={22} color={colors.brandPrimary} />
+              </View>
+              <View style={{ flex: 1, marginLeft: spacing.md }}>
+                <Text style={[typography.emphasized, { color: colors.onSurface }]}>
+                  {t('home.new_home_title', { defaultValue: 'Welcome home' })}
+                </Text>
+                <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, marginTop: 4 }]}>
+                  {t('home.new_home_body', { defaultValue: 'Your history starts today. Complete your first task to see stats and streaks grow here.' })}
+                </Text>
+              </View>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.statsGrid}>
+            <StatCard color={colors} label={t('home.today')} value={data?.counts.today ?? 0} icon="today-outline" testID="stat-today" />
+            <StatCard color={colors} label={t('home.overdue')} value={data?.counts.overdue ?? 0} icon="alert-circle-outline" tone={colors.error} testID="stat-overdue" />
+            <StatCard color={colors} label={t('home.done_7d')} value={data?.counts.completed_last_7_days ?? 0} icon="checkmark-done-outline" testID="stat-done" />
+            <StatCard color={colors} label={t('home.rooms')} value={rooms.length} icon="grid-outline" testID="stat-rooms" />
+          </View>
+        )}
 
         {/* Weather + AI Advice — HomeTPM AI Assistant surfaces here */}
         <View style={{ marginTop: spacing.lg, paddingHorizontal: spacing.xl }}>
@@ -161,7 +181,12 @@ export default function HomeScreen() {
         {/* Today */}
         <Section title={t('home.today')} colors={colors}>
           {data && data.today.length === 0 ? (
-            <EmptyLine colors={colors} label={t('home.empty_today')} />
+            <EmptyState
+              compact
+              icon="sunny-outline"
+              title={t('home.empty_today_title', { defaultValue: 'Nothing due today' })}
+              body={t('home.empty_today_body', { defaultValue: 'Enjoy your day — your home is on track.' })}
+            />
           ) : (
             data?.today.map(tk => (
               <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
@@ -181,7 +206,12 @@ export default function HomeScreen() {
         {/* Upcoming */}
         <Section title={t('home.upcoming_week')} colors={colors}>
           {data && data.upcoming.length === 0 ? (
-            <EmptyLine colors={colors} label={t('home.empty_upcoming')} />
+            <EmptyState
+              compact
+              icon="calendar-outline"
+              title={t('home.empty_upcoming_title', { defaultValue: 'Your week is quiet' })}
+              body={t('home.empty_upcoming_body', { defaultValue: 'No scheduled tasks in the next 7 days.' })}
+            />
           ) : (
             data?.upcoming.slice(0, 6).map(tk => (
               <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
@@ -229,14 +259,6 @@ function Section({ title, tone, children, colors }: { title: string; tone?: stri
   );
 }
 
-function EmptyLine({ colors, label }: { colors: any; label: string }) {
-  return (
-    <View style={{ paddingVertical: spacing.lg, alignItems: 'center' }}>
-      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 14 }}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   heroContainer: { position: 'relative', overflow: 'hidden' },
@@ -254,4 +276,15 @@ const styles = StyleSheet.create({
   fab: { position: 'absolute', right: spacing.xl, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', ...elevation.cardStrong },
   timelineBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.xl, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, ...elevation.card },
   timelineIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  newHomeCard: {
+    flexDirection: 'row', alignItems: 'center',
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    ...shadows.soft,
+  },
+  newHomeIcon: {
+    width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center',
+  },
 });

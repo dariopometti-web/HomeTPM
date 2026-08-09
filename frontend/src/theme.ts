@@ -109,6 +109,95 @@ export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 36, xxxl: 56
 // Softer radii for the "Home Assistant / Apple" look.
 export const radius = { sm: 8, md: 16, lg: 22, pill: 999 };
 
+// -----------------------------------------------------------------------
+// Design System v2 (June 2026) — additive, opt-in tokens.
+//
+// The values below are used by the new premium components (PremiumCard,
+// SelectableCard, StepperCounter, ...) and by the onboarding redesign.
+// Existing screens keep working unchanged because none of the pre-existing
+// tokens are removed or renamed.
+// -----------------------------------------------------------------------
+
+// Typography scale — inspired by Apple SF Pro / iOS 18 large-title style.
+// All fonts fall back to the system SF/Inter/Roboto face on device so we
+// don't ship any custom font (avoids extra bundle + native build risk).
+export const typography = {
+  // Editorial hero — used for large moments (Welcome, Ready screen).
+  display: { fontSize: 34, lineHeight: 40, fontWeight: '800' as const, letterSpacing: -0.8 },
+  // Large section title (onboarding step titles).
+  title: { fontSize: 26, lineHeight: 32, fontWeight: '800' as const, letterSpacing: -0.6 },
+  // Card / dialog title.
+  heading: { fontSize: 20, lineHeight: 26, fontWeight: '700' as const, letterSpacing: -0.3 },
+  // Prominent inline label (selected option name, task title on card).
+  emphasized: { fontSize: 17, lineHeight: 22, fontWeight: '700' as const, letterSpacing: -0.2 },
+  // Default body copy.
+  body: { fontSize: 15, lineHeight: 22, fontWeight: '500' as const, letterSpacing: -0.05 },
+  // Secondary text under titles / helper text.
+  bodySoft: { fontSize: 14, lineHeight: 20, fontWeight: '500' as const, letterSpacing: -0.05 },
+  // Tiny metadata labels ("Kitchen · 3 tasks").
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' as const, letterSpacing: 0 },
+  // All-caps eyebrow above titles.
+  eyebrow: { fontSize: 11, lineHeight: 14, fontWeight: '700' as const, letterSpacing: 1.6, textTransform: 'uppercase' as const },
+  // Number readouts inside stats / gauges.
+  number: { fontSize: 32, lineHeight: 36, fontWeight: '800' as const, letterSpacing: -1 },
+} as const;
+
+// Motion tokens — kept minimal so animation code stays readable.
+export const motion = {
+  // Spring presets tuned for iOS-like feel.
+  springSoft: { damping: 18, stiffness: 180, mass: 0.9 },   // gentle settle
+  springBouncy: { damping: 12, stiffness: 220, mass: 0.9 }, // playful press
+  springSnappy: { damping: 22, stiffness: 260, mass: 0.9 }, // quick UI response
+  // Timing presets.
+  fast: 180,
+  medium: 260,
+  slow: 420,
+  cinematic: 720,
+} as const;
+
+// Multi-layer premium shadow — a warm, low-opacity halo + a tight lift.
+// Applied via `...shadows.floating` on cards that should feel elevated.
+export const shadows = {
+  // For subtle cards that need presence but must not steal attention.
+  soft: {
+    shadowColor: '#14281A',
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  // Signature premium card — soft halo + tight lift.
+  floating: {
+    shadowColor: '#14281A',
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
+  },
+  // Extra elevation for modals and floating action groups.
+  hover: {
+    shadowColor: '#14281A',
+    shadowOpacity: 0.14,
+    shadowRadius: 32,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 10,
+  },
+} as const;
+
+// Haptic pattern helpers — keep interactions consistent app-wide.
+// Import as `import { hapticSelect, hapticImpact } from '@/src/theme'`.
+export const haptic = {
+  // Selection: light "tick" for switching between options.
+  select: 'selection' as const,
+  // Impact: medium tap for confirming an action (add, delete, save).
+  impact: 'medium' as const,
+  // Success / warning / error for outcome moments.
+  success: 'success' as const,
+  warning: 'warning' as const,
+  error: 'error' as const,
+} as const;
+
+
 export type ThemeColors = typeof lightColors;
 
 export function useTheme(): { colors: ThemeColors; dark: boolean } {
