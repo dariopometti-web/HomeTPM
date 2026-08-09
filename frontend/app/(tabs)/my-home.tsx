@@ -212,6 +212,37 @@ export default function MyHomeScreen() {
 
         {segment === 'rooms' && (
           <>
+            {/* Twin Editor entry point — reachable from My Home per user spec (rule 3C). */}
+            <Pressable
+              testID="my-home-twin-editor"
+              onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+                padding: spacing.md, borderRadius: 14,
+                backgroundColor: colors.brandPrimary + '10',
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.brandPrimary + '30',
+                marginBottom: spacing.lg,
+              }}
+            >
+              <View style={{
+                width: 40, height: 40, borderRadius: 20,
+                backgroundColor: colors.brandPrimary + '22',
+                alignItems: 'center', justifyContent: 'center',
+              }}>
+                <Ionicons name="grid-outline" size={20} color={colors.brandPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }}>
+                  {t('twin.editor_title', { defaultValue: 'Compose your home' })}
+                </Text>
+                <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 1 }}>
+                  {t('twin.editor_subtitle', { defaultValue: 'Arrange the rooms in your 2.5D Digital Twin' })}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+            </Pressable>
+
             <View style={styles.grid}>
               {rooms.map(r => {
                 const s = roomStats(r.id);

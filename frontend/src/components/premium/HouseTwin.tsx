@@ -1,37 +1,39 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import Animated, {
-  useSharedValue, useAnimatedStyle, withSpring, withTiming,
+  useSharedValue, useAnimatedStyle, withTiming,
   runOnJS,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { Room } from '@/src/api';
+import { Room, HouseLayoutPlacement } from '@/src/api';
 import { roomAsset } from '@/src/assets/roomAssets';
 import { useTheme } from '@/src/theme-context';
+import { autoLayout, layoutBBox, reconcileLayout } from '@/src/houseLayout';
 
 // -----------------------------------------------------------------------
-// HouseTwin v2 — one continuous house diorama (Phase 3 correction pass).
+// HouseTwin v3 — one continuous house diorama (Twin Editor v1).
 //
-// Strategy: each room asset was regenerated as a "floorplan tile" — a
-// diamond of floor extending edge-to-edge of the frame, transparent
-// outside. When these tiles are placed on an isometric grid with the
-// correct spacing they touch bord-to-bord and read as ONE HOUSE.
+// Now reads from the same HouseLayoutPlacement schema as the Twin Editor
+// so the composition on Home and the composition in the Editor are
+// pixel-identical.
 //
-// Interaction:
-//   • Auto-fit on first render so the whole house is visible.
-//   • Pinch-to-zoom + pan via react-native-gesture-handler.
-//   • Double-tap resets to the auto-fit view.
-//   • Zoom clamped to [1, 4] so users cannot lose the house off screen.
-//   • Room hit-detection via absolute grid coordinates (Pressable per tile).
+// Rendering rules (Compositing Contract):
+//   • Each placement occupies (w × h) cells of a uniform base size.
+//   • Assets scale uniformly (no aspect deformation) to fill their rect.
+//   • Rects touch bord-to-bord — the diamond floors merge into one house.
+//   • No borders / cards / bounding boxes ever visible.
+//   • Sage diamond grid is NOT rendered here (Editor-only).
 // -----------------------------------------------------------------------
 
 export type RoomStatus = 'good' | 'upcoming' | 'overdue' | 'muted';
 
 type Props = {
   rooms: Room[];
+  /** Optional saved layout. When undefined we auto-arrange. */
+  layout?: HouseLayoutPlacement[] | null;
   statusById?: Record<string, RoomStatus>;
   onPressRoom?: (roomId: string) => void;
   testID?: string;
@@ -44,21 +46,34 @@ const STATUS_COLOR: Record<RoomStatus, string> = {
   muted:    '#9CA3AF',
 };
 
-// Isometric grid math — each tile is a diamond with a fixed logical width.
-// We overlap them slightly on the X axis so the ivory floors merge.
-const TILE_LOGICAL = 220;                     // logical px per tile side
-const OVERLAP = 0.0;                          // no gap between tiles
-const COL_STEP = TILE_LOGICAL * (1 - OVERLAP);
-const ROW_STEP = TILE_LOGICAL * (1 - OVERLAP);
+// Logical pixel size of one grid cell before fit-scaling. Tuned so a
+// 3×3 large room renders around 3× the size of a 1×1 small room while
+// still leaving room for 4–6 rooms in the viewport.
+const CELL_LOGICAL = 92;
+const CANVAS_H = 340;
 
-export default function HouseTwin({ rooms, statusById, onPressRoom, testID }: Props) {
+export default function HouseTwin({ rooms, layout, statusById, onPressRoom, testID }: Props) {
   const { colors } = useTheme();
   const [containerW, setContainerW] = useState(0);
-  const [containerH, setContainerH] = useState(320);
 
-  // Auto-arrange rooms on a compact grid. We try to keep it near-square so
-  // the house looks like a house rather than a long corridor.
-  const grid = useMemo(() => arrangeGrid(rooms.length), [rooms.length]);
+  // Compute the effective composition: user layout > auto layout.
+  const placements = useMemo(() => {
+    if (layout && layout.length > 0) return reconcileLayout(rooms, layout);
+    return autoLayout(rooms);
+  }, [rooms, layout]);
+
+  const bbox = useMemo(() => layoutBBox(placements), [placements]);
+
+  // Auto-fit factor — the whole house is visible on first render.
+  const fit = useMemo(() => {
+    if (!containerW || bbox.cols === 0) return { scale: 1, ox: 0, oy: 0 };
+    const houseW = bbox.cols * CELL_LOGICAL;
+    const houseH = bbox.rows * CELL_LOGICAL;
+    const s = Math.min(containerW / houseW, CANVAS_H / houseH) * 0.9;
+    const ox = (containerW - houseW * s) / 2;
+    const oy = (CANVAS_H - houseH * s) / 2;
+    return { scale: s, ox, oy };
+  }, [containerW, bbox]);
 
   const scale = useSharedValue(1);
   const startScale = useSharedValue(1);
@@ -67,43 +82,17 @@ export default function HouseTwin({ rooms, statusById, onPressRoom, testID }: Pr
   const startTx = useSharedValue(0);
   const startTy = useSharedValue(0);
 
-  // Once container size is known, compute the fit factor.
-  const fit = useMemo(() => {
-    if (!containerW || !grid) return { scale: 1, ox: 0, oy: 0 };
-    const houseW = grid.cols * COL_STEP + TILE_LOGICAL * 0.15;
-    const houseH = grid.rows * ROW_STEP + TILE_LOGICAL * 0.15;
-    const s = Math.min(containerW / houseW, containerH / houseH) * 0.9;
-    const ox = (containerW - houseW * s) / 2;
-    const oy = (containerH - houseH * s) / 2;
-    return { scale: s, ox, oy };
-  }, [containerW, containerH, grid]);
-
-  const containerStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: tx.value },
-      { translateY: ty.value },
-      { scale: scale.value },
-    ],
-  }));
-
-  const resetView = () => {
-    scale.value = withSpring(1, { damping: 18, stiffness: 180 });
-    tx.value = withSpring(0);
-    ty.value = withSpring(0);
-  };
-
   const pinch = Gesture.Pinch()
     .onStart(() => { startScale.value = scale.value; })
     .onUpdate(e => {
-      const next = Math.min(4, Math.max(1, startScale.value * e.scale));
-      scale.value = next;
+      scale.value = Math.min(4, Math.max(1, startScale.value * e.scale));
     });
 
   const pan = Gesture.Pan()
     .minPointers(1)
     .onStart(() => { startTx.value = tx.value; startTy.value = ty.value; })
     .onUpdate(e => {
-      if (scale.value <= 1) return;    // no pan when fully fit
+      if (scale.value <= 1) return;
       const maxOffset = ((scale.value - 1) * containerW) / 2;
       tx.value = Math.max(-maxOffset, Math.min(maxOffset, startTx.value + e.translationX));
       ty.value = Math.max(-maxOffset, Math.min(maxOffset, startTy.value + e.translationY));
@@ -121,36 +110,55 @@ export default function HouseTwin({ rooms, statusById, onPressRoom, testID }: Pr
 
   const composed = Gesture.Simultaneous(pinch, pan, doubleTap);
 
-  const onLayout = (e: LayoutChangeEvent) => {
-    setContainerW(e.nativeEvent.layout.width);
-  };
+  const containerStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.value },
+      { translateY: ty.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  const roomsById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
+
+  const onLayout = (e: LayoutChangeEvent) => setContainerW(e.nativeEvent.layout.width);
 
   return (
     <GestureHandlerRootView>
       <View
         testID={testID}
         onLayout={onLayout}
-        style={[styles.plate, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, height: containerH }]}
+        style={[styles.plate, {
+          backgroundColor: colors.surfaceSecondary,
+          borderColor: colors.border,
+          height: CANVAS_H,
+        }]}
       >
         {/* Sage radial glow under the house */}
         <View pointerEvents="none" style={[styles.glow, { backgroundColor: colors.brandPrimary + '10' }]} />
 
         <GestureDetector gesture={composed}>
           <Animated.View style={[StyleSheet.absoluteFill, containerStyle]}>
-            {rooms.map((r, i) => {
-              const pos = positionForIndex(i, grid);
-              const px = fit.ox + pos.col * COL_STEP * fit.scale;
-              const py = fit.oy + pos.row * ROW_STEP * fit.scale;
-              const size = TILE_LOGICAL * fit.scale;
+            {placements.map(p => {
+              const room = roomsById.get(p.room_id);
+              if (!room) return null;
+              // Convert (gx, gy) → screen pixels using bbox origin so the
+              // house is anchored at (0, 0) inside the fit-scaled space.
+              const gx = p.gx - bbox.min_x;
+              const gy = p.gy - bbox.min_y;
+              const px = fit.ox + gx * CELL_LOGICAL * fit.scale;
+              const py = fit.oy + gy * CELL_LOGICAL * fit.scale;
+              const w = p.w * CELL_LOGICAL * fit.scale;
+              const h = p.h * CELL_LOGICAL * fit.scale;
               return (
                 <RoomTile
-                  key={r.id}
-                  room={r}
-                  status={statusById?.[r.id] ?? 'good'}
+                  key={p.room_id}
+                  room={room}
+                  status={statusById?.[p.room_id] ?? 'good'}
                   x={px}
                   y={py}
-                  size={size}
-                  onPress={() => { Haptics.selectionAsync(); onPressRoom?.(r.id); }}
+                  w={w}
+                  h={h}
+                  onPress={() => { Haptics.selectionAsync(); onPressRoom?.(p.room_id); }}
                   colors={colors}
                 />
               );
@@ -165,11 +173,11 @@ export default function HouseTwin({ rooms, statusById, onPressRoom, testID }: Pr
 // ─── Room tile — raster + hit area + StatusDot ──────────────────────────
 
 function RoomTile({
-  room, status, x, y, size, onPress, colors,
+  room, status, x, y, w, h, onPress, colors,
 }: {
   room: Room;
   status: RoomStatus;
-  x: number; y: number; size: number;
+  x: number; y: number; w: number; h: number;
   onPress: () => void;
   colors: any;
 }) {
@@ -179,7 +187,7 @@ function RoomTile({
       style={{
         position: 'absolute',
         left: x, top: y,
-        width: size, height: size,
+        width: w, height: h,
       }}
     >
       <Image
@@ -189,39 +197,22 @@ function RoomTile({
         transition={220}
         pointerEvents="none"
       />
-      {/* Hitbox — small rectangle over the tile center. Simultaneous with
-          pinch/pan gestures on the parent thanks to Gesture.Simultaneous. */}
+      {/* Hitbox — small rectangle over the tile center. */}
       <View
-        style={{ position: 'absolute', left: size * 0.2, top: size * 0.25, right: size * 0.2, bottom: size * 0.25 }}
+        style={{ position: 'absolute', left: w * 0.2, top: h * 0.25, right: w * 0.2, bottom: h * 0.25 }}
         onTouchEnd={onPress}
       />
-      {/* Subtle status dot at top-right of the tile */}
-      <View pointerEvents="none" style={[styles.dot, { backgroundColor: dot, borderColor: colors.surface, right: size * 0.22, top: size * 0.28 }]} />
+      {/* Status dot */}
+      <View
+        pointerEvents="none"
+        style={[styles.dot, {
+          backgroundColor: dot,
+          borderColor: colors.surface,
+          right: w * 0.22, top: h * 0.28,
+        }]}
+      />
     </View>
   );
-}
-
-// ─── Layout math ────────────────────────────────────────────────────────
-
-/** Choose the grid shape that gives the most house-like silhouette. */
-function arrangeGrid(count: number): { cols: number; rows: number } {
-  if (count <= 0) return { cols: 0, rows: 0 };
-  if (count === 1) return { cols: 1, rows: 1 };
-  if (count === 2) return { cols: 2, rows: 1 };
-  if (count === 3) return { cols: 2, rows: 2 };   // 2+1
-  if (count === 4) return { cols: 2, rows: 2 };
-  if (count === 5) return { cols: 3, rows: 2 };   // 3+2
-  if (count === 6) return { cols: 3, rows: 2 };
-  if (count === 7) return { cols: 3, rows: 3 };
-  if (count === 8) return { cols: 3, rows: 3 };
-  return { cols: 3, rows: Math.ceil(count / 3) };
-}
-
-/** Row-major position for the ith tile inside the arrangeGrid layout. */
-function positionForIndex(i: number, grid: { cols: number; rows: number }): { col: number; row: number } {
-  const col = i % grid.cols;
-  const row = Math.floor(i / grid.cols);
-  return { col, row };
 }
 
 const styles = StyleSheet.create({

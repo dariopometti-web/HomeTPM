@@ -45,6 +45,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ presentation: "card" }} />
             <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
             <Stack.Screen name="premium" options={{ presentation: "modal" }} />
+            <Stack.Screen name="twin-editor" options={{ presentation: "card", gestureEnabled: false }} />
           </Stack>
           </SubscriptionProvider>
         </ThemeProvider>

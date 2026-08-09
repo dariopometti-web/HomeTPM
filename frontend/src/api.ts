@@ -322,6 +322,28 @@ export const HomeTPM = {
     api.get<SubscriptionStatus>('/subscription/status').then(r => r.data),
   subscriptionDevToggle: (opts: { premium?: boolean; tier?: SubscriptionTier }) =>
     api.post<SubscriptionStatus>('/subscription/dev-toggle', opts).then(r => r.data),
+
+  // Digital Twin — house layout (Twin Editor v1, June 2026)
+  houseLayout: () =>
+    api.get<HouseLayoutResponse>('/house-layout').then(r => r.data),
+  updateHouseLayout: (placements: HouseLayoutPlacement[]) =>
+    api.put<HouseLayoutResponse>('/house-layout', { placements }).then(r => r.data),
+};
+
+// ---- Digital Twin ----------------------------------------------------------
+export type HouseLayoutPlacement = {
+  room_id: string;
+  gx: number;
+  gy: number;
+  w: number;
+  h: number;
+  rotation?: number;
+};
+
+export type HouseLayoutResponse = {
+  placements: HouseLayoutPlacement[];
+  bbox: { min_x: number; min_y: number; max_x: number; max_y: number };
+  updated_at: string | null;
 };
 
 export type SubscriptionTier = 'free' | 'premium' | 'lifetime' | 'family' | 'business';

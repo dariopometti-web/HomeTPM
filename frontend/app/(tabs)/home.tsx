@@ -9,7 +9,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Dashboard, Room, Task, translateRoomName, translateTaskName } from '@/src/api';
+import { HomeTPM, Dashboard, Room, Task, HouseLayoutPlacement, translateRoomName, translateTaskName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import PremiumCard from '@/src/components/premium/PremiumCard';
@@ -38,6 +38,7 @@ export default function HomeScreen() {
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [houseLayout, setHouseLayout] = useState<HouseLayoutPlacement[] | null>(null);
   const [locationLabel, setLocationLabel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -48,6 +49,10 @@ export default function HomeScreen() {
       const [d, r] = await Promise.all([HomeTPM.dashboard(), HomeTPM.rooms()]);
       setData(d);
       setRooms(r);
+      try {
+        const layout = await HomeTPM.houseLayout();
+        setHouseLayout(layout.placements);
+      } catch { /* ignore — HouseTwin falls back to auto-layout */ }
       try { const p = await HomeTPM.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
       (async () => {
         try {
@@ -179,11 +184,25 @@ export default function HomeScreen() {
 
         {/* ② DIGITAL TWIN */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
-          <Text style={[typography.eyebrow, { color: colors.brandPrimary, marginBottom: spacing.md }]}>
-            {t('home.your_home_eyebrow', { defaultValue: 'Your home' })}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md }}>
+            <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
+              {t('home.your_home_eyebrow', { defaultValue: 'Your home' })}
+            </Text>
+            <Pressable
+              testID="edit-twin-btn"
+              onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+              hitSlop={12}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center', gap: 4 })}
+            >
+              <Ionicons name="create-outline" size={14} color={colors.brandPrimary} />
+              <Text style={[typography.caption, { color: colors.brandPrimary, fontWeight: '600' }]}>
+                {t('twin.edit', { defaultValue: 'Edit' })}
+              </Text>
+            </Pressable>
+          </View>
           <HouseTwin
             rooms={rooms}
+            layout={houseLayout}
             statusById={statusById}
             onPressRoom={(id) => router.push(`/room/${id}`)}
             testID="house-twin"

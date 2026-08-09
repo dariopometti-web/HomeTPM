@@ -1406,5 +1406,21 @@
       "place": "Dove sei",
       "ready": "Quasi pronto"
     }
+  },
+  "twin": {
+    "edit": "Modifica",
+    "editor_eyebrow": "Editor Twin",
+    "editor_title": "Componi la tua casa",
+    "editor_subtitle": "Disponi le stanze nella tua Twin 2.5D",
+    "empty_canvas": "Trascina una stanza qui sotto sul canvas per iniziare.",
+    "palette_eyebrow": "Stanze da posizionare",
+    "palette_hint": "Tieni premuto e trascina",
+    "palette_all_placed": "Tutte le stanze sono sul canvas.",
+    "save": "Salva composizione",
+    "save_and_finish": "Salva e concludi",
+    "skip_for_now": "Salta per ora",
+    "reset_title": "Ripristinare il layout?",
+    "reset_body": "Questa azione sostituisce la composizione attuale con la nostra disposizione automatica.",
+    "reset_confirm": "Ripristina"
   }
 }

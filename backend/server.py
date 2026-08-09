@@ -294,6 +294,11 @@ class Preferences(BaseModel):
     # geolocation) so the AI Assistant always has a valid coordinate. Optional
     # for backward compat with pre-Block 8 databases.
     location: Optional[Dict[str, Any]] = None  # {lat, lon, label, country_code?}
+    # Digital Twin composition — user-authored floorplan.
+    # Schema: { placements: [{ room_id, gx, gy, w, h, rotation }], grid: {...} }
+    # rooms collection is the source of truth for what rooms exist; this only
+    # stores position/size/rotation. See /api/house-layout endpoints.
+    house_layout: Optional[Dict[str, Any]] = None
     updated_at: datetime = Field(default_factory=now_utc)
 
 
@@ -304,6 +309,24 @@ class PreferencesUpdate(BaseModel):
     robot_type: Optional[RobotType] = None
     location: Optional[Dict[str, Any]] = None
     onboarding_completed: Optional[bool] = None
+
+
+# ---- Digital Twin layout ----------------------------------------------------
+# Compositing rules — see /twin-editor screen. Coordinates are in "cells";
+# each cell represents one grid unit. The canvas is dynamic — cols/rows are
+# computed on read from the placements' bounding box, so a house with 10 rooms
+# is not forced into the same grid as a house with 4.
+class HouseLayoutPlacement(BaseModel):
+    room_id: str
+    gx: int = 0                       # column (cell coord, can be negative)
+    gy: int = 0                       # row (cell coord, can be negative)
+    w: int = 1                        # footprint width in cells
+    h: int = 1                        # footprint height in cells
+    rotation: int = 0                 # 0/90/180/270 — reserved for future use
+
+
+class HouseLayoutPayload(BaseModel):
+    placements: List[HouseLayoutPlacement] = []
 
 
 # Onboarding payload — client sends this after the wizard to bootstrap the account.
@@ -1865,6 +1888,74 @@ async def update_preferences(payload: PreferencesUpdate):
     await db.preferences.update_one({"id": PREFS_ID}, {"$set": update}, upsert=True)
     current.update(update)
     return _serialize_prefs(current)
+
+
+# ---------- Digital Twin — house layout (Twin Editor v1, June 2026) ----------
+# The frontend Twin Editor lets the user drag & drop existing rooms onto an
+# isometric grid to build a 2.5D floorplan. This endpoint just persists the
+# grid coordinates; the actual room metadata (name, key, icon, color) stays
+# in the rooms collection so the layout auto-updates when rooms are added or
+# removed. If a placement references a room that no longer exists it is
+# silently dropped on read.
+
+@api_router.get("/house-layout")
+async def read_house_layout():
+    prefs = await get_prefs()
+    layout = prefs.get("house_layout") or {}
+    placements = layout.get("placements") or []
+    # Filter out placements whose room was deleted.
+    room_ids = {r["id"] async for r in db.rooms.find({}, {"id": 1})}
+    kept = [p for p in placements if p.get("room_id") in room_ids]
+    # Compute dynamic bounding box for the canvas.
+    if kept:
+        min_x = min(p.get("gx", 0) for p in kept)
+        min_y = min(p.get("gy", 0) for p in kept)
+        max_x = max(p.get("gx", 0) + p.get("w", 1) for p in kept)
+        max_y = max(p.get("gy", 0) + p.get("h", 1) for p in kept)
+        bbox = {"min_x": min_x, "min_y": min_y, "max_x": max_x, "max_y": max_y}
+    else:
+        bbox = {"min_x": 0, "min_y": 0, "max_x": 0, "max_y": 0}
+    return {
+        "placements": kept,
+        "bbox": bbox,
+        "updated_at": (
+            iso(layout.get("updated_at")) if isinstance(layout.get("updated_at"), datetime)
+            else layout.get("updated_at")
+        ),
+    }
+
+
+@api_router.put("/house-layout")
+async def update_house_layout(payload: HouseLayoutPayload):
+    # Validate room ids exist so we don't persist stale references.
+    known_ids = {r["id"] async for r in db.rooms.find({}, {"id": 1})}
+    placements: List[Dict[str, Any]] = []
+    seen: set = set()
+    for p in payload.placements:
+        if p.room_id not in known_ids:
+            continue
+        if p.room_id in seen:
+            # Each room appears at most once in the layout.
+            continue
+        seen.add(p.room_id)
+        placements.append({
+            "room_id": p.room_id,
+            "gx": int(p.gx),
+            "gy": int(p.gy),
+            "w": max(1, min(6, int(p.w))),
+            "h": max(1, min(6, int(p.h))),
+            "rotation": int(p.rotation) % 360,
+        })
+    layout_doc = {
+        "placements": placements,
+        "updated_at": now_utc(),
+    }
+    await db.preferences.update_one(
+        {"id": PREFS_ID},
+        {"$set": {"house_layout": layout_doc, "updated_at": now_utc()}},
+        upsert=True,
+    )
+    return await read_house_layout()
 
 
 # =====================================================================

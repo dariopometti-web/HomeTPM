@@ -627,7 +627,12 @@ export default function OnboardingScreen() {
       <PlanGenerationOverlay
         visible={genVisible}
         apiFinished={genApiDone}
-        onDone={() => { setGenVisible(false); router.replace('/(tabs)/home'); }}
+        onDone={() => {
+          setGenVisible(false);
+          // Optional final step: give the user a chance to compose their
+          // Digital Twin. They can skip and jump straight to home.
+          router.replace('/twin-editor?from=onboarding');
+        }}
       />
     </View>
   );

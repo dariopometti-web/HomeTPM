@@ -1406,5 +1406,21 @@
       "place": "Where you are",
       "ready": "Almost ready"
     }
+  },
+  "twin": {
+    "edit": "Edit",
+    "editor_eyebrow": "Twin Editor",
+    "editor_title": "Compose your home",
+    "editor_subtitle": "Arrange rooms in your 2.5D Digital Twin",
+    "empty_canvas": "Drag a room from below onto this canvas to start.",
+    "palette_eyebrow": "Rooms to place",
+    "palette_hint": "Long-press & drag",
+    "palette_all_placed": "All rooms are on the canvas.",
+    "save": "Save layout",
+    "save_and_finish": "Save & Finish",
+    "skip_for_now": "Skip for now",
+    "reset_title": "Reset layout?",
+    "reset_body": "This replaces the current composition with our auto-arrangement.",
+    "reset_confirm": "Reset"
   }
 }

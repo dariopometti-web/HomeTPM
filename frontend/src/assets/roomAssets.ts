@@ -60,13 +60,19 @@ export function canonicalRoom(input?: string | null): CanonicalRoom {
   const s = String(input || '').toLowerCase();
   if (!s) return 'living_room';
   if (s.includes('kitchen') || s.includes('cucina') || s.includes('cuisine') || s.includes('küche') || s.includes('cocina')) return 'kitchen';
+  if (s.includes('dining') || s.includes('sala da pranzo') || s.includes('comedor') || s.includes('salle à manger') || s.includes('esszimmer')) return 'kitchen';
   if (s.includes('living') || s.includes('soggiorno') || s.includes('salón') || s.includes('salon') || s.includes('lounge') || s.includes('wohnzimmer')) return 'living_room';
+  if (s.includes('entryway') || s.includes('entrata') || s.includes('ingresso') || s.includes('vestíbulo') || s.includes('entrée') || s.includes('flur')) return 'living_room';
   if (s.includes('bedroom') || s.includes('camera') || s.includes('dormitorio') || s.includes('chambre') || s.includes('schlaf')) return 'bedroom';
   if (s.includes('bath') || s.includes('bagno') || s.includes('baño') || s.includes('bad') || s.includes('salle de bain')) return 'bathroom';
   if (s.includes('laundry') || s.includes('lavan') || s.includes('wäsch')) return 'laundry';
   if (s.includes('garage') || s.includes('garaje')) return 'garage';
+  if (s.includes('cellar') || s.includes('cantina') || s.includes('bodega') || s.includes('cave') || s.includes('keller')) return 'garage';
+  if (s.includes('attic') || s.includes('soffitta') || s.includes('desván') || s.includes('grenier') || s.includes('dachboden')) return 'garage';
+  if (s.includes('storage') || s.includes('ripostiglio') || s.includes('trastero') || s.includes('rangement') || s.includes('abstellraum')) return 'garage';
   if (s.includes('garden') || s.includes('giardino') || s.includes('jardin') || s.includes('jardín') || s.includes('garten')) return 'garden';
-  if (s.includes('balcony') || s.includes('balcone') || s.includes('balcón') || s.includes('balkon') || s.includes('varanda') || s.includes('terraz')) return 'balcony';
+  if (s.includes('terrace') || s.includes('terrazz') || s.includes('terraza') || s.includes('terrasse')) return 'balcony';
+  if (s.includes('balcony') || s.includes('balcone') || s.includes('balcón') || s.includes('balkon') || s.includes('varanda')) return 'balcony';
   if (s.includes('office') || s.includes('ufficio') || s.includes('studio') || s.includes('bureau') || s.includes('büro') || s.includes('escritorio')) return 'office';
   return 'living_room';
 }
