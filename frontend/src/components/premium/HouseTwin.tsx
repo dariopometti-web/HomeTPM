@@ -71,8 +71,13 @@ const CANVAS_H_MINI = 200;
 // ratio of the WebP room assets (~0.90). A small safety margin is
 // added on the top edge so tall assets (living room, office) never
 // clip when the container is snug.
-const ROOM_TOP_OVERHANG = 0.66;
-const ROOM_BOTTOM_OVERHANG = 0.34;
+// Estimated vertical overhangs of a room asset relative to its cell
+// center, expressed as fractions of tileW. Derived from the ROOM_FLOOR
+// anchor (center_v = 0.67) and the WebP room aspect ratio (~0.90),
+// then multiplied by the max CONTENT_SCALE (1.10) so tall assets like
+// Living Room and Office never clip against the container top edge.
+const ROOM_TOP_OVERHANG = 0.74;
+const ROOM_BOTTOM_OVERHANG = 0.38;
 
 // Top / bottom padding around the silhouette inside the airy container.
 // Increased top pad shifts the whole group visually downward while the
@@ -125,7 +130,11 @@ export default function HouseTwin({
   const fit = useMemo(() => {
     if (!containerW || bbox.cols === 0) return { tileW: TILE_W_BASE, ox: 0, oy: 0 };
     const sideCells = Math.max(bbox.cols + bbox.rows, 3);
-    const cellFromW = (containerW * 0.92 * 2) / sideCells;
+    // Horizontal fit: leave ~14% margin so the corner-row rooms (which
+    // extend up to contentScale·tileW/4 past the geometric floor edge)
+    // never touch the container border. Prevents apparent side-clipping
+    // on narrower iPhones (SE 4.7", mini 5.4").
+    const cellFromW = (containerW * 0.86 * 2) / sideCells;
     // For airy variant we relax the height clamp because the container
     // itself grows to fit — no need to shrink tiles below the width
     // constraint. For card/mini variants keep the strict height clamp.
@@ -267,7 +276,14 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     shadowOpacity: 0,
     elevation: 0,
-    overflow: 'hidden',
+    // AIRY variant intentionally does NOT clip: rooms at the corners of
+    // the isometric grid overshoot the container's bounding box by up
+    // to ~contentScale·tileW/4 horizontally and ~overhang·tileW
+    // vertically. `overflow: 'hidden'` clips them into ugly straight
+    // edges. The section wrapper in Home already provides horizontal
+    // padding + spacing.lg gap, so a tiny overshoot is invisible in
+    // context.
+    overflow: 'visible',
   },
   plateMini: {
     borderRadius: 22,

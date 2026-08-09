@@ -1,0 +1,33 @@
+{
+  "summary": "Twin cropping fix (iter 25) verified across iPhone widths 320/375/390/414. plateAiry now has overflow:'visible', overhang constants bumped to 0.74/0.38, and horizontal fit factor tightened to 0.86 — all room silhouettes render fully with no clipping. Regressions passed: My Home room cards render clean, Twin Editor canvas works, RevenueCat /api/subscription/status returns 200. Home vertical rhythm is tight and the ambient top glow blends subtly without leaking into Hero.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/screenshots_iter25/twin_SE1_320.png",
+    "/app/test_reports/screenshots_iter25/twin_SE2_375.png",
+    "/app/test_reports/screenshots_iter25/twin_iPhone13_390.png",
+    "/app/test_reports/screenshots_iter25/twin_PlusMax_414.png",
+    "/app/test_reports/screenshots_iter25/my_home_390.png",
+    "/app/test_reports/screenshots_iter25/twin_editor_390.png"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "HouseTwin.tsx line 122: CANVAS_H targetTileW estimation still uses factor 0.92 while actual cellFromW uses 0.86 (line 137). Not a bug — canvas ends up a hair taller than the actual silhouette needs (harmless extra bottom padding), but for consistency you could unify both to 0.86 so the airy canvas is perfectly snug. Cosmetic only.",
+    "HouseTwin.tsx: computed inline styles inside sorted.map() create fresh objects per render — acceptable for 6-9 rooms but could be memoized if the twin ever scales to larger houses."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None — used existing user rooms/dashboard.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Cropping/masking fix in HouseTwin airy variant is fully working. Measured room-image bounding boxes vs twin container bounds at 320/375/390/414 — all rooms fit strictly inside the twin bounding box at every tested width (rightmost room max=252.6 vs twin width=272 at 320px; 339.9 vs 366 at 414px; similar margins at 375/390). Overflow:'visible' confirmed via getComputedStyle. All 6 rooms rendered. Regression: My Home tab shows 13 img elements (6 room cards + refill icons + tab icons) with clean iso thumbnails; Twin Editor renders silhouette on grid correctly; /api/subscription/status returns 200 with tier=free, is_premium=false. RevenueCat env EXPO_PUBLIC_RC_IOS_KEY intact. No react-native red screens. Console shows only benign shadow*/textShadow*/pointerEvents deprecation warnings from RN web (not introduced by this change).",
+  "rca_of_issue": "Root cause of the clipping: plateAiry had overflow:'hidden'. Corner-cell rooms overshoot their geometric cell floor by CONTENT_SCALE·tileW/4 horizontally and ROOM_TOP_OVERHANG·tileW vertically. When container was snug (post the earlier compact rewrite), those overshoots got clipped into flat straight edges. Fix applied by main agent: (a) overflow:'visible' on plateAiry, (b) ROOM_TOP_OVERHANG 0.66→0.74 and ROOM_BOTTOM_OVERHANG 0.34→0.38 so computeAdaptiveHeight already reserves the space (belt-and-suspenders), (c) cellFromW factor 0.92→0.86 so the corner-cell rooms have a 14% side margin even when they do overshoot the geometric cell boundary. Verified: at every iPhone width tested, all 6 room bounding boxes are strictly inside the twin container bounds — the visible-overflow safety net is not even needed for the current 3×2 layout, but remains protection against future contentScale bumps."
+}
