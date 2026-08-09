@@ -577,3 +577,82 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Iteration 22 (Twin Editor v1 POC): backend endpoints implemented + 10/10 pytest cases green. Frontend Twin Editor screen at /twin-editor. Entry points: My Home rooms tab (button 'Compose your home') + optional final step of onboarding (from=onboarding). HouseTwin on Home reads the same schema so composition is identical. Footprint mapping: living_room/kitchen/garage=3x3, bedroom/office/garden=2x2, bathroom/laundry/balcony=1x1 (all square — no asset deformation). Auto-layout is seeded when no user layout exists. Rooms deleted from My Home are auto-removed from GET /api/house-layout thanks to server-side filter. Manual QA needed for drag/drop on real device — web preview cannot exercise long-press gestures."
+
+
+# =====================================================================
+# Iteration 23 — Twin Editor v1.2 (Isometric compositor + normalized scale)
+# =====================================================================
+user_problem_statement: "Correction pass on the Twin renderer. Compose rooms in ConnectLife style: adjacent rooms must visually merge (floors/walls contiguous). No background/checkerboard visible. Do NOT regenerate any asset. Also normalize scale across rooms via explicit worldScale, decoupling visual size from crop dimensions."
+
+backend:
+  - task: "GET/PUT /api/house-layout (unchanged from iter 22)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+
+frontend:
+  - task: "ISO asset preprocessing (alpha strip + tight crop)"
+    implemented: true
+    working: true
+    file: "/app/frontend/assets/rooms_iso/*.webp"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "All 9 nano-banana WebPs processed: chroma-based bg detection (bg = desaturated pixels connected to perimeter) with dark-bg fallback for office. 2-px feather. Losslessly cropped to opaque bbox. ZERO artistic regeneration — same room content, just alpha extracted. Screenshots on ivory bg confirm clean silhouettes with no visible rectangular boundaries."
+  - task: "Isometric compositor (roomIsoAssets.ts v2)"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/assets/roomIsoAssets.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "isoProject / isoRenderRect implement 30° isometric projection where adjacent grid cells share DIAMOND EDGES (not just corners). Geometry unified across all rooms (floor_center=0.66, half_h=0.33) so scale is independent of crop dimensions. worldScale per canonical room controls intentional visual size (1.0 large / 0.85 medium / 0.70 compact). Z-index by (gy+gx) for correct depth. Verified with 4-room scale test (Living+Kitchen+Bedroom+Bathroom) — coherent architectural scale confirmed."
+  - task: "HouseTwin v4 (Home) — isometric renderer"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/components/premium/HouseTwin.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Rewrites Home twin using isoRenderRect. Adaptive cellW auto-fits any bbox to the canvas. Pinch/pan/double-tap preserved from v3. Home screenshot shows continuous 2.5D house diorama with no rectangular boundaries."
+  - task: "Twin Editor v2 — iso compositor + ghost preview"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/twin-editor.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Full grid overlay REMOVED. During drag a discrete sage GHOST rhombus is drawn at the snap-target cells (dashed border + 10% fill). onDragMove wires the finger position → fingerToCell → ghost state. Same isoRenderRect renderer as HouseTwin so Editor↔Home compositions are pixel-identical. All prior gestures (long-press + drag, drag to remove, palette scroll) preserved."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.3"
+  test_sequence: 23
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Manual QA on device: long-press + drag + snap + save"
+    - "Verify ghost preview shows only during drag (not at rest)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 23 (Twin Editor v1.2 correction pass): Assets preprocessed WITHOUT regeneration — background chroma-stripped + lossless crop. New roomIsoAssets.ts v2 module with normalized geometry + per-room worldScale (large/medium/compact) so architectural scale is INTENTIONAL, not derived from crop dimensions. isoProject/isoRenderRect implement 30° iso projection making adjacent floor diamonds share edges (ConnectLife-style merged silhouette). HouseTwin v4 (Home) and Twin Editor v2 both consume the same isoRenderRect. Editor's full grid replaced with discrete GHOST PREVIEW (sage dashed rhombus) visible only during active drag. All prior functional work (house_layout API, reconcileLayout, palette dynamic from rooms, entry points from onboarding+My Home) preserved. Web preview screenshots verified: Home + Editor render the exact same layout with no visible bounding boxes / no checkerboard / no rectangular asset boundaries. Manual device QA still needed for drag gesture verification (playwright cannot simulate long-press+touch on RN Web reliably)."

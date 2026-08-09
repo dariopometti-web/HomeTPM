@@ -34,12 +34,17 @@ type PocPlacement = {
   h: number;
 };
 
-const CELL_W = 90;                 // on-screen width of one iso cell
+const CELL_W = 100;                // on-screen width of one iso cell
 const CANVAS_H = 460;              // canvas viewport height
 
+// 4-room scale verification: living_room, kitchen (large), bedroom (medium), bathroom (small)
+// All rooms use the same 2×2 footprint. Their visual size is controlled
+// entirely by the per-room worldScale defined in roomIsoAssets.
 const START_LAYOUT: PocPlacement[] = [
   { id: 'living', room_key: 'living_room', gx: 0, gy: 0, w: 2, h: 2 },
-  { id: 'bed',    room_key: 'bedroom',     gx: 5, gy: 0, w: 2, h: 2 },
+  { id: 'kitchen', room_key: 'kitchen',    gx: 2, gy: 0, w: 2, h: 2 },
+  { id: 'bed',    room_key: 'bedroom',     gx: 0, gy: 2, w: 2, h: 2 },
+  { id: 'bath',   room_key: 'bathroom',    gx: 2, gy: 2, w: 2, h: 2 },
 ];
 
 export default function TwinPocScreen() {
@@ -77,15 +82,32 @@ export default function TwinPocScreen() {
   const originX = (canvasW - worldW) / 2 - projMinX;
   const originY = (CANVAS_H - worldH) / 2 - projMinY;
 
-  const snap = (id: string, target: 'apart' | 'adjacent' | 'stacked') => {
+  const snap = (id: string, target: 'apart' | 'square' | 'row') => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setPlacements(prev => prev.map(p => {
-      if (p.id !== id) return p;
-      if (target === 'apart')    return { ...p, gx: id === 'bed' ? 5 : 0, gy: 0 };
-      if (target === 'adjacent') return { ...p, gx: id === 'bed' ? 2 : 0, gy: 0 };
-      if (target === 'stacked')  return { ...p, gx: 0, gy: id === 'bed' ? 2 : 0 };
-      return p;
-    }));
+    setPlacements(prev => {
+      // Position all 4 rooms in a preset arrangement.
+      const layouts: Record<string, PocPlacement[]> = {
+        apart: [
+          { id: 'living',  room_key: 'living_room', gx: 0, gy: 0, w: 2, h: 2 },
+          { id: 'kitchen', room_key: 'kitchen',     gx: 4, gy: 0, w: 2, h: 2 },
+          { id: 'bed',     room_key: 'bedroom',     gx: 0, gy: 4, w: 2, h: 2 },
+          { id: 'bath',    room_key: 'bathroom',    gx: 4, gy: 4, w: 2, h: 2 },
+        ],
+        square: [
+          { id: 'living',  room_key: 'living_room', gx: 0, gy: 0, w: 2, h: 2 },
+          { id: 'kitchen', room_key: 'kitchen',     gx: 2, gy: 0, w: 2, h: 2 },
+          { id: 'bed',     room_key: 'bedroom',     gx: 0, gy: 2, w: 2, h: 2 },
+          { id: 'bath',    room_key: 'bathroom',    gx: 2, gy: 2, w: 2, h: 2 },
+        ],
+        row: [
+          { id: 'living',  room_key: 'living_room', gx: 0, gy: 0, w: 2, h: 2 },
+          { id: 'kitchen', room_key: 'kitchen',     gx: 2, gy: 0, w: 2, h: 2 },
+          { id: 'bed',     room_key: 'bedroom',     gx: 4, gy: 0, w: 2, h: 2 },
+          { id: 'bath',    room_key: 'bathroom',    gx: 6, gy: 0, w: 2, h: 2 },
+        ],
+      };
+      return layouts[target] ?? prev;
+    });
   };
 
   // Sort placements back-to-front so overlapping rooms render correctly.
@@ -179,9 +201,9 @@ export default function TwinPocScreen() {
         </Text>
 
         <View style={styles.row}>
-          <PocButton label="Bedroom · separate" icon="expand-outline" onPress={() => snap('bed', 'apart')} colors={colors} />
-          <PocButton label="Bedroom · adjacente" icon="git-merge-outline" onPress={() => snap('bed', 'adjacent')} colors={colors} />
-          <PocButton label="Bedroom · sotto" icon="arrow-down-outline" onPress={() => snap('bed', 'stacked')} colors={colors} />
+          <PocButton label="4 · apart" icon="expand-outline" onPress={() => snap('', 'apart')} colors={colors} />
+          <PocButton label="4 · square" icon="grid-outline" onPress={() => snap('', 'square')} colors={colors} />
+          <PocButton label="4 · row" icon="reorder-four-outline" onPress={() => snap('', 'row')} colors={colors} />
         </View>
 
         <View style={{ height: spacing.lg }} />

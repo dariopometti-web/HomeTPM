@@ -1,119 +1,119 @@
 [
   {
     "name": "bedroom",
-    "crop_size": [
-      1024,
-      1024
+    "size": [
+      873,
+      792
     ],
-    "floor_center_u": 0.4995,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.999,
-    "floor_bottom_v": 0.999,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.6698
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.3277
   },
   {
     "name": "living_room",
-    "crop_size": [
-      1408,
-      768
+    "size": [
+      1137,
+      682
     ],
-    "floor_center_u": 0.4996,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.9987,
-    "floor_bottom_v": 0.9987,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.5
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.4956
   },
   {
     "name": "kitchen",
-    "crop_size": [
-      1408,
-      768
+    "size": [
+      871,
+      740
     ],
-    "floor_center_u": 0.4996,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.9987,
-    "floor_bottom_v": 0.9987,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.6405
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.3554
   },
   {
     "name": "bathroom",
-    "crop_size": [
-      1408,
-      768
+    "size": [
+      814,
+      724
     ],
-    "floor_center_u": 0.4996,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.9987,
-    "floor_bottom_v": 0.9987,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.6678
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.328
   },
   {
     "name": "laundry",
-    "crop_size": [
-      1408,
-      768
+    "size": [
+      751,
+      715
     ],
-    "floor_center_u": 0.4996,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.9987,
-    "floor_bottom_v": 0.9987,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.4993
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.4965
   },
   {
     "name": "garage",
-    "crop_size": [
-      1024,
-      1024
+    "size": [
+      874,
+      730
     ],
-    "floor_center_u": 0.4995,
-    "floor_center_v": 0.3428,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.6562,
-    "floor_bottom_v": 0.999,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.6527
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.3445
   },
   {
     "name": "garden",
-    "crop_size": [
-      1024,
-      1024
+    "size": [
+      818,
+      776
     ],
-    "floor_center_u": 0.4995,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.999,
-    "floor_bottom_v": 0.999,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.6347
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.3615
   },
   {
     "name": "balcony",
-    "crop_size": [
-      1408,
-      768
+    "size": [
+      842,
+      706
     ],
-    "floor_center_u": 0.4996,
-    "floor_center_v": 0.4622,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.5365,
-    "floor_bottom_v": 0.9987,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.6508
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.3449
   },
   {
     "name": "office",
-    "crop_size": [
+    "size": [
       1408,
       768
     ],
-    "floor_center_u": 0.4996,
-    "floor_center_v": 0.0,
-    "floor_half_w_frac": 0.5,
-    "floor_half_h_frac": 0.9987,
-    "floor_bottom_v": 0.9987,
-    "floor_top_v": 0.0
+    "floor_center": [
+      0.5,
+      0.9857
+    ],
+    "floor_half_w": 0.5,
+    "floor_half_h": 0.013
   }
 ]

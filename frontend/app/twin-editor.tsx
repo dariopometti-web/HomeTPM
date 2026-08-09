@@ -1,12 +1,11 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ActivityIndicator,
-  ScrollView, Alert, LayoutChangeEvent,
+  ScrollView, Alert, LayoutChangeEvent, Image as RNImage,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withTiming,
@@ -21,28 +20,28 @@ import { useTranslation } from 'react-i18next';
 import { spacing, typography, shadows, motion } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Room, HouseLayoutPlacement, translateRoomName } from '@/src/api';
-import { roomAsset } from '@/src/assets/roomAssets';
+import { canonicalRoom } from '@/src/assets/roomAssets';
+import {
+  isoAsset, isoGeometry, isoRenderRect, isoProject,
+} from '@/src/assets/roomIsoAssets';
 import { footprintForRoom, layoutBBox, collides, autoLayout } from '@/src/houseLayout';
 
 // -----------------------------------------------------------------------
-// Twin Editor v1 — drag & drop composer for the Digital Twin.
+// Twin Editor v2 — isometric drag & drop composer.
 //
-// Rules (as agreed with user, 2026-06):
-//   1A. Sage diamond grid visible ONLY during an active drag.
-//   2B. Footprints vary per room type (small 1×1 / medium 2×2 / large 3×3).
-//        All footprints are square so raster assets are never deformed.
-//   3C. Editor is optional final step of onboarding + reachable from Home.
+// Rendering: shared with HouseTwin via isoRenderRect. Rooms render as
+// transparent-cutout dioramas that tile edge-to-edge when adjacent.
 //
-// Editor uses a fixed cell size so drag math stays predictable. The canvas
-// is horizontally & vertically scrollable inside its viewport so any-size
-// homes fit. Placed rooms can be re-dragged inside the canvas or dropped
-// back onto the palette to remove.
+// Grid UX (per user request):
+//   • No full grid overlay ever visible.
+//   • During an active drag we render a discrete GHOST PREVIEW at the
+//     snap-target cells (a sage rhombus footprint outline) so the user
+//     can see where the room will land.
 // -----------------------------------------------------------------------
 
-const CELL_PX_DEFAULT = 72;      // pixel size of one grid cell in the editor (default)
-const CELL_PX_MIN = 44;           // minimum before we start allowing scroll
-const GRID_SLOTS = 10;            // grid drawn during drag (± slots around origin)
-const PALETTE_TILE = 78;
+const PALETTE_TILE = 84;
+const CANVAS_MIN_CELL = 44;
+const CANVAS_MAX_CELL = 96;
 
 type Params = { from?: 'onboarding' | string };
 
@@ -58,10 +57,14 @@ export default function TwinEditor() {
   const [placements, setPlacements] = useState<HouseLayoutPlacement[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [showGrid, setShowGrid] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
-  // Absolute page rect of the canvas (used to translate finger coords).
   const canvasRectRef = useRef({ x: 0, y: 0, width: 0, height: 0 });
+
+  // Ghost preview state — updated LIVE during a drag so the user sees
+  // where the room will snap to. `null` = no active drag.
+  const [ghost, setGhost] = useState<null | {
+    room_id: string; gx: number; gy: number; w: number; h: number;
+  }>(null);
 
   const load = useCallback(async () => {
     try {
@@ -70,8 +73,6 @@ export default function TwinEditor() {
         HomeTPM.houseLayout().catch(() => ({ placements: [] as HouseLayoutPlacement[] })),
       ]);
       setRooms(r);
-      // If nothing saved, seed with an auto-layout so the user starts from
-      // something instead of a blank canvas.
       const stored = (layoutResp?.placements ?? []) as HouseLayoutPlacement[];
       const initial = stored.length > 0 ? stored.filter(p => r.some(rr => rr.id === p.room_id)) : autoLayout(r);
       setPlacements(initial);
@@ -87,38 +88,73 @@ export default function TwinEditor() {
   const roomById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
   const placedIds = useMemo(() => new Set(placements.map(p => p.room_id)), [placements]);
   const unplaced = useMemo(() => rooms.filter(r => !placedIds.has(r.id)), [rooms, placedIds]);
-
   const bbox = useMemo(() => layoutBBox(placements), [placements]);
 
-  // Dynamic cell size — shrink so the entire house fits in the viewport
-  // horizontally, but never below CELL_PX_MIN. Vertically the canvas can
-  // grow because we're inside a fixed-height container anyway.
-  const cellPx = useMemo(() => {
-    if (canvasSize.width === 0) return CELL_PX_DEFAULT;
-    const cols = Math.max(bbox.cols + 1, 4);
-    const fit = (canvasSize.width - 2 * spacing.xl) / cols;
-    return Math.max(CELL_PX_MIN, Math.min(CELL_PX_DEFAULT, fit));
-  }, [canvasSize.width, bbox.cols]);
+  // Adaptive cell size so the house always fits the canvas.
+  const cellW = useMemo(() => {
+    if (canvasSize.width === 0) return 72;
+    const isoBBoxSideCells = Math.max(bbox.cols + bbox.rows, 4);
+    const target = canvasSize.width * 0.92;
+    // iso width = (cols+rows) * cellW/2 → cellW = 2 * target / (cols+rows)
+    const c = (2 * target) / isoBBoxSideCells;
+    return Math.max(CANVAS_MIN_CELL, Math.min(CANVAS_MAX_CELL, c));
+  }, [canvasSize.width, bbox]);
 
-  // Canvas origin — where cell (0, 0) is drawn relative to the canvas view.
-  // We centre the bbox in the visible viewport.
+  // Canvas origin — centres the ISO bounding box.
   const canvasOrigin = useMemo(() => {
-    if (canvasSize.width === 0) return { ox: 0, oy: 0 };
-    const houseW = Math.max(1, bbox.cols) * cellPx;
-    const houseH = Math.max(1, bbox.rows) * cellPx;
-    const ox = Math.max(spacing.md, (canvasSize.width - houseW) / 2) - bbox.min_x * cellPx;
-    const oy = Math.max(spacing.md, (canvasSize.height - houseH) / 2) - bbox.min_y * cellPx;
-    return { ox, oy };
-  }, [canvasSize, bbox, cellPx]);
+    if (canvasSize.width === 0 || bbox.cols === 0) return { ox: canvasSize.width / 2, oy: canvasSize.height / 2 };
+    const topTip = isoProject(bbox.min_x, bbox.min_y, cellW);
+    const leftTip = isoProject(bbox.min_x, bbox.max_y, cellW);
+    const rightTip = isoProject(bbox.max_x, bbox.min_y, cellW);
+    const bottomTip = isoProject(bbox.max_x, bbox.max_y, cellW);
+    const isoMinX = Math.min(topTip.x, leftTip.x, rightTip.x, bottomTip.x);
+    const isoMinY = Math.min(topTip.y, leftTip.y, rightTip.y, bottomTip.y);
+    const isoMaxX = Math.max(topTip.x, leftTip.x, rightTip.x, bottomTip.x);
+    const isoMaxY = Math.max(topTip.y, leftTip.y, rightTip.y, bottomTip.y);
+    return {
+      ox: (canvasSize.width - (isoMaxX - isoMinX)) / 2 - isoMinX,
+      oy: (canvasSize.height - (isoMaxY - isoMinY)) / 2 - isoMinY,
+    };
+  }, [canvasSize, bbox, cellW]);
 
   const onCanvasLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     setCanvasSize({ width, height });
   };
 
-  // Called by a child tile when its drag ends. `pageX`/`pageY` are the
-  // absolute finger position at release; we translate that to a snapped
-  // (gx, gy) and either commit, revert, or remove.
+  /** Translate absolute finger coords → snapped (gx, gy) inside canvas. */
+  const fingerToCell = (pageX: number, pageY: number, fp: { w: number; h: number }) => {
+    const rect = canvasRectRef.current;
+    const localX = pageX - rect.x - canvasOrigin.ox;
+    const localY = pageY - rect.y - canvasOrigin.oy;
+    // Invert isoProject:
+    //   localX = (gx - gy) * cellW/2 → gx - gy = 2*localX/cellW
+    //   localY = (gx + gy) * cellW/4 → gx + gy = 4*localY/cellW
+    const sum = (4 * localY) / cellW;
+    const diff = (2 * localX) / cellW;
+    const fgx = (sum + diff) / 2;
+    const fgy = (sum - diff) / 2;
+    // Snap to nearest cell (centre of footprint at finger position).
+    const gx = Math.round(fgx - fp.w / 2);
+    const gy = Math.round(fgy - fp.h / 2);
+    return { gx, gy };
+  };
+
+  const isInsideCanvas = (pageX: number, pageY: number) => {
+    const rect = canvasRectRef.current;
+    return pageX >= rect.x && pageX <= rect.x + rect.width &&
+           pageY >= rect.y && pageY <= rect.y + rect.height;
+  };
+
+  const onDragMove = (roomId: string, fp: { w: number; h: number }, pageX: number, pageY: number) => {
+    if (!isInsideCanvas(pageX, pageY)) {
+      setGhost(null);
+      return;
+    }
+    const { gx, gy } = fingerToCell(pageX, pageY, fp);
+    setGhost(g => (g && g.room_id === roomId && g.gx === gx && g.gy === gy) ? g : { room_id: roomId, gx, gy, w: fp.w, h: fp.h });
+  };
+
   const commitDrop = (
     roomId: string,
     fp: { w: number; h: number },
@@ -126,33 +162,18 @@ export default function TwinEditor() {
     pageY: number,
     from: 'palette' | 'canvas',
   ) => {
-    setShowGrid(false);
-    const rect = canvasRectRef.current;
-    const insideCanvas =
-      pageX >= rect.x && pageX <= rect.x + rect.width &&
-      pageY >= rect.y && pageY <= rect.y + rect.height;
-
-    if (!insideCanvas) {
-      // Dropped outside → if the room was placed, remove it. Else no-op.
+    setGhost(null);
+    if (!isInsideCanvas(pageX, pageY)) {
       if (from === 'canvas') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         setPlacements(prev => prev.filter(p => p.room_id !== roomId));
       }
       return;
     }
-
-    // Translate finger → cell. We want the FOOTPRINT centre to land where
-    // the finger is, so subtract half the footprint.
-    const localX = pageX - rect.x - canvasOrigin.ox;
-    const localY = pageY - rect.y - canvasOrigin.oy;
-    const gx = Math.round(localX / cellPx - fp.w / 2);
-    const gy = Math.round(localY / cellPx - fp.h / 2);
-
+    const { gx, gy } = fingerToCell(pageX, pageY, fp);
     const candidate: HouseLayoutPlacement = { room_id: roomId, gx, gy, w: fp.w, h: fp.h, rotation: 0 };
-
     setPlacements(prev => {
       const others = prev.filter(p => p.room_id !== roomId);
-      // Try the primary cell; if colliding, spiral out to the nearest free spot.
       const target = findFreeSpot(candidate, others);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       return [...others, target];
@@ -199,10 +220,11 @@ export default function TwinEditor() {
     );
   }
 
+  const sortedPlacements = [...placements].sort((a, b) => (a.gy + a.gx) - (b.gy + b.gx));
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.surface }}>
       <SafeAreaView edges={['top']}>
-        {/* Header */}
         <View style={styles.header}>
           <Pressable
             testID="twin-editor-back"
@@ -237,73 +259,58 @@ export default function TwinEditor() {
           backgroundColor: colors.surfaceSecondary,
           borderColor: colors.border,
         }]}
-        onLayout={(e) => {
-          onCanvasLayout(e);
-        }}
+        onLayout={onCanvasLayout}
         collapsable={false}
         ref={(node) => {
           if (node) {
-            // Measure absolute page rect for drop hit-testing.
-            // We re-measure on every ref binding + after any relevant state
-            // change so the drop math stays accurate on rotate / resize.
             const measure = () => {
-              // @ts-ignore RN's View exposes measureInWindow at runtime.
+              // @ts-ignore measureInWindow exists at runtime
               node.measureInWindow?.((x: number, y: number, width: number, height: number) => {
                 canvasRectRef.current = { x, y, width, height };
               });
             };
             measure();
-            // Small delay to catch any layout settle.
             setTimeout(measure, 350);
           }
         }}
       >
-        {/* Sage diamond grid — visible only during drag */}
-        {showGrid && (
-          <GridOverlay
-            width={canvasSize.width}
-            height={canvasSize.height}
-            originX={canvasOrigin.ox}
-            originY={canvasOrigin.oy}
-            cellPx={cellPx}
+        {/* Ghost preview — subtle sage diamond at the snap target during drag */}
+        {ghost && canvasSize.width > 0 && (
+          <GhostPreview
+            gx={ghost.gx} gy={ghost.gy} w={ghost.w} h={ghost.h}
+            cellW={cellW} ox={canvasOrigin.ox} oy={canvasOrigin.oy}
+            width={canvasSize.width} height={canvasSize.height}
             color={colors.brandPrimary}
           />
         )}
 
-        <ScrollView
-          horizontal={false}
-          contentContainerStyle={{ width: canvasSize.width, height: canvasSize.height }}
-          scrollEnabled={false}
-          pointerEvents="box-none"
-        >
-          {/* Empty-state hint */}
-          {placements.length === 0 && (
-            <View pointerEvents="none" style={[styles.emptyHint, { top: canvasSize.height / 2 - 40 }]}>
-              <Ionicons name="hand-left-outline" size={26} color={colors.onSurfaceTertiary} />
-              <Text style={[typography.bodySoft, { color: colors.onSurfaceTertiary, textAlign: 'center', marginTop: spacing.sm }]}>
-                {t('twin.empty_canvas', { defaultValue: 'Drag a room from below onto this canvas to start.' })}
-              </Text>
-            </View>
-          )}
+        {placements.length === 0 && (
+          <View pointerEvents="none" style={[styles.emptyHint, { top: canvasSize.height / 2 - 40 }]}>
+            <Ionicons name="hand-left-outline" size={26} color={colors.onSurfaceTertiary} />
+            <Text style={[typography.bodySoft, { color: colors.onSurfaceTertiary, textAlign: 'center', marginTop: spacing.sm }]}>
+              {t('twin.empty_canvas', { defaultValue: 'Drag a room from below onto this canvas to start.' })}
+            </Text>
+          </View>
+        )}
 
-          {placements.map(p => {
-            const r = roomById.get(p.room_id);
-            if (!r) return null;
-            return (
-              <DraggableTile
-                key={`placed-${p.room_id}`}
-                room={r}
-                startX={canvasOrigin.ox + p.gx * cellPx}
-                startY={canvasOrigin.oy + p.gy * cellPx}
-                w={p.w * cellPx}
-                h={p.h * cellPx}
-                colors={colors}
-                onDragStart={() => setShowGrid(true)}
-                onDragEnd={(pageX, pageY) => commitDrop(p.room_id, { w: p.w, h: p.h }, pageX, pageY, 'canvas')}
-              />
-            );
-          })}
-        </ScrollView>
+        {sortedPlacements.map(p => {
+          const r = roomById.get(p.room_id);
+          if (!r) return null;
+          const key = canonicalRoom(r.key || r.name);
+          const geom = isoGeometry(key);
+          const rect = isoRenderRect(p, geom, cellW);
+          return (
+            <IsoDraggable
+              key={p.room_id}
+              room={r}
+              placement={p}
+              screenRect={{ ...rect, x: canvasOrigin.ox + rect.x, y: canvasOrigin.oy + rect.y }}
+              onDragMove={(pageX, pageY) => onDragMove(p.room_id, { w: p.w, h: p.h }, pageX, pageY)}
+              onDragEnd={(pageX, pageY) => commitDrop(p.room_id, { w: p.w, h: p.h }, pageX, pageY, 'canvas')}
+              onDragCancel={() => setGhost(null)}
+            />
+          );
+        })}
       </View>
 
       {/* Palette */}
@@ -338,17 +345,20 @@ export default function TwinEditor() {
                 key={`pal-${r.id}`}
                 room={r}
                 colors={colors}
-                onDragStart={() => setShowGrid(true)}
+                onDragMove={(pageX, pageY) => {
+                  const fp = footprintForRoom(r);
+                  onDragMove(r.id, fp, pageX, pageY);
+                }}
                 onDragEnd={(pageX, pageY) => {
                   const fp = footprintForRoom(r);
                   commitDrop(r.id, fp, pageX, pageY, 'palette');
                 }}
+                onDragCancel={() => setGhost(null)}
               />
             ))}
           </ScrollView>
         )}
 
-        {/* Save bar */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
           <Pressable
             testID="twin-editor-save"
@@ -356,10 +366,7 @@ export default function TwinEditor() {
             disabled={saving}
             style={({ pressed }) => [
               styles.saveBtn,
-              {
-                backgroundColor: colors.brandPrimary,
-                opacity: pressed || saving ? 0.85 : 1,
-              },
+              { backgroundColor: colors.brandPrimary, opacity: pressed || saving ? 0.85 : 1 },
               shadows.floating,
             ]}
           >
@@ -395,49 +402,50 @@ export default function TwinEditor() {
 }
 
 // -----------------------------------------------------------------------
-// Sage diamond grid — drawn only while a drag is active (rule 1A).
+// Ghost preview — a subtle sage rhombus drawn at the snap target cells.
+// Rendered ONLY during an active drag. No full grid, no distracting lines.
 // -----------------------------------------------------------------------
-function GridOverlay({
-  width, height, originX, originY, cellPx, color,
-}: { width: number; height: number; originX: number; originY: number; cellPx: number; color: string }) {
-  const paths: string[] = [];
-  // Draw a grid of squares that covers the canvas. We start GRID_SLOTS
-  // cells before origin so the grid is visible even if origin is off-screen.
-  const startX = originX - GRID_SLOTS * cellPx;
-  const endX = originX + GRID_SLOTS * cellPx;
-  const startY = originY - GRID_SLOTS * cellPx;
-  const endY = originY + GRID_SLOTS * cellPx;
-  for (let x = startX; x <= endX; x += cellPx) {
-    paths.push(`M ${x} ${startY} L ${x} ${endY}`);
-  }
-  for (let y = startY; y <= endY; y += cellPx) {
-    paths.push(`M ${startX} ${y} L ${endX} ${y}`);
-  }
+function GhostPreview({
+  gx, gy, w, h, cellW, ox, oy, width, height, color,
+}: {
+  gx: number; gy: number; w: number; h: number; cellW: number;
+  ox: number; oy: number; width: number; height: number; color: string;
+}) {
+  const top    = isoProject(gx,     gy,     cellW);
+  const right  = isoProject(gx + w, gy,     cellW);
+  const bottom = isoProject(gx + w, gy + h, cellW);
+  const left   = isoProject(gx,     gy + h, cellW);
+  const d = `M ${ox + top.x} ${oy + top.y}
+             L ${ox + right.x} ${oy + right.y}
+             L ${ox + bottom.x} ${oy + bottom.y}
+             L ${ox + left.x} ${oy + left.y} Z`;
   return (
     <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Path d={paths.join(' ')} stroke={color} strokeOpacity={0.18} strokeWidth={1} />
-      {/* Origin diamond marker */}
       <Path
-        d={`M ${originX} ${originY - cellPx / 2} L ${originX + cellPx / 2} ${originY} L ${originX} ${originY + cellPx / 2} L ${originX - cellPx / 2} ${originY} Z`}
+        d={d}
+        stroke={color}
+        strokeOpacity={0.65}
+        strokeWidth={2}
+        strokeDasharray="8 6"
         fill={color}
-        fillOpacity={0.08}
+        fillOpacity={0.10}
       />
     </Svg>
   );
 }
 
 // -----------------------------------------------------------------------
-// Draggable tile on the canvas — can be picked up and moved.
+// Placed room, draggable within the canvas.
 // -----------------------------------------------------------------------
-function DraggableTile({
-  room, startX, startY, w, h, colors,
-  onDragStart, onDragEnd,
+function IsoDraggable({
+  room, placement, screenRect, onDragMove, onDragEnd, onDragCancel,
 }: {
   room: Room;
-  startX: number; startY: number; w: number; h: number;
-  colors: any;
-  onDragStart: () => void;
+  placement: HouseLayoutPlacement;
+  screenRect: { x: number; y: number; width: number; height: number; z: number };
+  onDragMove: (pageX: number, pageY: number) => void;
   onDragEnd: (pageX: number, pageY: number) => void;
+  onDragCancel: () => void;
 }) {
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
@@ -448,13 +456,13 @@ function DraggableTile({
     .activateAfterLongPress(180)
     .onStart(() => {
       runOnJS(Haptics.selectionAsync)();
-      runOnJS(onDragStart)();
-      scale.value = withSpring(1.06, motion.springSnappy);
-      opacity.value = withTiming(0.88, { duration: 140 });
+      scale.value = withSpring(1.05, motion.springSnappy);
+      opacity.value = withTiming(0.9, { duration: 140 });
     })
     .onUpdate(e => {
       tx.value = e.translationX;
       ty.value = e.translationY;
+      runOnJS(onDragMove)(e.absoluteX, e.absoluteY);
     })
     .onEnd(e => {
       runOnJS(onDragEnd)(e.absoluteX, e.absoluteY);
@@ -462,15 +470,20 @@ function DraggableTile({
       ty.value = withSpring(0, motion.springSoft);
       scale.value = withSpring(1, motion.springSoft);
       opacity.value = withTiming(1, { duration: 180 });
+    })
+    .onFinalize((_, success) => {
+      if (!success) runOnJS(onDragCancel)();
     });
 
+  const key = canonicalRoom(room.key || room.name);
   const style = useAnimatedStyle(() => ({
     position: 'absolute',
-    left: startX,
-    top: startY,
-    width: w,
-    height: h,
+    left: screenRect.x,
+    top: screenRect.y,
+    width: screenRect.width,
+    height: screenRect.height,
     opacity: opacity.value,
+    zIndex: Math.round(screenRect.z),
     transform: [
       { translateX: tx.value },
       { translateY: ty.value },
@@ -481,12 +494,7 @@ function DraggableTile({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View style={style}>
-        <Image
-          source={roomAsset(room.key, 'micro')}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="contain"
-          transition={180}
-        />
+        <RNImage source={isoAsset(key)} style={{ width: '100%', height: '100%' }} resizeMode="stretch" />
       </Animated.View>
     </GestureDetector>
   );
@@ -496,12 +504,13 @@ function DraggableTile({
 // Palette item — long-press to lift then drag onto canvas.
 // -----------------------------------------------------------------------
 function PaletteItem({
-  room, colors, onDragStart, onDragEnd,
+  room, colors, onDragMove, onDragEnd, onDragCancel,
 }: {
   room: Room;
   colors: any;
-  onDragStart: () => void;
+  onDragMove: (pageX: number, pageY: number) => void;
   onDragEnd: (pageX: number, pageY: number) => void;
+  onDragCancel: () => void;
 }) {
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
@@ -512,13 +521,13 @@ function PaletteItem({
     .activateAfterLongPress(180)
     .onStart(() => {
       runOnJS(Haptics.selectionAsync)();
-      runOnJS(onDragStart)();
       scale.value = withSpring(1.15, motion.springSnappy);
       active.value = withTiming(1, { duration: 140 });
     })
     .onUpdate(e => {
       tx.value = e.translationX;
       ty.value = e.translationY;
+      runOnJS(onDragMove)(e.absoluteX, e.absoluteY);
     })
     .onEnd(e => {
       runOnJS(onDragEnd)(e.absoluteX, e.absoluteY);
@@ -526,6 +535,9 @@ function PaletteItem({
       ty.value = withSpring(0, motion.springSoft);
       scale.value = withSpring(1, motion.springSoft);
       active.value = withTiming(0, { duration: 180 });
+    })
+    .onFinalize((_, success) => {
+      if (!success) runOnJS(onDragCancel)();
     });
 
   const style = useAnimatedStyle(() => ({
@@ -535,10 +547,10 @@ function PaletteItem({
       { scale: scale.value },
     ],
     zIndex: active.value > 0.5 ? 10 : 1,
-    // Lift the ghost above the palette while dragging.
     elevation: active.value > 0.5 ? 20 : 3,
   }));
 
+  const key = canonicalRoom(room.key || room.name);
   const fp = footprintForRoom(room);
   const sizeLabel = fp.w >= 3 ? 'L' : fp.w >= 2 ? 'M' : 'S';
 
@@ -546,13 +558,11 @@ function PaletteItem({
     <GestureDetector gesture={pan}>
       <Animated.View style={[styles.paletteTileWrap, style]}>
         <View style={[styles.paletteTile, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-          <Image
-            source={roomAsset(room.key, 'micro')}
-            style={{ width: PALETTE_TILE - 8, height: PALETTE_TILE - 8 }}
-            contentFit="contain"
-            transition={180}
+          <RNImage
+            source={isoAsset(key)}
+            style={{ width: PALETTE_TILE - 12, height: PALETTE_TILE - 12 }}
+            resizeMode="contain"
           />
-          {/* Size badge */}
           <View style={[styles.sizeBadge, { backgroundColor: colors.brandPrimary }]}>
             <Text style={{ color: colors.onBrandPrimary, fontSize: 9, fontWeight: '800', letterSpacing: 0.4 }}>
               {sizeLabel}
@@ -570,20 +580,13 @@ function PaletteItem({
   );
 }
 
-// -----------------------------------------------------------------------
-// findFreeSpot — search outward from the candidate cell for the nearest
-// non-colliding position. Ensures rooms don't overlap after a drop.
-// -----------------------------------------------------------------------
-function findFreeSpot(
-  candidate: HouseLayoutPlacement,
-  others: HouseLayoutPlacement[],
-): HouseLayoutPlacement {
+// Search outward from a candidate cell for the nearest non-colliding position.
+function findFreeSpot(candidate: HouseLayoutPlacement, others: HouseLayoutPlacement[]): HouseLayoutPlacement {
   if (!collides(candidate, others)) return candidate;
-  // Simple spiral search.
-  for (let radius = 1; radius <= 12; radius++) {
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
+  for (let r = 1; r <= 12; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
         const c: HouseLayoutPlacement = { ...candidate, gx: candidate.gx + dx, gy: candidate.gy + dy };
         if (!collides(c, others)) return c;
       }
@@ -612,6 +615,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   emptyHint: {
+    position: 'absolute',
     alignSelf: 'center',
     width: 240,
     alignItems: 'center',

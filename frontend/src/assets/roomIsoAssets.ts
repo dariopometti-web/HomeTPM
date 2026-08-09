@@ -2,29 +2,34 @@ import { ImageSourcePropType } from 'react-native';
 import { CanonicalRoom } from '@/src/assets/roomAssets';
 
 // -----------------------------------------------------------------------
-// ISO asset registry — high-alpha (background-stripped) versions of the
-// Gemini Nano Banana renders.
+// ISO asset registry v2 — background-stripped assets + normalized geometry.
 //
-// Each asset is annotated with the geometry of its ISOMETRIC FLOOR
-// DIAMOND inside the cropped image, in normalized 0..1 coordinates.
-// The renderer uses this metadata to place raster tiles on an isometric
-// world grid so adjacent rooms merge seamlessly (walls & floors align).
+// KEY DESIGN CHANGE from v1:
+//   Previously each asset used a hard-coded floor_half_w derived from the
+//   ORIGINAL uncropped image size, which made rooms appear at inconsistent
+//   architectural scales after the crop (living_room floor rendered
+//   noticeably larger than a bedroom floor for the same footprint).
 //
-// Values are calibrated against nano-banana's consistent isometric
-// projection (30° camera): all assets are drawn with the floor midline
-// occupying the lower half of the frame at roughly the same vertical
-// fraction.
+// v2 fix:
+//   1. All floor-diamond geometry is expressed in NORMALIZED fractions of
+//      the CROPPED image size. Because we crop to the tight opaque bbox
+//      the LEFT/RIGHT tips of the floor coincide with the image edges,
+//      so floor_half_w is always 0.5 by construction.
+//   2. floor_center_v and floor_half_h are calibrated from bedroom (our
+//      reference room). All other rooms use the SAME values → guarantees
+//      identical projection between rooms.
+//   3. Size differentiation is now handled by an EXPLICIT `worldScale`
+//      per canonical room, so the difference between a "large" living
+//      room and a "small" bathroom is INTENTIONAL and controllable, not
+//      a byproduct of nano-banana crop dimensions.
 // -----------------------------------------------------------------------
 
 export type IsoRoomGeometry = {
-  /** Cropped source size in pixels (width, height). */
-  size: [number, number];
-  /** Normalized (u, v) position of the floor diamond MIDLINE center. */
-  floor_center: [number, number];
-  /** Normalized half-width of the diamond (from center to LEFT/RIGHT tip). */
-  floor_half_w: number;
-  /** Normalized half-height (from center DOWN to the FRONT/bottom tip). */
-  floor_half_h: number;
+  size: [number, number];       // cropped source size in px
+  floor_center: [number, number]; // (u, v) of diamond midline, normalized 0..1
+  floor_half_w: number;          // normalized half-width (LEFT..RIGHT tip)
+  floor_half_h: number;          // normalized half-height (midline..bottom tip)
+  worldScale: number;            // intentional visual size lever (1.0 = default)
 };
 
 // Static requires so Metro bundles the ISO assets.
@@ -40,23 +45,57 @@ const ISO_SOURCE: Record<CanonicalRoom, ImageSourcePropType> = {
   office:      require('@/assets/rooms_iso/office_iso.webp'),
 };
 
-// Manually calibrated per asset (nano banana keeps the camera consistent
-// but small differences in framing require per-asset tuning).
-// Square 1024×1024 assets: floor midline sits ~72% from the top.
-// Landscape 1408×768 assets: floor midline sits ~75% from the top.
-const ISO_GEOMETRY: Record<CanonicalRoom, IsoRoomGeometry> = {
-  // Square-canvas rooms (1024×1024)
-  bedroom:     { size: [1024, 1024], floor_center: [0.5, 0.72], floor_half_w: 0.48, floor_half_h: 0.25 },
-  garage:      { size: [1024, 1024], floor_center: [0.5, 0.72], floor_half_w: 0.48, floor_half_h: 0.25 },
-  garden:      { size: [1024, 1024], floor_center: [0.5, 0.72], floor_half_w: 0.48, floor_half_h: 0.25 },
-  // Landscape rooms (1408×768) — wider format, floor is proportionally taller
-  living_room: { size: [1408, 768],  floor_center: [0.5, 0.72], floor_half_w: 0.47, floor_half_h: 0.24 },
-  kitchen:     { size: [1408, 768],  floor_center: [0.5, 0.72], floor_half_w: 0.47, floor_half_h: 0.24 },
-  bathroom:    { size: [1408, 768],  floor_center: [0.5, 0.72], floor_half_w: 0.47, floor_half_h: 0.24 },
-  laundry:     { size: [1408, 768],  floor_center: [0.5, 0.72], floor_half_w: 0.47, floor_half_h: 0.24 },
-  office:      { size: [1408, 768],  floor_center: [0.5, 0.72], floor_half_w: 0.47, floor_half_h: 0.24 },
-  balcony:     { size: [1408, 768],  floor_center: [0.5, 0.72], floor_half_w: 0.47, floor_half_h: 0.24 },
+// Actual cropped sizes (measured by preprocessor).
+const CROP_SIZE: Record<CanonicalRoom, [number, number]> = {
+  bedroom:     [873, 792],
+  living_room: [1137, 682],
+  kitchen:     [871, 740],
+  bathroom:    [814, 724],
+  laundry:     [751, 715],
+  garage:      [874, 730],
+  garden:      [818, 776],
+  balcony:     [842, 706],
+  office:      [1408, 768],
 };
+
+// Unified diamond geometry.
+//
+// Since the crop is tight to opaque pixels, the LEFT and RIGHT tips of
+// the floor diamond touch the image edges by construction:
+//   floor_half_w = 0.5
+// The midline y is the average of the two tips vertical position. Nano
+// banana renders all rooms with the camera angle producing a floor whose
+// midline sits around 65% down and whose FRONT tip is at the bottom.
+const UNIFIED_FLOOR = { center_v: 0.66, half_h: 0.33 };
+
+// worldScale — intentional visual scale per room type.
+//   1.00 = base module (living room, kitchen).
+//   0.85 = medium module (bedroom, office, garage, garden).
+//   0.70 = compact module (bathroom, laundry, balcony).
+// All rooms occupy the same GRID footprint (2 × 2) — the difference is
+// purely visual, decoupling world-grid logic from visual size.
+const WORLD_SCALE: Record<CanonicalRoom, number> = {
+  living_room: 1.00,
+  kitchen:     1.00,
+  bedroom:     0.85,
+  office:      0.85,
+  garage:      1.00,
+  garden:      0.90,
+  balcony:     0.70,
+  bathroom:    0.70,
+  laundry:     0.70,
+};
+
+const ISO_GEOMETRY: Record<CanonicalRoom, IsoRoomGeometry> =
+  Object.fromEntries(
+    (Object.keys(ISO_SOURCE) as CanonicalRoom[]).map(k => [k, {
+      size: CROP_SIZE[k],
+      floor_center: [0.5, UNIFIED_FLOOR.center_v],
+      floor_half_w: 0.5,
+      floor_half_h: UNIFIED_FLOOR.half_h,
+      worldScale: WORLD_SCALE[k],
+    }]),
+  ) as Record<CanonicalRoom, IsoRoomGeometry>;
 
 export function isoAsset(key: CanonicalRoom): ImageSourcePropType {
   return ISO_SOURCE[key];
@@ -66,26 +105,13 @@ export function isoGeometry(key: CanonicalRoom): IsoRoomGeometry {
 }
 
 // -----------------------------------------------------------------------
-// Isometric compositor — given a placement on the world grid and a target
-// isometric CELL_W pixel size, compute the on-screen bounding rect for
-// the ROOM ASSET so its floor diamond lines up with the target floor.
+// Isometric compositor.
 // -----------------------------------------------------------------------
 
 export type IsoWorldPlacement = { gx: number; gy: number; w: number; h: number };
-export type IsoRenderRect = {
-  /** Screen top-left of where to draw the image (pre-transform). */
-  x: number; y: number;
-  /** On-screen width/height of the image (asset scaled uniformly). */
-  width: number; height: number;
-  /** Z-order key (larger = drawn later, appears in front). */
-  z: number;
-};
+export type IsoRenderRect = { x: number; y: number; width: number; height: number; z: number };
 
-/**
- * Convert world grid coordinate (gx, gy) to isometric screen position,
- * relative to world origin (0, 0). Diamond faces DOWN — larger gy is
- * further away (renders behind).
- */
+/** World (gx, gy) → screen offset (relative to world origin). */
 export function isoProject(gx: number, gy: number, cellW: number): { x: number; y: number } {
   const cellH = cellW / 2;
   return {
@@ -95,8 +121,13 @@ export function isoProject(gx: number, gy: number, cellW: number): { x: number; 
 }
 
 /**
- * Given a room placement and its iso geometry, return the on-screen rect
- * to draw the raster asset so its floor diamond matches the world footprint.
+ * Compute the screen rect for rendering an asset so its FLOOR DIAMOND
+ * matches the (footprint × worldScale) area on the isometric world grid.
+ *
+ * The `worldScale` multiplier fine-tunes visual size independently of the
+ * grid footprint so a bathroom in a 2×2 footprint can visually render at
+ * 70% of a living-room's 2×2 footprint — an intentional architectural
+ * scale difference, not an accident of the underlying crop dimensions.
  */
 export function isoRenderRect(
   p: IsoWorldPlacement,
@@ -104,40 +135,37 @@ export function isoRenderRect(
   cellW: number,
 ): IsoRenderRect {
   const cellH = cellW / 2;
-  // Target diamond center in screen space (world center of the footprint).
+
+  // Center of the footprint in world coords.
   const centerGX = p.gx + p.w / 2;
   const centerGY = p.gy + p.h / 2;
+  // Project to screen.
   const targetCX = (centerGX - centerGY) * (cellW / 2);
   const targetCY = (centerGX + centerGY) * (cellH / 2);
 
-  // Target diamond half-width on screen = (w + h) * cellW / 4  ... let's derive:
-  //   diamond spans from world (gx, gy+h) to (gx+w, gy) diagonally
-  //   |LEFT tip - RIGHT tip| in screen X = ((gx+w) - (gy)) - ((gx) - (gy+h)) = w + h
-  //     multiplied by cellW/2 for iso projection
-  //   → half width = (w + h) * cellW / 4
-  const targetHalfW = (p.w + p.h) * (cellW / 4);
-  // Similarly half height: (w + h) * cellH / 4
-  const targetHalfH = (p.w + p.h) * (cellH / 4);
+  // Diamond half-width on screen for the (w × h) footprint:
+  //   |right tip - left tip|_x / 2 = (w + h) * cellW / 4
+  // Apply worldScale to control visual size independently of footprint.
+  const targetHalfW = ((p.w + p.h) * cellW / 4) * geom.worldScale;
 
-  // Uniform scale factor from asset floor to target floor.
+  // Uniform scale factor: asset floor half-width → target floor half-width.
   const assetFloorPxHalfW = geom.floor_half_w * geom.size[0];
   const scale = targetHalfW / assetFloorPxHalfW;
 
   const assetW = geom.size[0] * scale;
   const assetH = geom.size[1] * scale;
 
-  // Asset floor center in image-local pixels (after scale).
+  // Asset's floor centre position in scaled-image local coords.
   const localCX = geom.floor_center[0] * assetW;
   const localCY = geom.floor_center[1] * assetH;
 
-  // Place asset so its local floor-center coincides with targetC.
+  // Position asset so its floor centre coincides with targetC.
   return {
     x: targetCX - localCX,
     y: targetCY - localCY,
     width: assetW,
     height: assetH,
-    // z-order by centerGY (further = smaller z = behind), tiebreak by centerGX
-    z: centerGY * 1000 + centerGX,
-    // We also expose targetHalfW/H via return? No, keep the type simple.
-  } as IsoRenderRect;
+    // Z-order: further-away rooms first (smaller sum), closer rooms last.
+    z: (centerGY + centerGX) * 1000,
+  };
 }

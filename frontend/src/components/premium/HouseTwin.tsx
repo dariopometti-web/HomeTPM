@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
-import { Image } from 'expo-image';
+import { View, StyleSheet, LayoutChangeEvent, Image as RNImage, Pressable } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming,
@@ -9,30 +8,34 @@ import Animated, {
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Room, HouseLayoutPlacement } from '@/src/api';
-import { roomAsset } from '@/src/assets/roomAssets';
+import { canonicalRoom } from '@/src/assets/roomAssets';
+import {
+  isoAsset, isoGeometry, isoRenderRect, isoProject,
+} from '@/src/assets/roomIsoAssets';
 import { useTheme } from '@/src/theme-context';
 import { autoLayout, layoutBBox, reconcileLayout } from '@/src/houseLayout';
 
 // -----------------------------------------------------------------------
-// HouseTwin v3 — one continuous house diorama (Twin Editor v1).
+// HouseTwin v4 — isometric compositor (Twin Editor v1.2, June 2026).
 //
-// Now reads from the same HouseLayoutPlacement schema as the Twin Editor
-// so the composition on Home and the composition in the Editor are
-// pixel-identical.
+// Replaces the previous grid-square renderer with a proper isometric
+// projection where floor diamonds tile edge-to-edge, producing a single
+// continuous house diorama when rooms are placed adjacent.
 //
-// Rendering rules (Compositing Contract):
-//   • Each placement occupies (w × h) cells of a uniform base size.
-//   • Assets scale uniformly (no aspect deformation) to fill their rect.
-//   • Rects touch bord-to-bord — the diamond floors merge into one house.
-//   • No borders / cards / bounding boxes ever visible.
-//   • Sage diamond grid is NOT rendered here (Editor-only).
+// Rendering contract (shared with /twin-editor):
+//   • Each placement is a rectangle in world grid cells (gx, gy, w, h).
+//   • isoProject converts (gx, gy) → screen coords (30° iso).
+//   • isoRenderRect returns the on-screen rect for the asset so its
+//     floor diamond matches the target world footprint × worldScale.
+//   • Rooms are sorted back-to-front (gy + gx ascending) so occlusion
+//     looks correct.
+//   • All ISO assets are background-stripped so no visible rectangles.
 // -----------------------------------------------------------------------
 
 export type RoomStatus = 'good' | 'upcoming' | 'overdue' | 'muted';
 
 type Props = {
   rooms: Room[];
-  /** Optional saved layout. When undefined we auto-arrange. */
   layout?: HouseLayoutPlacement[] | null;
   statusById?: Record<string, RoomStatus>;
   onPressRoom?: (roomId: string) => void;
@@ -46,17 +49,12 @@ const STATUS_COLOR: Record<RoomStatus, string> = {
   muted:    '#9CA3AF',
 };
 
-// Logical pixel size of one grid cell before fit-scaling. Tuned so a
-// 3×3 large room renders around 3× the size of a 1×1 small room while
-// still leaving room for 4–6 rooms in the viewport.
-const CELL_LOGICAL = 92;
 const CANVAS_H = 340;
 
 export default function HouseTwin({ rooms, layout, statusById, onPressRoom, testID }: Props) {
   const { colors } = useTheme();
   const [containerW, setContainerW] = useState(0);
 
-  // Compute the effective composition: user layout > auto layout.
   const placements = useMemo(() => {
     if (layout && layout.length > 0) return reconcileLayout(rooms, layout);
     return autoLayout(rooms);
@@ -64,15 +62,42 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
 
   const bbox = useMemo(() => layoutBBox(placements), [placements]);
 
-  // Auto-fit factor — the whole house is visible on first render.
+  // Auto-fit the isometric silhouette in the viewport. Compute the screen
+  // bounding box of the world bbox and pick a cellW that fits.
   const fit = useMemo(() => {
-    if (!containerW || bbox.cols === 0) return { scale: 1, ox: 0, oy: 0 };
-    const houseW = bbox.cols * CELL_LOGICAL;
-    const houseH = bbox.rows * CELL_LOGICAL;
-    const s = Math.min(containerW / houseW, CANVAS_H / houseH) * 0.9;
-    const ox = (containerW - houseW * s) / 2;
-    const oy = (CANVAS_H - houseH * s) / 2;
-    return { scale: s, ox, oy };
+    if (!containerW || bbox.cols === 0) return { cellW: 100, ox: 0, oy: 0 };
+    // For an initial cellW, compute the iso bbox extents:
+    //   width  = (cols + rows) * cellW / 2
+    //   height = (cols + rows) * cellW / 4
+    // Add margin for wall overhang (walls extend ~40% above floor midline).
+    const wallMarginFactor = 1.6;
+    const isoBBoxSideCells = bbox.cols + bbox.rows;
+    // Target: house occupies ~85% of the container.
+    const targetW = containerW * 0.9;
+    const targetH = CANVAS_H * 0.9;
+    const cellW_from_w = (targetW * 2) / isoBBoxSideCells;
+    const cellW_from_h = (targetH * 4) / (isoBBoxSideCells * wallMarginFactor);
+    const cellW = Math.max(40, Math.min(150, Math.min(cellW_from_w, cellW_from_h)));
+
+    // World origin (0,0) projected screen position of the bbox top-corner.
+    // The topmost world point is (bbox.min_x, bbox.min_y).
+    const topTip = isoProject(bbox.min_x, bbox.min_y, cellW);
+    const leftTip = isoProject(bbox.min_x, bbox.max_y, cellW);
+    const rightTip = isoProject(bbox.max_x, bbox.min_y, cellW);
+    const bottomTip = isoProject(bbox.max_x, bbox.max_y, cellW);
+    const isoMinX = Math.min(topTip.x, leftTip.x, rightTip.x, bottomTip.x);
+    const isoMinY = Math.min(topTip.y, leftTip.y, rightTip.y, bottomTip.y);
+    const isoMaxX = Math.max(topTip.x, leftTip.x, rightTip.x, bottomTip.x);
+    const isoMaxY = Math.max(topTip.y, leftTip.y, rightTip.y, bottomTip.y);
+    const houseW = isoMaxX - isoMinX;
+    const houseH = isoMaxY - isoMinY;
+    // Origin offset to CENTER the world in the canvas.
+    // Add a small upward bias so walls (which render above the floor) sit
+    // comfortably in the viewport.
+    const wallBiasPx = cellW * 0.35;
+    const ox = (containerW - houseW) / 2 - isoMinX;
+    const oy = (CANVAS_H - houseH) / 2 - isoMinY - wallBiasPx * 0.5;
+    return { cellW, ox, oy };
   }, [containerW, bbox]);
 
   const scale = useSharedValue(1);
@@ -119,6 +144,9 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
   }));
 
   const roomsById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
+  const sortedPlacements = useMemo(() =>
+    [...placements].sort((a, b) => (a.gy + a.gx) - (b.gy + b.gx))
+  , [placements]);
 
   const onLayout = (e: LayoutChangeEvent) => setContainerW(e.nativeEvent.layout.width);
 
@@ -133,34 +161,55 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
           height: CANVAS_H,
         }]}
       >
-        {/* Sage radial glow under the house */}
         <View pointerEvents="none" style={[styles.glow, { backgroundColor: colors.brandPrimary + '10' }]} />
 
         <GestureDetector gesture={composed}>
           <Animated.View style={[StyleSheet.absoluteFill, containerStyle]}>
-            {placements.map(p => {
-              const room = roomsById.get(p.room_id);
-              if (!room) return null;
-              // Convert (gx, gy) → screen pixels using bbox origin so the
-              // house is anchored at (0, 0) inside the fit-scaled space.
-              const gx = p.gx - bbox.min_x;
-              const gy = p.gy - bbox.min_y;
-              const px = fit.ox + gx * CELL_LOGICAL * fit.scale;
-              const py = fit.oy + gy * CELL_LOGICAL * fit.scale;
-              const w = p.w * CELL_LOGICAL * fit.scale;
-              const h = p.h * CELL_LOGICAL * fit.scale;
+            {sortedPlacements.map(p => {
+              const r = roomsById.get(p.room_id);
+              if (!r) return null;
+              const key = canonicalRoom(r.key || r.name);
+              const geom = isoGeometry(key);
+              const rect = isoRenderRect(p, geom, fit.cellW);
+              const status: RoomStatus = statusById?.[p.room_id] ?? 'good';
               return (
-                <RoomTile
+                <View
                   key={p.room_id}
-                  room={room}
-                  status={statusById?.[p.room_id] ?? 'good'}
-                  x={px}
-                  y={py}
-                  w={w}
-                  h={h}
-                  onPress={() => { Haptics.selectionAsync(); onPressRoom?.(p.room_id); }}
-                  colors={colors}
-                />
+                  style={{
+                    position: 'absolute',
+                    left: fit.ox + rect.x,
+                    top: fit.oy + rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                    zIndex: Math.round(rect.z),
+                  }}
+                >
+                  <RNImage
+                    source={isoAsset(key)}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="stretch"
+                  />
+                  {/* Hitbox — small rectangle over the floor centre. */}
+                  <Pressable
+                    style={{
+                      position: 'absolute',
+                      left: rect.width * 0.3,
+                      top: rect.height * 0.55,
+                      right: rect.width * 0.3,
+                      bottom: rect.height * 0.1,
+                    }}
+                    onPress={() => { Haptics.selectionAsync(); onPressRoom?.(p.room_id); }}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={[styles.dot, {
+                      backgroundColor: STATUS_COLOR[status],
+                      borderColor: colors.surface,
+                      right: rect.width * 0.34,
+                      top: rect.height * 0.60,
+                    }]}
+                  />
+                </View>
               );
             })}
           </Animated.View>
@@ -170,55 +219,9 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
   );
 }
 
-// ─── Room tile — raster + hit area + StatusDot ──────────────────────────
-
-function RoomTile({
-  room, status, x, y, w, h, onPress, colors,
-}: {
-  room: Room;
-  status: RoomStatus;
-  x: number; y: number; w: number; h: number;
-  onPress: () => void;
-  colors: any;
-}) {
-  const dot = STATUS_COLOR[status];
-  return (
-    <View
-      style={{
-        position: 'absolute',
-        left: x, top: y,
-        width: w, height: h,
-      }}
-    >
-      <Image
-        source={roomAsset(room.key, 'micro')}
-        style={{ width: '100%', height: '100%' }}
-        contentFit="contain"
-        transition={220}
-        pointerEvents="none"
-      />
-      {/* Hitbox — small rectangle over the tile center. */}
-      <View
-        style={{ position: 'absolute', left: w * 0.2, top: h * 0.25, right: w * 0.2, bottom: h * 0.25 }}
-        onTouchEnd={onPress}
-      />
-      {/* Status dot */}
-      <View
-        pointerEvents="none"
-        style={[styles.dot, {
-          backgroundColor: dot,
-          borderColor: colors.surface,
-          right: w * 0.22, top: h * 0.28,
-        }]}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   plate: {
     borderRadius: 32,
-    paddingVertical: 0,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     shadowColor: '#14281A',
