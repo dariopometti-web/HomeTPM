@@ -12,7 +12,7 @@ import Animated, { FadeIn, SlideInRight, SlideOutLeft } from 'react-native-reani
 import { spacing, radius, typography, shadows, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
-import { HomeTPM, Room, MaintenanceSuggestion, translateRoomName, translateApplianceCategory } from '@/src/api';
+import { HomeTPM, Room, MaintenanceSuggestion, localizedFrequencyLabel, translateRoomName, translateApplianceCategory } from '@/src/api';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import SelectableCard from '@/src/components/premium/SelectableCard';
 import OnboardingProgress from '@/src/components/premium/OnboardingProgress';
@@ -631,7 +631,7 @@ export default function NewAppliance() {
                     <View style={{ flex: 1 }}>
                       <Text style={[typography.emphasized, { color: colors.onSurface }]}>{s.default_name}</Text>
                       <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
-                        {t('tasks.freq.every_n_days', { n: s.recurrence?.value || 0, defaultValue: `Every ${s.recurrence?.value || 0} days` })} · {s.duration} min
+                        {localizedFrequencyLabel(s.recurrence, t('tasks.freq.every_n_days', { n: s.recurrence?.interval || 1, defaultValue: `Every ${s.recurrence?.interval || 1} days` }))} · {s.duration} min
                       </Text>
                     </View>
                   </PremiumCard>
