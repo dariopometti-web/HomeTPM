@@ -40,6 +40,10 @@ const CATEGORIES: { key: string; accent: string }[] = [
   { key: 'boiler',        accent: '#FF9F0A' },
   { key: 'microwave',     accent: '#0A84FF' },
   { key: 'hood',          accent: '#6E6E75' },
+  // Escape hatch — lets the user register anything we don't have a preset
+  // for. Category defaults to 'other', accent uses a neutral warm tone so
+  // it visually reads as a placeholder that AI Vision can enrich later.
+  { key: 'other',         accent: '#78716C' },
 ];
 
 const TOTAL_STEPS = 5;

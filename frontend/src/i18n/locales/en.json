@@ -286,7 +286,12 @@
     "headline_good": "A steady rhythm.",
     "headline_gentle": "Small steps, real progress.",
     "your_home_eyebrow": "Your home",
-    "see_all": "See all"
+    "see_all": "See all",
+    "status_new_home": "Your home starts here.",
+    "status_all_good": "Everything on track.",
+    "n_overdue": "{{count}} overdue",
+    "n_today": "{{count}} today",
+    "n_upcoming": "{{count}} upcoming"
   },
   "tasks": {
     "title": "Tasks",
@@ -574,7 +579,7 @@
       "robot_vacuum": "Robot vacuum",
       "tv": "TV",
       "boiler": "Boiler",
-      "other": "Other"
+      "other": "Other device"
     },
     "passport_eyebrow": "Digital passport",
     "specs_eyebrow": "Specifications",

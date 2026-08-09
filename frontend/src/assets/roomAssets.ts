@@ -1,0 +1,81 @@
+import { ImageSourcePropType } from 'react-native';
+
+// -----------------------------------------------------------------------
+// House Object System — asset resolver.
+//
+// All 9 rooms + hero ambient are shipped as WebP assets produced by
+// nano banana with a locked style prompt. This module is the ONLY place
+// in the app that knows about the file names — every screen must go
+// through here.
+//
+// Normalises whatever the backend calls the room (r.key or r.name in
+// various languages) into one of the canonical keys we have art for.
+// -----------------------------------------------------------------------
+
+export type CanonicalRoom =
+  | 'kitchen' | 'living_room' | 'bedroom' | 'bathroom'
+  | 'laundry' | 'garage' | 'garden' | 'balcony' | 'office';
+
+export type RoomAssetScale = 'micro' | 'large';
+
+// Static requires so Metro can bundle them.
+const MICRO: Record<CanonicalRoom, ImageSourcePropType> = {
+  kitchen:     require('@/assets/rooms/kitchen_micro.webp'),
+  living_room: require('@/assets/rooms/living_room_micro.webp'),
+  bedroom:     require('@/assets/rooms/bedroom_micro.webp'),
+  bathroom:    require('@/assets/rooms/bathroom_micro.webp'),
+  laundry:     require('@/assets/rooms/laundry_micro.webp'),
+  garage:      require('@/assets/rooms/garage_micro.webp'),
+  garden:      require('@/assets/rooms/garden_micro.webp'),
+  balcony:     require('@/assets/rooms/balcony_micro.webp'),
+  office:      require('@/assets/rooms/office_micro.webp'),
+};
+const LARGE: Record<CanonicalRoom, ImageSourcePropType> = {
+  kitchen:     require('@/assets/rooms/kitchen_large.webp'),
+  living_room: require('@/assets/rooms/living_room_large.webp'),
+  bedroom:     require('@/assets/rooms/bedroom_large.webp'),
+  bathroom:    require('@/assets/rooms/bathroom_large.webp'),
+  laundry:     require('@/assets/rooms/laundry_large.webp'),
+  garage:      require('@/assets/rooms/garage_large.webp'),
+  garden:      require('@/assets/rooms/garden_large.webp'),
+  balcony:     require('@/assets/rooms/balcony_large.webp'),
+  office:      require('@/assets/rooms/office_large.webp'),
+};
+
+export const HERO_AMBIENT: ImageSourcePropType =
+  require('@/assets/rooms/_hero_ambient_large.webp');
+
+// Ordered list — used by HouseTwin when arranging tiles.
+export const CANONICAL_ROOMS: CanonicalRoom[] = [
+  'kitchen', 'living_room', 'bedroom', 'bathroom',
+  'laundry', 'office', 'garage', 'garden', 'balcony',
+];
+
+/**
+ * Normalise any backend room descriptor (key or localised name) to one of
+ * the 9 canonical keys. Falls back to 'living_room' — the most generic
+ * indoor scene we have art for.
+ */
+export function canonicalRoom(input?: string | null): CanonicalRoom {
+  const s = String(input || '').toLowerCase();
+  if (!s) return 'living_room';
+  if (s.includes('kitchen') || s.includes('cucina') || s.includes('cuisine') || s.includes('küche') || s.includes('cocina')) return 'kitchen';
+  if (s.includes('living') || s.includes('soggiorno') || s.includes('salón') || s.includes('salon') || s.includes('lounge') || s.includes('wohnzimmer')) return 'living_room';
+  if (s.includes('bedroom') || s.includes('camera') || s.includes('dormitorio') || s.includes('chambre') || s.includes('schlaf')) return 'bedroom';
+  if (s.includes('bath') || s.includes('bagno') || s.includes('baño') || s.includes('bad') || s.includes('salle de bain')) return 'bathroom';
+  if (s.includes('laundry') || s.includes('lavan') || s.includes('wäsch')) return 'laundry';
+  if (s.includes('garage') || s.includes('garaje')) return 'garage';
+  if (s.includes('garden') || s.includes('giardino') || s.includes('jardin') || s.includes('jardín') || s.includes('garten')) return 'garden';
+  if (s.includes('balcony') || s.includes('balcone') || s.includes('balcón') || s.includes('balkon') || s.includes('varanda') || s.includes('terraz')) return 'balcony';
+  if (s.includes('office') || s.includes('ufficio') || s.includes('studio') || s.includes('bureau') || s.includes('büro') || s.includes('escritorio')) return 'office';
+  return 'living_room';
+}
+
+/**
+ * Get the appropriate raster image for a given room key at the requested
+ * detail scale. Never throws — always returns a usable asset.
+ */
+export function roomAsset(input: string | null | undefined, scale: RoomAssetScale): ImageSourcePropType {
+  const key = canonicalRoom(input);
+  return scale === 'micro' ? MICRO[key] : LARGE[key];
+}

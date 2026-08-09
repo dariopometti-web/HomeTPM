@@ -13,9 +13,9 @@ import { HomeTPM, Room, Task, Appliance, Consumable, RoomPreset, translateRoomNa
 import TaskRow from '@/src/components/TaskRow';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
-import SegmentedControl from '@/src/components/premium/SegmentedControl';
-import RoomScene from '@/src/components/illustrations/RoomScene';
 import ApplianceIllustration from '@/src/components/illustrations/ApplianceIllustration';
+import { Image } from 'expo-image';
+import { roomAsset } from '@/src/assets/roomAssets';
 
 // Curated icons for the edit-room picker.
 const ICON_CHOICES: { icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
@@ -154,11 +154,18 @@ export default function RoomDetail() {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        {/* Hero — isometric scene of the room */}
+        {/* Hero — raster diorama of the room, matching the tile the user tapped */}
         <Animated.View entering={FadeIn.duration(320)} style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
-          <PremiumCard elevated="floating" bordered padded={false} style={{ padding: spacing.lg, backgroundColor: accent + '10', borderColor: accent + '30' }}>
-            <RoomScene kind={room.key || 'default'} color={accent} size={280} />
-            <View style={{ marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <PremiumCard elevated="floating" bordered padded={false} style={{ padding: spacing.md, backgroundColor: accent + '10', borderColor: accent + '30' }}>
+            <View style={{ width: '100%', aspectRatio: 4 / 3, alignItems: 'center', justifyContent: 'center' }}>
+              <Image
+                source={roomAsset(room.key, 'large')}
+                style={{ width: '100%', height: '100%' }}
+                contentFit="contain"
+                transition={220}
+              />
+            </View>
+            <View style={{ marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, paddingBottom: spacing.xs }}>
               <HealthMini value={healthScore} accent={accent} colors={colors} />
               <View style={{ flex: 1 }}>
                 <Text style={[typography.eyebrow, { color: accent }]}>
@@ -178,10 +185,46 @@ export default function RoomDetail() {
           </PremiumCard>
         </Animated.View>
 
-        {/* Segmented control */}
-        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
-          <SegmentedControl testID="room-tabs" options={options} value={tab} onChange={setTab} />
-        </View>
+        {/* Segmented control — horizontal scroll so labels never truncate */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl, gap: spacing.sm }}
+        >
+          {options.map(opt => {
+            const active = tab === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                testID={`room-tab-${opt.key}`}
+                onPress={() => { Haptics.selectionAsync(); setTab(opt.key); }}
+                style={[styles.tabPill, {
+                  backgroundColor: active ? accent : colors.surfaceSecondary,
+                  borderColor: active ? accent : colors.border,
+                }]}
+              >
+                <Ionicons
+                  name={opt.icon as any}
+                  size={15}
+                  color={active ? colors.onBrandPrimary : colors.onSurfaceSecondary}
+                />
+                <Text style={[typography.caption, {
+                  color: active ? colors.onBrandPrimary : colors.onSurface,
+                  fontWeight: active ? '700' : '600',
+                }]}>
+                  {opt.label}
+                </Text>
+                {opt.badge && opt.badge > 0 ? (
+                  <View style={[styles.tabBadge, { backgroundColor: active ? colors.onBrandPrimary : colors.error }]}>
+                    <Text style={{ color: active ? accent : colors.onBrandPrimary, fontSize: 10, fontWeight: '800' }}>
+                      {opt.badge > 9 ? '9+' : opt.badge}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
 
         {/* Content per tab */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
@@ -415,6 +458,17 @@ const styles = StyleSheet.create({
   },
   suggestedIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  tabPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 14, paddingVertical: 10,
+    borderRadius: 999, borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 36,
+  },
+  tabBadge: {
+    minWidth: 18, height: 18, borderRadius: 9,
+    paddingHorizontal: 5, marginLeft: 2,
+    alignItems: 'center', justifyContent: 'center',
+  },
   ctaBtn: {
     flexDirection: 'row',
     alignItems: 'center',

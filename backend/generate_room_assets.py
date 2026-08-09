@@ -64,6 +64,22 @@ rest of the HomeTPM room set."""
 # approved by the design lead.
 # ---------------------------------------------------------------------------
 ROOM_PROMPTS: dict[str, str] = {
+    # Special: ambient backdrop for the Home hero. NOT a room detail — this
+    # is an atmospheric painting-like scene used behind the Health Score.
+    "_hero_ambient": (
+        "A minimal atmospheric interior shot. Not a specific room: an "
+        "abstract sliver of a modern contemporary home seen from a "
+        "storytelling angle — a soft-focus corner where warm morning "
+        "sunlight enters through a tall linen curtain, gently illuminating "
+        "a plain warm-ivory plaster wall and a small portion of pale oak "
+        "wood floor. Perhaps a subtle silhouette of a single tall potted "
+        "olive plant on the side or a folded linen throw. VERY negative "
+        "space, most of the composition is empty warm glow. Painterly "
+        "editorial mood, cinematic soft depth of field, extremely serene. "
+        "No people, no text, no furniture centerpiece, no dominant object. "
+        "Wide 16:9 composition suitable as a background image with a large "
+        "empty area on the right where UI content will overlay."
+    ),
     "kitchen": (
         "A modern L-shaped kitchen. Two full walls visible (back and left). "
         "Along the walls: floor-to-ceiling cabinetry in warm oak wood with matte "

@@ -64,7 +64,12 @@
     "headline_good": "Un rythme constant.",
     "headline_gentle": "De petits pas, de vrais progrès.",
     "your_home_eyebrow": "Votre maison",
-    "see_all": "Voir tout"
+    "see_all": "Voir tout",
+    "status_new_home": "Votre maison commence ici.",
+    "status_all_good": "Tout est en ordre.",
+    "n_overdue": "{{count}} en retard",
+    "n_today": "{{count}} aujourd'hui",
+    "n_upcoming": "{{count}} à venir"
   },
   "tasks": {
     "title": "Tâches",
@@ -268,7 +273,7 @@
       "robot_vacuum": "Robot aspirateur",
       "tv": "Télévision",
       "boiler": "Chaudière",
-      "other": "Autre"
+      "other": "Autre appareil"
     },
     "passport_eyebrow": "Passeport numérique",
     "specs_eyebrow": "Spécifications",
