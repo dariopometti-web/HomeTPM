@@ -1,0 +1,164 @@
+[
+  {
+    "name": "bedroom",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "crop_size": [
+      1024,
+      1024
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1024,
+      1024
+    ],
+    "bg_pct": 17.7
+  },
+  {
+    "name": "living_room",
+    "orig_size": [
+      1408,
+      768
+    ],
+    "crop_size": [
+      1408,
+      768
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1408,
+      768
+    ],
+    "bg_pct": 17.4
+  },
+  {
+    "name": "kitchen",
+    "orig_size": [
+      1408,
+      768
+    ],
+    "crop_size": [
+      1408,
+      768
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1408,
+      768
+    ],
+    "bg_pct": 31.1
+  },
+  {
+    "name": "bathroom",
+    "orig_size": [
+      1408,
+      768
+    ],
+    "crop_size": [
+      1408,
+      768
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1408,
+      768
+    ],
+    "bg_pct": 11.7
+  },
+  {
+    "name": "laundry",
+    "orig_size": [
+      1408,
+      768
+    ],
+    "crop_size": [
+      1408,
+      768
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1408,
+      768
+    ],
+    "bg_pct": 26.2
+  },
+  {
+    "name": "garage",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "crop_size": [
+      1024,
+      1024
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1024,
+      1024
+    ],
+    "bg_pct": 81.0
+  },
+  {
+    "name": "garden",
+    "orig_size": [
+      1024,
+      1024
+    ],
+    "crop_size": [
+      1024,
+      1024
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1024,
+      1024
+    ],
+    "bg_pct": 26.0
+  },
+  {
+    "name": "balcony",
+    "orig_size": [
+      1408,
+      768
+    ],
+    "crop_size": [
+      1408,
+      768
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1408,
+      768
+    ],
+    "bg_pct": 55.3
+  },
+  {
+    "name": "office",
+    "orig_size": [
+      1408,
+      768
+    ],
+    "crop_size": [
+      1408,
+      768
+    ],
+    "src_bbox": [
+      0,
+      0,
+      1408,
+      768
+    ],
+    "bg_pct": 9.7
+  }
+]

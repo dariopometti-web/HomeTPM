@@ -1,0 +1,119 @@
+[
+  {
+    "name": "bedroom",
+    "crop_size": [
+      1024,
+      1024
+    ],
+    "floor_center_u": 0.4995,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.999,
+    "floor_bottom_v": 0.999,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "living_room",
+    "crop_size": [
+      1408,
+      768
+    ],
+    "floor_center_u": 0.4996,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.9987,
+    "floor_bottom_v": 0.9987,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "kitchen",
+    "crop_size": [
+      1408,
+      768
+    ],
+    "floor_center_u": 0.4996,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.9987,
+    "floor_bottom_v": 0.9987,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "bathroom",
+    "crop_size": [
+      1408,
+      768
+    ],
+    "floor_center_u": 0.4996,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.9987,
+    "floor_bottom_v": 0.9987,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "laundry",
+    "crop_size": [
+      1408,
+      768
+    ],
+    "floor_center_u": 0.4996,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.9987,
+    "floor_bottom_v": 0.9987,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "garage",
+    "crop_size": [
+      1024,
+      1024
+    ],
+    "floor_center_u": 0.4995,
+    "floor_center_v": 0.3428,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.6562,
+    "floor_bottom_v": 0.999,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "garden",
+    "crop_size": [
+      1024,
+      1024
+    ],
+    "floor_center_u": 0.4995,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.999,
+    "floor_bottom_v": 0.999,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "balcony",
+    "crop_size": [
+      1408,
+      768
+    ],
+    "floor_center_u": 0.4996,
+    "floor_center_v": 0.4622,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.5365,
+    "floor_bottom_v": 0.9987,
+    "floor_top_v": 0.0
+  },
+  {
+    "name": "office",
+    "crop_size": [
+      1408,
+      768
+    ],
+    "floor_center_u": 0.4996,
+    "floor_center_v": 0.0,
+    "floor_half_w_frac": 0.5,
+    "floor_half_h_frac": 0.9987,
+    "floor_bottom_v": 0.9987,
+    "floor_top_v": 0.0
+  }
+]
