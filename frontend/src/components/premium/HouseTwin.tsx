@@ -49,19 +49,29 @@ const STATUS_COLOR: Record<RoomStatus, string> = {
   good: '#248A59', upcoming: '#D97A16', overdue: '#C53030', muted: '#9CA3AF',
 };
 
+type TwinVariant = 'card' | 'airy' | 'mini';
+
 type Props = {
   rooms: Room[];
   layout?: HouseLayoutPlacement[] | null;
   statusById?: Record<string, RoomStatus>;
   onPressRoom?: (roomId: string) => void;
+  variant?: TwinVariant;      // card=default box, airy=no card, mini=compact readonly
+  interactive?: boolean;      // when false, disables pinch/pan (used for mini-map)
+  height?: number;            // override canvas height
   testID?: string;
 };
 
-const CANVAS_H = 340;
+const CANVAS_H_DEFAULT = 340;
+const CANVAS_H_MINI = 200;
 
-export default function HouseTwin({ rooms, layout, statusById, onPressRoom, testID }: Props) {
+export default function HouseTwin({
+  rooms, layout, statusById, onPressRoom,
+  variant = 'card', interactive = true, height, testID,
+}: Props) {
   const { colors } = useTheme();
   const [containerW, setContainerW] = useState(0);
+  const CANVAS_H = height ?? (variant === 'mini' ? CANVAS_H_MINI : CANVAS_H_DEFAULT);
 
   const placements = useMemo(() => {
     if (layout && layout.length > 0) return reconcileLayout(rooms, layout);
@@ -77,10 +87,6 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
     const cellFromW = (containerW * 0.9 * 2) / sideCells;
     const cellFromH = (CANVAS_H * 0.75 * 4) / sideCells;
     const tileW = Math.max(48, Math.min(TILE_W_BASE, Math.min(cellFromW, cellFromH)));
-    // Center the house.
-    const worldW = sideCells * tileW / 2;
-    const worldH = sideCells * tileW / 4;
-    // Center of world at (0, 0) in cell coords → offset:
     const minX = (bbox.min_x - bbox.max_y) * tileW / 2;
     const maxX = (bbox.max_x - bbox.min_y) * tileW / 2;
     const minY = (bbox.min_x + bbox.min_y) * tileW / 4;
@@ -88,7 +94,7 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
     const ox = (containerW - (maxX - minX)) / 2 - minX;
     const oy = (CANVAS_H - (maxY - minY)) / 2 - minY - tileW * 0.25;
     return { tileW, ox, oy };
-  }, [containerW, bbox]);
+  }, [containerW, bbox, CANVAS_H]);
 
   const scale = useSharedValue(1);
   const startScale = useSharedValue(1);
@@ -98,9 +104,11 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
   const startTy = useSharedValue(0);
 
   const pinch = Gesture.Pinch()
+    .enabled(interactive)
     .onStart(() => { startScale.value = scale.value; })
     .onUpdate(e => { scale.value = Math.min(4, Math.max(1, startScale.value * e.scale)); });
   const pan = Gesture.Pan()
+    .enabled(interactive)
     .onStart(() => { startTx.value = tx.value; startTy.value = ty.value; })
     .onUpdate(e => {
       if (scale.value <= 1) return;
@@ -108,7 +116,9 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
       tx.value = Math.max(-mo, Math.min(mo, startTx.value + e.translationX));
       ty.value = Math.max(-mo, Math.min(mo, startTy.value + e.translationY));
     });
-  const dbltap = Gesture.Tap().numberOfTaps(2).maxDuration(280).onEnd(() => {
+  const dbltap = Gesture.Tap().numberOfTaps(2).maxDuration(280)
+    .enabled(interactive)
+    .onEnd(() => {
     runOnJS(Haptics.selectionAsync)();
     scale.value = withTiming(1, { duration: 260 });
     tx.value = withTiming(0, { duration: 260 });
@@ -124,18 +134,37 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
     [...placements].sort((a, b) => (a.gy + a.gx) - (b.gy + b.gx))
   , [placements]);
 
+  const isAiry = variant === 'airy';
+  const isMini = variant === 'mini';
+
   return (
     <GestureHandlerRootView>
       <View
         testID={testID}
         onLayout={(e: LayoutChangeEvent) => setContainerW(e.nativeEvent.layout.width)}
-        style={[styles.plate, {
-          backgroundColor: colors.surfaceSecondary,
-          borderColor: colors.border,
-          height: CANVAS_H,
-        }]}
+        style={[
+          styles.plate,
+          isAiry && styles.plateAiry,
+          isMini && styles.plateMini,
+          {
+            backgroundColor: isAiry
+              ? 'transparent'
+              : (isMini ? (colors.surfaceSecondary + '55') : colors.surfaceSecondary),
+            borderColor: isMini ? colors.border : 'transparent',
+            height: CANVAS_H,
+          },
+        ]}
       >
-        <View pointerEvents="none" style={[styles.glow, { backgroundColor: colors.brandPrimary + '10' }]} />
+        {!isAiry && !isMini && (
+          <View pointerEvents="none" style={[styles.glow, { backgroundColor: colors.brandPrimary + '10' }]} />
+        )}
+        {isAiry && (
+          <>
+            {/* Airy variant: subtle radial-ish glows to lift the twin from the page. */}
+            <View pointerEvents="none" style={[styles.airyGlowTop, { backgroundColor: colors.brandPrimary + '10' }]} />
+            <View pointerEvents="none" style={[styles.airyGlowBottom, { backgroundColor: '#FFE7B0' + '22' }]} />
+          </>
+        )}
         <GestureDetector gesture={composed}>
           <Animated.View style={[StyleSheet.absoluteFill, containerStyle]}>
             {sorted.map(p => {
@@ -173,11 +202,26 @@ export default function HouseTwin({ rooms, layout, statusById, onPressRoom, test
 const styles = StyleSheet.create({
   plate: {
     borderRadius: 32,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 0,
     overflow: 'hidden',
-    shadowColor: '#14281A', shadowOpacity: 0.06, shadowRadius: 22, shadowOffset: { width: 0, height: 8 },
-    elevation: 3, position: 'relative',
+    shadowColor: '#14281A', shadowOpacity: 0.04, shadowRadius: 28, shadowOffset: { width: 0, height: 12 },
+    elevation: 2, position: 'relative',
+  },
+  plateAiry: {
+    borderRadius: 0,
+    shadowOpacity: 0,
+    elevation: 0,
+    overflow: 'visible',
+  },
+  plateMini: {
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOpacity: 0.03,
+    shadowRadius: 12,
+    elevation: 1,
   },
   glow: { position: 'absolute', top: -30, left: '10%', right: '10%', height: 260, borderRadius: 260, opacity: 0.9 },
+  airyGlowTop: { position: 'absolute', top: -60, left: '15%', right: '15%', height: 220, borderRadius: 220 },
+  airyGlowBottom: { position: 'absolute', bottom: -40, left: '5%', right: '5%', height: 180, borderRadius: 180 },
   dot: { position: 'absolute', width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
 });

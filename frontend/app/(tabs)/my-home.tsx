@@ -7,10 +7,11 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 
-import { spacing, radius, elevation, accentForRoom } from '@/src/theme';
+import { spacing, radius, elevation, accentForRoom, typography } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
+import { HomeTPM, Room, Task, Appliance, HouseLayoutPlacement, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
+import HouseTwin from '@/src/components/premium/HouseTwin';
 
 type Segment = 'rooms' | 'appliances';
 
@@ -59,6 +60,7 @@ export default function MyHomeScreen() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [appliances, setAppliances] = useState<Appliance[]>([]);
+  const [houseLayout, setHouseLayout] = useState<HouseLayoutPlacement[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   // Room CRUD modal state
@@ -73,6 +75,10 @@ export default function MyHomeScreen() {
     try {
       const [r, ts, a] = await Promise.all([HomeTPM.rooms(), HomeTPM.tasks(), HomeTPM.appliances()]);
       setRooms(r); setTasks(ts); setAppliances(a);
+      try {
+        const layout = await HomeTPM.houseLayout();
+        setHouseLayout(layout.placements);
+      } catch { /* twin falls back to auto-layout */ }
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
@@ -212,36 +218,44 @@ export default function MyHomeScreen() {
 
         {segment === 'rooms' && (
           <>
-            {/* Twin Editor entry point — reachable from My Home per user spec (rule 3C). */}
-            <Pressable
-              testID="my-home-twin-editor"
-              onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
-              style={{
-                flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-                padding: spacing.md, borderRadius: 14,
-                backgroundColor: colors.brandPrimary + '10',
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: colors.brandPrimary + '30',
-                marginBottom: spacing.lg,
-              }}
-            >
-              <View style={{
-                width: 40, height: 40, borderRadius: 20,
-                backgroundColor: colors.brandPrimary + '22',
-                alignItems: 'center', justifyContent: 'center',
-              }}>
-                <Ionicons name="grid-outline" size={20} color={colors.brandPrimary} />
+            {/* Read-only 2.5D mini-map of the house — a scenic preview
+                that mirrors the composition on the Home tab. Tapping a
+                room jumps into its detail screen. Tapping the pencil in
+                the corner opens the Twin Editor. */}
+            {rooms.length > 0 && (
+              <View style={{ marginBottom: spacing.lg }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm }}>
+                  <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
+                    {t('my_home.mini_map_eyebrow', { defaultValue: 'PANORAMICA' })}
+                  </Text>
+                  <Pressable
+                    testID="my-home-twin-editor"
+                    onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+                    hitSlop={12}
+                    style={({ pressed }) => ({
+                      opacity: pressed ? 0.55 : 1,
+                      flexDirection: 'row', alignItems: 'center', gap: 6,
+                      paddingHorizontal: 10, paddingVertical: 5,
+                      borderRadius: 999,
+                      backgroundColor: colors.brandPrimary + '14',
+                    })}
+                  >
+                    <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
+                    <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
+                      {t('twin.edit', { defaultValue: 'Modifica' })}
+                    </Text>
+                  </Pressable>
+                </View>
+                <HouseTwin
+                  rooms={rooms}
+                  layout={houseLayout}
+                  variant="mini"
+                  interactive={false}
+                  onPressRoom={(id) => router.push(`/room/${id}`)}
+                  testID="my-home-mini-map"
+                />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }}>
-                  {t('twin.editor_title', { defaultValue: 'Compose your home' })}
-                </Text>
-                <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 1 }}>
-                  {t('twin.editor_subtitle', { defaultValue: 'Arrange the rooms in your 2.5D Digital Twin' })}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
-            </Pressable>
+            )}
 
             <View style={styles.grid}>
               {rooms.map(r => {

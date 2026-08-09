@@ -177,3 +177,28 @@ Iteration 13 tests: **14/14 backend pytest PASS** + **full UI PASS** across mobi
 ### Verified
 Backend: subscription/status, dev-toggle enable+disable, AI endpoints return 402 for free users and 200 for premium users. Frontend: /premium page renders with hero+features+plans, Assistant tab shows paywall when free, Home shows teaser when free, Settings dev toggle visible in `__DEV__`.
 
+
+## Phase 4 — Premium UI Polish (June 2026)
+- **Home Hero**: no visual change to the existing HeroHome (Health Score already integrated with the ambient background); the HouseTwin below it now uses the new `variant="airy"` mode — no card, subtle warm/sage radial glows, edit CTA styled as a pill chip.
+- **HouseTwin refactor**: added `variant: 'card' | 'airy' | 'mini'`, `interactive: boolean`, `height?: number` props. `airy` removes the plate/shadow for Home. `mini` is a compact read-only version for My Home. `interactive=false` disables pinch/pan/dbltap so mini-maps behave as previews.
+- **My Home**: new "PANORAMICA" mini-map (HouseTwin variant=mini) at the top of the rooms segment, mirroring the Home composition. Clickable rooms open room details. Old wide `twin-editor` entry replaced by a subtle pill "Modifica" next to the eyebrow.
+- **Twin Editor** (`/app/frontend/app/twin-editor.tsx`, full rewrite of the UI shell):
+  - Warm ambient background (green sage + amber highlights) behind the canvas.
+  - Glass bottom bar via `expo-blur` `BlurView` with hairline top border.
+  - **Add Room** (`+`) chip at the head of the palette strip → opens `PremiumSheet` with horizontal room type picker + name input + auto-gen hint; calls `HomeTPM.createRoom`.
+  - **Room Actions** — tapping a placed room opens a `PremiumSheet` with 5 actions:
+    Open, Rename, Move (hint), Remove from layout, Delete room (destructive).
+    Rename uses a nested PremiumSheet with a text input + Save button.
+  - **Selection glow**: soft radial ellipse + a sage halo pulsing under the selected room via reanimated `withRepeat`.
+  - Tap-vs-drag disambiguated via `Gesture.Exclusive(pan, tap)` on `IsoDraggable`.
+  - Save/Cancel buttons refined — signature emerald shadow on the save CTA.
+- **New reusable component** `/app/frontend/src/components/premium/PremiumSheet.tsx`:
+  - Modal + BlurView (frosted glass) + grab handle + swipe-to-dismiss.
+  - Eyebrow/title/subtitle header pattern.
+  - `SheetActionRow` sub-component for iOS-style action rows with icon halo.
+- **i18n**: added `my_home.mini_map_eyebrow` and 20+ `twin.*` keys in `it.json` + `en.json` covering add/actions/rename copy.
+
+### Locked (per user directive)
+- `roomIsoAssets.ts` geometry, floor anchors, `contentScale` map, WebP room assets — untouched.
+- Isometric projection math in `HouseTwin` (`cellCenterPx`, `renderRectForCell`) — untouched.
+- Home FAB position — untouched (user asked to keep it where it is).

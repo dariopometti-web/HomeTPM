@@ -5,7 +5,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
@@ -182,21 +181,27 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* ② DIGITAL TWIN */}
-        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xl }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md }}>
-            <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
-              {t('home.your_home_eyebrow', { defaultValue: 'Your home' })}
+        {/* ② DIGITAL TWIN — più aereo, meno card, sospeso nell'atmosfera */}
+        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.xxl }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm }}>
+            <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
+              {t('home.your_home_eyebrow', { defaultValue: 'LA TUA CASA' })}
             </Text>
             <Pressable
               testID="edit-twin-btn"
               onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
               hitSlop={12}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center', gap: 4 })}
+              style={({ pressed }) => ({
+                opacity: pressed ? 0.55 : 1,
+                flexDirection: 'row', alignItems: 'center', gap: 6,
+                paddingHorizontal: 10, paddingVertical: 5,
+                borderRadius: 999,
+                backgroundColor: colors.brandPrimary + '14',
+              })}
             >
-              <Ionicons name="create-outline" size={14} color={colors.brandPrimary} />
-              <Text style={[typography.caption, { color: colors.brandPrimary, fontWeight: '600' }]}>
-                {t('twin.edit', { defaultValue: 'Edit' })}
+              <Ionicons name="pencil-outline" size={12} color={colors.brandPrimary} />
+              <Text style={[typography.caption, { color: colors.brandPrimary, fontWeight: '700' }]}>
+                {t('twin.edit', { defaultValue: 'Modifica' })}
               </Text>
             </Pressable>
           </View>
@@ -204,6 +209,7 @@ export default function HomeScreen() {
             rooms={rooms}
             layout={houseLayout}
             statusById={statusById}
+            variant="airy"
             onPressRoom={(id) => router.push(`/room/${id}`)}
             testID="house-twin"
           />
