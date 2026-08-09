@@ -375,6 +375,39 @@ def advance_next_due(current: datetime, rule: RecurrenceRule, from_date: Optiona
     return base + timedelta(days=interval)
 
 
+def _recurrence_interval_days(rule: Any) -> int:
+    """Approximate a RecurrenceRule (or dict) as calendar days.
+
+    Used to schedule the *first* next_due of a brand-new task so it lands one
+    full cycle in the future, never in the immediate past/present.
+    """
+    if isinstance(rule, dict):
+        freq = rule.get("frequency", "weekly")
+        interval = max(1, int(rule.get("interval", 1)))
+    else:
+        freq = getattr(rule, "frequency", "weekly")
+        interval = max(1, int(getattr(rule, "interval", 1)))
+    if freq == "daily":
+        return interval
+    if freq == "weekly":
+        return interval * 7
+    if freq == "custom_days":
+        return interval
+    if freq == "monthly":
+        return interval * 30
+    if freq == "yearly":
+        return interval * 365
+    return interval * 7  # safe fallback
+
+
+def initial_next_due_offset(rule: Any) -> int:
+    """Day 0 rule: a newly created recurring task is due at `baseline + full
+    recurrence interval` — never in the same day (which would show as overdue
+    to a brand-new user). Minimum offset is 1 day so daily tasks land tomorrow.
+    """
+    return max(1, _recurrence_interval_days(rule))
+
+
 def parse_dt(v: Any) -> Optional[datetime]:
     if v is None:
         return None
@@ -708,6 +741,10 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
     for idx, p in enumerate(presets):
         recurrence = scaled_recurrence(p["recurrence"], profile)
         checklist = [ChecklistItem(**c) for c in p.get("checklist", [])]
+        # Day 0 rule: schedule the first occurrence a full recurrence cycle
+        # ahead. A tiny idx-based nudge keeps identical-cycle tasks from
+        # piling on the same day, but never pulls anything backward.
+        base_offset = initial_next_due_offset(recurrence)
         task = Task(
             key=p.get("key"),
             name=p["name"],
@@ -721,7 +758,7 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
             checklist=checklist,
             robot_capability=p.get("robot_capability"),
             execution_mode="manual",
-            next_due=today + timedelta(days=(idx + 1) * 2),
+            next_due=today + timedelta(days=base_offset + idx),
         )
         tasks.append(task.model_dump())
     return tasks
@@ -830,9 +867,15 @@ async def seed_if_empty():
             rooms_by_name[r["name"]] = room.id
         if await db.tasks.count_documents({}) == 0:
             today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)
-            for t in DEFAULT_TASKS:
+            for idx, t in enumerate(DEFAULT_TASKS):
                 data = dict(t)
-                offset = data.pop("next_due_offset_days", 0)
+                # Day 0 rule (June 2026): the legacy preset offsets (0-30 days
+                # spread) produced overdue tasks on day 0 for brand-new users.
+                # The recurrence-based offset schedules the first occurrence a
+                # full cycle ahead, with a tiny idx nudge to avoid pile-ups.
+                data.pop("next_due_offset_days", None)
+                base_offset = initial_next_due_offset(data["recurrence"])
+                offset = base_offset + idx
                 room_name = data.pop("room", None)
                 room_id = rooms_by_name.get(room_name) if room_name else None
                 task = Task(
@@ -2032,20 +2075,23 @@ DEFAULT_ROOMS_BY_KEY = {r["key"]: r for r in DEFAULT_ROOMS}
 
 
 def _distribute_next_due(tasks_with_duration: List[Dict[str, Any]], daily_budget_min: int) -> List[int]:
-    """Greedy schedule that spreads offset_days so no single day exceeds the budget.
+    """Day 0 rule (June 2026): each task starts at its **full recurrence
+    interval** offset — never at day 0/1 unless the recurrence itself is that
+    short. When multiple tasks would land on the same day, we push forward
+    only (never backward) until the daily budget fits.
 
-    Returns a list of offset-days (integer >= 0) parallel to the input.
-    Simple, deterministic, avoids ballooning "day 0" with everything at once.
+    Returns a list of offset-days (integer >= 1) parallel to the input.
     """
     days_load: Dict[int, int] = {}
     offsets: List[int] = []
-    max_day = 14  # spread across 2 weeks max
-    for idx, t in enumerate(tasks_with_duration):
+    max_day = 365 * 2  # cap at ~2 years for very sparse yearly tasks
+    for t in tasks_with_duration:
         dur = max(1, int(t.get("estimated_duration_min", 15)))
-        # Search from day 0 for the first day that fits the daily budget.
-        chosen = 0
-        for d in range(max_day):
-            if days_load.get(d, 0) + dur <= max(daily_budget_min, dur):
+        base = max(1, initial_next_due_offset(t.get("recurrence", {})))
+        budget = max(daily_budget_min, dur)
+        chosen = base
+        for d in range(base, max_day):
+            if days_load.get(d, 0) + dur <= budget:
                 chosen = d
                 break
             chosen = d
@@ -2235,7 +2281,10 @@ async def onboarding_apply(payload: OnboardingApply):
                 ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
                 for i, x in enumerate(s.get("checklist", []))
             ]
-            offset_days = 3 + (hash(s["name_key"]) % 7)
+            # Day 0 rule: appliance maintenance is due one full cycle out,
+            # with a small deterministic jitter so multi-appliance homes
+            # don't cluster every reminder on the same date.
+            offset_days = initial_next_due_offset(recurrence) + (hash(s["name_key"]) % 3)
             task = Task(
                 key=f"maintenance.{s['name_key']}",
                 name=s["default_name"],
@@ -2515,7 +2564,7 @@ async def add_preset_to_room(room_id: str, payload: Dict[str, Any] = Body(...)):
         checklist=checklist,
         robot_capability=preset.get("robot_capability"),
         execution_mode="manual",
-        next_due=now_utc() + timedelta(days=1),
+        next_due=now_utc() + timedelta(days=initial_next_due_offset(rec)),
     )
     await db.tasks.insert_one(task.model_dump())
     return task.model_dump()

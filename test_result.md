@@ -704,3 +704,39 @@ agent_communication:
   - agent: "main"
     message: "Iteration 24 — Uniform modular scale correction. Removed all per-room worldScale variations (was 1.0 / 0.85-0.90 / 0.70 per size class). Every room = 1.0 now. Also normalized footprints to 2×2 for all canonical rooms so grid logic matches visual uniformity. reconcileLayout forces 2×2 on legacy layouts so users with saved houses transition smoothly. Home + Editor screenshots verify: bathroom, bedroom, kitchen, living_room all render as the SAME architectural module. Differences visible only via asset content (bathroom looks emptier because it has fewer furniture pieces — as intended by the user). Global cellW auto-fits the whole composition to viewport."
 
+
+# =====================================================================
+# Iteration 25 — FASE 1: Day 0 & new scheduling (June 2026)
+# =====================================================================
+user_problem_statement: "Day 0 rule — a new user must NOT open the app to a wall of overdue tasks. The first occurrence of every recurring task should be scheduled a full recurrence interval ahead of `now` (e.g. monthly = 30 days from today, not 2). Any staggering across tasks should only push forward, never backward. BACKWARD COMPATIBILITY: do NOT touch tasks/completions for users with data already; changes only apply to *creation* flows (seed on empty DB, onboarding apply, add-preset-to-room, add-room)."
+
+backend:
+  - task: "initial_next_due_offset() helper + recurrence-based Day 0 scheduling"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Added helper `_recurrence_interval_days(rule)` and `initial_next_due_offset(rule)` in server.py. Rule: daily=1d, weekly=7d, custom_days=N, monthly=30d, yearly=365d (interval-multiplied). Minimum 1 day so daily tasks land tomorrow, never today. Applied in: (1) `seed_if_empty` DEFAULT_TASKS — replaced fixed 0/2/3/10/30-day offsets with `initial_next_due_offset(recurrence) + idx` for tie-break, (2) `generate_tasks_for_room` — replaced `(idx+1)*2` with `initial_next_due_offset + idx`, (3) `_distribute_next_due` — now starts search from base=`initial_next_due_offset(rec)` (not from day 0) and pushes forward only when daily budget is exceeded; max_day extended to 730d for yearly tasks, (4) onboarding appliance maintenance offset: was `3 + hash%7` → now `initial_next_due_offset + hash%3` (small forward jitter to avoid same-day cluster), (5) `add_preset_to_room` endpoint — was hardcoded `+1 day` → now uses interval-based offset. TESTS TO RUN: (a) POST /api/onboarding/apply with room_counts={kitchen:1,bathroom:1,bedroom:1,living_room:1}, appliance_keys=['washer','robot_vacuum'] → GET /api/tasks: verify NO task has next_due <= now (all >= now + 1 day); (b) verify a weekly task (e.g. deep_clean_bathroom) has next_due ≈ now+7d not now+2d; (c) verify a monthly maintenance (e.g. washer clean_filter) has next_due ≈ now+30d not now+3-9d; (d) verify a yearly task has next_due ≈ now+365d; (e) POST /api/rooms then GET /api/tasks — new room tasks should have next_due >= now+1d; (f) POST /api/rooms/{id}/add-preset for a daily task (wipe_kitchen_counters) → next_due ≈ now+1d; (g) BACKWARD COMPAT: existing completions collection remains intact (no wipe from these changes)."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.5"
+  test_sequence: 25
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "initial_next_due_offset() helper + recurrence-based Day 0 scheduling"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 25 — Phase 1 of the 5-Phase stabilization plan. Only backend seeding/scheduling logic was touched. All existing tasks/completions in the DB stay untouched. Please test the onboarding_apply flow end-to-end and verify no task has next_due in the past or today (should always be >= now + 1 day for daily, up to now + interval_days for higher frequencies). Also verify _distribute_next_due still respects daily_time_budget when pushing forward across budget conflicts."
+

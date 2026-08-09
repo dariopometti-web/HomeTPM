@@ -1,7 +1,13 @@
 {
-  "summary": "Twin cropping fix (iter 25) verified across iPhone widths 320/375/390/414. plateAiry now has overflow:'visible', overhang constants bumped to 0.74/0.38, and horizontal fit factor tightened to 0.86 — all room silhouettes render fully with no clipping. Regressions passed: My Home room cards render clean, Twin Editor canvas works, RevenueCat /api/subscription/status returns 200. Home vertical rhythm is tight and the ambient top glow blends subtly without leaking into Hero.",
+  "summary": "Iteration 25 Phase 1 (Day 0 scheduling) backend verified. 11/12 pytest cases pass. The core Day 0 rule (no task with next_due <= now) IS respected, and initial_next_due_offset() correctly returns full-interval offsets. However a real bug was found: onboarding_apply / seed_if_empty / generate_tasks_for_room anchor next_due to `today.replace(hour=9)` UTC — when current UTC time is past 09:00 the resulting daily task lands < 24h from now (observed 9h55m/0.414d for `wipe_kitchen_counters`). This violates the review's 'daily min 1 day' contract. add_preset_to_room (which uses `now_utc()+timedelta`) is correct. Regression endpoints (rooms, appliances, health-score, preferences, completions) all 200.",
   "backend_issues": {
-    "critical": [],
+    "critical": [
+      {
+        "endpoint": "POST /api/onboarding/apply (server.py:2229 + line 2261) and seed_if_empty (server.py:869) and generate_tasks_for_room (server.py:740)",
+        "issue": "next_due is computed as `today.replace(hour=9, minute=0)` + timedelta(days=offset). When the current UTC time is > 09:00 this yields a next_due less than 24h in the future for daily tasks (observed 0.414 days = ~10h for `wipe_kitchen_counters`) — violating the Day 0 min-1-day rule. Same pattern silently shortens every recurrence by up to ~1 day (weekly landed at 7.414d, monthly x3 at 89.414d — those still pass tolerances but expose the same off-by-fraction). Fix: anchor to `max(now_utc(), today_9am)` or drop the 09:00 anchoring for the initial next_due (use `now_utc() + timedelta(days=offset)`), or shift to `today_9am + timedelta(days=offset + (1 if now>today_9am else 0))`.",
+        "priority": "HIGH"
+      }
+    ],
     "minor": []
   },
   "frontend_issues": {
@@ -11,23 +17,50 @@
     "react_native_issues": []
   },
   "test_report_links": [
-    "/app/test_reports/screenshots_iter25/twin_SE1_320.png",
-    "/app/test_reports/screenshots_iter25/twin_SE2_375.png",
-    "/app/test_reports/screenshots_iter25/twin_iPhone13_390.png",
-    "/app/test_reports/screenshots_iter25/twin_PlusMax_414.png",
-    "/app/test_reports/screenshots_iter25/my_home_390.png",
-    "/app/test_reports/screenshots_iter25/twin_editor_390.png"
+    "/app/backend/tests/test_iter25_day0_scheduling.py",
+    "/app/test_reports/pytest/iter25_day0.xml"
   ],
-  "action_items": [],
+  "action_items": [
+    "Fix the 09:00 UTC anchoring in onboarding_apply (server.py:2229/2261), seed_if_empty (server.py:869), and generate_tasks_for_room (server.py:740). Either use `now_utc() + timedelta(days=offset)` (same style as add_preset_to_room line 2567) or bump `today` forward when now > 09:00 UTC. Otherwise brand-new users onboarding after 09:00 UTC (which is the vast majority worldwide) will see the daily task shifted into today/tomorrow-morning window rather than a full 24h buffer."
+  ],
   "critical_code_review_comments": [
-    "HouseTwin.tsx line 122: CANVAS_H targetTileW estimation still uses factor 0.92 while actual cellFromW uses 0.86 (line 137). Not a bug — canvas ends up a hair taller than the actual silhouette needs (harmless extra bottom padding), but for consistency you could unify both to 0.86 so the airy canvas is perfectly snug. Cosmetic only.",
-    "HouseTwin.tsx: computed inline styles inside sorted.map() create fresh objects per render — acceptable for 6-9 rooms but could be memoized if the twin ever scales to larger houses."
+    "server.py has THREE separate copies of the `today = now_utc().replace(hour=9, minute=0, second=0, microsecond=0)` idiom followed by `timedelta(days=offset)`. Extract into a single helper `initial_next_due_at(rule)` that returns the datetime, guaranteed to be >= now_utc() + 1 day for daily. This will also DRY-up the three sites and eliminate future drift.",
+    "server.py is now 3870 lines — well beyond the 700-line soft cap. Recommend splitting scheduling/onboarding logic into a `scheduling.py` module.",
+    "`_distribute_next_due` returns integer day offsets but the caller still combines them with a 09:00-anchored today — so the daily-budget spacing is measured in calendar-day boundaries, not 24h windows. Consider whether budget should span midnight-to-midnight (current) or trailing-24h (probably not needed, current is fine — flagging for awareness)."
   ],
-  "updated_files": [],
-  "success_rate": {"backend": "100%", "frontend": "100%"},
-  "seed_data_creation": "None — used existing user rooms/dashboard.",
-  "retest_needed": false,
+  "observed_next_due_values": {
+    "now_utc_at_test_time": "2026-08-09T23:04:30Z",
+    "wipe_kitchen_counters_daily_x1": {"next_due": "2026-08-10T09:00:00+00:00", "offset_days": 0.414, "expected": ">= 1.0", "PASS": false},
+    "deep_clean_bathroom_weekly_x1": {"next_due": "2026-08-17T09:00:00+00:00", "offset_days": 7.414, "expected": "~7", "PASS": true},
+    "clean_windows_monthly_x3": {"next_due": "2026-11-07T09:00:00+00:00", "offset_days": 89.414, "expected": "~90 +/- 30%", "PASS": true},
+    "mop_floors_custom_days_x3": {"next_due": "2026-08-12T09:00:00+00:00", "offset_days": 2.414, "expected": "~3", "PASS": true},
+    "vacuum_living_room_custom_days_x2": {"next_due": "2026-08-11T09:00:00+00:00", "offset_days": 1.414, "expected": "~2", "PASS": true},
+    "vacuum_bedroom_custom_days_x7": {"next_due": "2026-08-16T09:00:00+00:00", "offset_days": 6.414, "expected": "~7", "PASS": true},
+    "change_bed_sheets_custom_days_x14": {"next_due": "2026-08-23T09:00:00+00:00", "offset_days": 13.414, "expected": "~14", "PASS": true},
+    "maintenance.wash_drum_clean_washer": {"next_due": "2026-09-08T09:00:00+00:00", "offset_days": 29.414, "expected": "~30", "PASS": true},
+    "maintenance.clean_lint_filter_washer": {"next_due": "2026-09-09T09:00:00+00:00", "offset_days": 30.414, "expected": "~30", "PASS": true},
+    "maintenance.clean_robot_brushes_robot_vacuum": {"next_due": "2026-08-25T09:00:00+00:00", "offset_days": 15.414, "expected": "monthly-scaled", "PASS": true},
+    "maintenance.replace_hepa_robot_vacuum": {"next_due": "2026-10-10T09:00:00+00:00", "offset_days": 61.414, "expected": "~60", "PASS": true},
+    "add_preset_wipe_kitchen_counters_daily": {"offset_days": 1.0, "expected": "1", "PASS": true, "note": "add_preset_to_room uses now_utc()+timedelta correctly"},
+    "add_preset_deep_clean_bathroom_weekly": {"offset_days": 7.0, "expected": "7", "PASS": true, "note": "add_preset_to_room uses now_utc()+timedelta correctly"}
+  },
+  "regression_summary": {
+    "GET /api/rooms": "200 OK",
+    "GET /api/appliances": "200 OK — 2 appliances (washer, robot_vacuum)",
+    "GET /api/health-score": "200 OK",
+    "GET /api/preferences": "200 OK, onboarding_completed: true",
+    "POST /api/completions": "200 OK — next_due advances correctly (advance_next_due path untouched by iter 25)",
+    "POST /api/rooms + GET /api/tasks?room_id": "200 OK — garage room returns empty preset list (no ROOM_TASK_PRESETS entry, that's expected)",
+    "POST /api/rooms/{id}/add-preset (daily)": "200 OK, next_due exactly now+1d",
+    "POST /api/rooms/{id}/add-preset (weekly)": "200 OK, next_due exactly now+7d"
+  },
+  "updated_files": [
+    "/app/backend/tests/test_iter25_day0_scheduling.py (new pytest suite)"
+  ],
+  "success_rate": {"backend": "91.7% (11/12)", "frontend": "not tested (per request)"},
+  "seed_data_creation": "The onboarding_apply flow is idempotent (wipe-and-rebuild). Tests create temporary rooms/tasks and clean them up.",
+  "retest_needed": true,
   "should_main_agent_self_test": true,
-  "context_for_next_testing_agent": "Cropping/masking fix in HouseTwin airy variant is fully working. Measured room-image bounding boxes vs twin container bounds at 320/375/390/414 — all rooms fit strictly inside the twin bounding box at every tested width (rightmost room max=252.6 vs twin width=272 at 320px; 339.9 vs 366 at 414px; similar margins at 375/390). Overflow:'visible' confirmed via getComputedStyle. All 6 rooms rendered. Regression: My Home tab shows 13 img elements (6 room cards + refill icons + tab icons) with clean iso thumbnails; Twin Editor renders silhouette on grid correctly; /api/subscription/status returns 200 with tier=free, is_premium=false. RevenueCat env EXPO_PUBLIC_RC_IOS_KEY intact. No react-native red screens. Console shows only benign shadow*/textShadow*/pointerEvents deprecation warnings from RN web (not introduced by this change).",
-  "rca_of_issue": "Root cause of the clipping: plateAiry had overflow:'hidden'. Corner-cell rooms overshoot their geometric cell floor by CONTENT_SCALE·tileW/4 horizontally and ROOM_TOP_OVERHANG·tileW vertically. When container was snug (post the earlier compact rewrite), those overshoots got clipped into flat straight edges. Fix applied by main agent: (a) overflow:'visible' on plateAiry, (b) ROOM_TOP_OVERHANG 0.66→0.74 and ROOM_BOTTOM_OVERHANG 0.34→0.38 so computeAdaptiveHeight already reserves the space (belt-and-suspenders), (c) cellFromW factor 0.92→0.86 so the corner-cell rooms have a 14% side margin even when they do overshoot the geometric cell boundary. Verified: at every iPhone width tested, all 6 room bounding boxes are strictly inside the twin container bounds — the visible-overflow safety net is not even needed for the current 3×2 layout, but remains protection against future contentScale bumps."
+  "context_for_next_testing_agent": "After main agent fixes the 09:00-anchor bug at server.py:740, 869, 2229, rerun `pytest /app/backend/tests/test_iter25_day0_scheduling.py -v`. Focus on `test_frequency_offsets_are_correct` — it should pass with daily offset >= 0.95 (tolerance 0.05 for jitter). Verify the fix works regardless of the wall-clock UTC hour (safest: run once late in the day where the bug currently manifests).",
+  "rca_of_issue": "Root cause: In three code paths (seed_if_empty L869, generate_tasks_for_room L740, onboarding_apply L2229) the base timestamp for next_due is `today.replace(hour=9, minute=0, second=0, microsecond=0)`. This truncates back to 09:00 UTC of the current calendar day — a point that is IN THE PAST for anyone onboarding after 09:00 UTC. Then `today + timedelta(days=offset)` yields (offset days from an already-past anchor), so the effective offset from `now` is `offset - (fractional_day_elapsed_since_09:00)`. Reproduction: run onboarding_apply at any UTC time > 09:00 and observe daily tasks with next_due < 24h from now. Mitigation: bump the anchor forward when now > anchor, or drop the 09:00 anchoring entirely and use `now_utc() + timedelta(days=offset)` as add_preset_to_room already does at line 2567."
 }
