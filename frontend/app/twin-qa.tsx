@@ -1,7 +1,7 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image as RNImage } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Image as RNImage, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Line } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -57,6 +57,7 @@ function renderRect(size: [number, number], contentScale: number) {
 export default function TwinQAScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const [overlay, setOverlay] = useState(true);
 
   const cellCX = CELL_W / 2;
   const cellCY = CELL_H * 0.65;
@@ -65,6 +66,13 @@ export default function TwinQAScreen() {
                        L ${cellCX + TILE_W / 2} ${cellCY}
                        L ${cellCX} ${cellCY + TILE_H / 2}
                        L ${cellCX - TILE_W / 2} ${cellCY} Z`;
+
+  // Wall base lines — going UP from the LEFT and RIGHT floor tips at 30°
+  // (matching bedroom's back walls). If a room's actual walls follow
+  // these diagonals, its camera/yaw matches the master reference.
+  const wallLen = TILE_H * 1.4;   // approx wall height
+  const wallLeftLine = `M ${cellCX - TILE_W / 2} ${cellCY} L ${cellCX} ${cellCY - TILE_H / 2 - wallLen}`;
+  const wallRightLine = `M ${cellCX + TILE_W / 2} ${cellCY} L ${cellCX} ${cellCY - TILE_H / 2 - wallLen}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
@@ -78,16 +86,20 @@ export default function TwinQAScreen() {
           </Pressable>
           <View style={{ flex: 1, alignItems: 'center' }}>
             <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>QA SHEET</Text>
-            <Text style={[typography.heading, { color: colors.onSurface }]}>Room modular uniformity</Text>
+            <Text style={[typography.heading, { color: colors.onSurface }]}>Orientation check</Text>
           </View>
-          <View style={{ width: 40 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={{ fontSize: 10, color: colors.onSurfaceTertiary }}>overlay</Text>
+            <Switch value={overlay} onValueChange={setOverlay} />
+          </View>
         </View>
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ padding: spacing.md }}>
         <Text style={[typography.bodySoft, { color: colors.onSurfaceTertiary, textAlign: 'center', marginBottom: spacing.md }]}>
-          Every room on the SAME diamond cell. If floors look identical
-          when you mentally remove the furniture → PASS.
+          Every room on the SAME diamond + wall wireframe (bedroom master). Walls
+          of each asset must follow the two diagonal lines going up from
+          the floor tips.
         </Text>
 
         <View style={styles.grid}>
@@ -95,20 +107,7 @@ export default function TwinQAScreen() {
             const rect = renderRect(r.size, r.contentScale);
             return (
               <View key={r.key} style={[styles.cell, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-                {/* Reference diamond drawn UNDER the asset */}
-                <Svg width={CELL_W} height={CELL_H} style={StyleSheet.absoluteFill}>
-                  <Path
-                    d={diamondPath}
-                    stroke={colors.brandPrimary}
-                    strokeOpacity={0.55}
-                    strokeWidth={1.4}
-                    strokeDasharray="5 4"
-                    fill={colors.brandPrimary}
-                    fillOpacity={0.10}
-                  />
-                </Svg>
-
-                {/* Room asset — floor centre aligned with diamond centre */}
+                {/* Room asset FIRST, so overlay is on top */}
                 <View
                   style={{
                     position: 'absolute',
@@ -125,6 +124,36 @@ export default function TwinQAScreen() {
                     resizeMode="stretch"
                   />
                 </View>
+
+                {/* Reference diamond + wall wireframe OVER the asset */}
+                {overlay && (
+                  <Svg width={CELL_W} height={CELL_H} style={StyleSheet.absoluteFill} pointerEvents="none">
+                    <Path
+                      d={diamondPath}
+                      stroke={colors.brandPrimary}
+                      strokeOpacity={0.9}
+                      strokeWidth={1.6}
+                      strokeDasharray="4 3"
+                      fill="none"
+                    />
+                    <Path
+                      d={wallLeftLine}
+                      stroke={colors.brandPrimary}
+                      strokeOpacity={0.5}
+                      strokeWidth={1.2}
+                      strokeDasharray="4 3"
+                      fill="none"
+                    />
+                    <Path
+                      d={wallRightLine}
+                      stroke={colors.brandPrimary}
+                      strokeOpacity={0.5}
+                      strokeWidth={1.2}
+                      strokeDasharray="4 3"
+                      fill="none"
+                    />
+                  </Svg>
+                )}
 
                 {/* Label */}
                 <View style={styles.labelWrap}>
