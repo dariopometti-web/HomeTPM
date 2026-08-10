@@ -320,6 +320,9 @@ export const HomeTPM = {
     api.get<{ session_id: string | null; messages: AiChatMsg[] }>('/ai/chat/history', { params: session_id ? { session_id } : {} }).then(r => r.data),
   aiChatNewSession: () =>
     api.post<{ session_id: string }>('/ai/chat/new-session').then(r => r.data),
+  // FASE 6.2 — server-side reconciliation. Client passes app_user_id only.
+  subscriptionRcSync: (app_user_id: string) =>
+    api.post<any>('/subscription/rc-sync', { app_user_id }).then(r => r.data),
   aiChat: (message: string, session_id?: string, language: string = 'en') =>
     api.post<{ session_id: string; reply: string }>('/ai/chat', { message, session_id, language }).then(r => r.data),
   // Premium subscription (Block 9 — August 2026)

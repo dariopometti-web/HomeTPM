@@ -84,11 +84,28 @@ export default function AssistantScreen() {
 
   const newSession = async () => {
     Haptics.selectionAsync();
-    try {
-      const r = await HomeTPM.aiChatNewSession();
-      setSessionId(r.session_id);
-      setMessages([]);
-    } catch { /* ignore */ }
+    const perform = async () => {
+      try {
+        const r = await HomeTPM.aiChatNewSession();
+        setSessionId(r.session_id);
+        setMessages([]);
+      } catch { /* ignore */ }
+    };
+    // Only prompt for confirmation if there's a live conversation to lose.
+    if (messages.length > 0) {
+      Alert.alert(
+        t('assistant.new_chat_confirm_title', { defaultValue: 'Nuova chat' }),
+        t('assistant.new_chat_confirm_body', {
+          defaultValue: 'Iniziare una nuova conversazione? La cronologia precedente resta salvata.',
+        }),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('assistant.new_chat_confirm_ok', { defaultValue: 'Nuova chat' }), onPress: perform },
+        ],
+      );
+    } else {
+      perform();
+    }
   };
 
   const SUGGESTIONS = [
@@ -153,11 +170,14 @@ export default function AssistantScreen() {
             <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('assistant.tagline')}</Text>
           </View>
           <Pressable
-            testID="new-chat-btn"
+            testID="assistant-new-chat"
             onPress={newSession}
+            accessibilityRole="button"
+            accessibilityLabel={t('assistant.new_chat_a11y_label', { defaultValue: 'Nuova chat' })}
+            accessibilityHint={t('assistant.new_chat_a11y_hint', { defaultValue: 'Inizia una nuova conversazione con l\'assistente' })}
             style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary }]}
           >
-            <Ionicons name="add" size={20} color={colors.onSurface} />
+            <Ionicons name="create-outline" size={20} color={colors.onSurface} />
           </Pressable>
         </View>
       </SafeAreaView>

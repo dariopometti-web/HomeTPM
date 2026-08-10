@@ -273,9 +273,11 @@ export default function PremiumScreen() {
                 </Text>
               </Pressable>
 
-              {/* --- FASE 6 diagnostic — visible in TestFlight to capture what
-                   RevenueCat actually returns after Apple confirms the purchase.
-                   Long-press to also print to console for follow-up. --- */}
+              {/* --- FASE 6 diagnostic — visible only in TestFlight/dev via
+                   EXPO_PUBLIC_SHOW_RC_DEBUG=1. In production builds this env
+                   var is absent so the button is not rendered. Long-press
+                   also prints the snapshot to console for capture via Xcode. --- */}
+              {(__DEV__ || process.env.EXPO_PUBLIC_SHOW_RC_DEBUG === '1') && (
               <Pressable
                 testID="rc-debug-btn"
                 onLongPress={async () => {
@@ -301,6 +303,7 @@ export default function PremiumScreen() {
                   Debug RC info
                 </Text>
               </Pressable>
+              )}
 
               <Text style={[styles.legal, { color: colors.onSurfaceTertiary }]}>
                 {t('premium.legal')}

@@ -139,17 +139,20 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const purchase = useCallback(async (pkg: PricedPackage): Promise<PurchaseResult> => {
     const result = await rcPurchase(pkg);
     if (result.status === 'purchased' || result.status === 'restored') {
-      // OPTIMISTIC UPDATE — CustomerInfo returned by the SDK is already
-      // validated by RC + Apple. Unlock immediately without waiting for
-      // the webhook → backend round-trip.
       if (result.entitlements.includes(ENTITLEMENT_PREMIUM)) {
         setClientEntitlementActive(true);
       }
-      // Fire-and-forget backend refresh. Deliberately NOT awaited so a slow
-      // webhook can't hold up the paywall dismissal — and even when the
-      // response arrives with `tier=free`, the `isPremium` selector still
-      // ORs in the client entitlement so nothing downgrades.
-      refresh();
+      // Fire-and-forget backend reconciliation. Prefer rc-sync (immediate,
+      // server-verified) so `require_premium()` starts returning 200 within
+      // 1-2 seconds without waiting for the webhook. Falls back silently
+      // to a plain `refresh()` if rc-sync isn't configured/reachable.
+      if (result.app_user_id) {
+        HomeTPM.subscriptionRcSync(result.app_user_id)
+          .catch(() => { /* webhook will still reconcile eventually */ })
+          .finally(refresh);
+      } else {
+        refresh();
+      }
     }
     return result;
   }, [refresh]);
@@ -160,7 +163,13 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       if (result.entitlements.includes(ENTITLEMENT_PREMIUM)) {
         setClientEntitlementActive(true);
       }
-      refresh();
+      if (result.app_user_id) {
+        HomeTPM.subscriptionRcSync(result.app_user_id)
+          .catch(() => {})
+          .finally(refresh);
+      } else {
+        refresh();
+      }
     }
     return result;
   }, [refresh]);

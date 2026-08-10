@@ -310,6 +310,19 @@ export async function debugSnapshot(): Promise<Record<string, unknown>> {
 // raw output even after the modal was closed. Wiped on next attempt.
 let _lastPurchaseDebug: Record<string, unknown> | null = null;
 
+/** Fetch the native Apple/Google "Manage subscription" URL from the SDK.
+ *  On iOS this is `https://apps.apple.com/account/subscriptions` (deep-links
+ *  into the Settings app on device). On unsupported platforms → null. */
+export async function getManagementURL(): Promise<string | null> {
+  if (!nativePurchasesSupported()) return null;
+  const sdk = await getPurchases();
+  if (!sdk) return null;
+  try {
+    const info = await sdk.getCustomerInfo();
+    return (info as any)?.managementURL || null;
+  } catch { return null; }
+}
+
 /** Trigger a real store purchase for the given package. */
 export async function purchasePackage(pkg: PricedPackage): Promise<PurchaseResult> {
   const sdk = await getPurchases();

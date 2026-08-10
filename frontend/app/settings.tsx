@@ -428,7 +428,7 @@ export default function SettingsScreen() {
         <SectionTitle text={t('premium.section_title')} colors={colors} />
         <Pressable
           testID="premium-btn"
-          onPress={() => router.push('/premium')}
+          onPress={() => router.push(isPremium ? '/subscription-manage' : '/premium')}
           style={[styles.card, { backgroundColor: colors.surfaceSecondary, flexDirection: 'row', alignItems: 'center' }]}
         >
           <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.brandPrimary + '22', alignItems: 'center', justifyContent: 'center' }}>

@@ -3135,7 +3135,8 @@ RC_ACTIVE_EVENTS = {
     "TRIAL_STARTED", "TRIAL_CONVERTED",
 }
 # "Revoke access" events. NB: CANCELLATION alone is auto-renew off, not expiry.
-RC_INACTIVE_EVENTS = {"EXPIRATION", "REFUND_REVERSED"}
+# REFUND / REFUND_REVERSED: Apple/Google refunded the transaction → strip access.
+RC_INACTIVE_EVENTS = {"EXPIRATION", "REFUND", "REFUND_REVERSED"}
 
 
 def _rc_verify_hmac(raw: bytes, header: str, secret: str) -> bool:
@@ -3257,6 +3258,157 @@ async def _rc_events_index():
         await db.rc_events.create_index("event_id", unique=True, background=True)
     except Exception as exc:
         logging.warning("rc_events index bootstrap: %s", exc)
+
+
+# =====================================================================
+# Backend RevenueCat sync — Block 9.2 (June 2026)
+# ---------------------------------------------------------------------
+# The webhook (above) is the eventual source of truth but it can lag a
+# few seconds behind an actual purchase, during which `require_premium()`
+# would 403 the AI Assistant / Vision / other gated endpoints for a paid
+# user. This endpoint is invoked by the client (fire-and-forget) right
+# after a successful `purchasePackage()` / `restorePurchases()` to force
+# an immediate reconciliation with RevenueCat's server, using a SERVER-
+# ONLY Secret API Key (never exposed to the client).
+# =====================================================================
+
+import httpx as _httpx  # local alias so we don't collide with any earlier symbol
+
+REVENUECAT_SECRET_KEY = os.environ.get("REVENUECAT_SECRET_KEY", "").strip()
+_RC_REST_BASE = "https://api.revenuecat.com/v1"
+
+
+class RcSyncPayload(BaseModel):
+    app_user_id: str
+
+
+def _parse_rc_datetime(v: Any) -> Optional[datetime]:
+    """RevenueCat REST returns ISO strings *or* epoch ms in different fields."""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        try:
+            return datetime.fromtimestamp(float(v) / 1000.0, tz=timezone.utc)
+        except (OSError, ValueError):
+            return None
+    if isinstance(v, str):
+        try:
+            return datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    return None
+
+
+@api_router.post("/subscription/rc-sync")
+async def subscription_rc_sync(payload: RcSyncPayload):
+    """Force immediate reconciliation with RevenueCat's server.
+
+    Called by the client right after a successful purchase / restore so
+    `require_premium()` starts returning 200 without waiting for the
+    webhook. Never exposes the Secret Key. Never trusts the client for the
+    entitlement itself — we ONLY use the supplied `app_user_id` to LOOK UP
+    the truth at RevenueCat.
+    """
+    app_user_id = (payload.app_user_id or "").strip()
+    if not app_user_id:
+        raise HTTPException(status_code=400, detail="missing_app_user_id")
+    if not REVENUECAT_SECRET_KEY:
+        # Configuration issue on the server — never log the value; just
+        # signal that the sync path is not available.
+        raise HTTPException(status_code=503, detail="rc_sync_not_configured")
+
+    url = f"{_RC_REST_BASE}/subscribers/{app_user_id}"
+    headers = {
+        "Authorization": f"Bearer {REVENUECAT_SECRET_KEY}",
+        "Accept": "application/json",
+        "X-Platform": "ios",  # non-authoritative hint; RC returns cross-platform state
+    }
+    try:
+        async with _httpx.AsyncClient(timeout=6.0) as client:
+            r = await client.get(url, headers=headers)
+    except _httpx.HTTPError as exc:
+        # Network hiccup; the webhook will still eventually reconcile.
+        logging.warning("rc-sync network error for %s: %s", app_user_id, exc)
+        raise HTTPException(status_code=502, detail="rc_upstream_unreachable")
+
+    if r.status_code == 404:
+        # RC has no record of this user — treat as free but do not error.
+        return _sub_view(await get_subscription())
+    if r.status_code >= 400:
+        # Redact the response body from logs (may contain the app-user-id).
+        logging.warning("rc-sync got HTTP %s from RevenueCat", r.status_code)
+        raise HTTPException(status_code=502, detail="rc_upstream_error")
+
+    body = r.json() if r.content else {}
+    subscriber = (body or {}).get("subscriber") or {}
+    entitlements = subscriber.get("entitlements") or {}
+
+    # Pick out the HomeTPM Pro entitlement (fall back to any other mapped
+    # entitlement that _entitlements_to_tier knows about).
+    now = now_utc()
+    best_tier = "free"
+    best_expires: Optional[datetime] = None
+    best_product: Optional[str] = None
+    best_store: Optional[str] = None
+    best_env: Optional[str] = None
+    active_ids: List[str] = []
+    for ent_id, ent in entitlements.items():
+        expires = _parse_rc_datetime(ent.get("expires_date"))
+        # "grace_period_expires_date" if present overrides on billing issues.
+        grace = _parse_rc_datetime(ent.get("grace_period_expires_date"))
+        effective_expires = max(x for x in [expires, grace] if x is not None) \
+            if (expires or grace) else None
+        is_active = (
+            effective_expires is None  # lifetime / non-expiring
+            or effective_expires > now
+        )
+        if not is_active:
+            continue
+        active_ids.append(ent_id)
+        t = _entitlements_to_tier([ent_id])
+        if TIER_HIERARCHY.get(t, 0) > TIER_HIERARCHY.get(best_tier, 0):
+            best_tier = t
+            best_expires = effective_expires
+            best_product = ent.get("product_identifier")
+            best_store = subscriber.get("management_url_source") or None
+            best_env = ent.get("environment")
+
+    subscriptions = subscriber.get("subscriptions") or {}
+    if best_product and best_product in subscriptions:
+        sub = subscriptions[best_product]
+        best_store = best_store or sub.get("store")
+        best_env = best_env or sub.get("period_type")
+
+    update: Dict[str, Any] = {
+        "updated_at": now,
+        "source": "rc_sync",
+        "app_user_id": app_user_id,
+        "entitlement_ids": active_ids,
+        "product_id": best_product,
+        "store": best_store,
+        "environment": best_env,
+        "expires_at": best_expires,
+    }
+    if best_tier != "free":
+        update.update({
+            "tier": best_tier,
+            "plan": "premium",  # legacy alias
+            "platform": "ios" if (best_store or "").lower() == "app_store" else (
+                        "android" if (best_store or "").lower() == "play_store" else best_store),
+            "started_at": now,
+            "will_renew": True,
+        })
+    else:
+        # Only downgrade if the DB was previously in an rc-derived state.
+        # Manual/dev tiers stay intact.
+        cur = await get_subscription()
+        if cur.get("source") in {"rc_sync", "revenuecat"}:
+            update.update({"tier": "free", "plan": "free", "will_renew": False})
+
+    await db.subscriptions.update_one({"id": SUB_ID}, {"$set": update}, upsert=True)
+    return _sub_view(await get_subscription())
 
 
 
