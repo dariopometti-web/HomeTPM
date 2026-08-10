@@ -494,6 +494,18 @@
     "location_hint": "Used for real-time weather and AI tips",
     "location_placeholder": "Not configured",
     "rescale_success": "Frequencies updated · {{n}} tasks rebalanced",
+    "house_profile_preview": {
+      "minimalist": "Only the essentials. Floors weekly, windows about twice a year, sheets every 3-4 weeks. Maintenance spread far apart.",
+      "relaxed": "Gentle rhythm. Floors 1-2 times a week, windows every 4-5 months, sheets every 3 weeks. Maintenance without pressure.",
+      "balanced": "Standard balance. Floors twice a week, windows every 3 months, sheets every 2 weeks. Our recommended rhythm.",
+      "impeccable": "Home always polished. Floors every day, windows every 6 weeks, sheets weekly, maintenance right on time."
+    },
+    "regenerate_plan": "Regenerate home plan",
+    "regenerate_plan_hint": "Recomputes all tasks from your current rooms, appliances and rhythm. Your custom tasks stay untouched.",
+    "regenerate_plan_body": "I'll rebuild every task HomeTPM auto-generated using your current home. Tasks you created manually will be preserved.",
+    "regenerate_plan_cta": "Regenerate",
+    "regenerate_plan_done_title": "Plan regenerated",
+    "regenerate_plan_done_body": "Created {{total}} new tasks · {{preserved}} custom tasks preserved.",
     "restart_onboarding": "Rebuild home from scratch",
     "restart_onboarding_body": "This restarts the setup wizard. Your history is preserved but rooms, appliances and tasks will be replaced."
   },
@@ -1023,6 +1035,245 @@
         ],
         "tools": [],
         "safety_tips": []
+      },
+      "clean_stovetop": {
+        "name": "Clean stovetop",
+        "products": [
+          "Degreaser"
+        ],
+        "tools": [
+          "Microfiber cloth",
+          "Non-abrasive sponge"
+        ],
+        "safety_tips": [
+          "Let burners cool before cleaning"
+        ]
+      },
+      "clean_sink_kitchen": {
+        "name": "Clean kitchen sink",
+        "products": [
+          "Degreaser"
+        ],
+        "tools": [
+          "Sponge",
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "dust_kitchen": {
+        "name": "Dust kitchen shelves & cabinets",
+        "products": [],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "empty_kitchen_bin": {
+        "name": "Empty & wash kitchen bin",
+        "products": [
+          "Sanitizer"
+        ],
+        "tools": [
+          "Replacement liner"
+        ],
+        "safety_tips": []
+      },
+      "clean_kitchen_backsplash": {
+        "name": "Clean backsplash & tiles",
+        "products": [
+          "Degreaser"
+        ],
+        "tools": [
+          "Toothbrush",
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "deep_clean_kitchen": {
+        "name": "Deep clean kitchen",
+        "products": [
+          "Degreaser",
+          "Limescale remover"
+        ],
+        "tools": [
+          "Microfiber cloths",
+          "Sponges"
+        ],
+        "safety_tips": [
+          "Ventilate the room"
+        ]
+      },
+      "quick_clean_bathroom": {
+        "name": "Quick bathroom refresh",
+        "products": [
+          "Bathroom cleaner"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "change_towels": {
+        "name": "Change bath towels",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "descale_shower_head": {
+        "name": "Descale shower head & faucets",
+        "products": [
+          "Limescale remover"
+        ],
+        "tools": [
+          "Bowl",
+          "Toothbrush"
+        ],
+        "safety_tips": [
+          "Rinse thoroughly after treatment"
+        ]
+      },
+      "clean_bath_drain": {
+        "name": "Clean shower & sink drain",
+        "products": [
+          "Baking soda",
+          "White vinegar"
+        ],
+        "tools": [
+          "Gloves"
+        ],
+        "safety_tips": [
+          "Wear gloves"
+        ]
+      },
+      "wash_bath_mats": {
+        "name": "Wash bath mats",
+        "products": [
+          "Delicate detergent"
+        ],
+        "tools": [],
+        "safety_tips": []
+      },
+      "restock_bath_supplies": {
+        "name": "Restock toiletries",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "dust_bedroom_furniture": {
+        "name": "Dust nightstands & dresser",
+        "products": [],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_mattress": {
+        "name": "Vacuum mattress",
+        "products": [],
+        "tools": [
+          "Vacuum cleaner"
+        ],
+        "safety_tips": []
+      },
+      "rotate_mattress": {
+        "name": "Rotate mattress",
+        "products": [],
+        "tools": [],
+        "safety_tips": [
+          "Ask for help if the mattress is heavy"
+        ]
+      },
+      "wash_pillows": {
+        "name": "Wash pillows",
+        "products": [
+          "Gentle detergent"
+        ],
+        "tools": [
+          "Dryer balls"
+        ],
+        "safety_tips": [
+          "Always read the care label"
+        ]
+      },
+      "air_bedroom": {
+        "name": "Air out the bedroom",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "declutter_bedroom": {
+        "name": "Declutter bedside area",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "dust_living_room": {
+        "name": "Dust living room surfaces",
+        "products": [],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_sofa": {
+        "name": "Vacuum sofa & cushions",
+        "products": [],
+        "tools": [
+          "Vacuum with upholstery nozzle"
+        ],
+        "safety_tips": []
+      },
+      "wash_sofa_covers": {
+        "name": "Wash sofa covers",
+        "products": [
+          "Gentle detergent"
+        ],
+        "tools": [],
+        "safety_tips": [
+          "Always check the care label"
+        ]
+      },
+      "wash_curtains": {
+        "name": "Wash curtains",
+        "products": [
+          "Gentle detergent"
+        ],
+        "tools": [
+          "Iron"
+        ],
+        "safety_tips": [
+          "Always check the care label"
+        ]
+      },
+      "clean_lampshades": {
+        "name": "Dust lampshades",
+        "products": [],
+        "tools": [
+          "Soft brush"
+        ],
+        "safety_tips": [
+          "Turn off the lamp first"
+        ]
+      },
+      "declutter_living": {
+        "name": "Declutter surfaces",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "clean_detergent_drawer": {
+        "name": "Clean detergent drawer",
+        "products": [],
+        "tools": [
+          "Toothbrush"
+        ],
+        "safety_tips": []
+      },
+      "organize_laundry_supplies": {
+        "name": "Restock laundry supplies",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
       }
     },
     "checklist": {
@@ -1116,7 +1367,80 @@
       "dry_replace": "Dry and put back",
       "remove_cover": "Remove bed cover",
       "wash_cover": "Wash cover on gentle cycle",
-      "vacuum_pad": "Vacuum the mattress pad"
+      "vacuum_pad": "Vacuum the mattress pad",
+      "let_cool": "Let the stovetop cool down",
+      "remove_grates": "Remove grates and burners",
+      "degrease": "Degrease the surface",
+      "reinstall": "Reinstall components",
+      "clear_sink": "Clear the sink",
+      "scrub_sink": "Scrub with degreaser",
+      "rinse_sink": "Rinse thoroughly",
+      "wipe_cabinets": "Wipe cabinet fronts",
+      "dust_appliances": "Dust small appliances",
+      "empty_bin": "Empty the bin",
+      "wash_bin": "Rinse and sanitize",
+      "new_liner": "Insert a new liner",
+      "spray_degreaser_tiles": "Spray degreaser on tiles",
+      "scrub_tiles": "Scrub grout & tiles",
+      "wipe_dry": "Wipe dry",
+      "clear_worktop": "Clear worktop",
+      "clean_inside_cabinets": "Clean inside a rotation of cabinets",
+      "clean_hood_filter": "Rinse hood filter",
+      "descale_fixtures": "Descale fixtures",
+      "wipe_sink": "Wipe sink & faucet",
+      "wipe_mirror_quick": "Wipe mirror",
+      "swipe_toilet": "Swipe toilet rim",
+      "collect_used_towels": "Collect used towels",
+      "hang_clean_towels": "Hang fresh towels",
+      "remove_shower_head": "Detach shower head",
+      "soak_descaler": "Soak in descaler",
+      "rinse_reinstall": "Rinse & reinstall",
+      "remove_hair": "Remove hair from strainer",
+      "flush_drain": "Flush with hot water & baking soda",
+      "shake_mats": "Shake mats outside",
+      "machine_wash_mats": "Machine wash on delicate",
+      "check_toilet_paper": "Check toilet paper stock",
+      "check_soap": "Check soap & shampoo",
+      "refill_missing": "Refill missing items",
+      "clear_surfaces": "Clear surfaces",
+      "dust_furniture": "Dust all surfaces",
+      "wipe_lamps": "Wipe lamps",
+      "strip_mattress": "Strip the mattress",
+      "vacuum_mattress_top": "Vacuum both sides",
+      "sprinkle_baking_soda": "Sprinkle baking soda (optional)",
+      "strip_mattress_rotate": "Strip the mattress",
+      "rotate_180": "Rotate 180° (or flip if reversible)",
+      "remake_bed": "Remake the bed",
+      "check_label": "Check care label",
+      "machine_wash_pillows": "Machine wash on gentle",
+      "tumble_dry_pillows": "Tumble dry with dryer balls",
+      "open_windows": "Open windows for 10 minutes",
+      "shake_bedding": "Shake out bedding",
+      "clear_nightstand": "Clear the nightstand",
+      "sort_items_bedroom": "Return items to their place",
+      "dust_shelves_living": "Dust shelves & console",
+      "dust_electronics": "Dust TV & electronics",
+      "dust_decor": "Dust picture frames & decor",
+      "remove_cushions": "Remove cushions",
+      "vacuum_crevices": "Vacuum crevices",
+      "flip_cushions": "Flip & vacuum cushions",
+      "check_care_label_sofa": "Check care labels",
+      "remove_covers": "Remove covers",
+      "machine_wash_covers": "Machine wash on delicate",
+      "take_down_curtains": "Take down curtains",
+      "check_curtain_label": "Check care label",
+      "machine_wash_curtains": "Machine wash or dry-clean",
+      "iron_rehang": "Iron & rehang",
+      "turn_off_lamp": "Turn off lamp",
+      "dust_shade": "Dust shade with soft brush",
+      "clear_coffee_table": "Clear coffee table",
+      "return_items": "Return misplaced items",
+      "remove_drawer": "Remove the drawer",
+      "scrub_drawer": "Scrub with warm water",
+      "dry_reinstall_drawer": "Dry & reinstall",
+      "check_detergent": "Check detergent level",
+      "check_softener": "Check softener & stain remover",
+      "add_shopping_list": "Add to shopping list"
     },
     "maintenance": {
       "clean_ac_filters": {
@@ -1236,6 +1560,75 @@
           "Perform service",
           "Store certificate"
         ]
+      },
+      "check_ac_drainage": {
+        "name": "Check AC drainage"
+      },
+      "check_washer_hoses": {
+        "name": "Check washer hoses"
+      },
+      "clean_dryer_vent": {
+        "name": "Clean dryer vent"
+      },
+      "check_fridge_seal": {
+        "name": "Check fridge door seal"
+      },
+      "defrost_freezer": {
+        "name": "Defrost freezer"
+      },
+      "clean_oven_racks": {
+        "name": "Deep clean oven racks"
+      },
+      "check_oven_seal": {
+        "name": "Check oven door seal"
+      },
+      "descale_dishwasher": {
+        "name": "Descale dishwasher"
+      },
+      "clean_spray_arms": {
+        "name": "Clean spray arms"
+      },
+      "clean_milk_frother": {
+        "name": "Clean milk frother"
+      },
+      "empty_robot_bin": {
+        "name": "Empty & wash robot dust bin"
+      },
+      "dust_tv_ports": {
+        "name": "Dust TV ports & back"
+      },
+      "check_boiler_pressure": {
+        "name": "Check boiler pressure"
+      },
+      "clean_hood_filter": {
+        "name": "Wash range hood filter"
+      },
+      "degrease_hood": {
+        "name": "Degrease hood surface"
+      },
+      "replace_hood_carbon": {
+        "name": "Replace hood carbon filter"
+      },
+      "descale_kettle": {
+        "name": "Descale kettle"
+      },
+      "clean_microwave": {
+        "name": "Clean microwave interior"
+      },
+      "clean_iron_soleplate": {
+        "name": "Clean iron soleplate"
+      },
+      "descale_iron": {
+        "name": "Descale steam iron"
+      },
+      "empty_vacuum_bag": {
+        "name": "Empty vacuum bag / bin"
+      },
+      "clean_vacuum_filter": {
+        "name": "Wash vacuum filter"
+      },
+      "clean_vacuum_brush": {
+        "name": "Clean vacuum brush roll"
       }
     }
   },

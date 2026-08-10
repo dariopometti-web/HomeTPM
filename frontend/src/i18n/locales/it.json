@@ -494,6 +494,18 @@
     "location_hint": "Usata per meteo in tempo reale e consigli AI",
     "location_placeholder": "Non configurata",
     "rescale_success": "Frequenze aggiornate · {{n}} attività ribilanciate",
+    "house_profile_preview": {
+      "minimalist": "Solo l'essenziale. Pavimenti settimanali, vetri circa 2 volte l'anno, cambio lenzuola ogni 3-4 settimane. Manutenzioni dilazionate.",
+      "relaxed": "Ritmo tranquillo. Pavimenti 1-2 volte a settimana, vetri ogni 4-5 mesi, cambio lenzuola ogni 3 settimane. Manutenzioni con calma.",
+      "balanced": "Equilibrio standard. Pavimenti 2 volte a settimana, vetri ogni 3 mesi, cambio lenzuola ogni 2 settimane. Ritmo consigliato.",
+      "impeccable": "Casa sempre curata. Pavimenti ogni giorno, vetri ogni 6 settimane, cambio lenzuola settimanale, manutenzioni puntuali."
+    },
+    "regenerate_plan": "Rigenera piano casa",
+    "regenerate_plan_hint": "Ricalcola tutte le attività in base a stanze, elettrodomestici e ritmo attuale. Le tue attività personali restano invariate.",
+    "regenerate_plan_body": "Ricreerò tutte le attività automatiche di HomeTPM in base allo stato attuale della tua casa. Le attività che hai creato tu manualmente verranno preservate.",
+    "regenerate_plan_cta": "Rigenera",
+    "regenerate_plan_done_title": "Piano rigenerato",
+    "regenerate_plan_done_body": "Create {{total}} nuove attività · {{preserved}} tue attività personali preservate.",
     "restart_onboarding": "Ricostruisci la casa da zero",
     "restart_onboarding_body": "Riavvia la procedura guidata. Lo storico viene mantenuto ma stanze, elettrodomestici e attività verranno sostituiti."
   },
@@ -1023,6 +1035,245 @@
         ],
         "tools": [],
         "safety_tips": []
+      },
+      "clean_stovetop": {
+        "name": "Pulire il piano cottura",
+        "products": [
+          "Sgrassatore"
+        ],
+        "tools": [
+          "Panno in microfibra",
+          "Spugna non abrasiva"
+        ],
+        "safety_tips": [
+          "Lascia raffreddare le piastre prima di pulire"
+        ]
+      },
+      "clean_sink_kitchen": {
+        "name": "Pulire il lavello della cucina",
+        "products": [
+          "Sgrassatore"
+        ],
+        "tools": [
+          "Spugna",
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "dust_kitchen": {
+        "name": "Spolverare mensole e pensili",
+        "products": [],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "empty_kitchen_bin": {
+        "name": "Svuotare e lavare il bidone",
+        "products": [
+          "Igienizzante"
+        ],
+        "tools": [
+          "Sacchetto di ricambio"
+        ],
+        "safety_tips": []
+      },
+      "clean_kitchen_backsplash": {
+        "name": "Pulire piastrelle e paraschizzi",
+        "products": [
+          "Sgrassatore"
+        ],
+        "tools": [
+          "Spazzolino",
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "deep_clean_kitchen": {
+        "name": "Pulizia profonda della cucina",
+        "products": [
+          "Sgrassatore",
+          "Anticalcare"
+        ],
+        "tools": [
+          "Panni in microfibra",
+          "Spugne"
+        ],
+        "safety_tips": [
+          "Areare la stanza"
+        ]
+      },
+      "quick_clean_bathroom": {
+        "name": "Pulizia veloce del bagno",
+        "products": [
+          "Detergente per bagno"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "change_towels": {
+        "name": "Cambiare gli asciugamani",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "descale_shower_head": {
+        "name": "Decalcificare soffione e rubinetteria",
+        "products": [
+          "Anticalcare"
+        ],
+        "tools": [
+          "Ciotola",
+          "Spazzolino"
+        ],
+        "safety_tips": [
+          "Sciacqua molto bene dopo il trattamento"
+        ]
+      },
+      "clean_bath_drain": {
+        "name": "Pulire scarico doccia e lavandino",
+        "products": [
+          "Bicarbonato",
+          "Aceto bianco"
+        ],
+        "tools": [
+          "Guanti"
+        ],
+        "safety_tips": [
+          "Indossa i guanti"
+        ]
+      },
+      "wash_bath_mats": {
+        "name": "Lavare i tappetini del bagno",
+        "products": [
+          "Detersivo per delicati"
+        ],
+        "tools": [],
+        "safety_tips": []
+      },
+      "restock_bath_supplies": {
+        "name": "Rifornire prodotti del bagno",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "dust_bedroom_furniture": {
+        "name": "Spolverare comodini e comò",
+        "products": [],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_mattress": {
+        "name": "Aspirare il materasso",
+        "products": [],
+        "tools": [
+          "Aspirapolvere"
+        ],
+        "safety_tips": []
+      },
+      "rotate_mattress": {
+        "name": "Ruotare il materasso",
+        "products": [],
+        "tools": [],
+        "safety_tips": [
+          "Chiedi aiuto se il materasso è pesante"
+        ]
+      },
+      "wash_pillows": {
+        "name": "Lavare i cuscini",
+        "products": [
+          "Detersivo delicato"
+        ],
+        "tools": [
+          "Palline da asciugatura"
+        ],
+        "safety_tips": [
+          "Leggi sempre l'etichetta"
+        ]
+      },
+      "air_bedroom": {
+        "name": "Arieggiare la camera",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "declutter_bedroom": {
+        "name": "Riordinare la zona notte",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "dust_living_room": {
+        "name": "Spolverare il soggiorno",
+        "products": [],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "safety_tips": []
+      },
+      "vacuum_sofa": {
+        "name": "Aspirare divano e cuscini",
+        "products": [],
+        "tools": [
+          "Aspirapolvere con bocchetta"
+        ],
+        "safety_tips": []
+      },
+      "wash_sofa_covers": {
+        "name": "Lavare le fodere del divano",
+        "products": [
+          "Detersivo delicato"
+        ],
+        "tools": [],
+        "safety_tips": [
+          "Controlla sempre l'etichetta di lavaggio"
+        ]
+      },
+      "wash_curtains": {
+        "name": "Lavare le tende",
+        "products": [
+          "Detersivo delicato"
+        ],
+        "tools": [
+          "Ferro da stiro"
+        ],
+        "safety_tips": [
+          "Controlla sempre l'etichetta di lavaggio"
+        ]
+      },
+      "clean_lampshades": {
+        "name": "Spolverare i paralumi",
+        "products": [],
+        "tools": [
+          "Spazzola morbida"
+        ],
+        "safety_tips": [
+          "Spegni la lampada prima"
+        ]
+      },
+      "declutter_living": {
+        "name": "Riordinare il soggiorno",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
+      },
+      "clean_detergent_drawer": {
+        "name": "Pulire cassetto detersivi",
+        "products": [],
+        "tools": [
+          "Spazzolino"
+        ],
+        "safety_tips": []
+      },
+      "organize_laundry_supplies": {
+        "name": "Rifornire prodotti per bucato",
+        "products": [],
+        "tools": [],
+        "safety_tips": []
       }
     },
     "checklist": {
@@ -1116,7 +1367,80 @@
       "dry_replace": "Asciuga e riposiziona",
       "remove_cover": "Togli la fodera",
       "wash_cover": "Lava la fodera a ciclo delicato",
-      "vacuum_pad": "Aspira l'imbottitura"
+      "vacuum_pad": "Aspira l'imbottitura",
+      "let_cool": "Lascia raffreddare il piano cottura",
+      "remove_grates": "Rimuovi griglie e bruciatori",
+      "degrease": "Sgrassa la superficie",
+      "reinstall": "Rimonta i componenti",
+      "clear_sink": "Libera il lavello",
+      "scrub_sink": "Strofina con sgrassatore",
+      "rinse_sink": "Sciacqua a fondo",
+      "wipe_cabinets": "Pulisci ante e pensili",
+      "dust_appliances": "Spolvera i piccoli elettrodomestici",
+      "empty_bin": "Svuota il bidone",
+      "wash_bin": "Sciacqua e sanifica",
+      "new_liner": "Inserisci sacchetto nuovo",
+      "spray_degreaser_tiles": "Spruzza sgrassatore sulle piastrelle",
+      "scrub_tiles": "Strofina fughe e piastrelle",
+      "wipe_dry": "Asciuga con panno",
+      "clear_worktop": "Sgombera il piano di lavoro",
+      "clean_inside_cabinets": "Pulisci a rotazione l'interno dei pensili",
+      "clean_hood_filter": "Sciacqua il filtro della cappa",
+      "descale_fixtures": "Decalcifica la rubinetteria",
+      "wipe_sink": "Pulisci lavandino e rubinetto",
+      "wipe_mirror_quick": "Pulisci lo specchio",
+      "swipe_toilet": "Passa il water",
+      "collect_used_towels": "Raccogli gli asciugamani usati",
+      "hang_clean_towels": "Appendi asciugamani puliti",
+      "remove_shower_head": "Stacca il soffione",
+      "soak_descaler": "Immergi nell'anticalcare",
+      "rinse_reinstall": "Sciacqua e rimonta",
+      "remove_hair": "Rimuovi capelli dalla griglia",
+      "flush_drain": "Fai scorrere acqua calda e bicarbonato",
+      "shake_mats": "Sbatti i tappetini all'esterno",
+      "machine_wash_mats": "Lavatrice ciclo delicato",
+      "check_toilet_paper": "Controlla scorta carta igienica",
+      "check_soap": "Controlla sapone e shampoo",
+      "refill_missing": "Rifornisci quello che manca",
+      "clear_surfaces": "Sgombera le superfici",
+      "dust_furniture": "Spolvera tutte le superfici",
+      "wipe_lamps": "Pulisci le lampade",
+      "strip_mattress": "Togli lenzuola e coprimaterasso",
+      "vacuum_mattress_top": "Aspira entrambi i lati",
+      "sprinkle_baking_soda": "Cospargi con bicarbonato (opzionale)",
+      "strip_mattress_rotate": "Togli lenzuola e coprimaterasso",
+      "rotate_180": "Ruota di 180° (o gira se reversibile)",
+      "remake_bed": "Rifai il letto",
+      "check_label": "Controlla l'etichetta di lavaggio",
+      "machine_wash_pillows": "Lavatrice ciclo delicato",
+      "tumble_dry_pillows": "Asciugatrice con palline da asciugatura",
+      "open_windows": "Apri le finestre per 10 minuti",
+      "shake_bedding": "Sbatti la biancheria",
+      "clear_nightstand": "Sgombera il comodino",
+      "sort_items_bedroom": "Rimetti a posto gli oggetti",
+      "dust_shelves_living": "Spolvera mensole e mobile TV",
+      "dust_electronics": "Spolvera TV ed elettronica",
+      "dust_decor": "Spolvera cornici e decori",
+      "remove_cushions": "Togli i cuscini",
+      "vacuum_crevices": "Aspira le fessure",
+      "flip_cushions": "Gira e aspira i cuscini",
+      "check_care_label_sofa": "Controlla le etichette",
+      "remove_covers": "Togli le fodere",
+      "machine_wash_covers": "Lavatrice ciclo delicato",
+      "take_down_curtains": "Togli le tende",
+      "check_curtain_label": "Controlla l'etichetta",
+      "machine_wash_curtains": "Lavatrice o lavaggio a secco",
+      "iron_rehang": "Stira e riappendi",
+      "turn_off_lamp": "Spegni la lampada",
+      "dust_shade": "Spolvera con spazzola morbida",
+      "clear_coffee_table": "Sgombera il tavolino",
+      "return_items": "Rimetti a posto gli oggetti fuori posto",
+      "remove_drawer": "Rimuovi il cassetto",
+      "scrub_drawer": "Strofina con acqua tiepida",
+      "dry_reinstall_drawer": "Asciuga e rimonta",
+      "check_detergent": "Controlla livello detersivo",
+      "check_softener": "Controlla ammorbidente e smacchiatori",
+      "add_shopping_list": "Aggiungi alla lista della spesa"
     },
     "maintenance": {
       "clean_ac_filters": {
@@ -1236,6 +1560,75 @@
           "Esegui il servizio",
           "Conserva il certificato"
         ]
+      },
+      "check_ac_drainage": {
+        "name": "Controllare lo scarico del condizionatore"
+      },
+      "check_washer_hoses": {
+        "name": "Controllare i tubi della lavatrice"
+      },
+      "clean_dryer_vent": {
+        "name": "Pulire il condotto dell'asciugatrice"
+      },
+      "check_fridge_seal": {
+        "name": "Controllare la guarnizione del frigo"
+      },
+      "defrost_freezer": {
+        "name": "Sbrinare il congelatore"
+      },
+      "clean_oven_racks": {
+        "name": "Pulire a fondo le griglie del forno"
+      },
+      "check_oven_seal": {
+        "name": "Controllare la guarnizione del forno"
+      },
+      "descale_dishwasher": {
+        "name": "Decalcificare la lavastoviglie"
+      },
+      "clean_spray_arms": {
+        "name": "Pulire i mulinelli della lavastoviglie"
+      },
+      "clean_milk_frother": {
+        "name": "Pulire il montalatte"
+      },
+      "empty_robot_bin": {
+        "name": "Svuotare e lavare il serbatoio del robot"
+      },
+      "dust_tv_ports": {
+        "name": "Spolverare porte e retro TV"
+      },
+      "check_boiler_pressure": {
+        "name": "Controllare pressione della caldaia"
+      },
+      "clean_hood_filter": {
+        "name": "Lavare il filtro della cappa"
+      },
+      "degrease_hood": {
+        "name": "Sgrassare la superficie della cappa"
+      },
+      "replace_hood_carbon": {
+        "name": "Sostituire il filtro ai carboni della cappa"
+      },
+      "descale_kettle": {
+        "name": "Decalcificare il bollitore"
+      },
+      "clean_microwave": {
+        "name": "Pulire l'interno del microonde"
+      },
+      "clean_iron_soleplate": {
+        "name": "Pulire la piastra del ferro"
+      },
+      "descale_iron": {
+        "name": "Decalcificare il ferro a vapore"
+      },
+      "empty_vacuum_bag": {
+        "name": "Svuotare sacchetto/serbatoio aspirapolvere"
+      },
+      "clean_vacuum_filter": {
+        "name": "Lavare il filtro dell'aspirapolvere"
+      },
+      "clean_vacuum_brush": {
+        "name": "Pulire la spazzola dell'aspirapolvere"
       }
     }
   },

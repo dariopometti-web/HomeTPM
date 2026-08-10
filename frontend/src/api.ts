@@ -241,6 +241,15 @@ export const HomeTPM = {
   updatePreferences: (data: Partial<Preferences>) => api.put<Preferences>('/preferences', data).then(r => r.data),
   rescaleRecurrence: (house_profile: HouseProfile) =>
     api.post<{ ok: boolean; changed: number }>('/preferences/rescale-recurrence', { house_profile }).then(r => r.data),
+  regeneratePlan: () =>
+    api.post<{
+      ok: boolean;
+      deleted_auto: number;
+      preserved_manual: number;
+      room_tasks_created: number;
+      appliance_tasks_created: number;
+      total_tasks_created: number;
+    }>('/plan/regenerate').then(r => r.data),
   applyOnboarding: (data: OnboardingApplyPayload) =>
     api.post<{ ok: boolean; preferences: Preferences; tasks_count: number; appliances_count: number }>('/onboarding/apply', data).then(r => r.data),
   skipOnboarding: () => api.post<{ ok: boolean }>('/onboarding/skip').then(r => r.data),

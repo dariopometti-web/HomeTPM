@@ -49,6 +49,7 @@ export default function SettingsScreen() {
   const [notifBusy, setNotifBusy] = useState<boolean>(false);
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [busyProfile, setBusyProfile] = useState(false);
+  const [busyRegenerate, setBusyRegenerate] = useState(false);
   const { isPremium, devToggle } = useSubscription();
   const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -127,6 +128,30 @@ export default function SettingsScreen() {
       const updated = await HomeTPM.updatePreferences({ robot_type: r });
       setPrefs(updated);
     } catch { Alert.alert(t('common.retry')); }
+  };
+
+  const onRegeneratePlan = async () => {
+    const ok = await confirm({
+      title: t('settings.regenerate_plan'),
+      message: t('settings.regenerate_plan_body'),
+      confirmText: t('settings.regenerate_plan_cta'),
+      destructive: true,
+    });
+    if (!ok) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setBusyRegenerate(true);
+    try {
+      const res = await HomeTPM.regeneratePlan();
+      Alert.alert(
+        t('settings.regenerate_plan_done_title'),
+        t('settings.regenerate_plan_done_body', {
+          total: res.total_tasks_created,
+          preserved: res.preserved_manual,
+        }),
+      );
+    } catch {
+      Alert.alert(t('common.retry'));
+    } finally { setBusyRegenerate(false); }
   };
 
   const onRestartOnboarding = async () => {
@@ -337,6 +362,50 @@ export default function SettingsScreen() {
             );
           })}
         </View>
+
+        {/* Concrete preview of what the active profile means. Reads its copy
+            from i18n so the text stays truly localised (no runtime math). */}
+        {prefs?.house_profile && (
+          <View style={[styles.profilePreview, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+              <Ionicons name="pulse-outline" size={16} color={colors.brandPrimary} />
+              <Text style={[styles.profilePreviewTitle, { color: colors.onSurface }]}>
+                {t(`onboarding.profile.${normalizeHouseProfile(prefs.house_profile)}.title`)}
+              </Text>
+            </View>
+            <Text style={[styles.profilePreviewBody, { color: colors.onSurfaceSecondary }]}>
+              {t(`settings.house_profile_preview.${normalizeHouseProfile(prefs.house_profile)}`)}
+            </Text>
+          </View>
+        )}
+
+        {/* Regenerate plan — respects the ACTIVE rooms, appliances and profile.
+            Only auto-generated tasks are recycled; user-created ones stay. */}
+        <Pressable
+          testID="regenerate-plan-btn"
+          disabled={busyRegenerate}
+          onPress={onRegeneratePlan}
+          style={[styles.card, {
+            backgroundColor: colors.surfaceSecondary,
+            flexDirection: 'row',
+            alignItems: 'center',
+            marginTop: spacing.sm,
+            borderWidth: 1,
+            borderColor: colors.border,
+            opacity: busyRegenerate ? 0.6 : 1,
+          }]}
+        >
+          <Ionicons name={busyRegenerate ? 'hourglass-outline' : 'refresh-outline'} size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>
+              {t('settings.regenerate_plan')}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {t('settings.regenerate_plan_hint')}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
 
         {/* Daily pace — 4 qualitative levels (no more minute ranges) */}
         <SectionTitle text={t('settings.daily_pace')} colors={colors} />
@@ -653,4 +722,13 @@ const styles = StyleSheet.create({
   modalCard: { width: '100%', maxWidth: 420, borderRadius: radius.lg, padding: spacing.xl },
   locInput: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md },
   locResult: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
+  profilePreview: {
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  profilePreviewTitle: { fontSize: 13, fontWeight: '700', marginLeft: 6 },
+  profilePreviewBody: { fontSize: 13, lineHeight: 19 },
 });

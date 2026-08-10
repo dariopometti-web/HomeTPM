@@ -9,7 +9,7 @@ import json
 import time
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any, Literal
+from typing import List, Optional, Dict, Any, Literal, Tuple
 from weather import fetch_weather, search_city, describe_code  # noqa: E402
 from datetime import datetime, timedelta, timezone
 
@@ -116,6 +116,12 @@ class Task(BaseModel):
     # "Plan" CTA rather than a live overdue item, and is EXCLUDED from the
     # health score calculation.
     is_suggestion: Optional[bool] = False
+    # Auto-generated flag (Aug 2026, plan-regeneration). When True the task
+    # was created by HomeTPM (onboarding, room-creation, appliance-attach) and
+    # therefore CAN be recycled by `POST /api/plan/regenerate`. Manually-
+    # authored tasks (via `POST /api/tasks`) default to False and are ALWAYS
+    # preserved across regeneration so no user-authored content is lost.
+    auto_generated: Optional[bool] = True
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -511,8 +517,59 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "mop_direction", "label": "Mop following floor direction", "mandatory": True},
              {"key": "let_dry", "label": "Let dry fully", "mandatory": True},
          ]},
+        {"key": "clean_stovetop", "name": "Clean stovetop", "category": "cleaning", "icon": "flame-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 2}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "let_cool", "label": "Let the stovetop cool down", "mandatory": True},
+             {"key": "remove_grates", "label": "Remove grates and burners", "mandatory": True},
+             {"key": "degrease", "label": "Degrease the surface", "mandatory": True},
+             {"key": "reinstall", "label": "Reinstall components", "mandatory": True},
+         ]},
+        {"key": "clean_sink_kitchen", "name": "Clean kitchen sink", "category": "cleaning", "icon": "water-outline",
+         "recurrence": {"frequency": "daily", "interval": 1}, "estimated_duration_min": 3, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_sink", "label": "Clear the sink", "mandatory": True},
+             {"key": "scrub_sink", "label": "Scrub with degreaser", "mandatory": True},
+             {"key": "rinse_sink", "label": "Rinse thoroughly", "mandatory": True},
+         ]},
+        {"key": "dust_kitchen", "name": "Dust kitchen shelves & cabinets", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "dust_shelves", "label": "Dust shelves", "mandatory": True},
+             {"key": "wipe_cabinets", "label": "Wipe cabinet fronts", "mandatory": True},
+             {"key": "dust_appliances", "label": "Dust small appliances", "mandatory": False},
+         ]},
+        {"key": "empty_kitchen_bin", "name": "Empty & wash kitchen bin", "category": "cleaning", "icon": "trash-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 2}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "empty_bin", "label": "Empty the bin", "mandatory": True},
+             {"key": "wash_bin", "label": "Rinse and sanitize", "mandatory": True},
+             {"key": "new_liner", "label": "Insert a new liner", "mandatory": True},
+         ]},
+        {"key": "clean_kitchen_backsplash", "name": "Clean backsplash & tiles", "category": "cleaning", "icon": "grid-outline",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "spray_degreaser_tiles", "label": "Spray degreaser on tiles", "mandatory": True},
+             {"key": "scrub_tiles", "label": "Scrub grout & tiles", "mandatory": True},
+             {"key": "wipe_dry", "label": "Wipe dry", "mandatory": True},
+         ]},
+        {"key": "deep_clean_kitchen", "name": "Deep clean kitchen", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 60, "difficulty": "hard",
+         "checklist": [
+             {"key": "clear_worktop", "label": "Clear worktop", "mandatory": True},
+             {"key": "clean_inside_cabinets", "label": "Clean inside a rotation of cabinets", "mandatory": True},
+             {"key": "clean_hood_filter", "label": "Rinse hood filter", "mandatory": True},
+             {"key": "descale_fixtures", "label": "Descale fixtures", "mandatory": False},
+         ]},
     ],
     "bathroom": [
+        {"key": "quick_clean_bathroom", "name": "Quick bathroom refresh", "category": "cleaning", "icon": "water-outline",
+         "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "wipe_sink", "label": "Wipe sink & faucet", "mandatory": True},
+             {"key": "wipe_mirror_quick", "label": "Wipe mirror", "mandatory": True},
+             {"key": "swipe_toilet", "label": "Swipe toilet rim", "mandatory": True},
+         ]},
         {"key": "deep_clean_bathroom", "name": "Deep Clean Bathroom", "category": "cleaning", "icon": "sparkles-outline",
          "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 40, "difficulty": "hard",
          "checklist": [
@@ -522,6 +579,39 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "clean_sink", "label": "Clean sink and faucet", "mandatory": True},
              {"key": "wipe_mirror", "label": "Wipe mirror", "mandatory": True},
              {"key": "mop_floor", "label": "Mop floor", "mandatory": True},
+         ]},
+        {"key": "change_towels", "name": "Change bath towels", "category": "cleaning", "icon": "layers-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "collect_used_towels", "label": "Collect used towels", "mandatory": True},
+             {"key": "hang_clean_towels", "label": "Hang fresh towels", "mandatory": True},
+         ]},
+        {"key": "descale_shower_head", "name": "Descale shower head & faucets", "category": "maintenance", "icon": "water-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 20, "difficulty": "medium",
+         "products": ["Limescale remover"],
+         "checklist": [
+             {"key": "remove_shower_head", "label": "Detach shower head", "mandatory": True},
+             {"key": "soak_descaler", "label": "Soak in descaler", "mandatory": True},
+             {"key": "rinse_reinstall", "label": "Rinse & reinstall", "mandatory": True},
+         ]},
+        {"key": "clean_bath_drain", "name": "Clean shower & sink drain", "category": "maintenance", "icon": "swap-vertical-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "remove_hair", "label": "Remove hair from strainer", "mandatory": True},
+             {"key": "flush_drain", "label": "Flush with hot water & baking soda", "mandatory": True},
+         ]},
+        {"key": "wash_bath_mats", "name": "Wash bath mats", "category": "cleaning", "icon": "layers-outline",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "shake_mats", "label": "Shake mats outside", "mandatory": True},
+             {"key": "machine_wash_mats", "label": "Machine wash on delicate", "mandatory": True},
+         ]},
+        {"key": "restock_bath_supplies", "name": "Restock toiletries", "category": "maintenance", "icon": "cube-outline",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_toilet_paper", "label": "Check toilet paper stock", "mandatory": True},
+             {"key": "check_soap", "label": "Check soap & shampoo", "mandatory": True},
+             {"key": "refill_missing", "label": "Refill missing items", "mandatory": True},
          ]},
     ],
     "bedroom": [
@@ -540,6 +630,46 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "put_fresh", "label": "Put on fresh sheets", "mandatory": True},
              {"key": "change_pillowcases", "label": "Change pillowcases", "mandatory": True},
          ]},
+        {"key": "dust_bedroom_furniture", "name": "Dust nightstands & dresser", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_surfaces", "label": "Clear surfaces", "mandatory": True},
+             {"key": "dust_furniture", "label": "Dust all surfaces", "mandatory": True},
+             {"key": "wipe_lamps", "label": "Wipe lamps", "mandatory": False},
+         ]},
+        {"key": "vacuum_mattress", "name": "Vacuum mattress", "category": "cleaning", "icon": "bed-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "strip_mattress", "label": "Strip the mattress", "mandatory": True},
+             {"key": "vacuum_mattress_top", "label": "Vacuum both sides", "mandatory": True},
+             {"key": "sprinkle_baking_soda", "label": "Sprinkle baking soda (optional)", "mandatory": False},
+         ]},
+        {"key": "rotate_mattress", "name": "Rotate mattress", "category": "maintenance", "icon": "sync-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 10, "difficulty": "medium",
+         "checklist": [
+             {"key": "strip_mattress_rotate", "label": "Strip the mattress", "mandatory": True},
+             {"key": "rotate_180", "label": "Rotate 180° (or flip if reversible)", "mandatory": True},
+             {"key": "remake_bed", "label": "Remake the bed", "mandatory": True},
+         ]},
+        {"key": "wash_pillows", "name": "Wash pillows", "category": "cleaning", "icon": "cloud-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_label", "label": "Check care label", "mandatory": True},
+             {"key": "machine_wash_pillows", "label": "Machine wash on gentle", "mandatory": True},
+             {"key": "tumble_dry_pillows", "label": "Tumble dry with dryer balls", "mandatory": True},
+         ]},
+        {"key": "air_bedroom", "name": "Air out the bedroom", "category": "maintenance", "icon": "cloud-outline",
+         "recurrence": {"frequency": "daily", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "open_windows", "label": "Open windows for 10 minutes", "mandatory": True},
+             {"key": "shake_bedding", "label": "Shake out bedding", "mandatory": False},
+         ]},
+        {"key": "declutter_bedroom", "name": "Declutter bedside area", "category": "cleaning", "icon": "cube-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_nightstand", "label": "Clear the nightstand", "mandatory": True},
+             {"key": "sort_items_bedroom", "label": "Return items to their place", "mandatory": True},
+         ]},
     ],
     "living_room": [
         {"key": "vacuum_living_room", "name": "Vacuum Living Room", "category": "cleaning", "icon": "sparkles-outline",
@@ -556,6 +686,47 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "dust_frames", "label": "Dust window frames", "mandatory": True},
              {"key": "spray_glass", "label": "Spray glass cleaner", "mandatory": True},
              {"key": "squeegee", "label": "Squeegee top to bottom", "mandatory": True},
+         ]},
+        {"key": "dust_living_room", "name": "Dust living room surfaces", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "dust_shelves_living", "label": "Dust shelves & console", "mandatory": True},
+             {"key": "dust_electronics", "label": "Dust TV & electronics", "mandatory": True},
+             {"key": "dust_decor", "label": "Dust picture frames & decor", "mandatory": False},
+         ]},
+        {"key": "vacuum_sofa", "name": "Vacuum sofa & cushions", "category": "cleaning", "icon": "cafe-outline",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "checklist": [
+             {"key": "remove_cushions", "label": "Remove cushions", "mandatory": True},
+             {"key": "vacuum_crevices", "label": "Vacuum crevices", "mandatory": True},
+             {"key": "flip_cushions", "label": "Flip & vacuum cushions", "mandatory": True},
+         ]},
+        {"key": "wash_sofa_covers", "name": "Wash sofa covers", "category": "cleaning", "icon": "cafe-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 30, "difficulty": "medium",
+         "checklist": [
+             {"key": "check_care_label_sofa", "label": "Check care labels", "mandatory": True},
+             {"key": "remove_covers", "label": "Remove covers", "mandatory": True},
+             {"key": "machine_wash_covers", "label": "Machine wash on delicate", "mandatory": True},
+         ]},
+        {"key": "wash_curtains", "name": "Wash curtains", "category": "cleaning", "icon": "browsers-outline",
+         "recurrence": {"frequency": "monthly", "interval": 4}, "estimated_duration_min": 45, "difficulty": "medium",
+         "checklist": [
+             {"key": "take_down_curtains", "label": "Take down curtains", "mandatory": True},
+             {"key": "check_curtain_label", "label": "Check care label", "mandatory": True},
+             {"key": "machine_wash_curtains", "label": "Machine wash or dry-clean", "mandatory": True},
+             {"key": "iron_rehang", "label": "Iron & rehang", "mandatory": False},
+         ]},
+        {"key": "clean_lampshades", "name": "Dust lampshades", "category": "cleaning", "icon": "bulb-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "turn_off_lamp", "label": "Turn off lamp", "mandatory": True},
+             {"key": "dust_shade", "label": "Dust shade with soft brush", "mandatory": True},
+         ]},
+        {"key": "declutter_living", "name": "Declutter surfaces", "category": "cleaning", "icon": "cube-outline",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "clear_coffee_table", "label": "Clear coffee table", "mandatory": True},
+             {"key": "return_items", "label": "Return misplaced items", "mandatory": True},
          ]},
     ],
     "studio": [
@@ -656,6 +827,20 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "clear_floor", "label": "Clear the floor", "mandatory": True},
              {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
              {"key": "mop_floor", "label": "Mop the floor", "mandatory": False},
+         ]},
+        {"key": "clean_detergent_drawer", "name": "Clean detergent drawer", "category": "maintenance", "icon": "flask-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "remove_drawer", "label": "Remove the drawer", "mandatory": True},
+             {"key": "scrub_drawer", "label": "Scrub with warm water", "mandatory": True},
+             {"key": "dry_reinstall_drawer", "label": "Dry & reinstall", "mandatory": True},
+         ]},
+        {"key": "organize_laundry_supplies", "name": "Restock laundry supplies", "category": "maintenance", "icon": "cube-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 5, "difficulty": "easy",
+         "checklist": [
+             {"key": "check_detergent", "label": "Check detergent level", "mandatory": True},
+             {"key": "check_softener", "label": "Check softener & stain remover", "mandatory": True},
+             {"key": "add_shopping_list", "label": "Add to shopping list", "mandatory": False},
          ]},
     ],
     "storage": [
@@ -784,6 +969,7 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
             robot_capability=p.get("robot_capability"),
             execution_mode="manual",
             next_due=today + timedelta(days=base_offset + idx),
+            auto_generated=True,
         )
         tasks.append(task.model_dump())
     return tasks
@@ -942,6 +1128,9 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
         {"name_key": "sanitize_ac", "default_name": "Sanitize AC coils",
          "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 60, "difficulty": "medium",
          "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"]},
+        {"name_key": "check_ac_drainage", "default_name": "Check AC drainage",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Locate drain line", "Flush with warm water", "Check for leaks", "Verify tray is dry"]},
     ],
     "washer": [
         {"name_key": "wash_drum_clean", "default_name": "Drum self-clean cycle",
@@ -950,11 +1139,17 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
         {"name_key": "clean_lint_filter", "default_name": "Clean lint / pump filter",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
          "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"]},
+        {"name_key": "check_washer_hoses", "default_name": "Check washer hoses",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 15, "difficulty": "medium",
+         "checklist": ["Turn off water supply", "Inspect hoses for cracks", "Tighten connections", "Turn water back on"]},
     ],
     "dryer": [
         {"name_key": "clean_lint_dryer", "default_name": "Clean lint trap",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 3, "difficulty": "easy",
          "checklist": ["Remove lint trap", "Clear the lint", "Reinstall"]},
+        {"name_key": "clean_dryer_vent", "default_name": "Clean dryer vent",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 30, "difficulty": "medium",
+         "checklist": ["Unplug the dryer", "Detach vent hose", "Vacuum lint", "Reattach & verify airflow"]},
     ],
     "fridge": [
         {"name_key": "clean_fridge_coils", "default_name": "Clean condenser coils",
@@ -963,21 +1158,42 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
         {"name_key": "clean_fridge_interior", "default_name": "Deep clean interior",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 30, "difficulty": "easy",
          "checklist": ["Empty shelves", "Wash with mild soap", "Dry and restock"]},
+        {"name_key": "check_fridge_seal", "default_name": "Check door seal",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Inspect gasket", "Clean seal with soapy water", "Test seal with paper strip"]},
+        {"name_key": "defrost_freezer", "default_name": "Defrost freezer",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 90, "difficulty": "medium",
+         "checklist": ["Move food to cooler", "Unplug", "Let ice melt", "Wipe interior", "Restock"]},
     ],
     "oven": [
         {"name_key": "clean_oven", "default_name": "Clean oven interior",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 45, "difficulty": "medium",
          "checklist": ["Remove racks", "Apply oven cleaner", "Wipe interior", "Reinstall racks"]},
+        {"name_key": "clean_oven_racks", "default_name": "Deep clean oven racks",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 30, "difficulty": "medium",
+         "checklist": ["Remove racks", "Soak in warm water & degreaser", "Scrub", "Rinse and dry"]},
+        {"name_key": "check_oven_seal", "default_name": "Check oven door seal",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Inspect gasket for damage", "Wipe seal", "Test door closure"]},
     ],
     "dishwasher": [
         {"name_key": "clean_dishwasher_filter", "default_name": "Clean dishwasher filter",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
          "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"]},
+        {"name_key": "descale_dishwasher", "default_name": "Descale dishwasher",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 90, "difficulty": "easy",
+         "checklist": ["Empty dishwasher", "Add descaler / white vinegar", "Run hot cycle"]},
+        {"name_key": "clean_spray_arms", "default_name": "Clean spray arms",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 15, "difficulty": "medium",
+         "checklist": ["Detach spray arms", "Rinse nozzles under tap", "Reinstall firmly"]},
     ],
     "coffee": [
         {"name_key": "descale_coffee", "default_name": "Descale coffee machine",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 30, "difficulty": "easy",
          "checklist": ["Add descaler", "Run descale cycle", "Rinse twice"]},
+        {"name_key": "clean_milk_frother", "default_name": "Clean milk frother",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Detach frother", "Wash with warm soapy water", "Rinse & reattach"]},
     ],
     "robot_vacuum": [
         {"name_key": "clean_robot_brushes", "default_name": "Clean brushes and rollers",
@@ -986,16 +1202,65 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
         {"name_key": "replace_hepa", "default_name": "Replace HEPA filter",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 5, "difficulty": "easy",
          "checklist": ["Open filter compartment", "Replace filter", "Close"]},
+        {"name_key": "empty_robot_bin", "default_name": "Empty & wash dust bin",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Remove dust bin", "Empty", "Rinse & dry", "Reinstall"]},
     ],
     "tv": [
         {"name_key": "clean_tv_screen", "default_name": "Clean TV screen",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
          "checklist": ["Turn off TV", "Use microfiber cloth", "Wipe gently"]},
+        {"name_key": "dust_tv_ports", "default_name": "Dust ports & back",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Unplug TV", "Dust ports with soft brush", "Wipe back"]},
     ],
     "boiler": [
         {"name_key": "boiler_service", "default_name": "Annual boiler service",
          "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 90, "difficulty": "hard",
          "checklist": ["Book qualified technician", "Perform service", "Store certificate"]},
+        {"name_key": "check_boiler_pressure", "default_name": "Check boiler pressure",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Read pressure gauge", "Top up if below 1 bar", "Verify no leaks"]},
+    ],
+    "hood": [
+        {"name_key": "clean_hood_filter", "default_name": "Wash range hood filter",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Detach filter", "Soak in degreaser", "Rinse & dry thoroughly", "Reinstall"]},
+        {"name_key": "degrease_hood", "default_name": "Degrease hood surface",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Spray degreaser", "Wipe with microfiber", "Buff dry"]},
+        {"name_key": "replace_hood_carbon", "default_name": "Replace carbon filter",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 10, "difficulty": "medium",
+         "checklist": ["Remove old carbon filter", "Insert new one", "Reset filter indicator"]},
+    ],
+    "kettle": [
+        {"name_key": "descale_kettle", "default_name": "Descale kettle",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Fill halfway with water + descaler", "Boil", "Let sit 20 min", "Rinse twice"]},
+    ],
+    "microwave": [
+        {"name_key": "clean_microwave", "default_name": "Clean microwave interior",
+         "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Heat a bowl of lemon water for 3 min", "Wipe interior with cloth", "Clean turntable"]},
+    ],
+    "steam_iron": [
+        {"name_key": "clean_iron_soleplate", "default_name": "Clean iron soleplate",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Unplug & cool", "Wipe with baking soda paste", "Rinse & dry"]},
+        {"name_key": "descale_iron", "default_name": "Descale steam iron",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Fill tank with descaling solution", "Run self-clean cycle", "Rinse tank"]},
+    ],
+    "vacuum_cleaner": [
+        {"name_key": "empty_vacuum_bag", "default_name": "Empty vacuum bag / bin",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Detach dust container", "Empty into bin", "Wipe container", "Reattach"]},
+        {"name_key": "clean_vacuum_filter", "default_name": "Wash vacuum filter",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Remove filter", "Rinse under water", "Let fully dry (24h)", "Reinstall"]},
+        {"name_key": "clean_vacuum_brush", "default_name": "Clean vacuum brush roll",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "medium",
+         "checklist": ["Unplug", "Remove brush roll", "Cut away tangled hair", "Reinstall"]},
     ],
     "other": [],
 }
@@ -1078,6 +1343,8 @@ async def create_task(payload: TaskCreate):
     data = payload.model_dump()
     if not data.get("next_due"):
         data["next_due"] = now_utc()
+    # Manually-authored tasks: always preserved by plan regeneration.
+    data["auto_generated"] = False
     task = Task(**data)
     doc = task.model_dump()
     await db.tasks.insert_one(doc)
@@ -2011,28 +2278,50 @@ def _serialize_prefs(d: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # House-profile → recurrence multiplier applied when we (re)generate frequencies.
-# 4 elegant levels (June 2026):
-#   minimalist  = only the essentials   (×1.8 — very sparse)
-#   relaxed     = light rhythm          (×1.35)
-#   balanced    = as-designed default   (×1.0)
-#   impeccable  = thorough              (×0.75 — more frequent)
+# 4 elegant levels (v2 — Aug 2026):
+#   minimalist  = only the essentials    (×2.0 — very sparse)
+#   relaxed     = light rhythm           (×1.5)
+#   balanced    = as-designed default    (×1.0)
+#   impeccable  = thorough & polished    (×0.5 — clearly more frequent)
 # Legacy `relax` / `premium` are mapped to the closest new level.
 HOUSE_PROFILE_MULTIPLIER: Dict[str, float] = {
-    "minimalist": 1.8,
-    "relaxed": 1.35,
+    "minimalist": 2.0,
+    "relaxed": 1.5,
     "balanced": 1.0,
-    "impeccable": 0.75,
+    "impeccable": 0.5,
     # Legacy aliases (kept so older DBs still work)
-    "relax": 1.35,
-    "premium": 0.75,
+    "relax": 1.5,
+    "premium": 0.5,
+}
+
+
+# Sanity bounds per recurrence unit. After applying the profile multiplier we
+# clamp the resulting interval (in the SAME unit as the base) so:
+#   • Daily tasks never become "3× a day" or "once every 2 weeks"
+#   • Weekly tasks stay between "every 2 days" and "every 4 weeks"
+#   • Monthly tasks (windows, deep maintenance) stay between ~3 weeks and 12
+#     months so `impeccable` yields meaningfully more frequent — but not
+#     absurd — reminders and `minimalist` still shows something within a
+#     reasonable horizon.
+# Values are (min_interval, max_interval) in the RULE'S native unit.
+PROFILE_INTERVAL_BOUNDS: Dict[str, Tuple[int, int]] = {
+    "daily":        (1, 3),
+    "custom_days":  (1, 21),
+    "weekly":       (1, 8),
+    "monthly":      (1, 12),
+    "yearly":       (1, 3),
 }
 
 
 def scaled_recurrence(base: Dict[str, Any], profile: str) -> Dict[str, Any]:
     profile = normalize_house_profile(profile)
     mult = HOUSE_PROFILE_MULTIPLIER.get(profile, 1.0)
-    interval = max(1, int(round(base.get("interval", 1) * mult)))
-    return {"frequency": base.get("frequency", "weekly"), "interval": interval}
+    freq = base.get("frequency", "weekly")
+    raw = base.get("interval", 1) * mult
+    interval = max(1, int(round(raw)))
+    lo, hi = PROFILE_INTERVAL_BOUNDS.get(freq, (1, 365))
+    interval = max(lo, min(hi, interval))
+    return {"frequency": freq, "interval": interval}
 
 
 @api_router.get("/preferences")
@@ -2206,28 +2495,85 @@ DEFAULT_ROOMS_BY_KEY = {r["key"]: r for r in DEFAULT_ROOMS}
 
 
 def _distribute_next_due(tasks_with_duration: List[Dict[str, Any]], daily_budget_min: int) -> List[int]:
-    """Day 0 rule (June 2026): each task starts at its **full recurrence
-    interval** offset — never at day 0/1 unless the recurrence itself is that
-    short. When multiple tasks would land on the same day, we push forward
-    only (never backward) until the daily budget fits.
+    """Distribute the first `next_due` for a freshly-generated task set so the
+    user is NOT drowned on day 1.
+
+    Rules (Aug 2026 — "gentle ramp-up"):
+      1. Every task starts at least at its natural recurrence offset
+         (`initial_next_due_offset`). Daily tasks start tomorrow.
+      2. Rare tasks (monthly+ / yearly / long custom_days) get a soft
+         RAMP-UP: their initial offset is at LEAST 30 days for monthly
+         (interval=1), scaling linearly with the interval so a "windows every
+         3 months" won't dump on the same first month as monthly checks.
+      3. Multiple tasks landing the same day get pushed forward one day at
+         a time until the daily-budget fits. We never move BACKWARDS so we
+         never make anything overdue.
+      4. A soft cap of 3-5 tasks/day is enforced for the first 14 days so
+         the Home screen never shows more than a handful of items.
 
     Returns a list of offset-days (integer >= 1) parallel to the input.
     """
     days_load: Dict[int, int] = {}
+    days_count: Dict[int, int] = {}
     offsets: List[int] = []
-    max_day = 365 * 2  # cap at ~2 years for very sparse yearly tasks
-    for t in tasks_with_duration:
+    max_day = 365 * 3  # cap at ~3 years for very sparse yearly tasks
+    # Soft cap of tasks per day for the first two weeks so the Home page is
+    # never overloaded. After day 14 we relax the cap (density is dominated
+    # by the natural cadence of the tasks themselves).
+    def per_day_cap(day: int) -> int:
+        if day <= 7:
+            return 3
+        if day <= 14:
+            return 4
+        return 6
+
+    def rare_offset_floor(rule: Dict[str, Any]) -> int:
+        """For rare/long tasks, spread the first occurrence further out so a
+        brand-new user isn't hit by them all in month 1."""
+        freq = (rule or {}).get("frequency")
+        interval = max(1, int((rule or {}).get("interval", 1)))
+        if freq == "monthly":
+            # 1m→30d, 2m→45d, 3m→60d, 6m→90d, 12m→180d (capped)
+            return min(365, 30 + 15 * max(0, interval - 1))
+        if freq == "yearly":
+            return min(365, 120 * interval)
+        if freq == "custom_days" and interval >= 21:
+            return interval + 7
+        if freq == "weekly" and interval >= 4:
+            return min(60, interval * 7)
+        return 0
+
+    # Sort tasks so short-cadence (daily/weekly) get placed FIRST — they
+    # anchor the first two weeks. Rare tasks then get slotted around them.
+    order = sorted(
+        range(len(tasks_with_duration)),
+        key=lambda i: _recurrence_interval_days(tasks_with_duration[i].get("recurrence", {})),
+    )
+    tmp: Dict[int, int] = {}
+
+    for i in order:
+        t = tasks_with_duration[i]
         dur = max(1, int(t.get("estimated_duration_min", 15)))
-        base = max(1, initial_next_due_offset(t.get("recurrence", {})))
+        rule = t.get("recurrence", {}) or {}
+        base = max(1, initial_next_due_offset(rule))
+        # Bump rare tasks further out — this is what prevents "10 monthly
+        # tasks all landing in the same week".
+        base = max(base, rare_offset_floor(rule))
         budget = max(daily_budget_min, dur)
         chosen = base
         for d in range(base, max_day):
-            if days_load.get(d, 0) + dur <= budget:
+            fits_time = days_load.get(d, 0) + dur <= budget
+            fits_count = days_count.get(d, 0) < per_day_cap(d)
+            if fits_time and fits_count:
                 chosen = d
                 break
             chosen = d
         days_load[chosen] = days_load.get(chosen, 0) + dur
-        offsets.append(chosen)
+        days_count[chosen] = days_count.get(chosen, 0) + 1
+        tmp[i] = chosen
+
+    # Rebuild offsets in the ORIGINAL order.
+    offsets = [tmp[i] for i in range(len(tasks_with_duration))]
     return offsets
 
 
@@ -2310,39 +2656,35 @@ async def onboarding_apply(payload: OnboardingApply):
     # Pets → more frequent floor cleaning. Reduce interval on vacuum/mop by factor.
     pet_freq_factor = 1.0 if total_pets == 0 else max(0.55, 1.0 - 0.15 * total_pets)
 
-    # 6. Create cleaning tasks. One task per (preset × matching room instance).
+    # 6. Create cleaning tasks. Use the room-keyed ROOM_TASK_PRESETS catalog
+    # (which is the canonical, i18n-backed source of truth). For every ROOM
+    # INSTANCE the user has, we spin up EVERY preset defined for its key —
+    # this is what makes HomeTPM feel like it "knows" household maintenance.
+    # The legacy `DEFAULT_TASKS` list is kept for the seed-if-empty fallback
+    # only (no longer used by the onboarding path).
     filtered_tasks: List[Dict[str, Any]] = []
-    for t in DEFAULT_TASKS:
-        # Reverse map "Living Room" → living_room, etc.
-        room_key = None
-        for rk, seed in DEFAULT_ROOMS_BY_KEY.items():
-            if seed["name"] == t.get("room"):
-                room_key = rk
-                break
-        target_room_ids = rooms_by_key.get(room_key, []) if room_key else [None]
-        if not target_room_ids:
-            continue
-        for room_id in target_room_ids:
-            clone = dict(t)
-            clone["_room_id"] = room_id
-            clone["_room_key"] = room_key
-            clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
-            base_rec = dict(clone.get("recurrence", {}))
-            # Apply pet freq factor to vacuum + mop.
-            if t.get("robot_capability") in ("vacuum", "mop") or t.get("key") in ("vacuum_living_room", "mop_floors", "vacuum_floor", "vacuum_bedroom"):
-                base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
-            clone["recurrence"] = scaled_recurrence(base_rec, profile)
-            # Robot Mode integration: if the user has a compatible robot, mark
-            # matching tasks as `execution_mode='both'` so the user can choose
-            # method at completion time.
-            capability = t.get("robot_capability")
-            if capability == "vacuum" and robot_type in ("vacuum", "vacuum_mop"):
-                clone["_execution_mode"] = "both"
-            elif capability == "mop" and robot_type == "vacuum_mop":
-                clone["_execution_mode"] = "both"
-            else:
-                clone["_execution_mode"] = "manual"
-            filtered_tasks.append(clone)
+    for room_key, room_ids in rooms_by_key.items():
+        presets = ROOM_TASK_PRESETS.get(room_key, [])
+        for room_id in room_ids:
+            for p in presets:
+                clone = dict(p)
+                clone["_room_id"] = room_id
+                clone["_room_key"] = room_key
+                clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
+                base_rec = dict(clone.get("recurrence", {}))
+                # Apply pet freq factor to vacuum + mop tasks.
+                if p.get("robot_capability") in ("vacuum", "mop") or (p.get("key") or "").startswith(("vacuum_", "mop_")):
+                    base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
+                clone["recurrence"] = scaled_recurrence(base_rec, profile)
+                # Robot Mode integration.
+                capability = p.get("robot_capability")
+                if capability == "vacuum" and robot_type in ("vacuum", "vacuum_mop"):
+                    clone["_execution_mode"] = "both"
+                elif capability == "mop" and robot_type == "vacuum_mop":
+                    clone["_execution_mode"] = "both"
+                else:
+                    clone["_execution_mode"] = "manual"
+                filtered_tasks.append(clone)
 
     # 7. Add pet-specific tasks (once per relevant pet category — not per animal).
     if cats > 0:
@@ -2373,14 +2715,19 @@ async def onboarding_apply(payload: OnboardingApply):
                 )
                 for ck in t["checklist_keys"]
             ]
+        rec = t["recurrence"]
+        # Uniform i18n-friendly label the frontend can translate via
+        # localizedFrequencyLabel(recurrence, frequency_label). We always
+        # store a machine-readable string as fallback.
+        auto_label = t.get("frequency_label") or f"{rec['frequency']} x{rec['interval']}"
         task = Task(
             key=t.get("key"),
             name=t["name"],
             room_id=t.get("_room_id"),
             category=t.get("category", "cleaning"),
             icon=t.get("icon", "sparkles-outline"),
-            frequency_label=t.get("frequency_label", "Weekly"),
-            recurrence=RecurrenceRule(**t["recurrence"]),
+            frequency_label=auto_label,
+            recurrence=RecurrenceRule(**rec),
             estimated_duration_min=t["estimated_duration_min"],
             difficulty=t.get("difficulty", "easy"),
             products=t.get("products", []),
@@ -2390,15 +2737,24 @@ async def onboarding_apply(payload: OnboardingApply):
             robot_capability=t.get("robot_capability"),
             execution_mode=t.get("_execution_mode", "manual"),
             next_due=today + timedelta(days=offsets[i]),
+            auto_generated=True,
         )
         await db.tasks.insert_one(task.model_dump())
 
     # 9. Create appliances + maintenance tasks (all suggestions, profile-scaled).
     for cat_key in payload.appliance_keys or []:
         default_room_key = {
-            "washer": "laundry", "dryer": "laundry", "fridge": "kitchen", "oven": "kitchen",
-            "dishwasher": "kitchen", "coffee": "kitchen", "robot_vacuum": "living_room",
+            "washer": "laundry", "dryer": "laundry", "steam_iron": "laundry",
+            "fridge": "kitchen", "oven": "kitchen", "dishwasher": "kitchen",
+            "coffee": "kitchen", "hood": "kitchen", "microwave": "kitchen",
+            "kettle": "kitchen", "induction_hob": "kitchen", "toaster": "kitchen",
+            "blender": "kitchen", "wine_cellar": "kitchen",
+            "robot_vacuum": "living_room", "robot_mop": "living_room",
+            "vacuum_cleaner": "storage", "window_bot": "storage",
             "ac": "living_room", "tv": "living_room", "boiler": "laundry",
+            "air_purifier": "living_room", "humidifier": "living_room",
+            "dehumidifier": "living_room", "fan": "living_room", "heat_pump": "laundry",
+            "sound_system": "living_room", "gaming_console": "living_room",
         }.get(cat_key)
         room_ids_for_cat = rooms_by_key.get(default_room_key, []) if default_room_key else []
         room_id = room_ids_for_cat[0] if room_ids_for_cat else None
@@ -2412,10 +2768,17 @@ async def onboarding_apply(payload: OnboardingApply):
                 ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
                 for i, x in enumerate(s.get("checklist", []))
             ]
-            # Day 0 rule: appliance maintenance is due one full cycle out,
-            # with a small deterministic jitter so multi-appliance homes
-            # don't cluster every reminder on the same date.
-            offset_days = initial_next_due_offset(recurrence) + (hash(s["name_key"]) % 3)
+            # Apply the same ramp-up floor used for room tasks so rare
+            # appliance maintenance (biannual coils, yearly boiler service)
+            # doesn't cluster in month 1.
+            base_offset = initial_next_due_offset(recurrence)
+            freq = recurrence.get("frequency")
+            interval = max(1, int(recurrence.get("interval", 1)))
+            if freq == "monthly":
+                base_offset = max(base_offset, min(365, 30 + 15 * max(0, interval - 1)))
+            elif freq == "yearly":
+                base_offset = max(base_offset, min(365, 120 * interval))
+            offset_days = base_offset + (hash(s["name_key"]) % 5)
             task = Task(
                 key=f"maintenance.{s['name_key']}",
                 name=s["default_name"],
@@ -2429,6 +2792,7 @@ async def onboarding_apply(payload: OnboardingApply):
                 difficulty=s.get("difficulty", "easy"),
                 checklist=checklist_items,
                 next_due=today + timedelta(days=offset_days),
+                auto_generated=True,
             )
             await db.tasks.insert_one(task.model_dump())
 
@@ -2515,6 +2879,169 @@ async def rescale_recurrence(payload: PreferencesUpdate):
             changed += 1
     await db.preferences.update_one({"id": PREFS_ID}, {"$set": {"house_profile": new_profile, "updated_at": now_utc()}}, upsert=True)
     return {"ok": True, "changed": changed}
+
+
+# ---------------------------------------------------------------------
+# POST /api/plan/regenerate — full plan rebuild (Aug 2026)
+# ---------------------------------------------------------------------
+# Deletes every AUTO-GENERATED task (auto_generated == True) and rebuilds
+# the plan from scratch using the CURRENT rooms + appliances + preferences.
+# Manually-created tasks (auto_generated=False) are PRESERVED — the user's
+# custom entries are never touched. Also preserves completions history.
+#
+# This is the "Rigenera piano casa" button the Settings screen calls.
+# =====================================================================
+@api_router.post("/plan/regenerate")
+async def regenerate_plan():
+    prefs = await get_prefs()
+    profile = normalize_house_profile(prefs.get("house_profile", "balanced"))
+    daily_budget = int(prefs.get("daily_time_budget_min") or pace_to_minutes(prefs.get("daily_pace")))
+    robot_type = prefs.get("robot_type") or "none"
+    pet_counts = prefs.get("pet_counts") or {"cats": 0, "dogs": 0}
+    cats = max(0, int(pet_counts.get("cats", 0)))
+    dogs = max(0, int(pet_counts.get("dogs", 0)))
+    total_pets = cats + dogs
+    household_size = max(1, int(prefs.get("household_size", 1)))
+
+    # 1. Delete only AUTO-generated tasks; keep manual ones untouched.
+    deleted_manual_backup = await db.tasks.count_documents({"auto_generated": False})
+    delete_result = await db.tasks.delete_many({
+        "$or": [
+            {"auto_generated": True},
+            {"auto_generated": {"$exists": False}},  # legacy docs
+        ]
+    })
+
+    # 2. Group current rooms and appliances by key/category.
+    rooms_docs = await db.rooms.find({}, {"_id": 0}).to_list(500)
+    appliances_docs = await db.appliances.find({}, {"_id": 0}).to_list(500)
+    rooms_by_key: Dict[str, List[str]] = {}
+    for r in rooms_docs:
+        rk = r.get("key")
+        if rk:
+            rooms_by_key.setdefault(rk, []).append(r["id"])
+
+    # 3. Duration & frequency bumps (same math as onboarding).
+    hh_bump = 1.0 + 0.15 * max(0, household_size - 1)
+    if total_pets > 0:
+        hh_bump += 0.10 * min(3, total_pets)
+    pet_freq_factor = 1.0 if total_pets == 0 else max(0.55, 1.0 - 0.15 * total_pets)
+
+    # 4. Build the room-based task queue from ROOM_TASK_PRESETS.
+    filtered_tasks: List[Dict[str, Any]] = []
+    for room_key, room_ids in rooms_by_key.items():
+        presets = ROOM_TASK_PRESETS.get(room_key, [])
+        for room_id in room_ids:
+            for p in presets:
+                clone = dict(p)
+                clone["_room_id"] = room_id
+                clone["_room_key"] = room_key
+                clone["estimated_duration_min"] = int(round(clone.get("estimated_duration_min", 15) * hh_bump))
+                base_rec = dict(clone.get("recurrence", {}))
+                if p.get("robot_capability") in ("vacuum", "mop") or (p.get("key") or "").startswith(("vacuum_", "mop_")):
+                    base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
+                clone["recurrence"] = scaled_recurrence(base_rec, profile)
+                capability = p.get("robot_capability")
+                if capability == "vacuum" and robot_type in ("vacuum", "vacuum_mop"):
+                    clone["_execution_mode"] = "both"
+                elif capability == "mop" and robot_type == "vacuum_mop":
+                    clone["_execution_mode"] = "both"
+                else:
+                    clone["_execution_mode"] = "manual"
+                filtered_tasks.append(clone)
+
+    # 5. Pet tasks.
+    if cats > 0:
+        for tpl in PET_TASKS["cat"]:
+            _push_pet_task(tpl, rooms_by_key, profile, hh_bump, cats, filtered_tasks, quantity_multiplier=cats)
+    if dogs > 0:
+        for tpl in PET_TASKS["dog"]:
+            _push_pet_task(tpl, rooms_by_key, profile, hh_bump, dogs, filtered_tasks)
+    if cats > 0 or dogs > 0:
+        for tpl in PET_TASKS["shared"]:
+            _push_pet_task(tpl, rooms_by_key, profile, hh_bump, total_pets, filtered_tasks)
+
+    # 6. Distribute across days with ramp-up.
+    offsets = _distribute_next_due(filtered_tasks, daily_budget)
+    today = _schedule_anchor()
+    room_task_count = 0
+    for i, t in enumerate(filtered_tasks):
+        checklist_items: List[ChecklistItem] = []
+        for c in t.get("checklist", []):
+            checklist_items.append(ChecklistItem(**c))
+        if t.get("checklist_keys"):
+            checklist_items = [
+                ChecklistItem(key=ck, label=ck.replace("_", " ").capitalize(), mandatory=True)
+                for ck in t["checklist_keys"]
+            ]
+        rec = t["recurrence"]
+        auto_label = t.get("frequency_label") or f"{rec['frequency']} x{rec['interval']}"
+        task = Task(
+            key=t.get("key"),
+            name=t["name"],
+            room_id=t.get("_room_id"),
+            category=t.get("category", "cleaning"),
+            icon=t.get("icon", "sparkles-outline"),
+            frequency_label=auto_label,
+            recurrence=RecurrenceRule(**rec),
+            estimated_duration_min=t["estimated_duration_min"],
+            difficulty=t.get("difficulty", "easy"),
+            products=t.get("products", []),
+            tools=t.get("tools", []),
+            safety_tips=t.get("safety_tips", []),
+            checklist=checklist_items,
+            robot_capability=t.get("robot_capability"),
+            execution_mode=t.get("_execution_mode", "manual"),
+            next_due=today + timedelta(days=offsets[i]),
+            auto_generated=True,
+        )
+        await db.tasks.insert_one(task.model_dump())
+        room_task_count += 1
+
+    # 7. Appliance maintenance tasks (reuse the SAME logic as onboarding).
+    appliance_task_count = 0
+    for app in appliances_docs:
+        cat_key = app.get("category_key") or app.get("name") or ""
+        for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
+            recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
+            checklist_items = [
+                ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
+                for i, x in enumerate(s.get("checklist", []))
+            ]
+            base_offset = initial_next_due_offset(recurrence)
+            freq = recurrence.get("frequency")
+            interval = max(1, int(recurrence.get("interval", 1)))
+            if freq == "monthly":
+                base_offset = max(base_offset, min(365, 30 + 15 * max(0, interval - 1)))
+            elif freq == "yearly":
+                base_offset = max(base_offset, min(365, 120 * interval))
+            offset_days = base_offset + (hash(s["name_key"]) % 5)
+            task = Task(
+                key=f"maintenance.{s['name_key']}",
+                name=s["default_name"],
+                room_id=app.get("room_id"),
+                appliance_id=app["id"],
+                category="maintenance",
+                icon="cog-outline",
+                frequency_label=f"{recurrence['frequency']} x{recurrence['interval']}",
+                recurrence=RecurrenceRule(**recurrence),
+                estimated_duration_min=int(s.get("duration", 15)),
+                difficulty=s.get("difficulty", "easy"),
+                checklist=checklist_items,
+                next_due=today + timedelta(days=offset_days),
+                auto_generated=True,
+            )
+            await db.tasks.insert_one(task.model_dump())
+            appliance_task_count += 1
+
+    return {
+        "ok": True,
+        "deleted_auto": int(delete_result.deleted_count or 0),
+        "preserved_manual": deleted_manual_backup,
+        "room_tasks_created": room_task_count,
+        "appliance_tasks_created": appliance_task_count,
+        "total_tasks_created": room_task_count + appliance_task_count,
+    }
 
 
 # AI Assistant
