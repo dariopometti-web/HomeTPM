@@ -869,3 +869,37 @@ agent_communication:
   - agent: "main"
     message: "Iteration 27 — Phases 3 and 4 done. Backend smoke-tested via curl (unknown → is_suggestion=True, health=94 unchanged; known → is_suggestion=False + last_completed_at set + next_due = last_done + interval). Frontend UI verified via screenshot (Complete All button visible, Postpone chip visible). Please test the whole apply-suggestions + PATCH flow end-to-end per the status_history detail. Also verify existing endpoints regression (POST /api/completions unaffected, POST /api/onboarding/apply still works). Do NOT frontend-test the Alert-dispatch of the postpone action (web-only limit already documented in iteration 26)."
 
+
+# =====================================================================
+# Iteration 28 — FASE 5: SuperMat 2× alpha cleanup on ALL room assets
+# =====================================================================
+user_problem_statement: "Legacy iso room WebP files carried an off-white halo baked into the transparent + semi-transparent pixels (~242,239,231 residue from a rendered checkerboard bg). Nano-Banana source PNG/WebP files exist in /app/frontend/assets/rooms/*_micro.{png,webp} with the checker still visible; extract a clean alpha from those instead of trying to salvage the corrupt live files. Priorities: 1) NO white/cream halo, 2) natural anti-aliased edge (not a hard cut), 3) walls/floor/details fully preserved, 4) silhouette coherent on the app's real dark bg."
+frontend:
+  - task: "Room iso asset alpha cleanup — SuperMat 2× batch"
+    implemented: true
+    working: true
+    file: "/app/frontend/scripts/supermat_v2.py + supermat_batch.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "First attempt (edge_cleanup_v3) worked on the already-corrupted WebP files and produced release-blocking jagged edges in dark mode. Rolled back."
+      - working: true
+        agent: "main"
+        comment: "Second attempt (SuperMat) works on the Nano-Banana source files (/assets/rooms/*_micro.{png,webp}) which have the raw transparency checker (205 ↔ 254 alternating cells) baked in. Pipeline: (1) 2× Lanczos upscale, (2) sample two checker modes from 4 corner patches with median-split on luminance, (3) candidate mask = strictly grayscale (|R-G|<3 & |G-B|<3) within checker luminance envelope — this permits the 3-px transition band between cells but rejects cream walls (walls have subtle warm colour cast, R/G/B differ), (4) 8-connectivity corner-seeded flood-fill picks only the true outer bg, (5) 2-iteration adjacency expansion catches remaining aliased edge pixels, (6) build_alpha_v2 uses σ=1.5 Gaussian for a natural 2-3 px anti-aliased skirt, (7) connectivity-based residue cleanup zeros ALL disconnected opaque islands smaller than the main room blob (killed 387 stray checker components on living_room), (8) defringe recovers foreground colour on semi-transparent pixels using mean of the two checker modes, (9) 2× Lanczos downscale on RGBA. Applied to all 9 assets: balcony/bathroom/bedroom/garage/garden/kitchen/laundry/living_room/office. Verified in-app: HouseTwin composed on dark background renders coherently with all-9 rooms, no halo, no jagged teeth. Backup of pre-batch state in /app/frontend/assets/rooms_iso/_previews/originals/. Total size 946KB → 1293KB (+37%, acceptable for the alpha quality gain)."
+
+metadata:
+  test_sequence: 28
+
+test_plan:
+  current_focus: []
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 28 — Phase 5 (SuperMat 2× batch). User approved living_room test result and Option A (apply to all). Batch complete. In-app dark-mode screenshot confirms coherent silhouette across all 9 rooms with no halo. App is now feature-complete for the pre-release 5-phase plan."
+
