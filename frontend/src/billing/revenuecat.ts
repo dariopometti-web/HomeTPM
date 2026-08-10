@@ -225,6 +225,91 @@ function extractActiveEntitlements(customerInfo: any): string[] {
   return Object.keys(active);
 }
 
+/** Debug diagnostic — snapshot of everything the SDK exposes about the
+ *  current customer + configuration. Never called in production code
+ *  paths, only from the "Debug info" button on the paywall. */
+export async function debugSnapshot(): Promise<Record<string, unknown>> {
+  const key = resolveApiKey();
+  const keyMasked = key
+    ? `${key.slice(0, 6)}…${key.slice(-4)} (len=${key.length})`
+    : 'NULL';
+  const appUserId = await getDeviceAppUserId().catch(() => 'error');
+  const supported = nativePurchasesSupported();
+  const bundleId =
+    (Constants as any)?.expoConfig?.ios?.bundleIdentifier ||
+    (Constants as any)?.manifest?.ios?.bundleIdentifier ||
+    'unknown';
+  const snap: Record<string, unknown> = {
+    api_key: keyMasked,
+    key_kind: key
+      ? key.startsWith('appl_')
+        ? 'ios_production'
+        : key.startsWith('goog_')
+        ? 'android_production'
+        : key.startsWith('test_')
+        ? '⚠️ TEST_STORE'
+        : 'unknown_prefix'
+      : 'missing',
+    __DEV__,
+    supported,
+    bundle_id: bundleId,
+    app_user_id: appUserId,
+    configured: _configured,
+    entitlement_expected: ENTITLEMENT_PREMIUM,
+    product_monthly: PRODUCT_MONTHLY,
+    product_yearly: PRODUCT_YEARLY,
+    offering_default: OFFERING_DEFAULT,
+  };
+  if (!supported) return snap;
+  const sdk = await getPurchases();
+  if (!sdk) { snap.sdk = 'not_loaded'; return snap; }
+  try {
+    const rcAppUserID = await (sdk as any).getAppUserID?.();
+    snap.rc_app_user_id = rcAppUserID;
+  } catch (e: any) { snap.rc_app_user_id_error = String(e?.message || e); }
+  try {
+    const info = await sdk.getCustomerInfo();
+    snap.customer_info = {
+      original_app_user_id: (info as any)?.originalAppUserId,
+      management_url: (info as any)?.managementURL,
+      first_seen: (info as any)?.firstSeen,
+      request_date: (info as any)?.requestDate,
+      original_purchase_date: (info as any)?.originalPurchaseDate,
+      all_purchased_product_ids: (info as any)?.allPurchasedProductIdentifiers,
+      active_subscriptions: (info as any)?.activeSubscriptions,
+      entitlements_active: Object.keys((info as any)?.entitlements?.active || {}),
+      entitlements_all: Object.keys((info as any)?.entitlements?.all || {}),
+      non_subscription_transactions:
+        ((info as any)?.nonSubscriptionTransactions || []).length,
+      latest_expiration_date: (info as any)?.latestExpirationDate,
+    };
+  } catch (e: any) {
+    snap.customer_info_error = String(e?.message || e);
+  }
+  try {
+    const offerings = await sdk.getOfferings();
+    const cur = (offerings as any)?.current;
+    snap.offerings = {
+      current_identifier: cur?.identifier || null,
+      package_count: (cur?.availablePackages || []).length,
+      packages: (cur?.availablePackages || []).map((p: any) => ({
+        pkg_id: p.identifier,
+        product_id: p.product?.identifier,
+        price: p.product?.priceString,
+      })),
+    };
+  } catch (e: any) {
+    snap.offerings_error = String(e?.message || e);
+  }
+  // Also expose last raw purchase result if we captured one.
+  snap.last_purchase_debug = _lastPurchaseDebug;
+  return snap;
+}
+
+// Kept in module scope so the debug dump can show the LAST purchase call's
+// raw output even after the modal was closed. Wiped on next attempt.
+let _lastPurchaseDebug: Record<string, unknown> | null = null;
+
 /** Trigger a real store purchase for the given package. */
 export async function purchasePackage(pkg: PricedPackage): Promise<PurchaseResult> {
   const sdk = await getPurchases();
@@ -232,12 +317,37 @@ export async function purchasePackage(pkg: PricedPackage): Promise<PurchaseResul
   if (!pkg.raw) return { status: 'error', message: 'invalid_package' };
   try {
     const result = await sdk.purchasePackage(pkg.raw as any);
+    const ci: any = result.customerInfo;
+    _lastPurchaseDebug = {
+      at: new Date().toISOString(),
+      requested_product_id: pkg.product_id,
+      requested_package_id: pkg.identifier,
+      returned_product_identifier: (result as any)?.productIdentifier,
+      original_app_user_id: ci?.originalAppUserId,
+      active_subscriptions: ci?.activeSubscriptions,
+      entitlements_active_keys: Object.keys(ci?.entitlements?.active || {}),
+      entitlements_active_full: ci?.entitlements?.active,
+      all_purchased_product_ids: ci?.allPurchasedProductIdentifiers,
+      latest_expiration_date: ci?.latestExpirationDate,
+      request_date: ci?.requestDate,
+    };
+    console.warn('[revenuecat] purchase result:', JSON.stringify(_lastPurchaseDebug));
     return {
       status: 'purchased',
       entitlements: extractActiveEntitlements(result.customerInfo),
-      app_user_id: (result.customerInfo as any)?.originalAppUserId || (await getDeviceAppUserId()),
+      app_user_id: ci?.originalAppUserId || (await getDeviceAppUserId()),
     };
   } catch (e: any) {
+    _lastPurchaseDebug = {
+      at: new Date().toISOString(),
+      requested_product_id: pkg.product_id,
+      requested_package_id: pkg.identifier,
+      error_message: String(e?.message || e),
+      error_code: e?.code,
+      error_underlying: e?.underlyingErrorMessage,
+      user_cancelled: !!e?.userCancelled,
+    };
+    console.warn('[revenuecat] purchase FAILED:', JSON.stringify(_lastPurchaseDebug));
     if (e?.userCancelled) return { status: 'cancelled' };
     return { status: 'error', message: String(e?.message || e || 'purchase_failed') };
   }

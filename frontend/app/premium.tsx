@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
-import { PricedPackage } from '@/src/billing/revenuecat';
+import { PricedPackage, debugSnapshot } from '@/src/billing/revenuecat';
 
 type PlanKey = 'monthly' | 'yearly';
 
@@ -270,6 +270,35 @@ export default function PremiumScreen() {
               <Pressable testID="restore-btn" onPress={onRestore} disabled={busy} style={{ alignItems: 'center', padding: spacing.md, marginTop: 4 }}>
                 <Text style={{ color: colors.onSurfaceSecondary, fontSize: 13, fontWeight: '600' }}>
                   {t('premium.restore_cta')}
+                </Text>
+              </Pressable>
+
+              {/* --- FASE 6 diagnostic — visible in TestFlight to capture what
+                   RevenueCat actually returns after Apple confirms the purchase.
+                   Long-press to also print to console for follow-up. --- */}
+              <Pressable
+                testID="rc-debug-btn"
+                onLongPress={async () => {
+                  const snap = await debugSnapshot();
+                  console.warn('[revenuecat debug]', JSON.stringify(snap, null, 2));
+                  Alert.alert(
+                    'RevenueCat debug',
+                    JSON.stringify(snap, null, 2).slice(0, 3500),
+                    [{ text: 'OK' }],
+                  );
+                }}
+                onPress={async () => {
+                  const snap = await debugSnapshot();
+                  Alert.alert(
+                    'RevenueCat debug',
+                    JSON.stringify(snap, null, 2).slice(0, 3500),
+                    [{ text: 'OK' }],
+                  );
+                }}
+                style={{ alignItems: 'center', paddingVertical: 6 }}
+              >
+                <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11, opacity: 0.7 }}>
+                  Debug RC info
                 </Text>
               </Pressable>
 
