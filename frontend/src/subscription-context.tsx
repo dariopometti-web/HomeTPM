@@ -6,7 +6,9 @@ import {
   getCurrentPackages,
   purchasePackage as rcPurchase,
   restorePurchases as rcRestore,
+  getActiveEntitlements,
   nativePurchasesSupported,
+  ENTITLEMENT_PREMIUM,
   PricedPackage,
   PurchaseResult,
 } from '@/src/billing/revenuecat';
@@ -80,12 +82,42 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const [packagesLoading, setPackagesLoading] = useState(false);
   const purchasesSupportedRef = useRef<boolean>(nativePurchasesSupported());
 
+  // FASE 6 — Client-side entitlement state.
+  //
+  // The backend `/subscription/status` is updated by the RevenueCat webhook,
+  // which can lag several seconds behind an actual purchase. RevenueCat's
+  // native SDK, however, exposes the ACTIVE entitlement on the very
+  // CustomerInfo returned by `purchasePackage()`/`getCustomerInfo()` — this
+  // is what StoreKit + RC just validated, and it is authoritative for the
+  // device the user is holding.
+  //
+  // We therefore keep a SECOND "client premium" flag derived from the SDK
+  // and OR it with the backend tier when computing `isPremium`. That way
+  // the paywall closes IMMEDIATELY after the Apple sheet confirms, without
+  // waiting for the webhook, and stays that way even if a subsequent
+  // backend refresh returns `free` while the webhook is still in flight.
+  const [clientEntitlementActive, setClientEntitlementActive] = useState(false);
+
   const refresh = useCallback(async () => {
     try {
       const s = await HomeTPM.subscriptionStatus();
       setStatus(s);
     } catch { /* backend down → treat as free */ }
     finally { setLoading(false); }
+  }, []);
+
+  // Read the current entitlement snapshot from the RC SDK. Fast (in-memory
+  // cached by RC after the first call). Safe to call on cold start and
+  // after every purchase/restore.
+  const refreshClientEntitlement = useCallback(async () => {
+    if (!purchasesSupportedRef.current) return;
+    try {
+      const active = await getActiveEntitlements();
+      setClientEntitlementActive(active.includes(ENTITLEMENT_PREMIUM));
+    } catch {
+      // never override to false on error — a transient SDK hiccup must
+      // NOT downgrade a user who already had Premium.
+    }
   }, []);
 
   const loadPackages = useCallback(async () => {
@@ -107,16 +139,29 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const purchase = useCallback(async (pkg: PricedPackage): Promise<PurchaseResult> => {
     const result = await rcPurchase(pkg);
     if (result.status === 'purchased' || result.status === 'restored') {
-      // Webhook eventually updates the backend, but we refresh eagerly so
-      // the UI unlocks within seconds without waiting for RC → server.
-      await refresh();
+      // OPTIMISTIC UPDATE — CustomerInfo returned by the SDK is already
+      // validated by RC + Apple. Unlock immediately without waiting for
+      // the webhook → backend round-trip.
+      if (result.entitlements.includes(ENTITLEMENT_PREMIUM)) {
+        setClientEntitlementActive(true);
+      }
+      // Fire-and-forget backend refresh. Deliberately NOT awaited so a slow
+      // webhook can't hold up the paywall dismissal — and even when the
+      // response arrives with `tier=free`, the `isPremium` selector still
+      // ORs in the client entitlement so nothing downgrades.
+      refresh();
     }
     return result;
   }, [refresh]);
 
   const restore = useCallback(async (): Promise<PurchaseResult> => {
     const result = await rcRestore();
-    if (result.status === 'restored') await refresh();
+    if (result.status === 'restored') {
+      if (result.entitlements.includes(ENTITLEMENT_PREMIUM)) {
+        setClientEntitlementActive(true);
+      }
+      refresh();
+    }
     return result;
   }, [refresh]);
 
@@ -132,13 +177,19 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   // fails to load, the JS thread has already handed the UI to the user, and
   // (b) any synchronous throw inside the SDK cannot take down the app on
   // startup, which was the iOS TestFlight crash observed in build 102.
+  //
+  // COLD START — after RC init succeeds we ALSO call `getActiveEntitlements()`
+  // so a user who already bought Premium on a previous session sees the
+  // paywall closed and the AI features unlocked immediately, without
+  // having to reach the backend at all.
   useEffect(() => {
     refresh();
     if (!purchasesSupportedRef.current) return;
     const timer = setTimeout(() => {
       (async () => {
         try {
-          await configureRevenueCat();
+          const ok = await configureRevenueCat();
+          if (ok) await refreshClientEntitlement();
         } catch (err) {
           // Never propagate — RC failing must not brick the app.
           console.warn('[subscription] RC init failed:', err);
@@ -146,10 +197,25 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       })();
     }, 800);
     return () => clearTimeout(timer);
-  }, [refresh]);
+  }, [refresh, refreshClientEntitlement]);
 
-  const tier: SubscriptionTier = (status?.tier || 'free') as SubscriptionTier;
+  const backendTier: SubscriptionTier = (status?.tier || 'free') as SubscriptionTier;
   const hierarchy = status?.tier_hierarchy || DEFAULT_HIERARCHY;
+
+  // If the client-side RC entitlement is active, treat the user as at
+  // least 'premium'. This is the linchpin of the FASE 6 fix: even when
+  // the backend refresh returns free (because the webhook hasn't landed
+  // yet), the paywall unlocks and the AI features light up.
+  const tier: SubscriptionTier = useMemo(() => {
+    if (clientEntitlementActive) {
+      const backendRank = hierarchy[backendTier] ?? 0;
+      const premiumRank = hierarchy['premium'] ?? 1;
+      // If the backend already reports a HIGHER tier (family, business,
+      // lifetime), keep it. Otherwise upgrade to at least 'premium'.
+      return backendRank >= premiumRank ? backendTier : 'premium';
+    }
+    return backendTier;
+  }, [clientEntitlementActive, backendTier, hierarchy]);
 
   const hasAtLeast = useCallback((min: SubscriptionTier) => {
     const cur = hierarchy[tier] ?? 0;
@@ -158,13 +224,21 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   }, [tier, hierarchy]);
 
   const hasFeature = useCallback((feature: string) => {
+    // Client entitlement override — if RC says the user is Premium, unlock
+    // any feature whose minimum tier is <= premium. This handles the case
+    // where the backend `features` map still says the feature is off
+    // because the webhook hasn't updated the record yet.
+    if (clientEntitlementActive) {
+      const min = (status?.feature_matrix?.[feature] as SubscriptionTier | undefined) ?? 'premium';
+      if ((hierarchy[min] ?? 0) <= (hierarchy['premium'] ?? 1)) return true;
+    }
     // Prefer the backend-provided feature flag when available (already
     // reconciled with tier + expiry). Fall back to the feature matrix.
     if (status?.features && feature in status.features) return !!status.features[feature];
     const min = status?.feature_matrix?.[feature] as SubscriptionTier | undefined;
     if (!min) return false;
     return hasAtLeast(min);
-  }, [status, hasAtLeast]);
+  }, [clientEntitlementActive, status, hierarchy, hasAtLeast]);
 
   const value = useMemo<Ctx>(() => ({
     status,
