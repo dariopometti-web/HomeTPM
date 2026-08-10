@@ -2,34 +2,28 @@ import { ImageSourcePropType } from 'react-native';
 import { CanonicalRoom } from '@/src/assets/roomAssets';
 
 // -----------------------------------------------------------------------
-// ISO asset registry v2 — background-stripped assets + normalized geometry.
+// ISO asset registry v3 — SuperMat 2× outputs with per-asset geometry.
 //
-// KEY DESIGN CHANGE from v1:
-//   Previously each asset used a hard-coded floor_half_w derived from the
-//   ORIGINAL uncropped image size, which made rooms appear at inconsistent
-//   architectural scales after the crop (living_room floor rendered
-//   noticeably larger than a bedroom floor for the same footprint).
+// After FASE 5, each *_iso.webp file is a full canvas (1024×1024 or
+// 1408×768 depending on the source aspect ratio) with the visible room
+// inset inside a transparent margin. The INTERIOR geometry of the room
+// (floor diamond position, aspect ratio) is preserved from the original
+// Nano-Banana generation — only the surrounding canvas is larger.
 //
-// v2 fix:
-//   1. All floor-diamond geometry is expressed in NORMALIZED fractions of
-//      the CROPPED image size. Because we crop to the tight opaque bbox
-//      the LEFT/RIGHT tips of the floor coincide with the image edges,
-//      so floor_half_w is always 0.5 by construction.
-//   2. floor_center_v and floor_half_h are calibrated from bedroom (our
-//      reference room). All other rooms use the SAME values → guarantees
-//      identical projection between rooms.
-//   3. Size differentiation is now handled by an EXPLICIT `worldScale`
-//      per canonical room, so the difference between a "large" living
-//      room and a "small" bathroom is INTENTIONAL and controllable, not
-//      a byproduct of nano-banana crop dimensions.
+// v3 fix (relative to v2):
+//   - `size` now refers to the CANVAS size, not the tight bbox.
+//   - `floor_center` / `floor_half_w` / `floor_half_h` are per-asset,
+//     measured from the visible alpha bbox by scripts/compute_iso_geometry.py.
+//   - `worldScale` stays uniform (1.0) — the intentional decision from v2
+//     to make every room render at the same modular size is preserved.
 // -----------------------------------------------------------------------
 
 export type IsoRoomGeometry = {
-  size: [number, number];       // cropped source size in px
-  floor_center: [number, number]; // (u, v) of diamond midline, normalized 0..1
-  floor_half_w: number;          // normalized half-width (LEFT..RIGHT tip)
-  floor_half_h: number;          // normalized half-height (midline..bottom tip)
-  worldScale: number;            // intentional visual size lever (1.0 = default)
+  size: [number, number];         // full canvas size in px
+  floor_center: [number, number]; // (u, v) of the floor diamond centre, normalized 0..1 of canvas
+  floor_half_w: number;           // normalized floor half-width relative to canvas width
+  floor_half_h: number;           // normalized floor half-height relative to canvas height
+  worldScale: number;             // intentional visual size lever (1.0 = default, uniform across rooms)
 };
 
 // Static requires so Metro bundles the ISO assets.
@@ -45,38 +39,64 @@ const ISO_SOURCE: Record<CanonicalRoom, ImageSourcePropType> = {
   office:      require('@/assets/rooms_iso/office_iso.webp'),
 };
 
-// Actual cropped sizes (measured by preprocessor).
-const CROP_SIZE: Record<CanonicalRoom, [number, number]> = {
-  bedroom:     [873, 792],
-  living_room: [1137, 682],
-  kitchen:     [871, 740],
-  bathroom:    [814, 724],
-  laundry:     [751, 715],
-  garage:      [874, 730],
-  garden:      [818, 776],
-  balcony:     [842, 706],
-  office:      [1408, 768],
+// Full canvas size (what Metro/Image will report). Not tight-cropped.
+const CANVAS_SIZE: Record<CanonicalRoom, [number, number]> = {
+  balcony:     [1408, 768],
+  bathroom:    [1408, 768],
+  bedroom:     [1024, 1024],
+  garage:      [1024, 1024],
+  garden:      [1024, 1024],
+  kitchen:     [1408, 768],
+  laundry:     [1408, 768],
+  living_room: [1024, 1024],
+  office:      [1024, 1024],
 };
 
-// Unified diamond geometry.
-//
-// Since the crop is tight to opaque pixels, the LEFT and RIGHT tips of
-// the floor diamond touch the image edges by construction:
-//   floor_half_w = 0.5
-// The midline y is the average of the two tips vertical position. Nano
-// banana renders all rooms with the camera angle producing a floor whose
-// midline sits around 65% down and whose FRONT tip is at the bottom.
-const UNIFIED_FLOOR = { center_v: 0.66, half_h: 0.33 };
+// Floor diamond centre, normalized in canvas coords. Measured from the
+// visible alpha bbox of the SuperMat outputs by scripts/compute_iso_geometry.py.
+const FLOOR_CENTER: Record<CanonicalRoom, [number, number]> = {
+  balcony:     [0.5021, 0.6530],
+  bathroom:    [0.5053, 0.6546],
+  bedroom:     [0.4951, 0.6113],
+  garage:      [0.4995, 0.6378],
+  garden:      [0.5000, 0.6293],
+  kitchen:     [0.5011, 0.6541],
+  laundry:     [0.5000, 0.6560],
+  living_room: [0.5015, 0.6387],
+  office:      [0.5005, 0.6384],
+};
 
-// worldScale — INTENTIONALLY UNIFORM.
+// Floor half-width in normalized canvas coords (bbox_w / canvas_w * 0.5).
+const FLOOR_HALF_W: Record<CanonicalRoom, number> = {
+  balcony:     0.3033,
+  bathroom:    0.3008,
+  bedroom:     0.4287,
+  garage:      0.4429,
+  garden:      0.4033,
+  kitchen:     0.3129,
+  laundry:     0.2685,
+  living_room: 0.4507,
+  office:      0.4165,
+};
+
+const FLOOR_HALF_H: Record<CanonicalRoom, number> = {
+  balcony:     0.3089,
+  bathroom:    0.3163,
+  bedroom:     0.2588,
+  garage:      0.2842,
+  garden:      0.2556,
+  kitchen:     0.3218,
+  laundry:     0.3124,
+  living_room: 0.2881,
+  office:      0.2894,
+};
+
+// worldScale — INTENTIONALLY UNIFORM (preserved from v2).
 //
 // Every room renders at the same modular size, exactly like ConnectLife.
-// If a bathroom has less furniture it will feel "emptier" but the module
-// itself is the same size as a living room. The DIFFERENCE between rooms
-// derives from the asset CONTENT, never from a scale multiplier.
-//
-// If the whole composition doesn't fit the viewport, reduce the GLOBAL
-// house scale (via cellW at render time), never the per-room scale.
+// The DIFFERENCE between rooms derives from the asset CONTENT, never from
+// a scale multiplier. If the whole composition doesn't fit the viewport,
+// reduce the GLOBAL house scale (via cellW at render time), never per room.
 const WORLD_SCALE: Record<CanonicalRoom, number> = {
   living_room: 1.0,
   kitchen:     1.0,
@@ -92,10 +112,10 @@ const WORLD_SCALE: Record<CanonicalRoom, number> = {
 const ISO_GEOMETRY: Record<CanonicalRoom, IsoRoomGeometry> =
   Object.fromEntries(
     (Object.keys(ISO_SOURCE) as CanonicalRoom[]).map(k => [k, {
-      size: CROP_SIZE[k],
-      floor_center: [0.5, UNIFIED_FLOOR.center_v],
-      floor_half_w: 0.5,
-      floor_half_h: UNIFIED_FLOOR.half_h,
+      size: CANVAS_SIZE[k],
+      floor_center: FLOOR_CENTER[k],
+      floor_half_w: FLOOR_HALF_W[k],
+      floor_half_h: FLOOR_HALF_H[k],
       worldScale: WORLD_SCALE[k],
     }]),
   ) as Record<CanonicalRoom, IsoRoomGeometry>;

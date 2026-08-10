@@ -16,11 +16,41 @@ import { autoLayout, layoutBBox, reconcileLayout } from '@/src/houseLayout';
 // One room = one grid cell. All rooms share the same iso orientation.
 // Home hides the grid, Editor shows it.
 const TILE_W_BASE = 128;
-const ROOM_FLOOR = { center_u: 0.5, center_v: 0.67, half_w: 0.5 } as const;
+
+// Per-asset floor geometry — derived from the SuperMat outputs whose canvas
+// is larger than the visible bbox. Values match FLOOR_CENTER / FLOOR_HALF_W
+// in @/src/assets/roomIsoAssets.ts and are measured by
+// scripts/compute_iso_geometry.py. Keep the two lookups in sync when assets
+// change; ideally this file should just call `isoGeometry()` from
+// roomIsoAssets, but the renderer needs a slightly different anchor semantics
+// (center_v based on the visible bbox row where the floor midline sits) so
+// we keep a local mirror for now.
 const REF_SIZE: Record<CanonicalRoom, [number, number]> = {
-  bedroom: [873, 792], living_room: [913, 889], kitchen: [871, 740],
-  bathroom: [814, 724], laundry: [745, 714], office: [849, 890],
-  garage: [897, 873], garden: [818, 776], balcony: [842, 706],
+  bedroom: [1024, 1024], living_room: [1024, 1024], kitchen: [1408, 768],
+  bathroom: [1408, 768], laundry: [1408, 768], office: [1024, 1024],
+  garage: [1024, 1024], garden: [1024, 1024], balcony: [1408, 768],
+};
+const ROOM_FLOOR_CENTER: Record<CanonicalRoom, [number, number]> = {
+  bedroom:     [0.4951, 0.6113],
+  living_room: [0.5015, 0.6387],
+  kitchen:     [0.5011, 0.6541],
+  bathroom:    [0.5053, 0.6546],
+  laundry:     [0.5000, 0.6560],
+  office:      [0.5005, 0.6384],
+  garage:      [0.4995, 0.6378],
+  garden:      [0.5000, 0.6293],
+  balcony:     [0.5021, 0.6530],
+};
+const ROOM_FLOOR_HALF_W: Record<CanonicalRoom, number> = {
+  bedroom:     0.4287,
+  living_room: 0.4507,
+  kitchen:     0.3129,
+  bathroom:    0.3008,
+  laundry:     0.2685,
+  office:      0.4165,
+  garage:      0.4429,
+  garden:      0.4033,
+  balcony:     0.3033,
 };
 const CONTENT_SCALE: Record<CanonicalRoom, number> = {
   bedroom: 1.0, living_room: 1.006, kitchen: 0.993, bathroom: 1.007,
@@ -33,12 +63,17 @@ export function renderRectForCell(gx: number, gy: number, key: CanonicalRoom, ti
   const c = cellCenterPx(gx, gy, tileW);
   const [aw, ah] = REF_SIZE[key];
   const cs = CONTENT_SCALE[key];
-  const scale = ((tileW / 2) / (ROOM_FLOOR.half_w * aw)) * cs;
+  const halfW = ROOM_FLOOR_HALF_W[key];
+  const [cu, cv] = ROOM_FLOOR_CENTER[key];
+  // Scale so the floor half-width in the asset (halfW * aw px) maps to
+  // (tileW / 2) on screen — one cell half — then apply the per-room
+  // content-scale fine-tune.
+  const scale = ((tileW / 2) / (halfW * aw)) * cs;
   const w = aw * scale;
   const h = ah * scale;
   return {
-    x: c.x - ROOM_FLOOR.center_u * w,
-    y: c.y - ROOM_FLOOR.center_v * h,
+    x: c.x - cu * w,
+    y: c.y - cv * h,
     width: w, height: h,
     z: gx + gy,
   };
