@@ -3275,7 +3275,61 @@ async def _rc_events_index():
 import httpx as _httpx  # local alias so we don't collide with any earlier symbol
 
 REVENUECAT_SECRET_KEY = os.environ.get("REVENUECAT_SECRET_KEY", "").strip()
-_RC_REST_BASE = "https://api.revenuecat.com/v1"
+REVENUECAT_PROJECT_ID = os.environ.get("REVENUECAT_PROJECT_ID", "").strip()
+_RC_REST_BASE = "https://api.revenuecat.com/v2"
+
+# In-memory cache: RevenueCat entitlement internal id (e.g. "entl9fb6d8df71")
+# → lookup_key (e.g. "HomeTPM Pro"). The V2 "active_entitlements" endpoint
+# returns only the internal id, but our tier map (`ENTITLEMENT_TO_TIER`) is
+# keyed by lookup_key, so we need to translate. The mapping is static per
+# project — we refresh it lazily / once per process, with a short TTL fallback
+# in case the project's entitlements are edited on the RC dashboard.
+_RC_ENT_ID_TO_LOOKUP: Dict[str, str] = {}
+_RC_ENT_MAP_FETCHED_AT: Optional[datetime] = None
+_RC_ENT_MAP_TTL_SEC: int = 3600  # 1h — well under a normal ops session
+
+
+async def _rc_load_entitlement_map(force: bool = False) -> Dict[str, str]:
+    """Return `{entitlement_id: lookup_key}` for the current RC project,
+    caching the result in-process for `_RC_ENT_MAP_TTL_SEC` seconds. On
+    network / auth errors we return whatever we have (possibly empty)
+    without raising, so the caller can still fall back to the raw id.
+    """
+    global _RC_ENT_ID_TO_LOOKUP, _RC_ENT_MAP_FETCHED_AT
+    if not REVENUECAT_SECRET_KEY or not REVENUECAT_PROJECT_ID:
+        return _RC_ENT_ID_TO_LOOKUP
+    now = now_utc()
+    if (
+        not force
+        and _RC_ENT_MAP_FETCHED_AT is not None
+        and (now - _RC_ENT_MAP_FETCHED_AT).total_seconds() < _RC_ENT_MAP_TTL_SEC
+        and _RC_ENT_ID_TO_LOOKUP
+    ):
+        return _RC_ENT_ID_TO_LOOKUP
+    url = f"{_RC_REST_BASE}/projects/{REVENUECAT_PROJECT_ID}/entitlements?limit=100"
+    headers = {
+        "Authorization": f"Bearer {REVENUECAT_SECRET_KEY}",
+        "Accept": "application/json",
+    }
+    try:
+        async with _httpx.AsyncClient(timeout=6.0) as client:
+            r = await client.get(url, headers=headers)
+        if r.status_code >= 400:
+            logging.warning("rc entitlement-map HTTP %s", r.status_code)
+            return _RC_ENT_ID_TO_LOOKUP
+        items = (r.json() or {}).get("items") or []
+        mapping: Dict[str, str] = {}
+        for it in items:
+            eid = (it.get("id") or "").strip()
+            lk = (it.get("lookup_key") or "").strip()
+            if eid and lk:
+                mapping[eid] = lk
+        if mapping:
+            _RC_ENT_ID_TO_LOOKUP = mapping
+            _RC_ENT_MAP_FETCHED_AT = now
+    except _httpx.HTTPError as exc:
+        logging.warning("rc entitlement-map network error: %s", exc)
+    return _RC_ENT_ID_TO_LOOKUP
 
 
 class RcSyncPayload(BaseModel):
@@ -3314,22 +3368,24 @@ async def subscription_rc_sync(payload: RcSyncPayload):
     app_user_id = (payload.app_user_id or "").strip()
     if not app_user_id:
         raise HTTPException(status_code=400, detail="missing_app_user_id")
-    if not REVENUECAT_SECRET_KEY:
-        # Configuration issue on the server — never log the value; just
-        # signal that the sync path is not available.
+    if not REVENUECAT_SECRET_KEY or not REVENUECAT_PROJECT_ID:
         raise HTTPException(status_code=503, detail="rc_sync_not_configured")
 
-    url = f"{_RC_REST_BASE}/subscribers/{app_user_id}"
+    # RC V2 endpoint: list active entitlements for a customer within a project.
+    # Non-active entitlements are NOT returned so we don't need to filter by
+    # expires_date ourselves — RC does the reconciliation server-side.
+    url = (
+        f"{_RC_REST_BASE}/projects/{REVENUECAT_PROJECT_ID}"
+        f"/customers/{app_user_id}/active_entitlements"
+    )
     headers = {
         "Authorization": f"Bearer {REVENUECAT_SECRET_KEY}",
         "Accept": "application/json",
-        "X-Platform": "ios",  # non-authoritative hint; RC returns cross-platform state
     }
     try:
         async with _httpx.AsyncClient(timeout=6.0) as client:
             r = await client.get(url, headers=headers)
     except _httpx.HTTPError as exc:
-        # Network hiccup; the webhook will still eventually reconcile.
         logging.warning("rc-sync network error for %s: %s", app_user_id, exc)
         raise HTTPException(status_code=502, detail="rc_upstream_unreachable")
 
@@ -3337,49 +3393,46 @@ async def subscription_rc_sync(payload: RcSyncPayload):
         # RC has no record of this user — treat as free but do not error.
         return _sub_view(await get_subscription())
     if r.status_code >= 400:
-        # Redact the response body from logs (may contain the app-user-id).
         logging.warning("rc-sync got HTTP %s from RevenueCat", r.status_code)
         raise HTTPException(status_code=502, detail="rc_upstream_error")
 
     body = r.json() if r.content else {}
-    subscriber = (body or {}).get("subscriber") or {}
-    entitlements = subscriber.get("entitlements") or {}
+    # V2 response shape: { items: [ { entitlement_id, expires_at (ms), ... } ] }
+    # `entitlement_id` is RC's INTERNAL id (e.g. "entl9fb6d8df71"). We need
+    # the human-friendly `lookup_key` (e.g. "HomeTPM Pro") to look up the tier
+    # in `ENTITLEMENT_TO_TIER`. Fetch (and cache) the id→lookup_key map for
+    # the project so we can translate every id we see here.
+    items = (body or {}).get("items") or []
+    ent_map = await _rc_load_entitlement_map() if items else {}
 
-    # Pick out the HomeTPM Pro entitlement (fall back to any other mapped
-    # entitlement that _entitlements_to_tier knows about).
     now = now_utc()
     best_tier = "free"
     best_expires: Optional[datetime] = None
     best_product: Optional[str] = None
-    best_store: Optional[str] = None
-    best_env: Optional[str] = None
     active_ids: List[str] = []
-    for ent_id, ent in entitlements.items():
-        expires = _parse_rc_datetime(ent.get("expires_date"))
-        # "grace_period_expires_date" if present overrides on billing issues.
-        grace = _parse_rc_datetime(ent.get("grace_period_expires_date"))
-        effective_expires = max(x for x in [expires, grace] if x is not None) \
-            if (expires or grace) else None
-        is_active = (
-            effective_expires is None  # lifetime / non-expiring
-            or effective_expires > now
-        )
-        if not is_active:
+    for ent in items:
+        raw_id = (
+            ent.get("entitlement_id")
+            or ent.get("lookup_key")
+            or ent.get("id")
+            or ""
+        ).strip()
+        if not raw_id:
             continue
-        active_ids.append(ent_id)
-        t = _entitlements_to_tier([ent_id])
+        # Translate the internal id to its lookup_key when we can; keep the
+        # raw id as a fallback so the mapping still works if the customer's
+        # lookup_key happens to have been used verbatim.
+        lookup_key = ent_map.get(raw_id, raw_id)
+        expires = _parse_rc_datetime(ent.get("expires_at"))
+        # A lifetime entitlement has expires_at == null → treat as active forever.
+        if expires is not None and expires <= now:
+            continue
+        active_ids.append(lookup_key)
+        t = _entitlements_to_tier([lookup_key])
         if TIER_HIERARCHY.get(t, 0) > TIER_HIERARCHY.get(best_tier, 0):
             best_tier = t
-            best_expires = effective_expires
-            best_product = ent.get("product_identifier")
-            best_store = subscriber.get("management_url_source") or None
-            best_env = ent.get("environment")
-
-    subscriptions = subscriber.get("subscriptions") or {}
-    if best_product and best_product in subscriptions:
-        sub = subscriptions[best_product]
-        best_store = best_store or sub.get("store")
-        best_env = best_env or sub.get("period_type")
+            best_expires = expires
+            best_product = ent.get("product_identifier") or ent.get("product_id")
 
     update: Dict[str, Any] = {
         "updated_at": now,
@@ -3387,22 +3440,18 @@ async def subscription_rc_sync(payload: RcSyncPayload):
         "app_user_id": app_user_id,
         "entitlement_ids": active_ids,
         "product_id": best_product,
-        "store": best_store,
-        "environment": best_env,
         "expires_at": best_expires,
     }
     if best_tier != "free":
         update.update({
             "tier": best_tier,
-            "plan": "premium",  # legacy alias
-            "platform": "ios" if (best_store or "").lower() == "app_store" else (
-                        "android" if (best_store or "").lower() == "play_store" else best_store),
+            "plan": "premium",
+            "platform": "ios",  # rc-sync is invoked from the mobile client
             "started_at": now,
             "will_renew": True,
         })
     else:
         # Only downgrade if the DB was previously in an rc-derived state.
-        # Manual/dev tiers stay intact.
         cur = await get_subscription()
         if cur.get("source") in {"rc_sync", "revenuecat"}:
             update.update({"tier": "free", "plan": "free", "will_renew": False})
