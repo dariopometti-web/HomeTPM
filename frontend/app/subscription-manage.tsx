@@ -14,6 +14,7 @@ import { router, Stack } from 'expo-router';
 
 import { useSubscription } from '@/src/subscription-context';
 import { getManagementURL } from '@/src/billing/revenuecat';
+import { HomeTPM } from '@/src/api';
 import { useTheme } from '@/src/theme-context';
 import { spacing, radius } from '@/src/theme';
 
@@ -105,23 +106,22 @@ export default function SubscriptionManageScreen() {
 
   const onSwitchPlan = async () => {
     if (!alternativePackage || busy) return;
-    // Explicit confirmation — the user should know that upgrading is
-    // immediate (Apple prorates) while downgrading is scheduled at the
-    // next renewal.
-    const isUpgrade = currentPeriodKind === 'monthly' && altPeriodKind === 'annual';
-    const msg = isUpgrade
-      ? t('sub_manage.switch_upgrade_body', {
-          defaultValue: 'Il passaggio è immediato e Apple applicherà il credito residuo. Vuoi passare al piano {{plan}} a {{price}} / {{period}}?',
-          plan: altPeriodLabel,
-          price: alternativePackage.price_string,
-          period: altPeriodLabel,
-        })
-      : t('sub_manage.switch_downgrade_body', {
-          defaultValue: 'Il cambio sarà effettivo al prossimo rinnovo. Vuoi passare al piano {{plan}} a {{price}} / {{period}}?',
-          plan: altPeriodLabel,
-          price: alternativePackage.price_string,
-          period: altPeriodLabel,
-        });
+    // Copy PRE-purchase: NEUTRAL wording. On Apple StoreKit the timing of
+    // a plan change depends on the Subscription Group *ranking* configured
+    // in App Store Connect, NOT on the "monthly vs annual" direction:
+    //   • higher rank → upgrade, effective immediately (with proration)
+    //   • same rank, different duration → crossgrade, effective at next renewal
+    //   • lower rank → downgrade, effective at next renewal
+    // The RC SDK does not expose the group ranking, so we cannot promise a
+    // specific timing up-front. We describe the operation neutrally and then
+    // report the REAL outcome by re-reading `/subscription/status` after the
+    // purchase (Apple + our RC webhook are source of truth).
+    const msg = t('sub_manage.switch_confirm_body', {
+      defaultValue: 'Vuoi passare al piano {{plan}} a {{price}} / {{period}}? La tempistica esatta del cambio (immediata o al prossimo rinnovo) sarà stabilita dall\'App Store e confermata subito dopo.',
+      plan: altPeriodLabel,
+      price: alternativePackage.price_string,
+      period: altPeriodLabel,
+    });
     Alert.alert(
       t('sub_manage.switch_confirm_title', { defaultValue: 'Cambia piano' }),
       msg,
@@ -132,19 +132,34 @@ export default function SubscriptionManageScreen() {
           onPress: async () => {
             setBusy(true);
             try {
-              // StoreKit / RevenueCat handles the upgrade/downgrade natively
-              // when both products are in the SAME Apple Subscription Group.
-              // We do NOT create a parallel subscription. Apple is source of
-              // truth for effective date, proration and billing.
+              // StoreKit / RevenueCat handles the switch natively when both
+              // products are in the SAME Apple Subscription Group. We do NOT
+              // create a parallel subscription. Apple is source of truth for
+              // effective date, proration and billing.
               const res = await purchase(alternativePackage);
               if (res.status === 'purchased') {
-                // Context already fires rc-sync + refresh() after purchase.
+                // Read the FRESH status directly from backend to determine
+                // whether the switch was applied immediately or scheduled.
                 await refresh();
+                const targetPid = alternativePackage.product_id;
+                let appliedImmediately = false;
+                let scheduled = false;
+                try {
+                  const fresh = await HomeTPM.subscriptionStatus();
+                  // Immediate = the active product_id is NOW the target.
+                  appliedImmediately = !!(targetPid && fresh?.product_id === targetPid);
+                  // Scheduled = current product hasn't changed yet, but the
+                  // next-renewal product does match the target.
+                  scheduled = !appliedImmediately
+                    && !!(targetPid && fresh?.auto_renew_product_id === targetPid);
+                } catch { /* fall through — show a neutral success */ }
                 Alert.alert(
                   t('sub_manage.switch_success_title', { defaultValue: 'Piano aggiornato' }),
-                  isUpgrade
+                  appliedImmediately
                     ? t('sub_manage.switch_success_immediate', { defaultValue: 'Il nuovo piano è attivo da subito.' })
-                    : t('sub_manage.switch_success_scheduled', { defaultValue: 'Il cambio è stato programmato: sarà effettivo al prossimo rinnovo.' }),
+                    : scheduled
+                    ? t('sub_manage.switch_success_scheduled', { defaultValue: 'Il cambio è stato programmato: sarà effettivo al prossimo rinnovo.' })
+                    : t('sub_manage.switch_success_generic', { defaultValue: 'Operazione confermata. Lo stato dell\'abbonamento sarà aggiornato a breve.' }),
                 );
               } else if (res.status === 'cancelled') {
                 // silent — user backed out of the store sheet

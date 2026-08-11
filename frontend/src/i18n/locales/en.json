@@ -1905,6 +1905,8 @@
     "switch_success_scheduled": "The switch is scheduled: it will take effect at the next renewal.",
     "plan_annual": "Annual plan",
     "plan_monthly": "Monthly plan",
-    "pending_switch": "{{plan}} from {{date}}"
+    "pending_switch": "{{plan}} from {{date}}",
+    "switch_confirm_body": "Switch to {{plan}} at {{price}} / {{period}}? The exact timing of the change (immediate or at the next renewal) will be determined by the App Store and confirmed right after.",
+    "switch_success_generic": "Operation confirmed. Your subscription status will update shortly."
   }
 }

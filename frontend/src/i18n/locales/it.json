@@ -1905,6 +1905,8 @@
     "switch_success_scheduled": "Il cambio è stato programmato: sarà effettivo al prossimo rinnovo.",
     "plan_annual": "Piano annuale",
     "plan_monthly": "Piano mensile",
-    "pending_switch": "{{plan}} dal {{date}}"
+    "pending_switch": "{{plan}} dal {{date}}",
+    "switch_confirm_body": "Vuoi passare al piano {{plan}} a {{price}} / {{period}}? La tempistica esatta del cambio (immediata o al prossimo rinnovo) sarà stabilita dall'App Store e confermata subito dopo.",
+    "switch_success_generic": "Operazione confermata. Lo stato dell'abbonamento sarà aggiornato a breve."
   }
 }
