@@ -11,7 +11,7 @@ import { HomeTPM, TimelineEntry, translateTaskName, translateApplianceCategory }
 
 export default function Timeline() {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const [entries, setEntries] = useState<TimelineEntry[]>([]);
   const [loading, setLoading] = useState(true);
