@@ -50,10 +50,12 @@ export function useThemeCtx(): Ctx {
 
 // Backwards-compatible hook used across screens.
 export function useTheme(): { colors: ThemeColors; dark: boolean } {
+  // Hooks must be called unconditionally, in the same order on every render.
+  // We compute BOTH the context and the fallback up-front, then choose which
+  // one to return — never conditionally invoking `useColorScheme` further down.
   const v = useContext(ThemeCtx);
-  if (v) return { colors: v.colors, dark: v.dark };
-  // Fallback: if provider missing (e.g. very early), use system.
   const system = useColorScheme();
+  if (v) return { colors: v.colors, dark: v.dark };
   const isDark = system === 'dark';
   return { colors: isDark ? darkColors : lightColors, dark: isDark };
 }

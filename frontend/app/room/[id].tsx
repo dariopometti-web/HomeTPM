@@ -166,6 +166,7 @@ export default function RoomDetail() {
   }
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.surface }} testID="room-detail">
       <SafeAreaView edges={['top']}>
         <View style={styles.header}>
           <Pressable testID="back-btn" onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
