@@ -584,9 +584,9 @@
     "attached": "Allegato",
     "warranty_active": "Attiva fino al {{date}}",
     "warranty_until": "Garanzia fino a {{date}}",
-    "warranty_expired": "Scaduta il {{date}}",
+    "warranty_expired": "Garanzia scaduta",
     "warranty_none": "Nessuna data di garanzia",
-    "status_ok": "OK",
+    "status_ok": "In salute",
     "not_set": "Non impostato",
     "delete_confirm_title": "Eliminare l'elettrodomestico?",
     "delete_confirm_body": "L'elettrodomestico e il collegamento con le attività verranno rimossi. Le attività resteranno.",
@@ -666,7 +666,9 @@
       "irrigation": "Impianto irrigazione",
       "pool_pump": "Pompa piscina",
       "water_heater": "Scaldabagno",
-      "solar_water_heater": "Scaldabagno solare"
+      "solar_water_heater": "Scaldabagno solare",
+      "microwave": "Microonde",
+      "hood": "Cappa"
     },
     "passport_eyebrow": "Passaporto digitale",
     "specs_eyebrow": "Specifiche",
@@ -1929,5 +1931,6 @@
     "expires_on": "Scade il",
     "renewal_cancelled": "Il rinnovo automatico è disattivato. L'accesso Premium resta fino alla data di scadenza.",
     "price": "Prezzo"
-  }
+  },
+  "onboarding_welcome": {}
 }

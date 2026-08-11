@@ -326,6 +326,14 @@ class PreferencesUpdate(BaseModel):
     robot_type: Optional[RobotType] = None
     location: Optional[Dict[str, Any]] = None
     onboarding_completed: Optional[bool] = None
+    # UI language override. Frontend uses AsyncStorage as the primary source
+    # of truth for language, but persisting it here lets us (a) reflect the
+    # chosen locale on push notification templates, (b) survive full app
+    # reinstalls when the account is signed in on another device.
+    language: Optional[str] = None
+    # Household context — used by the AI Assistant + scheduling engine.
+    household_size: Optional[int] = None
+    pet_counts: Optional[Dict[str, int]] = None
 
 
 # ---- Digital Twin layout ----------------------------------------------------

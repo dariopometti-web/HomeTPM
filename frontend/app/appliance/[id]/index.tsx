@@ -200,8 +200,32 @@ export default function ApplianceDetail() {
     }, { task: tasks[0], date: new Date(tasks[0].next_due) });
   }, [tasks]);
 
-  if (loading || !appliance) {
+  if (loading) {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
+  }
+  if (!appliance) {
+    // Graceful empty state for stale deep-links / deleted appliances.
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
+        <SafeAreaView edges={['top']}>
+          <View style={styles.header}>
+            <Pressable testID="back-btn" onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+              <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
+            </Pressable>
+            <View style={{ flex: 1 }} />
+          </View>
+        </SafeAreaView>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
+          <Ionicons name="cube-outline" size={48} color={colors.onSurfaceTertiary} />
+          <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 18, marginTop: spacing.md, textAlign: 'center' }}>
+            {t('appliance.not_found_title', { defaultValue: 'Elettrodomestico non disponibile' })}
+          </Text>
+          <Text style={{ color: colors.onSurfaceSecondary, marginTop: spacing.sm, textAlign: 'center' }}>
+            {t('appliance.not_found_body', { defaultValue: 'Questo elettrodomestico è stato eliminato o non esiste.' })}
+          </Text>
+        </View>
+      </View>
+    );
   }
 
   const room = rooms.find(r => r.id === appliance.room_id);

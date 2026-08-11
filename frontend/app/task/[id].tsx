@@ -37,19 +37,32 @@ export default function TaskDetail() {
   const [mode, setMode] = useState<'manual' | 'robot'>('manual');
   const [robots, setRobots] = useState<Appliance[]>([]);
   const [robotType, setRobotType] = useState<RobotType>('none');
+  const [notFound, setNotFound] = useState(false);
   const { isPremium } = useSubscription();
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [t, c, apps, prefs] = await Promise.all([
-      HomeTPM.task(id),
-      HomeTPM.completions(id),
-      HomeTPM.appliances(),
-      HomeTPM.preferences().catch(() => null),
-    ]);
-    setTask(t); setCompletions(c);
-    setRobots(apps.filter(a => a.category_key === 'robot_vacuum'));
-    if (prefs) setRobotType((prefs.robot_type as RobotType) || 'none');
+    try {
+      const [t, c, apps, prefs] = await Promise.all([
+        HomeTPM.task(id),
+        HomeTPM.completions(id),
+        HomeTPM.appliances(),
+        HomeTPM.preferences().catch(() => null),
+      ]);
+      setTask(t); setCompletions(c);
+      setRobots(apps.filter(a => a.category_key === 'robot_vacuum'));
+      if (prefs) setRobotType((prefs.robot_type as RobotType) || 'none');
+      setNotFound(false);
+    } catch (e: any) {
+      // Deep-linked or stale IDs must not crash — show a graceful empty state.
+      if (e?.response?.status === 404) {
+        setNotFound(true);
+      } else {
+        // Non-fatal transient error: leave the previous state as-is and
+        // let the user tap "Riprova".
+        setNotFound(true);
+      }
+    }
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -243,6 +256,29 @@ export default function TaskDetail() {
   };
 
   if (!task) {
+    // Graceful 404 empty state: a stale deep-link or a task that has been
+    // deleted must not crash the app.
+    if (notFound) {
+      return (
+        <View style={[styles.center, { backgroundColor: colors.surface, padding: spacing.xl }]}>
+          <Ionicons name="alert-circle-outline" size={48} color={colors.onSurfaceTertiary} />
+          <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 18, marginTop: spacing.md, textAlign: 'center' }}>
+            {t('task.not_found_title', { defaultValue: 'Attività non disponibile' })}
+          </Text>
+          <Text style={{ color: colors.onSurfaceSecondary, marginTop: spacing.sm, textAlign: 'center' }}>
+            {t('task.not_found_body', { defaultValue: "Questa attività è stata rimossa o non esiste." })}
+          </Text>
+          <Pressable
+            onPress={() => router.back()}
+            style={{ marginTop: spacing.xl, backgroundColor: colors.brandPrimary, paddingHorizontal: spacing.xl, paddingVertical: 12, borderRadius: radius.pill }}
+          >
+            <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>
+              {t('common.back', { defaultValue: 'Indietro' })}
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
   }
 

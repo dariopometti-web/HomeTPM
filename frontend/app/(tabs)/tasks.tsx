@@ -57,7 +57,7 @@ export default function TasksScreen() {
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="tasks-screen">
       <SafeAreaView edges={['top']} style={{ backgroundColor: colors.surface }}>
         <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.md }}>
-          <Text style={[styles.h1, { color: colors.onSurface }]}>Tasks</Text>
+          <Text style={[styles.h1, { color: colors.onSurface }]}>{t('tabs.tasks', { defaultValue: 'Attività' })}</Text>
           <View style={[styles.segment, { backgroundColor: colors.surfaceSecondary }]}>
             {(['scheduler', 'library'] as Mode[]).map(m => (
               <Pressable

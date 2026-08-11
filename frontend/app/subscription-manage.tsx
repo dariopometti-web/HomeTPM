@@ -232,7 +232,11 @@ export default function SubscriptionManageScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
-      <Stack.Screen options={{ title: t('sub_manage.title', { defaultValue: 'Gestisci abbonamento' }) }} />
+      <Stack.Screen options={{
+        title: t('sub_manage.title', { defaultValue: 'Gestisci abbonamento' }),
+        headerShown: true,
+        headerBackTitle: t('common.back', { defaultValue: 'Indietro' }),
+      }} />
       <SafeAreaView edges={['top']} style={{ backgroundColor: colors.surface }} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Plan card */}

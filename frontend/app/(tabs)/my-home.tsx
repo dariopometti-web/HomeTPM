@@ -406,9 +406,19 @@ export default function MyHomeScreen() {
                         <Text style={[styles.name, { color: colors.onSurface, fontSize: 15 }]} numberOfLines={1}>
                           {getApplianceDisplayName(a)}
                         </Text>
-                        <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
-                          {room ? translateRoomName(room) : translateApplianceCategory(a.category_key)}
-                        </Text>
+                        {(() => {
+                          // Avoid the "Lavatrice / Lavatrice" duplicate when the
+                          // appliance has no custom name and no room: in that
+                          // case the title itself is already the category name.
+                          const primary = getApplianceDisplayName(a);
+                          const sub = room ? translateRoomName(room) : translateApplianceCategory(a.category_key);
+                          if (!sub || sub === primary) return null;
+                          return (
+                            <Text style={[styles.metaSub, { color: colors.onSurfaceTertiary }]} numberOfLines={1}>
+                              {sub}
+                            </Text>
+                          );
+                        })()}
                         <View style={styles.applianceStatusRow}>
                           <View style={[styles.statusDot, { backgroundColor: warrantyDate && !warrantyActive ? colors.error : colors.brandPrimary }]} />
                           <Text style={[typography.caption, { color: colors.onSurfaceSecondary, fontWeight: '600', fontSize: 11 }]} numberOfLines={1}>

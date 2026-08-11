@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, TimelineEntry, translateTaskName } from '@/src/api';
+import { HomeTPM, TimelineEntry, translateTaskName, translateApplianceCategory } from '@/src/api';
 
 export default function Timeline() {
   const { colors } = useTheme();
@@ -25,7 +25,7 @@ export default function Timeline() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const grouped = groupByDay(entries, t);
+  const grouped = groupByDay(entries, t, i18n.language);
 
   if (loading) {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
@@ -72,13 +72,16 @@ export default function Timeline() {
 }
 
 function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors: any; onPress: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isCompletion = entry.type === 'completion';
   const isScheduled = entry.type === 'scheduled';
   const isApp = entry.type === 'appliance_added';
   const tone = isCompletion ? colors.brandPrimary : isScheduled ? colors.warning : colors.info;
   const label = isCompletion ? t('timeline.type_completion') : isScheduled ? t('timeline.type_scheduled') : t('timeline.type_appliance_added');
   const time = new Date(entry.date);
+  // Localise `appliance_added` rows: `entry.appliance_name` may still be a
+  // raw category key ("washer") for legacy events — translate before render.
+  const applianceLabel = isApp ? translateApplianceCategory(entry.appliance_name || '', t) : '';
   return (
     <Pressable onPress={onPress} style={[styles.row, { backgroundColor: colors.surfaceSecondary }]}>
       <View style={[styles.dot, { backgroundColor: tone }]} />
@@ -87,10 +90,10 @@ function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors:
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>
-          {isApp ? entry.appliance_name : translateTaskName({ name: entry.task_name || '', key: entry.task_key })}
+          {isApp ? applianceLabel : translateTaskName({ name: entry.task_name || '', key: entry.task_key })}
         </Text>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
-          {label} · {time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {label} · {time.toLocaleTimeString(i18n.language || undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}
           {entry.appliance_name && !isApp ? ` · ${entry.appliance_name}` : ''}
           {entry.time_spent_min ? ` · ${entry.time_spent_min} min` : ''}
         </Text>
@@ -100,7 +103,7 @@ function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors:
   );
 }
 
-function groupByDay(entries: TimelineEntry[], t: (k: string) => string) {
+function groupByDay(entries: TimelineEntry[], t: (k: string) => string, locale: string) {
   const map = new Map<string, TimelineEntry[]>();
   for (const e of entries) {
     const d = new Date(e.date);
@@ -117,7 +120,10 @@ function groupByDay(entries: TimelineEntry[], t: (k: string) => string) {
     if (dayIso === fmtKey(today)) label = t('timeline.today');
     else if (dayIso === fmtKey(yest)) label = t('timeline.yesterday');
     else if (dayIso === fmtKey(tom)) label = t('timeline.tomorrow');
-    else label = new Date(dayIso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+    // Use the ACTIVE i18n locale so day names are localised. Falling back to
+    // `undefined` uses the JS runtime locale, which on web/TestFlight can be
+    // English regardless of the user's in-app language selection.
+    else label = new Date(dayIso).toLocaleDateString(locale || undefined, { weekday: 'long', day: 'numeric', month: 'short' });
     return { dayIso, label, items };
   }).sort((a, b) => b.dayIso.localeCompare(a.dayIso));
 }

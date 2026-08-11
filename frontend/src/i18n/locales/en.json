@@ -666,7 +666,9 @@
       "irrigation": "Irrigation system",
       "pool_pump": "Pool pump",
       "water_heater": "Water heater",
-      "solar_water_heater": "Solar water heater"
+      "solar_water_heater": "Solar water heater",
+      "microwave": "Microwave",
+      "hood": "Range hood"
     },
     "passport_eyebrow": "Digital passport",
     "specs_eyebrow": "Specifications",

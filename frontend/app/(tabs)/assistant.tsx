@@ -164,8 +164,9 @@ export default function AssistantScreen() {
       const d = new Date(iso);
       const now = new Date();
       const sameDay = d.toDateString() === now.toDateString();
-      if (sameDay) return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-      return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+      // Use active i18n locale so IT users see 24h + DD/MM formatting.
+      if (sameDay) return d.toLocaleTimeString(i18n.language || undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+      return d.toLocaleDateString(i18n.language || undefined, { day: '2-digit', month: 'short' });
     } catch { return ''; }
   };
 

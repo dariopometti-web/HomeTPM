@@ -139,8 +139,33 @@ export default function RoomDetail() {
     { key: 'suggested' as const,   label: t('room.seg_suggested',   { defaultValue: 'Suggested' }),   icon: 'sparkles-outline' as const },
   ];
 
+  if (!loading && !room) {
+    // Deep-link or stale ID: show a graceful empty state instead of a
+    // white page.
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
+        <SafeAreaView edges={['top']}>
+          <View style={styles.header}>
+            <Pressable testID="back-btn" onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+              <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
+            </Pressable>
+            <View style={{ flex: 1 }} />
+          </View>
+        </SafeAreaView>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
+          <Ionicons name="home-outline" size={48} color={colors.onSurfaceTertiary} />
+          <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 18, marginTop: spacing.md, textAlign: 'center' }}>
+            {t('room.not_found_title', { defaultValue: 'Stanza non disponibile' })}
+          </Text>
+          <Text style={{ color: colors.onSurfaceSecondary, marginTop: spacing.sm, textAlign: 'center' }}>
+            {t('room.not_found_body', { defaultValue: 'Questa stanza è stata eliminata o non esiste.' })}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <View style={{ flex: 1, backgroundColor: colors.surface }} testID="room-detail">
       <SafeAreaView edges={['top']}>
         <View style={styles.header}>
           <Pressable testID="back-btn" onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
