@@ -344,7 +344,7 @@ export default function SettingsScreen() {
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
           {t('settings.house_profile_hint')}
         </Text>
-        <View style={styles.chipRow}>
+        <View style={styles.chipRowCompact}>
           {(['minimalist', 'relaxed', 'balanced', 'impeccable'] as const).map(p => {
             const active = normalizeHouseProfile(prefs?.house_profile) === p;
             return (
@@ -353,9 +353,9 @@ export default function SettingsScreen() {
                 testID={`house-profile-${p}`}
                 disabled={busyProfile}
                 onPress={() => onPickProfile(p)}
-                style={[styles.chip, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent', opacity: busyProfile ? 0.6 : 1 }]}
+                style={[styles.chipCompact, { backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary, borderColor: active ? colors.brandPrimary : 'transparent', opacity: busyProfile ? 0.6 : 1 }]}
               >
-                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600' }}>
+                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600', fontSize: 12 }} numberOfLines={1} adjustsFontSizeToFit>
                   {t(`onboarding.profile.${p}.title`)}
                 </Text>
               </Pressable>
@@ -717,7 +717,10 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.md, padding: spacing.lg },
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   chipRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  // Compact single-row variant for 4 chips — smaller gap, no wrap.
+  chipRowCompact: { flexDirection: 'row', gap: 6, flexWrap: 'nowrap' },
   chip: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: 1, minWidth: 90 },
+  chipCompact: { flexBasis: 0, flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 4, borderRadius: radius.pill, borderWidth: 1 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   modalCard: { width: '100%', maxWidth: 420, borderRadius: radius.lg, padding: spacing.xl },
   locInput: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md },

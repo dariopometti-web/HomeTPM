@@ -1907,6 +1907,27 @@
     "plan_monthly": "Piano mensile",
     "pending_switch": "{{plan}} dal {{date}}",
     "switch_confirm_body": "Vuoi passare al piano {{plan}} a {{price}} / {{period}}? La tempistica esatta del cambio (immediata o al prossimo rinnovo) sarà stabilita dall'App Store e confermata subito dopo.",
-    "switch_success_generic": "Operazione confermata. Lo stato dell'abbonamento sarà aggiornato a breve."
+    "switch_success_generic": "Operazione confermata. Lo stato dell'abbonamento sarà aggiornato a breve.",
+    "restore_cta": "Ripristina acquisti",
+    "current_plan": "Piano attuale",
+    "status_active": "Attivo",
+    "manage_cta": "Gestisci abbonamento",
+    "manage_hint_ios": "Apre le impostazioni Apple per cancellare o cambiare piano.",
+    "manage_hint_generic": "Apre la gestione abbonamento nativa.",
+    "free_plan": "Gratuito",
+    "status_free": "Piano gratuito",
+    "status_expired": "Scaduto",
+    "title": "Gestisci abbonamento",
+    "no_url_title": "Non disponibile",
+    "no_url_body": "Apri le impostazioni del tuo Apple ID per gestire l'abbonamento.",
+    "restore_success_title": "Acquisto ripristinato",
+    "restore_success_body": "Premium è ora attivo su questo dispositivo.",
+    "restore_none_title": "Nessun acquisto trovato",
+    "restore_none_body": "Non sono stati trovati acquisti attivi con questo Apple ID.",
+    "restore_error_title": "Errore",
+    "next_renewal": "Prossimo rinnovo",
+    "expires_on": "Scade il",
+    "renewal_cancelled": "Il rinnovo automatico è disattivato. L'accesso Premium resta fino alla data di scadenza.",
+    "price": "Prezzo"
   }
 }

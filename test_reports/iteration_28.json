@@ -1,0 +1,50 @@
+{
+  "summary": "Iteration 28 — final pre-TestFlight audit. Backend: 35/35 tests in test_audit_final_iter28.py pass, covering health, AI chat, vision (JPEG/HEIC/empty), chat sessions, subscription+rc-sync, house-layout validation (gx=-1→422, w=15→422, valid→200), plan regenerate (manual tasks preserved), task lifecycle+postpone, rooms CRUD with $pull from house-layout, appliances CRUD, i18n parity (1911 flat keys IT=EN), and house-profile rescale. Frontend (mobile viewport 390x844): Home shows Digital Twin isometric with green glow + floor shadow, Tasks shows scheduler/library + chips, Assistant shows history icon (time-outline) opening bottom-sheet modal listing sessions with delete testIDs + new-chat button, My Home shows 4 rooms with health, Settings has 4 house-profile chips + Regenerate plan button, Twin-editor shows 5x5 grid + palette 'All rooms are on the canvas' + Save/Cancel, Onboarding welcome carousel loads clean (no JS errors), new-appliance?brand=Hoover&model=AWASH+350 correctly PRESERVES brand+model on step 2 after mount (regression fix verified). ISSUES FOUND: (1) subscription-manage i18n regression — 5 keys missing from BOTH en.json AND it.json: sub_manage.restore_cta, current_plan, status_active, manage_cta, manage_hint_ios — text falls back to hard-coded Italian defaultValues so English users see mixed IT/EN copy on the Manage-Subscription screen. (2) /appliance/scan useEffect race: `if(!isPremium) router.replace('/premium')` fires on mount before subscription context loads → premium users can be pushed to the paywall briefly (evidenced in web preview, may be less visible on native). (3) Settings 'Home Style' chips wrap 3+1 (Impeccable alone on line 2) — cosmetic. Deprecated shadow*/textShadow*/pointerEvents props still present (already noted iter27). Minor: /api/ai/chat/sessions items expose `session_id` — review request expected `id`.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/ai/chat/sessions", "issue": "Session objects use key 'session_id' — the review spec used 'id'. Non-blocking (frontend already uses session_id) but worth aligning if a public API contract is desired."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "subscription-manage.tsx", "issue": "5 i18n keys missing from both en.json and it.json — sub_manage.restore_cta, sub_manage.current_plan, sub_manage.status_active, sub_manage.manage_cta, sub_manage.manage_hint_ios. Because the code passes Italian defaultValues, ENGLISH users see labels like 'Ripristina acquisti', 'Piano attuale', 'Attivo' next to genuinely-translated English keys ('Cancel subscription', 'Apple handles cancellations…'). Deploy blocker for EN users.", "testID": "sub-manage-btn / sub-restore-btn", "priority": "HIGH"},
+      {"component": "settings house-profile chips", "issue": "4 chips wrap 3+1 at 390px width — Impeccable ends up alone on the second row taking full width. Cosmetic, but Balanced/Impeccable feel visually unequal.", "testID": "house-profile-impeccable", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "/appliance/scan mount", "issue": "useEffect(() => { if (!isPremium) router.replace('/premium'); }, []) fires ONCE on mount before subscription-context has fetched status. Result: premium users navigating directly to /appliance/scan (deep-link, or from a stale route) can be bounced to the paywall — we reproduced this in web preview (redirected to /premium with 'Premium active' badge shown). Fix: gate on a loaded/ready flag from useSubscription, or wait for `status !== null` before deciding.", "affected_testIDs": ["premium-screen"]}
+    ],
+    "design_issues": [
+      {"screen": "subscription-manage", "issues": ["Header/back button not visible above 'PIANO ATTUALE' card in web-preview screenshot — verify SafeArea top inset + Stack.Screen header render on physical iPhone 15 Pro (Dynamic Island). If we rely on <Stack.Screen options={{ headerShown: true }}> the header may be hidden by expo-router config."]}
+    ],
+    "react_native_issues": [
+      {"component": "RN Web deprecation warnings", "issue": "Console still emits 'shadow*/textShadow*/props.pointerEvents deprecated' warnings across many stylesheets. Migrate to boxShadow / textShadow / style.pointerEvents. Non-fatal but noisy. Reference: multiple screens (home.tsx, tasks.tsx, etc.)"},
+      {"component": "expo-notifications on web", "issue": "'[expo-notifications] Listening to push token changes is not yet fully supported on web' — expected limitation; needs native build to validate. Reference: /app/frontend/src/notifications/index.ts"}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_audit_final_iter28.py",
+    "/app/test_reports/pytest/iter28_audit.xml"
+  ],
+  "action_items": [
+    "HIGH — Add missing i18n keys to BOTH locales: sub_manage.restore_cta, sub_manage.current_plan, sub_manage.status_active, sub_manage.manage_cta, sub_manage.manage_hint_ios. Currently they fall back to Italian defaultValues in subscription-manage.tsx (lines ~212, 246, 363, 372, 391). English users are affected → deploy blocker.",
+    "MEDIUM — Fix /appliance/scan race: in useEffect wait for `status !== null` (or a `loaded` flag from useSubscription) before router.replace('/premium'). Otherwise premium users can bounce to the paywall on cold mount.",
+    "LOW — Adjust house-profile chip layout so all 4 chips align on 2 rows of 2 (or 1 row of 4 with smaller labels). Currently wraps 3+1 at 390px.",
+    "LOW — Consider aligning /api/ai/chat/sessions response with the docs: expose 'id' alias in addition to 'session_id' if the docs specify id.",
+    "COSMETIC — Migrate shadow*/textShadow*/props.pointerEvents to modern RN Web equivalents (already noted iter27)."
+  ],
+  "critical_code_review_comments": [
+    "subscription-manage.tsx passes Italian text as defaultValue — even after loading English strings, keys missing from resources leak the Italian defaults. Better: keep defaultValues in English and REQUIRE both locales to define the key.",
+    "appliance/scan.tsx:44-49 — the mount-only gate `useEffect(() => { if (!isPremium) router.replace('/premium'); }, [])` does not react to subscription-status loading. Suggest: `const { isPremium, status } = useSubscription(); useEffect(() => { if (status && !isPremium) router.replace('/premium'); }, [status, isPremium]);`",
+    "server.py — GET /api/ai/chat/sessions returns objects keyed as `session_id`. Frontend uses this key consistently, but if a public API spec expects `id`, add an alias field."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_audit_final_iter28.py (new)"
+  ],
+  "success_rate": {"backend": "100% (35/35 iter28 audit); iter25/iter26/iter27 regression 30/31 (1 pre-existing minor)", "frontend": "~90% — 2 real issues (sub_manage i18n, /appliance/scan race), 1 cosmetic (chip wrap)"},
+  "seed_data_creation": "Test file creates and cleans up TEST_-prefixed rooms, appliances, and tasks. rc-sync fixture makes the subscription tier=premium (idempotent, per review spec). All temp data is deleted in fixtures/finally blocks.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend URL comes from /app/frontend/.env EXPO_PUBLIC_BACKEND_URL. Run: `python -m pytest /app/backend/tests/test_audit_final_iter28.py -v`. The autouse `ensure_premium` fixture hits /api/subscription/rc-sync with the review-provided app_user_id to make sure /api/ai/* endpoints don't 402. Tests are idempotent. Frontend web preview shows subscription-manage with mixed IT/EN when browser locale is EN — reproducing the i18n gap. The `/appliance/scan` race can be reproduced by navigating directly to the URL in web preview — you land on /premium even though the badge shows 'Premium active'.",
+  "rca_of_issue": "sub_manage i18n regression RCA: the keys were added to the code (subscription-manage.tsx) with `t('sub_manage.<key>', { defaultValue: '<italian string>' })` but were never added to /app/frontend/src/i18n/locales/en.json or it.json. i18next therefore returns the defaultValue (which is Italian). When language is EN, only the KEYS that exist in en.json render in English (cancel_cta/cancel_hint); the rest leak Italian. Fix by adding the 5 missing keys to both locale files."
+}

@@ -1907,6 +1907,27 @@
     "plan_monthly": "Monthly plan",
     "pending_switch": "{{plan}} from {{date}}",
     "switch_confirm_body": "Switch to {{plan}} at {{price}} / {{period}}? The exact timing of the change (immediate or at the next renewal) will be determined by the App Store and confirmed right after.",
-    "switch_success_generic": "Operation confirmed. Your subscription status will update shortly."
+    "switch_success_generic": "Operation confirmed. Your subscription status will update shortly.",
+    "restore_cta": "Restore purchases",
+    "current_plan": "Current plan",
+    "status_active": "Active",
+    "manage_cta": "Manage subscription",
+    "manage_hint_ios": "Opens Apple settings to cancel or change plan.",
+    "manage_hint_generic": "Opens native subscription management.",
+    "free_plan": "Free",
+    "status_free": "Free plan",
+    "status_expired": "Expired",
+    "title": "Manage subscription",
+    "no_url_title": "Not available",
+    "no_url_body": "Open your Apple ID settings to manage the subscription.",
+    "restore_success_title": "Purchase restored",
+    "restore_success_body": "Premium is now active on this device.",
+    "restore_none_title": "No purchases found",
+    "restore_none_body": "No active purchases were found with this Apple ID.",
+    "restore_error_title": "Error",
+    "next_renewal": "Next renewal",
+    "expires_on": "Expires on",
+    "renewal_cancelled": "Auto-renew is off. Premium access remains until the expiry date.",
+    "price": "Price"
   }
 }

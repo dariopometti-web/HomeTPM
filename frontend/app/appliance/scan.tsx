@@ -30,7 +30,7 @@ export default function ApplianceScanScreen() {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const router = useRouter();
-  const { isPremium } = useSubscription();
+  const { isPremium, status } = useSubscription();
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState<Mode>('photo');
   const [busy, setBusy] = useState(false);
@@ -40,13 +40,14 @@ export default function ApplianceScanScreen() {
   const barcodeCooldownRef = useRef(0);
 
   // Hard-gate: send free users to the paywall before we even mount the
-  // camera. Runs once on mount to avoid loops.
+  // camera. IMPORTANT: wait until subscription context has ACTUALLY loaded
+  // (`status !== null`) — otherwise premium users get bounced to /premium
+  // on cold mount because `isPremium` defaults to `false` while loading.
   useEffect(() => {
-    if (!isPremium) {
+    if (status !== null && !isPremium) {
       router.replace('/premium');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [status, isPremium, router]);
 
   // Ask for camera permission the first time the screen mounts.
   useEffect(() => {
