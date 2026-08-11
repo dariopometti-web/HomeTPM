@@ -335,11 +335,16 @@ class PreferencesUpdate(BaseModel):
 # is not forced into the same grid as a house with 4.
 class HouseLayoutPlacement(BaseModel):
     room_id: str
-    gx: int = 0                       # column (cell coord, can be negative)
-    gy: int = 0                       # row (cell coord, can be negative)
-    w: int = 1                        # footprint width in cells
-    h: int = 1                        # footprint height in cells
-    rotation: int = 0                 # 0/90/180/270 — reserved for future use
+    # Grid coordinates. We ENFORCE non-negative values at the API boundary
+    # because the isometric renderer only draws cells at `(gx>=0, gy>=0)`
+    # and the modern editor clamps drags to that range. A tolerant model in
+    # the past let a few legacy rows with `gx<0` slip in; the frontend now
+    # sanitises those on load, and the backend rejects new ones outright.
+    gx: int = Field(0, ge=0, le=100)
+    gy: int = Field(0, ge=0, le=100)
+    w: int = Field(1, ge=1, le=10)     # footprint width in cells
+    h: int = Field(1, ge=1, le=10)     # footprint height in cells
+    rotation: int = 0                  # 0/90/180/270 — reserved for future use
 
 
 class HouseLayoutPayload(BaseModel):

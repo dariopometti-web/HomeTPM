@@ -104,8 +104,17 @@ export function reconcileLayout(
   saved: HouseLayoutPlacement[] | undefined | null,
 ): HouseLayoutPlacement[] {
   const byId = new Map(rooms.map(r => [r.id, r] as const));
-  let kept = (saved ?? [])
-    .filter(p => byId.has(p.room_id));
+  // Sanitize: drop any orphan (room deleted) AND any placement with
+  // negative coordinates. Historically the backend model tolerated
+  // `gx<0/gy<0` and a few legacy DB rows have such rows. We now treat
+  // those rooms as "missing" so BFS below re-slots them into the
+  // visible grid quadrant. Non-numeric / NaN coords are also rejected.
+  let kept = (saved ?? []).filter(p => {
+    if (!byId.has(p.room_id)) return false;
+    if (!Number.isFinite(p.gx) || !Number.isFinite(p.gy)) return false;
+    if (p.gx < 0 || p.gy < 0) return false;
+    return true;
+  });
 
   // ── Legacy migration ─────────────────────────────────────────────
   // Layouts saved before the 1-cell-per-room paradigm stored w=2, h=2

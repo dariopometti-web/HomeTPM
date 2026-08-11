@@ -119,6 +119,20 @@ export default function TwinEditor() {
       // nothing is stored, autoLayout produces the compact silhouette.
       const initial = stored.length > 0 ? reconcileLayout(r, stored) : autoLayout(r);
       setPlacements(initial);
+      // Self-healing persistence: if reconcileLayout sanitized the stored
+      // payload (e.g. dropped rows with gx<0/gy<0 that pre-dated the
+      // clamped drag logic and were re-slotted by BFS), silently persist
+      // the fixed layout so the DB heals itself and the next open loads
+      // consistent data. Only fires when the two payloads differ.
+      const needsSelfHeal =
+        stored.length !== initial.length
+        || stored.some(s => {
+          const now = initial.find(p => p.room_id === s.room_id);
+          return !now || now.gx !== s.gx || now.gy !== s.gy;
+        });
+      if (needsSelfHeal && initial.length > 0) {
+        try { await HomeTPM.updateHouseLayout(initial); } catch { /* non-fatal */ }
+      }
     } catch (e) { console.log('editor load err', e); }
     finally { setLoading(false); }
   }, []);
