@@ -352,7 +352,10 @@ export default function SubscriptionManageScreen() {
           testID="sub-manage-btn"
           onPress={onManage}
           style={({ pressed }) => [styles.actionBtn, {
-            backgroundColor: isActive && willRenew ? colors.danger || '#DC2626' : colors.brandPrimary,
+            // Destructive tint for the Cancel CTA. `colors.danger` isn't
+            // declared on the theme type — use a stable red literal that
+            // reads well on both light and dark surfaces.
+            backgroundColor: isActive && willRenew ? '#DC2626' : colors.brandPrimary,
             opacity: pressed ? 0.85 : 1,
           }]}
         >

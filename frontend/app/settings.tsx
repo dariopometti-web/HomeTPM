@@ -185,7 +185,11 @@ export default function SettingsScreen() {
         a.href = url; a.download = filename; a.click();
         URL.revokeObjectURL(url);
       } else {
-        const FileSystem = await import('expo-file-system');
+        // Expo SDK 54: expo-file-system moved the legacy top-level API
+        // (`.documentDirectory`, `.EncodingType`, `.writeAsStringAsync`)
+        // to the `/legacy` sub-path. Using dynamic import keeps this
+        // backwards-compatible if a future SDK removes the legacy shim.
+        const FileSystem: any = await import('expo-file-system/legacy');
         const Sharing = await import('expo-sharing');
         const uri = `${FileSystem.documentDirectory}${filename}`;
         await FileSystem.writeAsStringAsync(uri, json, { encoding: FileSystem.EncodingType.UTF8 });
