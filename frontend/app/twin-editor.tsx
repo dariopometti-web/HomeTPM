@@ -250,9 +250,19 @@ export default function TwinEditor() {
     if (!ok) return;
     try {
       await HomeTPM.deleteRoom(id);
-      setPlacements(prev => prev.filter(p => p.room_id !== id));
+      // Update local state SURGICALLY — remove ONLY the deleted room and its
+      // placement. Never call load() here: reload triggers reconcileLayout()
+      // which may run BFS / legacy migration, silently repositioning every
+      // OTHER room the user manually placed. Backend delete_room now also
+      // $pulls the placement from house_layout, so the two states stay in
+      // sync without touching the remaining coordinates.
+      const nextPlacements = placements.filter(p => p.room_id !== id);
+      setPlacements(nextPlacements);
+      setRooms(prev => prev.filter(r => r.id !== id));
       setSelectedRoomId(null);
-      await load();
+      // Persist the layout WITHOUT the deleted room so the pending "Save"
+      // banner state matches the authoritative backend view.
+      try { await HomeTPM.updateHouseLayout(nextPlacements); } catch { /* non-fatal */ }
     } catch { Alert.alert(t('common.retry', { defaultValue: 'Riprova' })); }
   };
   const submitRename = async () => {
@@ -261,9 +271,12 @@ export default function TwinEditor() {
     if (!n) return;
     setRenameBusy(true);
     try {
-      await HomeTPM.updateRoom(selectedRoomId, { name: n });
+      const updated = await HomeTPM.updateRoom(selectedRoomId, { name: n });
       setRenameSheet(false);
-      await load();
+      // Surgically update just the renamed room in local state — never
+      // reload, so any UNSAVED placement changes the user has made are
+      // preserved.
+      setRooms(prev => prev.map(r => (r.id === selectedRoomId ? { ...r, ...updated } : r)));
     } catch { Alert.alert(t('common.retry', { defaultValue: 'Riprova' })); }
     finally { setRenameBusy(false); }
   };

@@ -1892,6 +1892,19 @@
     "cancel_hint": "Apple handles cancellations: you'll be taken to your Apple ID subscription page, where you can also switch plan.",
     "period_monthly": "month",
     "period_yearly": "year",
-    "period_weekly": "week"
+    "period_weekly": "week",
+    "switch_to_annual": "Switch to annual plan",
+    "switch_to_monthly": "Switch to monthly plan",
+    "switch_to_alt": "Switch plan",
+    "switch_confirm_title": "Switch plan",
+    "switch_confirm_cta": "Switch plan",
+    "switch_upgrade_body": "The switch is immediate; Apple applies your remaining credit. Move to {{plan}} at {{price}} / {{period}}?",
+    "switch_downgrade_body": "The switch will take effect at the next renewal. Move to {{plan}} at {{price}} / {{period}}?",
+    "switch_success_title": "Plan updated",
+    "switch_success_immediate": "The new plan is now active.",
+    "switch_success_scheduled": "The switch is scheduled: it will take effect at the next renewal.",
+    "plan_annual": "Annual plan",
+    "plan_monthly": "Monthly plan",
+    "pending_switch": "{{plan}} from {{date}}"
   }
 }

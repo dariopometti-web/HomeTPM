@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Alert, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -99,8 +99,19 @@ export default function NewAppliance() {
       .catch(() => {});
   }, []);
 
+  // When the user manually SWITCHES category (chip tap) we clear brand/model
+  // because the brand catalog changes. But we must NEVER clear brand/model
+  // on the INITIAL mount, otherwise pre-filled data from AI Vision (or any
+  // future deep-link pre-fill) gets wiped before it can be persisted.
+  const isInitialMount = useRef(true);
   useEffect(() => {
-    setBrand(''); setModel(''); setModelOptions([]);
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+    } else {
+      setBrand('');
+      setModel('');
+    }
+    setModelOptions([]);
     HomeTPM.applianceBrands(categoryKey).then(setBrandOptions).catch(() => setBrandOptions([]));
   }, [categoryKey]);
 
@@ -694,7 +705,9 @@ export default function NewAppliance() {
                       <Ionicons name={active ? 'checkmark' : 'add'} size={18} color={active ? colors.onBrandPrimary : activeCategory.accent} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[typography.emphasized, { color: colors.onSurface }]}>{s.default_name}</Text>
+                      <Text style={[typography.emphasized, { color: colors.onSurface }]}>
+                        {t(`presets.maintenance.${s.name_key}.name`, { defaultValue: s.default_name })}
+                      </Text>
                       <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
                         {localizedFrequencyLabel(s.recurrence, t('tasks.freq.every_n_days', { n: s.recurrence?.interval || 1, defaultValue: `Every ${s.recurrence?.interval || 1} days` }))} · {s.duration} min
                       </Text>

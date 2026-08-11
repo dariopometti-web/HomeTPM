@@ -1322,6 +1322,15 @@ async def delete_room(room_id: str):
     await db.rooms.delete_one({"id": room_id})
     await db.tasks.update_many({"room_id": room_id}, {"$set": {"room_id": None}})
     await db.appliances.update_many({"room_id": room_id}, {"$set": {"room_id": None}})
+    # Also remove the room's placement from the persisted house-layout so
+    # subsequent reloads never resurrect the ghost placement. IMPORTANT:
+    # remaining placements MUST stay untouched — never re-index/normalize
+    # them (any auto-layout must be an EXPLICIT user action, never a side
+    # effect of add/delete). This is enforced by the surgical $pull below.
+    await db.preferences.update_one(
+        {"id": PREFS_ID},
+        {"$pull": {"house_layout.placements": {"room_id": room_id}}},
+    )
     return {"ok": True}
 
 
@@ -3527,6 +3536,12 @@ def _sub_view(sub: Dict[str, Any]) -> Dict[str, Any]:
         "store": sub.get("store"),
         "environment": sub.get("environment"),
         "product_id": sub.get("product_id"),
+        # `auto_renew_product_id` differs from `product_id` when the user
+        # has SCHEDULED a plan change (e.g. annual → monthly at renewal).
+        # Apple exposes this via CustomerInfo.subscriptions.<pid>.autoRenewProductId
+        # or via the App Store server notification. When None (or equal to
+        # product_id) the current plan simply renews as-is.
+        "auto_renew_product_id": sub.get("auto_renew_product_id"),
         "started_at": iso(parse_dt(sub.get("started_at"))) if sub.get("started_at") else None,
         "expires_at": iso(parse_dt(sub.get("expires_at"))) if sub.get("expires_at") else None,
         "will_renew": bool(sub.get("will_renew", False)),
@@ -3759,9 +3774,20 @@ async def revenuecat_webhook(request: Request):
             "started_at": now,
             "will_renew": True,
         })
+        # No pending switch scheduled: renewal will use the same product.
+        update["auto_renew_product_id"] = product_id
+    elif event_type == "PRODUCT_CHANGE":
+        # RC fires PRODUCT_CHANGE when the user schedules a downgrade
+        # (e.g. annual → monthly at renewal). Apple keeps the current
+        # product active until expires_at, then switches to `new_product_id`.
+        new_pid = event.get("new_product_id") or event.get("new_product_identifier")
+        if new_pid:
+            update["auto_renew_product_id"] = new_pid
+            update["will_renew"] = True  # user still wants to renew, just onto a different SKU
     elif event_type == "CANCELLATION":
         # Auto-renew disabled but access continues until expires_at.
         update["will_renew"] = False
+        update["auto_renew_product_id"] = None
     elif event_type in RC_INACTIVE_EVENTS:
         update.update({
             "tier": "free",

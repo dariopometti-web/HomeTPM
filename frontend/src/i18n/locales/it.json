@@ -1892,6 +1892,19 @@
     "cancel_hint": "Apple gestisce le cancellazioni: verrai portato alla pagina abbonamenti del tuo Apple ID, dove potrai anche cambiare piano.",
     "period_monthly": "mese",
     "period_yearly": "anno",
-    "period_weekly": "settimana"
+    "period_weekly": "settimana",
+    "switch_to_annual": "Passa al piano annuale",
+    "switch_to_monthly": "Passa al piano mensile",
+    "switch_to_alt": "Cambia piano",
+    "switch_confirm_title": "Cambia piano",
+    "switch_confirm_cta": "Cambia piano",
+    "switch_upgrade_body": "Il passaggio è immediato e Apple applicherà il credito residuo. Vuoi passare al piano {{plan}} a {{price}} / {{period}}?",
+    "switch_downgrade_body": "Il cambio sarà effettivo al prossimo rinnovo. Vuoi passare al piano {{plan}} a {{price}} / {{period}}?",
+    "switch_success_title": "Piano aggiornato",
+    "switch_success_immediate": "Il nuovo piano è attivo da subito.",
+    "switch_success_scheduled": "Il cambio è stato programmato: sarà effettivo al prossimo rinnovo.",
+    "plan_annual": "Piano annuale",
+    "plan_monthly": "Piano mensile",
+    "pending_switch": "{{plan}} dal {{date}}"
   }
 }

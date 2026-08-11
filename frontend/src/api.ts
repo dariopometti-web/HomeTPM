@@ -415,6 +415,10 @@ export type SubscriptionStatus = {
   store?: string | null;
   environment?: string | null;
   product_id?: string | null;
+  /** Product ID scheduled for the NEXT renewal. Differs from product_id
+   *  when the user has scheduled a monthly↔annual switch. `null` (or equal
+   *  to product_id) means the current plan simply renews as-is. */
+  auto_renew_product_id?: string | null;
   started_at: string | null;
   expires_at: string | null;
   will_renew?: boolean;
