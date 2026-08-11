@@ -329,11 +329,22 @@ export const HomeTPM = {
     api.get<{ session_id: string | null; messages: AiChatMsg[] }>('/ai/chat/history', { params: session_id ? { session_id } : {} }).then(r => r.data),
   aiChatNewSession: () =>
     api.post<{ session_id: string }>('/ai/chat/new-session').then(r => r.data),
+  aiChatSessions: (limit: number = 40) =>
+    api.get<{ sessions: Array<{ session_id: string; title: string; message_count: number; created_at: string; updated_at: string }> }>(
+      '/ai/chat/sessions',
+      { params: { limit } },
+    ).then(r => r.data.sessions),
+  aiChatDeleteSession: (session_id: string) =>
+    api.delete<{ ok: boolean; deleted: number }>(`/ai/chat/sessions/${session_id}`).then(r => r.data),
   // FASE 6.2 — server-side reconciliation. Client passes app_user_id only.
   subscriptionRcSync: (app_user_id: string) =>
     api.post<any>('/subscription/rc-sync', { app_user_id }).then(r => r.data),
   aiChat: (message: string, session_id?: string, language: string = 'en') =>
-    api.post<{ session_id: string; reply: string }>('/ai/chat', { message, session_id, language }).then(r => r.data),
+    api.post<{ session_id: string; reply: string }>('/ai/chat', { message, session_id, language }, {
+      // Chat can be slow when weather+LLM chain runs; give it enough headroom
+      // so a 20-25s reply doesn't manifest as a generic axios timeout.
+      timeout: 60000,
+    }).then(r => r.data),
   // Premium subscription (Block 9 — August 2026)
   subscriptionStatus: () =>
     api.get<SubscriptionStatus>('/subscription/status').then(r => r.data),

@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator, Linking, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
@@ -66,6 +67,10 @@ export default function SubscriptionManageScreen() {
     setBusy(true);
     try {
       const r = await restore();
+      // The context already calls rc-sync + refresh() after a successful
+      // restore, so `isPremium` and every gated feature refresh immediately.
+      // We still trigger one more refresh here to close the modal race.
+      await refresh();
       if (r.status === 'restored') {
         Alert.alert(
           t('sub_manage.restore_success_title', { defaultValue: 'Acquisto ripristinato' }),
@@ -94,9 +99,26 @@ export default function SubscriptionManageScreen() {
         ? t('sub_manage.status_expired', { defaultValue: 'Scaduto' })
         : t('sub_manage.status_free', { defaultValue: 'Piano gratuito' }));
 
+  // Localised period label (RevenueCat's `period_label` isn't always set).
+  const periodLabel = (() => {
+    if (!currentPackage) return '';
+    const raw = (currentPackage.period_label || currentPackage.period || '').toString().toLowerCase();
+    if (['monthly', 'p1m', 'month'].some(x => raw.includes(x))) {
+      return t('sub_manage.period_monthly', { defaultValue: 'mese' });
+    }
+    if (['annual', 'yearly', 'p1y', 'year'].some(x => raw.includes(x))) {
+      return t('sub_manage.period_yearly', { defaultValue: 'anno' });
+    }
+    if (['weekly', 'p1w', 'week'].some(x => raw.includes(x))) {
+      return t('sub_manage.period_weekly', { defaultValue: 'settimana' });
+    }
+    return currentPackage.period_label || currentPackage.period || '';
+  })();
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <Stack.Screen options={{ title: t('sub_manage.title', { defaultValue: 'Gestisci abbonamento' }) }} />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: colors.surface }} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Plan card */}
         <View style={[styles.card, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
@@ -128,7 +150,7 @@ export default function SubscriptionManageScreen() {
                   {t('sub_manage.price', { defaultValue: 'Prezzo' })}
                 </Text>
                 <Text style={{ color: colors.onSurface, fontWeight: '600' }}>
-                  {currentPackage.price_string} / {currentPackage.period_label || currentPackage.period}
+                  {currentPackage.price_string} / {periodLabel}
                 </Text>
               </View>
               {expiresAt && (
@@ -150,23 +172,38 @@ export default function SubscriptionManageScreen() {
           )}
         </View>
 
-        {/* Actions */}
+        {/* Actions —  We honestly label the primary CTA "Cancel subscription"
+            when a renewal is active, because Apple's iOS design REQUIRES the
+            cancel action to happen in the App Store subscriptions page. This
+            button opens exactly that page (via RevenueCat's managementURL,
+            which points at the correct product for the current Apple ID). */}
         <Pressable
           testID="sub-manage-btn"
           onPress={onManage}
           style={({ pressed }) => [styles.actionBtn, {
-            backgroundColor: colors.brandPrimary, opacity: pressed ? 0.85 : 1,
+            backgroundColor: isActive && willRenew ? colors.danger || '#DC2626' : colors.brandPrimary,
+            opacity: pressed ? 0.85 : 1,
           }]}
         >
-          <Ionicons name="open-outline" size={18} color={colors.onBrandPrimary} />
+          <Ionicons
+            name={isActive && willRenew ? 'close-circle-outline' : 'open-outline'}
+            size={18}
+            color={colors.onBrandPrimary}
+          />
           <Text style={{ color: colors.onBrandPrimary, fontWeight: '700', fontSize: 15 }}>
-            {t('sub_manage.manage_cta', { defaultValue: 'Gestisci abbonamento' })}
+            {isActive && willRenew
+              ? t('sub_manage.cancel_cta', { defaultValue: 'Annulla abbonamento' })
+              : t('sub_manage.manage_cta', { defaultValue: 'Gestisci abbonamento' })}
           </Text>
         </Pressable>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, textAlign: 'center', marginTop: -spacing.sm, marginBottom: spacing.md }}>
-          {Platform.OS === 'ios'
-            ? t('sub_manage.manage_hint_ios', { defaultValue: 'Apre le impostazioni Apple per cancellare o cambiare piano.' })
-            : t('sub_manage.manage_hint_generic', { defaultValue: 'Apre la gestione abbonamento nativa.' })}
+          {isActive && willRenew
+            ? t('sub_manage.cancel_hint', {
+                defaultValue: 'Apple gestisce le cancellazioni: verrai portato alla pagina abbonamenti del tuo Apple ID, dove potrai anche cambiare piano.',
+              })
+            : (Platform.OS === 'ios'
+                ? t('sub_manage.manage_hint_ios', { defaultValue: 'Apre le impostazioni Apple per cancellare o cambiare piano.' })
+                : t('sub_manage.manage_hint_generic', { defaultValue: 'Apre la gestione abbonamento nativa.' }))}
         </Text>
 
         <Pressable

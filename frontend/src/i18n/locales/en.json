@@ -94,7 +94,13 @@
     "use_gallery": "Pick a photo from gallery",
     "gallery_denied_title": "Photos access needed",
     "gallery_denied_body": "Enable Photos permission in Settings to pick an image.",
-    "error_title": "Scan error"
+    "error_title": "Scan error",
+    "error_too_large": "Image too large. Try a smaller photo.",
+    "error_budget": "AI budget exhausted. Please try later.",
+    "error_timeout": "The AI is taking too long. Please try again.",
+    "error_generic": "Couldn't recognise the appliance. Try another angle or better lighting.",
+    "error_heic_title": "Unsupported format",
+    "error_heic_body": "This image is HEIC. Please try a fresh photo: HomeTPM will convert it automatically."
   },
   "language": {
     "en": "English",
@@ -193,7 +199,17 @@
     "error": "Couldn't answer right now. Please retry.",
     "paywall_title": "Unlock the AI Assistant",
     "paywall_body": "The AI Assistant is the main feature of HomeTPM Premium. Enable it to get smart advice tailored to your home.",
-    "unlock_cta": "Discover Premium"
+    "unlock_cta": "Discover Premium",
+    "error_timeout": "The reply is taking longer than usual. Please try again in a moment.",
+    "error_rate_limited": "Too many requests in a row. Please wait a few seconds and try again.",
+    "history_title": "Your conversations",
+    "history_empty": "No saved conversations yet.",
+    "history_msg_count_one": "1 message",
+    "history_msg_count_other": "{{count}} messages",
+    "history_a11y_label": "Chat history",
+    "history_a11y_hint": "Open previous conversations",
+    "delete_chat_title": "Delete conversation",
+    "delete_chat_body": "This conversation will be permanently removed."
   },
   "premium": {
     "section_title": "HomeTPM Premium",
@@ -1870,5 +1886,12 @@
     "rename_eyebrow": "Rename",
     "rename_title": "What's it called?",
     "rename_subtitle": "This is the name shown throughout the app."
+  },
+  "sub_manage": {
+    "cancel_cta": "Cancel subscription",
+    "cancel_hint": "Apple handles cancellations: you'll be taken to your Apple ID subscription page, where you can also switch plan.",
+    "period_monthly": "month",
+    "period_yearly": "year",
+    "period_weekly": "week"
   }
 }

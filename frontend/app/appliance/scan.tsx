@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
@@ -59,15 +60,18 @@ export default function ApplianceScanScreen() {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       setBusy(true);
-      // 0.6 quality + base64 keeps payloads under ~800KB for a 12MP shot,
-      // well below the 9MB backend cap.
+      // We deliberately capture WITHOUT base64 here: iPhones may return HEIC
+      // when `skipProcessing:true` is used, which Claude cannot process
+      // ("Could not process image"). Instead we grab the file URI and then
+      // re-encode to JPEG via ImageManipulator — guaranteed compatible.
       const photo = await cameraRef.current.takePictureAsync({
-        base64: true,
-        quality: 0.6,
-        skipProcessing: true,
+        base64: false,
+        quality: 0.85,
+        skipProcessing: false,
       });
-      if (!photo?.base64) throw new Error('capture_failed');
-      const res = await HomeTPM.aiVisionAnalyzeAppliance(photo.base64, i18n.language);
+      if (!photo?.uri) throw new Error('capture_failed');
+      const jpeg = await toJpegBase64(photo.uri);
+      const res = await HomeTPM.aiVisionAnalyzeAppliance(jpeg, i18n.language);
       setResult(res);
       if (!res.detected) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -75,7 +79,7 @@ export default function ApplianceScanScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
     } catch (e: any) {
-      Alert.alert(t('scan.error_title'), String(e?.response?.data?.detail || e?.message || 'error'));
+      Alert.alert(t('scan.error_title'), friendlyVisionError(e, t));
     } finally {
       setBusy(false);
     }
@@ -95,7 +99,7 @@ export default function ApplianceScanScreen() {
         ? Haptics.NotificationFeedbackType.Success
         : Haptics.NotificationFeedbackType.Warning);
     } catch (e: any) {
-      Alert.alert(t('scan.error_title'), String(e?.response?.data?.detail || e?.message || 'error'));
+      Alert.alert(t('scan.error_title'), friendlyVisionError(e, t));
     } finally {
       setBusy(false);
     }
@@ -112,16 +116,19 @@ export default function ApplianceScanScreen() {
       }
       const pick = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        base64: true,
-        quality: 0.6,
+        // No base64 here: iPhone gallery images can be HEIC. We re-encode
+        // to JPEG explicitly so Claude's Vision API never sees HEIC.
+        base64: false,
+        quality: 1,
         allowsEditing: false,
       });
-      if (pick.canceled || !pick.assets?.[0]?.base64) return;
+      if (pick.canceled || !pick.assets?.[0]?.uri) return;
       setBusy(true);
-      const res = await HomeTPM.aiVisionAnalyzeAppliance(pick.assets[0].base64, i18n.language);
+      const jpeg = await toJpegBase64(pick.assets[0].uri);
+      const res = await HomeTPM.aiVisionAnalyzeAppliance(jpeg, i18n.language);
       setResult(res);
     } catch (e: any) {
-      Alert.alert(t('scan.error_title'), String(e?.response?.data?.detail || e?.message || 'error'));
+      Alert.alert(t('scan.error_title'), friendlyVisionError(e, t));
     } finally {
       setBusy(false);
     }
@@ -427,3 +434,37 @@ const styles = StyleSheet.create({
   busyWrap: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', alignItems: 'center' },
   busyCard: { backgroundColor: 'rgba(0,0,0,0.8)', borderRadius: radius.md, padding: spacing.xl, alignItems: 'center', minWidth: 200 },
 });
+
+// ---------------------------------------------------------------------
+// Image pipeline helpers
+// ---------------------------------------------------------------------
+// Claude / Anthropic Vision accepts ONLY image/jpeg, png, gif, webp.
+// iPhone captures and library images can be HEIC/HEIF which the API
+// rejects with "Could not process image". We normalise every image to
+// JPEG here, resizing to max 2048px so payloads stay <2MB.
+async function toJpegBase64(uri: string): Promise<string> {
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: 2048 } }],
+    { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+  );
+  if (!result.base64) throw new Error('image_encode_failed');
+  return result.base64;
+}
+
+// Map backend / axios errors to a short user-friendly message. Never expose
+// LiteLLM / Anthropic raw errors — the tech detail stays in server logs.
+function friendlyVisionError(e: any, t: (k: string, o?: any) => string): string {
+  const detail = e?.response?.data?.detail || '';
+  const status = e?.response?.status;
+  if (detail === 'image_too_large' || status === 413) {
+    return t('scan.error_too_large', { defaultValue: 'Image too large. Try a smaller photo.' });
+  }
+  if (detail === 'budget_exhausted' || status === 402) {
+    return t('scan.error_budget', { defaultValue: 'AI budget exhausted. Please try later.' });
+  }
+  if (status === 504 || detail === 'ai_timeout') {
+    return t('scan.error_timeout', { defaultValue: 'The AI is taking too long. Please try again.' });
+  }
+  return t('scan.error_generic', { defaultValue: "Couldn't recognise the appliance. Try another angle or better lighting." });
+}

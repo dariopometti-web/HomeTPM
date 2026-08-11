@@ -7,6 +7,7 @@ import logging
 import uuid
 import json
 import time
+import asyncio
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any, Literal, Tuple
@@ -4244,6 +4245,38 @@ async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
     if len(b64) > 12_000_000:  # ~9 MB decoded — enough for a 4K photo
         raise HTTPException(status_code=413, detail="image_too_large")
 
+    # Magic-byte guard — Anthropic Vision ONLY accepts jpeg/png/gif/webp.
+    # HEIC/HEIF (iPhone default) triggers the opaque "Could not process image"
+    # error. Better to reject up front with a clean message so the client can
+    # (a) surface it as UX and (b) log the fact that the frontend didn't
+    # re-encode.
+    try:
+        import base64 as _b64
+        head = _b64.b64decode(b64[:64], validate=False)[:24]
+    except Exception:
+        raise HTTPException(status_code=400, detail="image_decode_failed")
+
+    def _detect_fmt(h: bytes) -> str:
+        if h[:3] == b"\xff\xd8\xff":
+            return "jpeg"
+        if h[:8] == b"\x89PNG\r\n\x1a\n":
+            return "png"
+        if h[:6] in (b"GIF87a", b"GIF89a"):
+            return "gif"
+        if h[:4] == b"RIFF" and h[8:12] == b"WEBP":
+            return "webp"
+        if h[4:12] in (b"ftypheic", b"ftypheix", b"ftyphevc", b"ftypmif1", b"ftypmsf1", b"ftypheim", b"ftypheis", b"ftyphevm"):
+            return "heic"
+        return "unknown"
+
+    fmt = _detect_fmt(head)
+    if fmt == "heic":
+        logging.warning("ai_vision: rejected HEIC image (client didn't re-encode)")
+        raise HTTPException(status_code=415, detail="image_format_heic")
+    if fmt == "unknown":
+        logging.warning("ai_vision: unknown image format head=%r", head[:12].hex())
+        raise HTTPException(status_code=415, detail="image_format_unsupported")
+
     language = str(payload.get("language") or "en").lower()
     lang_name = LANG_NAMES.get(language, "English")
 
@@ -4308,7 +4341,14 @@ async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
         msg = str(e).lower()
         if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
             raise HTTPException(status_code=402, detail="budget_exhausted")
-        raise HTTPException(status_code=500, detail=str(e))
+        if "could not process image" in msg or "invalid image" in msg or "unsupported image" in msg:
+            # We should never get here after the magic-byte guard, but keep it
+            # as a safety net (e.g. corrupt JPEG). Never leak Anthropic error
+            # text to the client.
+            raise HTTPException(status_code=415, detail="image_format_unsupported")
+        if "rate limit" in msg or "429" in msg:
+            raise HTTPException(status_code=429, detail="ai_rate_limited")
+        raise HTTPException(status_code=502, detail="ai_provider_error")
 
 
 @api_router.post("/ai/vision/lookup-barcode")
@@ -4563,6 +4603,53 @@ async def ai_chat_new_session():
     return {"session_id": str(uuid.uuid4())}
 
 
+@api_router.get("/ai/chat/sessions")
+async def ai_chat_sessions(limit: int = 40):
+    """List past chat sessions with an auto-derived title (first user
+    message, truncated) and the last activity time. Newest first."""
+    await require_premium("ai_chat")
+    # Aggregate: group messages by session_id, take first user message as title.
+    pipeline = [
+        {"$sort": {"created_at": 1}},
+        {"$group": {
+            "_id": "$session_id",
+            "first_user_msg": {"$first": {"$cond": [{"$eq": ["$role", "user"]}, "$content", None]}},
+            "last_content": {"$last": "$content"},
+            "first_created_at": {"$first": "$created_at"},
+            "last_created_at": {"$last": "$created_at"},
+            "message_count": {"$sum": 1},
+        }},
+        {"$sort": {"last_created_at": -1}},
+        {"$limit": max(1, min(200, int(limit)))},
+    ]
+    rows = await db.ai_chats.aggregate(pipeline).to_list(max(1, min(200, int(limit))))
+    sessions: List[Dict[str, Any]] = []
+    for r in rows:
+        sid = r.get("_id")
+        if not sid:
+            continue
+        raw_title = r.get("first_user_msg") or r.get("last_content") or ""
+        title = " ".join(str(raw_title).split())[:72]
+        if len(str(raw_title)) > 72:
+            title = title.rstrip() + "…"
+        sessions.append({
+            "session_id": sid,
+            "title": title or "…",
+            "message_count": int(r.get("message_count") or 0),
+            "created_at": iso(r["first_created_at"]) if isinstance(r.get("first_created_at"), datetime) else r.get("first_created_at"),
+            "updated_at": iso(r["last_created_at"]) if isinstance(r.get("last_created_at"), datetime) else r.get("last_created_at"),
+        })
+    return {"sessions": sessions}
+
+
+@api_router.delete("/ai/chat/sessions/{session_id}")
+async def ai_chat_delete_session(session_id: str):
+    """Delete an entire conversation."""
+    await require_premium("ai_chat")
+    result = await db.ai_chats.delete_many({"session_id": session_id})
+    return {"ok": True, "deleted": int(result.deleted_count or 0)}
+
+
 @api_router.post("/ai/chat")
 async def ai_chat(payload: AiChatMessage):
     """Send a user message. Persists the conversation per session."""
@@ -4579,9 +4666,19 @@ async def ai_chat(payload: AiChatMessage):
     weather_summary = "not configured"
     if loc.get("lat") is not None and loc.get("lon") is not None:
         try:
-            wr = await fetch_weather(float(loc["lat"]), float(loc["lon"]), lang=payload.language or "en")
+            # Cap weather to 4s so it can never dominate the request budget.
+            # If it times out we fall back to "unavailable" — the LLM will
+            # still get every OTHER piece of context.
+            wr = await asyncio.wait_for(
+                fetch_weather(float(loc["lat"]), float(loc["lon"]), lang=payload.language or "en"),
+                timeout=4.0,
+            )
             weather_summary = _weather_brief(wr)
-        except Exception:
+        except asyncio.TimeoutError:
+            logging.warning("ai_chat: weather fetch >4s, using fallback")
+            weather_summary = "unavailable (slow provider)"
+        except Exception as exc:
+            logging.warning("ai_chat: weather fetch failed: %s", exc)
             weather_summary = "unavailable"
 
     lang_name = LANG_NAMES.get((payload.language or "en").lower(), "English")
@@ -4611,7 +4708,11 @@ async def ai_chat(payload: AiChatMessage):
             session_id=f"homeflow-chat-{session_id}",
             system_message=system + ("\n\nPRIOR CONVERSATION (for context):\n" + prior_text if prior_text else ""),
         ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-        response = await chat.send_message(UserMessage(text=msg))
+        # Overall cap so the whole call never blows past the client timeout.
+        response = await asyncio.wait_for(
+            chat.send_message(UserMessage(text=msg)),
+            timeout=45.0,
+        )
         reply = str(response).strip()
 
         now = now_utc()
@@ -4620,12 +4721,22 @@ async def ai_chat(payload: AiChatMessage):
             {"id": str(uuid.uuid4()), "session_id": session_id, "role": "assistant", "content": reply, "created_at": now + timedelta(milliseconds=1)},
         ])
         return {"session_id": session_id, "reply": reply}
+    except asyncio.TimeoutError:
+        logging.error("ai_chat: LLM call exceeded 45s (session=%s, msg_len=%d)", session_id, len(msg))
+        # Don't leak internals to the client — a friendly error the client
+        # already translates. HTTP 504 is more accurate for the UX than 500.
+        raise HTTPException(status_code=504, detail="ai_timeout")
     except Exception as e:
-        logging.exception("AI chat error")
+        # Always log the FULL error server-side for RCA.
+        logging.exception("ai_chat: failure (session=%s)", session_id)
         low = str(e).lower()
         if any(x in low for x in ("budget", "insufficient", "quota", "credit")):
             raise HTTPException(status_code=402, detail="budget_exhausted")
-        raise HTTPException(status_code=500, detail=str(e))
+        if any(x in low for x in ("rate limit", "429")):
+            raise HTTPException(status_code=429, detail="ai_rate_limited")
+        # Never bubble raw LiteLLM/Anthropic error text to the client — it
+        # leaks provider names and is confusing. Client shows a clean copy.
+        raise HTTPException(status_code=502, detail="ai_provider_error")
 
 
 

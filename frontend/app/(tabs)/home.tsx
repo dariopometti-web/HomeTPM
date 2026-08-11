@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
@@ -204,14 +205,50 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
           </View>
-          <HouseTwin
-            rooms={rooms}
-            layout={houseLayout}
-            statusById={statusById}
-            variant="airy"
-            onPressRoom={(id) => router.push(`/room/${id}`)}
-            testID="house-twin"
-          />
+          {/* Premium backdrop for the Digital Twin: subtle radial glow +
+              elliptical floor shadow + a very light vignette, so the 2.5D
+              house doesn't look like it's floating on flat paint. Purely
+              layout/gradient/shadow — the house asset itself is untouched. */}
+          <View style={styles.twinStage}>
+            {/* Radial-like ambient glow (LinearGradient stack — RN has no
+                native radialGradient). The two layered gradients approximate
+                a soft green halo without needing SVG. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={[colors.brandPrimary + '22', colors.brandPrimary + '10', 'transparent']}
+              style={StyleSheet.absoluteFill}
+              start={{ x: 0.5, y: 0.35 }}
+              end={{ x: 0.5, y: 1 }}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={['transparent', 'rgba(0,0,0,0.18)']}
+              style={[StyleSheet.absoluteFill, { borderRadius: radius.lg }]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+            />
+            {/* Vignette (side falloff) */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={['rgba(0,0,0,0.20)', 'transparent', 'transparent', 'rgba(0,0,0,0.20)']}
+              locations={[0, 0.22, 0.78, 1]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={[StyleSheet.absoluteFill, { borderRadius: radius.lg }]}
+            />
+            {/* Soft elliptical floor shadow — pure View + shadow, so the
+                house appears to sit on a surface rather than float. */}
+            <View pointerEvents="none" style={styles.twinFloorShadow} />
+
+            <HouseTwin
+              rooms={rooms}
+              layout={houseLayout}
+              statusById={statusById}
+              variant="airy"
+              onPressRoom={(id) => router.push(`/room/${id}`)}
+              testID="house-twin"
+            />
+          </View>
         </View>
 
         {/* ③ FOCUS DI OGGI */}
@@ -349,4 +386,35 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   timelineIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  // ---- Digital Twin premium backdrop (Aug 2026) ----
+  // The container is `relative` (default) with `overflow: hidden` so the
+  // rounded corners clip the ambient gradients. The house itself sits
+  // inside and stays untouched.
+  twinStage: {
+    position: 'relative',
+    marginTop: spacing.xs,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    paddingVertical: spacing.md,
+    // Bake a very subtle base shadow so the whole stage lifts off the page
+    // on iOS. On Android we rely on the gradients — elevation would clip
+    // the overflow: hidden radius.
+    ...shadows.card,
+  },
+  twinFloorShadow: {
+    position: 'absolute',
+    left: '10%',
+    right: '10%',
+    bottom: '6%',
+    height: 18,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    // Blur-ish look via shadow (RN doesn't have CSS blur). Combined with
+    // the semi-transparent bg above we get a diffused ellipse.
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 8 },
+    transform: [{ scaleY: 0.35 }],
+  },
 });

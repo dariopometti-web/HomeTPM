@@ -94,7 +94,13 @@
     "use_gallery": "Usa una foto dalla galleria",
     "gallery_denied_title": "Serve l'accesso alle foto",
     "gallery_denied_body": "Attiva il permesso dalle impostazioni per selezionare una foto.",
-    "error_title": "Errore scansione"
+    "error_title": "Errore scansione",
+    "error_too_large": "Immagine troppo grande. Prova con una foto più piccola.",
+    "error_budget": "Budget AI esaurito. Riprova più tardi.",
+    "error_timeout": "L'AI sta impiegando troppo tempo. Riprova.",
+    "error_generic": "Non sono riuscito a riconoscere l'elettrodomestico. Prova con un'angolazione migliore o più luce.",
+    "error_heic_title": "Formato non supportato",
+    "error_heic_body": "Questa immagine è in formato HEIC. Prova a fare una nuova foto: HomeTPM la convertirà automaticamente."
   },
   "language": {
     "en": "Inglese",
@@ -193,7 +199,17 @@
     "error": "Non sono riuscito a rispondere. Riprova tra poco.",
     "paywall_title": "Sblocca l'Assistente AI",
     "paywall_body": "L'AI Assistant è la funzionalità principale di HomeTPM Premium. Attivalo per ricevere consigli intelligenti su misura per la tua casa.",
-    "unlock_cta": "Scopri Premium"
+    "unlock_cta": "Scopri Premium",
+    "error_timeout": "La risposta sta tardando più del solito. Riprova tra poco.",
+    "error_rate_limited": "Troppe richieste ravvicinate. Attendi qualche secondo e riprova.",
+    "history_title": "Le tue conversazioni",
+    "history_empty": "Nessuna conversazione salvata.",
+    "history_msg_count_one": "1 messaggio",
+    "history_msg_count_other": "{{count}} messaggi",
+    "history_a11y_label": "Cronologia chat",
+    "history_a11y_hint": "Apri le conversazioni precedenti",
+    "delete_chat_title": "Elimina conversazione",
+    "delete_chat_body": "La conversazione verrà rimossa in modo permanente."
   },
   "premium": {
     "section_title": "HomeTPM Premium",
@@ -1870,5 +1886,12 @@
     "rename_eyebrow": "Rinomina",
     "rename_title": "Come si chiama?",
     "rename_subtitle": "Il nome è quello mostrato in tutta l'app."
+  },
+  "sub_manage": {
+    "cancel_cta": "Annulla abbonamento",
+    "cancel_hint": "Apple gestisce le cancellazioni: verrai portato alla pagina abbonamenti del tuo Apple ID, dove potrai anche cambiare piano.",
+    "period_monthly": "mese",
+    "period_yearly": "anno",
+    "period_weekly": "settimana"
   }
 }

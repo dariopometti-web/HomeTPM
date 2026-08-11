@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList, ScrollView, Modal } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -22,6 +22,9 @@ export default function AssistantScreen() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [sessions, setSessions] = useState<Array<{ session_id: string; title: string; message_count: number; created_at: string; updated_at: string }>>([]);
   const listRef = useRef<any>(null);
   const insets = useSafeAreaInsets();
   // Composer + bottom tab bar leave a fixed footprint at the bottom of
@@ -73,6 +76,10 @@ export default function AssistantScreen() {
       const detail = e?.response?.data?.detail || 'chat_error';
       if (detail === 'budget_exhausted') {
         Alert.alert(t('assistant.budget_title'), t('assistant.budget_body'));
+      } else if (detail === 'ai_timeout') {
+        Alert.alert(t('common.retry'), t('assistant.error_timeout', { defaultValue: t('assistant.error') }));
+      } else if (detail === 'ai_rate_limited') {
+        Alert.alert(t('common.retry'), t('assistant.error_rate_limited', { defaultValue: t('assistant.error') }));
       } else {
         Alert.alert(t('common.retry'), t('assistant.error'));
       }
@@ -106,6 +113,60 @@ export default function AssistantScreen() {
     } else {
       perform();
     }
+  };
+
+  const openHistory = async () => {
+    Haptics.selectionAsync();
+    setHistoryOpen(true);
+    setHistoryLoading(true);
+    try {
+      const list = await HomeTPM.aiChatSessions(40);
+      setSessions(list);
+    } catch { /* ignore */ }
+    finally { setHistoryLoading(false); }
+  };
+
+  const openSession = async (sid: string) => {
+    setHistoryOpen(false);
+    setLoading(true);
+    try {
+      const h = await HomeTPM.aiChatHistory(sid);
+      setSessionId(h.session_id);
+      setMessages(h.messages);
+    } catch { /* ignore */ }
+    finally { setLoading(false); }
+  };
+
+  const deleteSession = (sid: string) => {
+    Alert.alert(
+      t('assistant.delete_chat_title', { defaultValue: 'Elimina conversazione' }),
+      t('assistant.delete_chat_body', { defaultValue: 'La conversazione verrà rimossa in modo permanente.' }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete', { defaultValue: 'Elimina' }),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await HomeTPM.aiChatDeleteSession(sid);
+              setSessions(prev => prev.filter(s => s.session_id !== sid));
+              // If we just deleted the currently-open conversation, reset it.
+              if (sid === sessionId) { setSessionId(null); setMessages([]); }
+            } catch { Alert.alert(t('common.retry')); }
+          },
+        },
+      ],
+    );
+  };
+
+  const formatDate = (iso: string) => {
+    try {
+      const d = new Date(iso);
+      const now = new Date();
+      const sameDay = d.toDateString() === now.toDateString();
+      if (sameDay) return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+    } catch { return ''; }
   };
 
   const SUGGESTIONS = [
@@ -169,6 +230,16 @@ export default function AssistantScreen() {
             <Text style={[styles.h1, { color: colors.onSurface }]}>{t('tabs.assistant')}</Text>
             <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12 }}>{t('assistant.tagline')}</Text>
           </View>
+          <Pressable
+            testID="assistant-history"
+            onPress={openHistory}
+            accessibilityRole="button"
+            accessibilityLabel={t('assistant.history_a11y_label', { defaultValue: 'Cronologia chat' })}
+            accessibilityHint={t('assistant.history_a11y_hint', { defaultValue: 'Apri le conversazioni precedenti' })}
+            style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, marginRight: 8 }]}
+          >
+            <Ionicons name="time-outline" size={20} color={colors.onSurface} />
+          </Pressable>
           <Pressable
             testID="assistant-new-chat"
             onPress={newSession}
@@ -296,6 +367,73 @@ export default function AssistantScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Conversations history modal (bottom sheet-like). */}
+      <Modal visible={historyOpen} transparent animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
+        <Pressable style={styles.histBackdrop} onPress={() => setHistoryOpen(false)}>
+          <Pressable style={[styles.histSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + spacing.md }]} onPress={() => {}}>
+            <View style={styles.histHeader}>
+              <Text style={[styles.histTitle, { color: colors.onSurface }]}>
+                {t('assistant.history_title', { defaultValue: 'Le tue conversazioni' })}
+              </Text>
+              <Pressable
+                testID="assistant-history-close"
+                onPress={() => setHistoryOpen(false)}
+                style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary }]}
+              >
+                <Ionicons name="close" size={20} color={colors.onSurface} />
+              </Pressable>
+            </View>
+            {historyLoading ? (
+              <View style={{ paddingVertical: spacing.xxl }}>
+                <ActivityIndicator color={colors.brandPrimary} />
+              </View>
+            ) : sessions.length === 0 ? (
+              <View style={{ alignItems: 'center', paddingVertical: spacing.xxl }}>
+                <Ionicons name="chatbubbles-outline" size={32} color={colors.onSurfaceTertiary} />
+                <Text style={{ color: colors.onSurfaceTertiary, marginTop: spacing.md }}>
+                  {t('assistant.history_empty', { defaultValue: 'Nessuna conversazione salvata.' })}
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                testID="assistant-history-list"
+                data={sessions}
+                keyExtractor={(s) => s.session_id}
+                contentContainerStyle={{ paddingHorizontal: spacing.md, paddingBottom: spacing.md }}
+                ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+                renderItem={({ item }) => (
+                  <View style={[styles.sessionRow, {
+                    backgroundColor: item.session_id === sessionId ? colors.brandPrimary + '18' : colors.surfaceSecondary,
+                    borderColor: item.session_id === sessionId ? colors.brandPrimary : 'transparent',
+                  }]}>
+                    <Pressable
+                      testID={`hist-open-${item.session_id}`}
+                      onPress={() => openSession(item.session_id)}
+                      style={{ flex: 1 }}
+                    >
+                      <Text style={[styles.sessionTitle, { color: colors.onSurface }]} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+                        {formatDate(item.updated_at)} · {t('assistant.history_msg_count', { count: item.message_count, defaultValue: `${item.message_count} messaggi` })}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID={`hist-delete-${item.session_id}`}
+                      onPress={() => deleteSession(item.session_id)}
+                      hitSlop={8}
+                      style={{ padding: 8 }}
+                    >
+                      <Ionicons name="trash-outline" size={18} color={colors.onSurfaceTertiary} />
+                    </Pressable>
+                  </View>
+                )}
+              />
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -320,4 +458,10 @@ const styles = StyleSheet.create({
   inputWrap: { flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, paddingHorizontal: spacing.md, paddingVertical: 6, gap: spacing.sm },
   input: { flex: 1, fontSize: 15, maxHeight: 100, paddingVertical: 8 },
   sendBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', ...elevation.card },
+  histBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  histSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '80%', paddingTop: spacing.md },
+  histHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl, paddingBottom: spacing.md },
+  histTitle: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3 },
+  sessionRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
+  sessionTitle: { fontSize: 14, fontWeight: '600' },
 });
