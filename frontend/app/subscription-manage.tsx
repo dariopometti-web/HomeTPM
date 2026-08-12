@@ -4,16 +4,30 @@
  * Shows: current plan, active/expired status, next renewal date, price/period,
  * "Manage subscription" (opens native Apple/Google management URL) and
  * "Restore purchases" (real RevenueCat restore).
+ *
+ * SOURCE OF TRUTH (Nov 2026 fix):
+ * RevenueCat CustomerInfo — read via `getActiveSubscriptionSnapshot()` — is
+ * the primary source for `productIdentifier`, `expirationDate`, `willRenew`,
+ * `autoRenewingProductId` and `managementURL`. The backend
+ * `/subscription/status` is only used as a fallback for web/Expo Go/DEV
+ * previews where the native SDK isn't available. This fixes the bug where a
+ * user who switched Monthly → Yearly still saw "Monthly · $3.99 / mese":
+ * the backend cache lagged (rc-sync V2 doesn't always populate product_id
+ * for entitlement items), but CustomerInfo already reflected the switch.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert, ActivityIndicator, Linking, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 
 import { useSubscription } from '@/src/subscription-context';
-import { getManagementURL } from '@/src/billing/revenuecat';
+import {
+  getManagementURL,
+  getActiveSubscriptionSnapshot,
+  type ActiveSubSnapshot,
+} from '@/src/billing/revenuecat';
 import { HomeTPM } from '@/src/api';
 import { useTheme } from '@/src/theme-context';
 import { spacing, radius } from '@/src/theme';
@@ -28,25 +42,71 @@ export default function SubscriptionManageScreen() {
   const [busy, setBusy] = useState(false);
   const [manageUrl, setManageUrl] = useState<string | null>(null);
 
+  // RC CustomerInfo snapshot — the primary source of truth for this screen.
+  // `null` means either "not yet loaded" (first render) or "SDK unavailable"
+  // (web/Expo Go); in both cases we fall back to `status` from the backend.
+  const [rcSnapshot, setRcSnapshot] = useState<ActiveSubSnapshot | null>(null);
+
+  // Read the RC CustomerInfo. Runs on mount, on focus (return from a
+  // native manage-subscription flow), and after purchase/restore.
+  const refreshRcSnapshot = useCallback(async () => {
+    try {
+      const snap = await getActiveSubscriptionSnapshot();
+      setRcSnapshot(snap);
+      if (snap?.managementURL) setManageUrl(snap.managementURL);
+    } catch { /* SDK not available → keep backend fallback */ }
+  }, []);
+
   useEffect(() => {
     refresh();
     if (packages.length === 0) loadPackages();
-    getManagementURL().then(setManageUrl);
-  }, [refresh, loadPackages, packages.length]);
+    // Kick off both sources in parallel — whichever resolves first paints.
+    refreshRcSnapshot();
+    getManagementURL().then(u => u && setManageUrl(u)).catch(() => {});
+  }, [refresh, loadPackages, packages.length, refreshRcSnapshot]);
+
+  // Re-read the RC snapshot every time the screen regains focus. This
+  // covers the killed-app relaunch case AND the "user tapped Manage → came
+  // back after a plan change made in Settings" case, where the switch is
+  // known to CustomerInfo before the webhook has landed.
+  useFocusEffect(
+    useCallback(() => {
+      refreshRcSnapshot();
+      refresh();
+    }, [refreshRcSnapshot, refresh])
+  );
+
+  // ------------------------------------------------------------------
+  // Effective plan facts — RC snapshot wins ENTIRELY when present.
+  // Backend `status` is only consulted when the SDK is unavailable
+  // (web/Expo Go/DEV). Field-level mixing would let a stale backend value
+  // (e.g. a leftover `auto_renew_product_id`) leak past a fresh RC read.
+  // ------------------------------------------------------------------
+  const effectiveProductId: string | null = rcSnapshot
+    ? rcSnapshot.productIdentifier
+    : (status?.product_id ?? null);
+  const effectiveAutoRenewProductId: string | null = rcSnapshot
+    ? rcSnapshot.autoRenewingProductId
+    : (status?.auto_renew_product_id && status.auto_renew_product_id !== status.product_id
+        ? status.auto_renew_product_id
+        : null);
+  const effectiveExpiresAt: Date | null = rcSnapshot
+    ? rcSnapshot.expirationDate
+    : (status?.expires_at ? new Date(status.expires_at) : null);
+  const effectiveWillRenew: boolean = rcSnapshot
+    ? rcSnapshot.willRenew
+    : !!status?.will_renew;
 
   const currentPackage = useMemo(() => {
-    // Best-effort match by product identifier or period type.
-    if (!status?.product_id) return packages[0];
-    return packages.find(p => p.product_id === status.product_id) || packages[0];
-  }, [packages, status?.product_id]);
+    // Match by productIdentifier first (RC-authoritative). Fall back to the
+    // first package only when we truly can't identify the active product —
+    // this is what used to freeze the UI on "Monthly" post-switch.
+    if (!effectiveProductId) return packages[0];
+    return packages.find(p => p.product_id === effectiveProductId) || packages[0];
+  }, [packages, effectiveProductId]);
 
   // Sibling package = the OTHER plan in the same subscription group (monthly
-  // when currently on annual, and vice-versa). Apple's rule: both products
-  // MUST be in the same Subscription Group for `purchasePackage()` to be
-  // treated as an upgrade/downgrade rather than a parallel subscription.
-  // We rely on RevenueCat's `identifier` heuristic — packages returned in
-  // the same offering ARE always in the same subscription group at the App
-  // Store Connect / RC configuration level.
+  // when currently on annual, and vice-versa).
   const currentPeriodKind = useMemo(() => classifyPeriod(currentPackage), [currentPackage]);
   const alternativePackage = useMemo(() => {
     if (!currentPackage || packages.length < 2) return null;
@@ -67,24 +127,17 @@ export default function SubscriptionManageScreen() {
     ? t('sub_manage.period_weekly', { defaultValue: 'settimana' })
     : '';
 
-  // "Pending plan change" detection.
-  // When the user schedules a downgrade (annual → monthly) Apple keeps the
-  // current subscription active until its expiry and provides — via
-  // CustomerInfo.subscriptions.<pid>.willRenew=false PLUS
-  // .autoRenewProductId pointing at the NEXT product — the pending change.
-  // We surface it here so users see "Piano X dal DD MMM YYYY".
-  const pendingProductId = status?.auto_renew_product_id && status.auto_renew_product_id !== status.product_id
-    ? status.auto_renew_product_id
-    : null;
+  // Pending plan change detection now uses the effective snapshot.
+  const pendingProductId = effectiveAutoRenewProductId;
   const pendingPackage = useMemo(() => {
     if (!pendingProductId) return null;
     return packages.find(p => p.product_id === pendingProductId) || null;
   }, [pendingProductId, packages]);
 
-  const expiresAt = status?.expires_at ? new Date(status.expires_at) : null;
+  const expiresAt = effectiveExpiresAt;
   const now = new Date();
   const isActive = isPremium && (!expiresAt || expiresAt > now);
-  const willRenew = !!status?.will_renew;
+  const willRenew = effectiveWillRenew;
 
   const dateFmt = new Intl.DateTimeFormat(i18n.language || 'it', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -138,21 +191,29 @@ export default function SubscriptionManageScreen() {
               // effective date, proration and billing.
               const res = await purchase(alternativePackage);
               if (res.status === 'purchased') {
-                // Read the FRESH status directly from backend to determine
-                // whether the switch was applied immediately or scheduled.
-                await refresh();
+                // RC CustomerInfo is now the authoritative post-switch view.
+                // Read it ONCE and reuse the value: we both update local
+                // state (for the UI) and inspect it (for the toast copy).
                 const targetPid = alternativePackage.product_id;
-                let appliedImmediately = false;
-                let scheduled = false;
-                try {
-                  const fresh = await HomeTPM.subscriptionStatus();
-                  // Immediate = the active product_id is NOW the target.
-                  appliedImmediately = !!(targetPid && fresh?.product_id === targetPid);
-                  // Scheduled = current product hasn't changed yet, but the
-                  // next-renewal product does match the target.
-                  scheduled = !appliedImmediately
-                    && !!(targetPid && fresh?.auto_renew_product_id === targetPid);
-                } catch { /* fall through — show a neutral success */ }
+                const freshSnap = await getActiveSubscriptionSnapshot();
+                setRcSnapshot(freshSnap);
+                if (freshSnap?.managementURL) setManageUrl(freshSnap.managementURL);
+                // Keep backend in sync too (feature-gating relies on it).
+                await refresh();
+
+                let appliedImmediately = !!(targetPid && freshSnap?.productIdentifier === targetPid);
+                let scheduled =
+                  !appliedImmediately
+                  && !!(targetPid && freshSnap?.autoRenewingProductId === targetPid);
+                if (!freshSnap) {
+                  // Web/Expo Go / DEV — fall back to the backend snapshot.
+                  try {
+                    const fresh = await HomeTPM.subscriptionStatus();
+                    appliedImmediately = !!(targetPid && fresh?.product_id === targetPid);
+                    scheduled = !appliedImmediately
+                      && !!(targetPid && fresh?.auto_renew_product_id === targetPid);
+                  } catch { /* neutral success message */ }
+                }
                 Alert.alert(
                   t('sub_manage.switch_success_title', { defaultValue: 'Piano aggiornato' }),
                   appliedImmediately
@@ -184,7 +245,10 @@ export default function SubscriptionManageScreen() {
       const r = await restore();
       // The context already calls rc-sync + refresh() after a successful
       // restore, so `isPremium` and every gated feature refresh immediately.
-      // We still trigger one more refresh here to close the modal race.
+      // We still trigger one more refresh here to close the modal race —
+      // and ALWAYS re-read the RC snapshot which is the source of truth
+      // for the plan card on this screen.
+      await refreshRcSnapshot();
       await refresh();
       if (r.status === 'restored') {
         Alert.alert(
@@ -289,7 +353,8 @@ export default function SubscriptionManageScreen() {
               )}
               {/* Pending plan change (Apple schedules downgrades at next
                   renewal). Reads renewalInfo/autoRenewProductId from the
-                  live CustomerInfo via `/subscription/status`. */}
+                  live RevenueCat CustomerInfo (with backend fallback for
+                  web/DEV). */}
               {pendingPackage && expiresAt && (
                 <View style={[styles.pendingBox, { backgroundColor: colors.brandPrimary + '18', borderColor: colors.brandPrimary + '44' }]}>
                   <Ionicons name="time-outline" size={14} color={colors.brandPrimary} />

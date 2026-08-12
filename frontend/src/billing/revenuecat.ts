@@ -391,3 +391,110 @@ export async function getActiveEntitlements(): Promise<string[]> {
     return extractActiveEntitlements(info);
   } catch { return []; }
 }
+
+// ---------------------------------------------------------------------------
+// Active subscription snapshot (Nov 2026 — subscription-manage source of truth)
+// ---------------------------------------------------------------------------
+// Returns a normalised view derived DIRECTLY from RevenueCat's CustomerInfo
+// so the "Gestisci abbonamento" screen always reflects the live entitlement
+// (post-plan-change, post-restore, post-relaunch) instead of the possibly
+// stale backend cache. NEVER used to change entitlement or gate features —
+// only to render the current-plan card correctly.
+export type ActiveSubSnapshot = {
+  entitlementId: string;                 // e.g. "HomeTPM Pro"
+  productIdentifier: string | null;      // e.g. "hometpm_premium_yearly"
+  expirationDate: Date | null;
+  willRenew: boolean;
+  // The product the subscription will renew INTO. Differs from
+  // productIdentifier only when the user scheduled a plan change / downgrade
+  // that Apple/Google will apply at the next renewal.
+  autoRenewingProductId: string | null;
+  periodType: string | null;             // "normal" | "trial" | "intro"
+  store: string | null;                  // "APP_STORE" | "PLAY_STORE" | ...
+  isSandbox: boolean;
+  managementURL: string | null;
+};
+
+/**
+ * Read the active subscription snapshot from RevenueCat's CustomerInfo.
+ * Returns null when the SDK isn't available (web/Expo Go) OR when there is
+ * no active entitlement — callers should fall back to the backend status in
+ * that case.
+ *
+ * The lookup priority mirrors what RC's own dashboard uses:
+ *  1) `entitlements.active[<entitlement>]` → gives us productIdentifier + expirationDate + willRenew
+ *  2) `subscriptionsByProductIdentifier[productIdentifier]` (iOS) / `.subscriptions[...]` → gives us the *pending* auto-renew product for a scheduled plan change
+ *
+ * We match the entitlement by name (`ENTITLEMENT_PREMIUM = "HomeTPM Pro"`)
+ * so this is safe against the customer having several entitlements enabled.
+ */
+export async function getActiveSubscriptionSnapshot(): Promise<ActiveSubSnapshot | null> {
+  const sdk = await getPurchases();
+  if (!sdk) return null;
+  try {
+    const info: any = await sdk.getCustomerInfo();
+    const active = info?.entitlements?.active || {};
+    // Prefer the HomeTPM Pro entitlement, but if the customer has ANY
+    // active entitlement we still return it (multi-tier future-proofing).
+    let entKey: string | null = null;
+    if (active[ENTITLEMENT_PREMIUM]) entKey = ENTITLEMENT_PREMIUM;
+    else {
+      const keys = Object.keys(active);
+      if (keys.length > 0) entKey = keys[0];
+    }
+    if (!entKey) return null;
+    const ent: any = active[entKey];
+
+    const productIdentifier: string | null = ent?.productIdentifier || null;
+    const expirationDate: Date | null = ent?.expirationDate
+      ? new Date(ent.expirationDate)
+      : null;
+    // RC exposes willRenew on the entitlement itself (bool) — treat missing
+    // as `true` (default StoreKit behaviour is auto-renew) so we don't
+    // display a false "expires on" for genuinely auto-renewing subs.
+    const willRenew: boolean = typeof ent?.willRenew === 'boolean' ? ent.willRenew : true;
+
+    // Pending plan change — Apple returns the next product on the
+    // per-productId subscription record. RC v7+ exposes it either as a
+    // top-level map (`subscriptionsByProductIdentifier`) or a legacy
+    // dictionary (`subscriptions`). We look under both keys to survive
+    // SDK-version drift.
+    let autoRenewingProductId: string | null = null;
+    if (productIdentifier) {
+      const subMap =
+        info?.subscriptionsByProductIdentifier ||
+        info?.subscriptions ||
+        {};
+      const subRec: any = subMap?.[productIdentifier];
+      if (subRec) {
+        // Different SDK versions expose the "future" product under
+        // different keys; probe all known ones.
+        const candidate =
+          subRec.autoRenewingProduct ||
+          subRec.autoResumeDate?.productIdentifier ||
+          subRec.productPlanIdentifier ||
+          null;
+        // A pending change is only a pending change when the future
+        // product is DIFFERENT from the current one.
+        if (candidate && candidate !== productIdentifier) {
+          autoRenewingProductId = candidate;
+        }
+      }
+    }
+
+    return {
+      entitlementId: entKey,
+      productIdentifier,
+      expirationDate,
+      willRenew,
+      autoRenewingProductId,
+      periodType: ent?.periodType || null,
+      store: ent?.store || null,
+      isSandbox: !!ent?.isSandbox,
+      managementURL: info?.managementURL || null,
+    };
+  } catch (e) {
+    console.warn('[revenuecat] getActiveSubscriptionSnapshot failed:', e);
+    return null;
+  }
+}

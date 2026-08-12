@@ -1,0 +1,44 @@
+{
+  "summary": "Iteration 32 — Static review + smoke test of the RevenueCat CustomerInfo source-of-truth fix for subscription-manage.tsx (Monthly→Yearly stale-plan bug). All 10 review assertions pass. tsc --noEmit shows exactly the SAME 3 pre-existing errors on subscription-manage.tsx before and after the fix (baseline preserved); ZERO new tsc errors introduced; ZERO tsc errors on revenuecat.ts. Backend /api/subscription/status smoke → HTTP 200 with all required fields (tier, product_id, auto_renew_product_id, expires_at, will_renew). Web smoke render of /subscription-manage on mobile viewport → renders without crashing, no red-screen, both testIDs sub-manage-btn and sub-restore-btn present. E2E plan-change (StoreKit sandbox) is out of scope per request and left to user's TestFlight validation.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/subscription/status",
+        "issue": "Endpoint returns identical premium payload for every X-Device-Id we hit (including brand-new random device IDs), i.e. the response is not keyed by the device header being sent. Likely because the endpoint identifies the caller via a session/user cookie or app_user_id fallback, not X-Device-Id. Not related to this fix — the response schema itself (tier, product_id, auto_renew_product_id, expires_at, will_renew) is correct and complete, so the frontend fallback path is safe."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_32.json"
+  ],
+  "action_items": [
+    "None required for this fix. The three pre-existing TS errors on subscription-manage.tsx (lines 259, 285, 295 post-fix — same as lines 194, 220, 230 pre-fix) are out-of-scope per the review request and can be fixed independently: (a) `res.status === 'no_purchases'` compares against a literal missing from PurchaseResult union — either add `'no_purchases'` to the union in revenuecat.ts or drop that branch; (b) `PricedPackage.period_label` is read twice but never declared on the type — add it as an optional string on PricedPackage.",
+    "OPTIONAL: When calling refreshRcSnapshot() immediately after purchase() on line 199, then re-reading getActiveSubscriptionSnapshot() again on line 205 into `freshSnap`, we hit the SDK twice back-to-back. Not incorrect — both reads are cheap and RC caches CustomerInfo — but you could reuse the value set into state by refreshRcSnapshot() by having it return the snapshot too, or by reading it from state on next tick. Purely a minor perf polish."
+  ],
+  "critical_code_review_comments": [
+    "Assertion 1 — getActiveSubscriptionSnapshot() returns null on unsupported platforms: PASS. It calls getPurchases() which triggers configureRevenueCat(); configureRevenueCat() returns false early when nativePurchasesSupported() is false (Platform.OS not ios/android OR Constants.appOwnership==='expo'), leaving _sdk=null; getPurchases() then returns null and the snapshot function returns null on line 433. Web + Expo Go path is correctly short-circuited.",
+    "Assertion 2 — entitlement lookup priority: PASS. Lines 439-445 read info.entitlements.active, prefer active[ENTITLEMENT_PREMIUM] (\"HomeTPM Pro\"), fall back to Object.keys(active)[0] if any exist, and return null when there are none. No feature-gating side effects.",
+    "Assertion 3 — autoRenewingProductId pending-change probe: PASS. Lines 462-483 read info.subscriptionsByProductIdentifier OR info.subscriptions (both SDK-version-dependent), then look at subRec.autoRenewingProduct / autoResumeDate.productIdentifier / productPlanIdentifier. Line 479 guards `candidate !== productIdentifier` so NO pending change means autoRenewingProductId stays null. Good defensive coverage of the v6→v7 SDK schema drift.",
+    "Assertion 4 — subscription-manage uses rcSnapshot as PRIMARY, no field-mixing: PASS. Lines 85-98 use a strict ternary rooted on `rcSnapshot ? ... : status?...`: when rcSnapshot is truthy, ALL FOUR effective* fields (effectiveProductId, effectiveAutoRenewProductId, effectiveExpiresAt, effectiveWillRenew) come exclusively from rcSnapshot. No cross-source merging — this is exactly what fixes the Monthly→Yearly staleness bug.",
+    "Assertion 5 — backend fallback completeness: PASS. When rcSnapshot is null, effectiveProductId ← status?.product_id ?? null (line 87); effectiveAutoRenewProductId derives from status.auto_renew_product_id ONLY when != status.product_id (lines 90-92) — matches the fresh-snapshot semantic of 'pending only if different from current'; effectiveExpiresAt ← new Date(status.expires_at) (line 95); effectiveWillRenew ← !!status?.will_renew (line 98).",
+    "Assertion 6 — refreshRcSnapshot lifecycle: PASS. Called on mount (useEffect line 64), on focus (useFocusEffect line 74), immediately after purchase() success (line 199), and after restore() completion (line 252). Switch-plan handler explicitly re-reads getActiveSubscriptionSnapshot() into `freshSnap` (line 205), derives appliedImmediately/scheduled from it (lines 206-209), and only falls back to HomeTPM.subscriptionStatus() when freshSnap is null (lines 210-217). Backend is truly a fallback, not a co-source.",
+    "Assertion 7 — tsc regression: PASS. Baseline (pre-fix, git stash): 3 errors on subscription-manage.tsx (lines 194/220/230), 0 on revenuecat.ts. Post-fix (HEAD): 3 errors on subscription-manage.tsx (lines 259/285/295 — same three issues, shifted by inserted lines), 0 on revenuecat.ts. Delta = ZERO new errors from the fix.",
+    "Assertion 8 — /subscription-manage smoke render: PASS. Loaded http://localhost:3000/subscription-manage in 375x667 viewport. No red-screen, no pageerror; body text renders (title, plan card, buttons). testIDs sub-manage-btn + sub-restore-btn present; sub-switch-btn correctly absent (no packages loaded on web).",
+    "Assertion 9 — /api/subscription/status contract unchanged: PASS. HTTP 200; response has all fields the fallback relies on: tier, product_id, auto_renew_product_id, expires_at, will_renew (plus tier hierarchy + feature matrix).",
+    "Assertion 10 — helper is READ-ONLY: PASS. getActiveSubscriptionSnapshot() only calls sdk.getCustomerInfo(). No calls to identify/logIn/logOut/purchasePackage/restorePurchases anywhere in the function body. Zero side effects on RC state."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (1/1 smoke)", "frontend": "static-review only, screen renders on web without crash"},
+  "seed_data_creation": "None. Only performed read-only GET /api/subscription/status and headless render of /subscription-manage.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Fix is source-of-truth correct and safe. The three tsc errors on subscription-manage.tsx (period_label + 'no_purchases' branch) are PRE-EXISTING and out of scope for this review — main agent noted them; they can be cleaned up in a follow-up. Real StoreKit E2E (Monthly→Yearly, kill+relaunch persistence, Restore Purchases coherence) still requires a signed-in sandbox tester on TestFlight per the user's plan.",
+  "rca_of_issue": "Original bug RCA (already implemented + verified statically): subscription-manage rendered `status.product_id` from /api/subscription/status. After a Monthly→Yearly StoreKit switch, RC pushes CustomerInfo immediately but our backend rc-sync V2 sometimes fails to populate product_id on the entitlement item (the entitlement row is authoritative for tier but the transaction row lags), so the UI kept showing the old Monthly package. Fix routes reads through getActiveSubscriptionSnapshot() → sdk.getCustomerInfo().entitlements.active[HomeTPM Pro].productIdentifier — the same field RC's own dashboard uses — with a strict ternary so a stale backend value can no longer leak past a fresh RC read. Backend remains the only path for web/Expo Go/DEV where the native SDK doesn't run."
+}
