@@ -44,10 +44,33 @@ function detectDeviceLang(): SupportedLang {
   return 'en';
 }
 
+/**
+ * Public-web default (Nov 2026): the marketing pages at /, /support, /privacy,
+ * /terms should render in Italian by default when no stored preference exists
+ * — the primary audience is Italian speakers. On native and on subsequent
+ * visits (with a stored language) the normal detection kicks in.
+ */
+function isWebRuntime(): boolean {
+  try {
+    // React Native web sets Platform.OS === 'web'; we can't import Platform
+    // here without a circular dep, so probe the DOM instead.
+    return typeof document !== 'undefined' && typeof window !== 'undefined';
+  } catch { return false; }
+}
+
 export async function initI18n(): Promise<void> {
   let stored: string | null = null;
   try { stored = await storage.getItem(LANG_STORAGE_KEY); } catch {}
-  const lng = (stored && SUPPORTED_LANGS.includes(stored as SupportedLang)) ? stored : detectDeviceLang();
+  // Priority: stored user choice > web-marketing default (Italian) > device locale.
+  let lng: SupportedLang;
+  if (stored && SUPPORTED_LANGS.includes(stored as SupportedLang)) {
+    lng = stored as SupportedLang;
+  } else if (isWebRuntime()) {
+    // Public marketing website default is Italian.
+    lng = 'it';
+  } else {
+    lng = detectDeviceLang();
+  }
   await i18n.use(initReactI18next).init({
     resources,
     lng,

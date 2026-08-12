@@ -33,6 +33,12 @@ export default function RootLayout() {
           <SubscriptionProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
+            {/* Public web pages (also accessible on native but not linked
+                from the app tab bar). App Store Connect references these
+                URLs for Support / Privacy / Terms. */}
+            <Stack.Screen name="support" />
+            <Stack.Screen name="privacy" />
+            <Stack.Screen name="terms" />
             <Stack.Screen name="onboarding" options={{ presentation: "card" }} />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="task/[id]" options={{ presentation: "card" }} />
