@@ -189,7 +189,12 @@
     "notif_active_hint": "Te avisaremos 3 días, 1 día y 3 horas antes de cada vencimiento.",
     "notif_inactive_hint": "Recibe un recordatorio antes de cada vencimiento.",
     "notif_denied_title": "Notificaciones desactivadas",
-    "notif_denied_body": "Las notificaciones están bloqueadas. Activalas en los ajustes del sistema."
+    "notif_denied_body": "Las notificaciones están bloqueadas. Activalas en los ajustes del sistema.",
+    "features_title": "Características de la casa",
+    "features_hint": "Cuéntanos si plantas, jardín, chimenea, barbacoa, piscina u otros forman parte de tu casa. Las tareas asociadas aparecerán solo cuando las confirmes.",
+    "features_regen_title": "¿Regenerar tareas?",
+    "features_regen_body": "Actualiza el plan para reflejar las características que has cambiado. Tus tareas manuales y el historial permanecen intactos.",
+    "features_save": "Guardar"
   },
   "health": {
     "title": "Salud del hogar",
@@ -643,7 +648,8 @@
       "style": "Tu estilo",
       "rhythm": "Tu ritmo",
       "place": "Dónde estás",
-      "ready": "Casi listo"
+      "ready": "Casi listo",
+      "details": "Tu casa"
     },
     "welcome": {
       "chip_1": "Empezamos por tus habitaciones",
@@ -652,6 +658,50 @@
     },
     "rooms": {
       "total": "{{count}} habitaciones en total"
+    },
+    "appliances": {
+      "hint": "¿No encuentras algo? Podrás añadir más electrodomésticos y dispositivos cuando quieras desde tu casa."
+    },
+    "features": {
+      "title": "Cuéntanos algo más sobre tu casa",
+      "body": "Selecciona lo que forma parte de ella. HomeTPM te propondrá solo tareas realmente útiles.",
+      "optional_hint": "Puedes saltarte este paso.",
+      "plants": {
+        "label": "Plantas",
+        "desc": "Riego y cuidado"
+      },
+      "garden": {
+        "label": "Jardín o césped",
+        "desc": "Zonas verdes que mantener"
+      },
+      "hedges": {
+        "label": "Setos",
+        "desc": "Poda periódica"
+      },
+      "outdoor_furniture": {
+        "label": "Muebles de exterior",
+        "desc": "Mesas, sillas y accesorios"
+      },
+      "car": {
+        "label": "Coche / garaje",
+        "desc": "Herramientas y controles"
+      },
+      "fireplace": {
+        "label": "Chimenea o estufa",
+        "desc": "Limpieza y controles"
+      },
+      "barbecue": {
+        "label": "Barbacoa",
+        "desc": "Limpieza y mantenimiento"
+      },
+      "pool": {
+        "label": "Piscina",
+        "desc": "Control del agua y limpieza"
+      }
+    },
+    "summary": {
+      "features_count_one": "1 característica",
+      "features_count_other": "{{count}} características"
     }
   },
   "plan": {

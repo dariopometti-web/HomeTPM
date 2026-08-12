@@ -189,7 +189,12 @@
     "notif_active_hint": "Du wirst 3 Tage, 1 Tag und 3 Stunden vor jeder Fälligkeit erinnert.",
     "notif_inactive_hint": "Werde vor jeder Fälligkeit erinnert.",
     "notif_denied_title": "Benachrichtigungen deaktiviert",
-    "notif_denied_body": "Benachrichtigungen sind blockiert. Aktiviere sie in den Systemeinstellungen."
+    "notif_denied_body": "Benachrichtigungen sind blockiert. Aktiviere sie in den Systemeinstellungen.",
+    "features_title": "Merkmale des Zuhauses",
+    "features_hint": "Sag uns, ob Pflanzen, Garten, Kamin, Grill, Pool oder anderes dazugehören. Die zugehörigen Aufgaben erscheinen erst nach Bestätigung.",
+    "features_regen_title": "Aufgaben neu erzeugen?",
+    "features_regen_body": "Aktualisiere den Plan, um die geänderten Merkmale widerzuspiegeln. Deine manuellen Aufgaben und die Erledigungshistorie bleiben unangetastet.",
+    "features_save": "Merkmale speichern"
   },
   "health": {
     "title": "Hausgesundheit",
@@ -643,7 +648,8 @@
       "style": "Dein Stil",
       "rhythm": "Dein Rhythmus",
       "place": "Wo du bist",
-      "ready": "Fast fertig"
+      "ready": "Fast fertig",
+      "details": "Dein Zuhause"
     },
     "welcome": {
       "chip_1": "Wir starten mit deinen Räumen",
@@ -652,6 +658,50 @@
     },
     "rooms": {
       "total": "{{count}} Räume insgesamt"
+    },
+    "appliances": {
+      "hint": "Nichts gefunden? Du kannst jederzeit weitere Geräte in deinem Zuhause hinzufügen."
+    },
+    "features": {
+      "title": "Erzähl uns etwas mehr über dein Zuhause",
+      "body": "Wähle aus, was dazugehört. HomeTPM schlägt dir dann nur wirklich nützliche Aufgaben vor.",
+      "optional_hint": "Du kannst diesen Schritt auch überspringen.",
+      "plants": {
+        "label": "Pflanzen",
+        "desc": "Gießen und Pflege von Zimmer- oder Außenpflanzen"
+      },
+      "garden": {
+        "label": "Garten oder Rasen",
+        "desc": "Grünflächen zum Pflegen"
+      },
+      "hedges": {
+        "label": "Hecken",
+        "desc": "Regelmäßiger Schnitt"
+      },
+      "outdoor_furniture": {
+        "label": "Gartenmöbel",
+        "desc": "Tische, Stühle und Zubehör"
+      },
+      "car": {
+        "label": "Auto / Garage",
+        "desc": "Werkzeug- und Fahrzeugpflege"
+      },
+      "fireplace": {
+        "label": "Kamin oder Ofen",
+        "desc": "Reinigung und Sicherheitsprüfung"
+      },
+      "barbecue": {
+        "label": "Grill",
+        "desc": "Grillreinigung und Saisonpflege"
+      },
+      "pool": {
+        "label": "Pool",
+        "desc": "Wasserpflege und Reinigung"
+      }
+    },
+    "summary": {
+      "features_count_one": "1 Merkmal",
+      "features_count_other": "{{count}} Merkmale"
     }
   },
   "plan": {

@@ -36,16 +36,45 @@ const ONBOARDING_KEY = 'homeflow.onboarding.completed.v1';
 
 type RoomOpt = { key: string; nameKey: string; icon: keyof typeof Ionicons.glyphMap; accent: string };
 type ApplianceOpt = { key: string; nameKey: string; icon: keyof typeof Ionicons.glyphMap; accent: string };
+type FeatureOpt = {
+  key: string;
+  labelKey: string;
+  descKey: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  accent: string;
+  // If set, the feature toggle is only visible when at least ONE of these
+  // room keys has count >= 1. Keeps the step contextually short.
+  requiresAnyRoom?: string[];
+};
 
 const ROOM_OPTIONS: RoomOpt[] = [
   { key: 'kitchen',     nameKey: 'rooms.kitchen',     icon: 'restaurant-outline', accent: '#C97828' },
   { key: 'bathroom',    nameKey: 'rooms.bathroom',    icon: 'water-outline',      accent: '#4C86BE' },
   { key: 'bedroom',     nameKey: 'rooms.bedroom',     icon: 'bed-outline',        accent: '#7C5CD6' },
   { key: 'living_room', nameKey: 'rooms.living_room', icon: 'tv-outline',         accent: '#248A59' },
+  { key: 'dining',      nameKey: 'rooms.dining',      icon: 'restaurant-outline', accent: '#D07A6A' },
+  { key: 'studio',      nameKey: 'rooms.studio',      icon: 'book-outline',       accent: '#5856D6' },
   { key: 'laundry',     nameKey: 'rooms.laundry',     icon: 'shirt-outline',      accent: '#5F9EA0' },
+  { key: 'entryway',    nameKey: 'rooms.entryway',    icon: 'walk-outline',       accent: '#059669' },
+  { key: 'storage',     nameKey: 'rooms.storage',     icon: 'cube-outline',       accent: '#78716C' },
+  { key: 'cellar',      nameKey: 'rooms.cellar',      icon: 'wine-outline',       accent: '#8E6E4E' },
+  { key: 'attic',       nameKey: 'rooms.attic',       icon: 'triangle-outline',   accent: '#A2845E' },
+  { key: 'loft',        nameKey: 'rooms.loft',        icon: 'triangle-outline',   accent: '#8E6E4E' },
   { key: 'garage',      nameKey: 'rooms.garage',      icon: 'car-outline',        accent: '#6E6E75' },
   { key: 'garden',      nameKey: 'rooms.garden',      icon: 'leaf-outline',       accent: '#5FA855' },
+  { key: 'terrace',     nameKey: 'rooms.terrace',     icon: 'sunny-outline',      accent: '#E1A44A' },
   { key: 'balcony',     nameKey: 'rooms.balcony',     icon: 'sunny-outline',      accent: '#D3714E' },
+];
+
+const FEATURE_OPTIONS: FeatureOpt[] = [
+  { key: 'plants',            labelKey: 'onboarding.features.plants.label',           descKey: 'onboarding.features.plants.desc',           icon: 'leaf-outline',     accent: '#5FA855' },
+  { key: 'garden',            labelKey: 'onboarding.features.garden.label',           descKey: 'onboarding.features.garden.desc',           icon: 'flower-outline',   accent: '#4A8F3A', requiresAnyRoom: ['garden', 'terrace', 'balcony'] },
+  { key: 'hedges',            labelKey: 'onboarding.features.hedges.label',           descKey: 'onboarding.features.hedges.desc',           icon: 'cut-outline',      accent: '#6E9A56', requiresAnyRoom: ['garden', 'terrace'] },
+  { key: 'outdoor_furniture', labelKey: 'onboarding.features.outdoor_furniture.label', descKey: 'onboarding.features.outdoor_furniture.desc', icon: 'cafe-outline',     accent: '#C97828', requiresAnyRoom: ['garden', 'terrace', 'balcony'] },
+  { key: 'car',               labelKey: 'onboarding.features.car.label',              descKey: 'onboarding.features.car.desc',              icon: 'car-outline',      accent: '#6E6E75', requiresAnyRoom: ['garage'] },
+  { key: 'fireplace',         labelKey: 'onboarding.features.fireplace.label',        descKey: 'onboarding.features.fireplace.desc',        icon: 'flame-outline',    accent: '#D0623C' },
+  { key: 'barbecue',          labelKey: 'onboarding.features.barbecue.label',         descKey: 'onboarding.features.barbecue.desc',         icon: 'flame-outline',    accent: '#B3572A' },
+  { key: 'pool',              labelKey: 'onboarding.features.pool.label',             descKey: 'onboarding.features.pool.desc',             icon: 'water-outline',    accent: '#4C86BE' },
 ];
 
 const APPLIANCE_OPTIONS: ApplianceOpt[] = [
@@ -84,7 +113,7 @@ const ROBOT_OPTIONS: { key: RobotType; accent: string }[] = [
   { key: 'vacuum_mop',  accent: '#248A59' },
 ];
 
-const TOTAL_STEPS = 9;
+const TOTAL_STEPS = 10;
 
 // Narrative arc — quiet chapter labels shown above each step title so the
 // flow feels editorial rather than clerical.
@@ -96,8 +125,9 @@ const CHAPTERS: string[] = [
   'onboarding.chapter.helpers',    // 4 Robot
   'onboarding.chapter.style',      // 5 Profile
   'onboarding.chapter.rhythm',     // 6 Pace
-  'onboarding.chapter.place',      // 7 Location
-  'onboarding.chapter.ready',      // 8 Summary
+  'onboarding.chapter.details',    // 7 Home Features (new)
+  'onboarding.chapter.place',      // 8 Location
+  'onboarding.chapter.ready',      // 9 Summary
 ];
 
 export default function OnboardingScreen() {
@@ -111,9 +141,11 @@ export default function OnboardingScreen() {
   const [dogs, setDogs] = useState<number>(0);
   const [roomCounts, setRoomCounts] = useState<Record<string, number>>({
     kitchen: 1, bathroom: 1, bedroom: 1, living_room: 1,
-    laundry: 0, garage: 0, garden: 0, balcony: 0,
+    dining: 0, studio: 0, laundry: 0, entryway: 0, storage: 0,
+    cellar: 0, attic: 0, loft: 0, garage: 0, garden: 0, terrace: 0, balcony: 0,
   });
   const [applianceKeys, setApplianceKeys] = useState<Set<string>>(new Set());
+  const [homeFeatures, setHomeFeatures] = useState<Set<string>>(new Set());
   const [robotType, setRobotType] = useState<RobotType>('none');
   const [profile, setProfile] = useState<'minimalist' | 'relaxed' | 'balanced' | 'impeccable'>('balanced');
   const [pace, setPace] = useState<DailyPace>('light');
@@ -154,6 +186,7 @@ export default function OnboardingScreen() {
         has_pets: (cats + dogs) > 0,
         room_counts: compactRoomCounts,
         appliance_keys: Array.from(applianceKeys),
+        home_features: Array.from(homeFeatures),
         language: i18n.language,
         location: locationPicked ?? undefined,
       });
@@ -188,13 +221,13 @@ export default function OnboardingScreen() {
 
   const canNext = (() => {
     if (step === 2 && totalRooms === 0) return false;
-    if (step === 7 && !locationPicked) return false;
+    if (step === 8 && !locationPicked) return false;
     return true;
   })();
 
   // Debounced city search.
   React.useEffect(() => {
-    if (step !== 7) return;
+    if (step !== 8) return;
     const q = locationQuery.trim();
     if (q.length < 2) { setLocationResults([]); return; }
     let cancelled = false;
@@ -218,6 +251,25 @@ export default function OnboardingScreen() {
       return next;
     });
   };
+
+  const toggleFeature = (key: string) => {
+    Haptics.selectionAsync();
+    setHomeFeatures(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
+
+  // Features are contextually filtered: some are only shown when relevant
+  // rooms are present (e.g. "car" requires a garage). Non-contextual toggles
+  // (plants, fireplace, barbecue, pool) always show.
+  const visibleFeatures = useMemo(() => {
+    return FEATURE_OPTIONS.filter(f => {
+      if (!f.requiresAnyRoom) return true;
+      return f.requiresAnyRoom.some(rk => (roomCounts[rk] || 0) >= 1);
+    });
+  }, [roomCounts]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="onboarding-screen">
@@ -373,6 +425,15 @@ export default function OnboardingScreen() {
                   );
                 })}
               </View>
+              {/* Discreet reassurance so users understand this list isn't
+                  exhaustive and won't lock them out of future extras
+                  (barbecue, camino, stufa, robot, depuratore, piscina, …). */}
+              <View style={[styles.appliancesHint, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
+                <Ionicons name="information-circle-outline" size={16} color={colors.onSurfaceTertiary} />
+                <Text style={[typography.caption, { color: colors.onSurfaceSecondary, marginLeft: spacing.sm, flex: 1 }]}>
+                  {t('onboarding.appliances.hint')}
+                </Text>
+              </View>
             </>
           )}
 
@@ -466,8 +527,43 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 7 · Location ---------------- */}
+          {/* ---------------- STEP 7 · Home features (optional) ---------------- */}
           {step === 7 && (
+            <>
+              <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
+                {t('onboarding.features.title')}
+              </Text>
+              <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.sm }]}>
+                {t('onboarding.features.body')}
+              </Text>
+              <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                {visibleFeatures.map(f => {
+                  const selected = homeFeatures.has(f.key);
+                  return (
+                    <FeatureRow
+                      key={f.key}
+                      testID={`feature-${f.key}`}
+                      icon={f.icon}
+                      accent={f.accent}
+                      label={t(f.labelKey)}
+                      description={t(f.descKey)}
+                      selected={selected}
+                      onPress={() => toggleFeature(f.key)}
+                      colors={colors}
+                    />
+                  );
+                })}
+              </View>
+              {homeFeatures.size === 0 && (
+                <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: spacing.xl, textAlign: 'center' }]}>
+                  {t('onboarding.features.optional_hint')}
+                </Text>
+              )}
+            </>
+          )}
+
+          {/* ---------------- STEP 8 · Location ---------------- */}
+          {step === 8 && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.location.title')}
@@ -551,8 +647,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 8 · Ready ---------------- */}
-          {step === 8 && (
+          {/* ---------------- STEP 9 · Ready ---------------- */}
+          {step === 9 && (
             <>
               <Text style={[typography.display, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.summary.title')}
@@ -572,6 +668,9 @@ export default function OnboardingScreen() {
                   <SummaryLine icon="paw-outline"      label={t('onboarding.summary.pets_line', { cats, dogs })} colors={colors} />
                 )}
                 <SummaryLine icon="cube-outline"       label={t('onboarding.summary.appliances_count', { count: applianceKeys.size })} colors={colors} />
+                {homeFeatures.size > 0 && (
+                  <SummaryLine icon="sparkles-outline" label={t('onboarding.summary.features_count', { count: homeFeatures.size })} colors={colors} />
+                )}
                 {robotType !== 'none' && (
                   <SummaryLine icon="hardware-chip-outline" label={t(`onboarding.robot.${robotType}.title`)} colors={colors} />
                 )}
@@ -702,6 +801,62 @@ function ApplianceTile({
   );
 }
 
+// Feature row — visually consistent with the SelectableCard family used
+// elsewhere in the onboarding (Robot/Profile/Pace steps). Left circular
+// icon slot in the pastel accent tint + label/description + right check.
+function FeatureRow({
+  icon, accent, label, description, selected, onPress, colors, testID,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  accent: string;
+  label: string;
+  description: string;
+  selected: boolean;
+  onPress: () => void;
+  colors: any;
+  testID?: string;
+}) {
+  return (
+    <PremiumCard
+      onPress={onPress}
+      testID={testID}
+      elevated={selected ? 'floating' : 'soft'}
+      bordered
+      padded={false}
+      style={{
+        paddingHorizontal: spacing.lg,
+        paddingVertical: 14,
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderColor: selected ? accent : colors.border,
+        borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
+        backgroundColor: selected ? accent + '14' : colors.surfaceSecondary,
+      }}
+    >
+      <View style={{
+        width: 44, height: 44, borderRadius: 22,
+        alignItems: 'center', justifyContent: 'center',
+        backgroundColor: selected ? accent : accent + '1F',
+      }}>
+        <Ionicons name={icon} size={22} color={selected ? colors.onBrandPrimary : accent} />
+      </View>
+      <View style={{ flex: 1, marginLeft: spacing.md }}>
+        <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>{label}</Text>
+        <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 2 }]} numberOfLines={2}>{description}</Text>
+      </View>
+      <View style={{
+        width: 24, height: 24, borderRadius: 12,
+        alignItems: 'center', justifyContent: 'center',
+        backgroundColor: selected ? accent : 'transparent',
+        borderWidth: selected ? 0 : 1.5,
+        borderColor: colors.border,
+      }}>
+        {selected && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
+      </View>
+    </PremiumCard>
+  );
+}
+
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -734,6 +889,15 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     marginTop: spacing.xl,
     justifyContent: 'flex-start',
+  },
+  appliancesHint: {
+    marginTop: spacing.xl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   summaryRow: {
     flexDirection: 'row', alignItems: 'center',

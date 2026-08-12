@@ -38,6 +38,7 @@ export default function NewTask() {
 
   const freqLabel = (() => {
     const int = Math.max(1, parseInt(interval || '1', 10));
+    if (int === 1 && freq === 'custom_days') return t('tasks.freq.daily');
     if (int === 1) return t(`tasks.freq.${freq}`);
     if (freq === 'daily' || freq === 'custom_days') return t('tasks.freq.every_n_days', { n: int });
     if (freq === 'weekly') return t('tasks.freq.every_n_weeks', { n: int });

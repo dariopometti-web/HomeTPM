@@ -67,10 +67,16 @@ export type Task = {
   postpone_count?: number | null;
   last_postponed_at?: string | null;
   is_suggestion?: boolean | null;
+  auto_generated?: boolean | null;
+  // Health score category (June 2026, v4). "core" tasks affect the score
+  // when overdue; "optional" tasks never do (piante, siepi, arredo esterno,
+  // camino, barbecue, piscina, garage extras).
+  impact?: 'core' | 'optional' | null;
+  requires?: string[] | null;
   created_at: string;
 };
 
-export type Room = { id: string; name: string; icon: string; color: string; key?: string; created_at: string };
+export type Room = { id: string; name: string; icon: string; color: string; key?: string; custom_name?: string | null; created_at: string };
 
 export type Appliance = {
   id: string;
@@ -150,6 +156,11 @@ export type Preferences = {
   updated_at: string;
   household_size?: number;
   has_pets?: boolean;
+  pet_counts?: { cats: number; dogs: number };
+  // Home features declared by the user (June 2026). Canonical keys:
+  //   plants, garden, hedges, outdoor_furniture, car, fireplace, barbecue,
+  //   pool, curtains, sofa_covers.
+  home_features?: string[];
 };
 
 export type OnboardingApplyPayload = {
@@ -163,6 +174,9 @@ export type OnboardingApplyPayload = {
   room_counts?: Record<string, number>;
   room_keys?: string[];
   appliance_keys: string[];
+  // Home features (June 2026, "Racconta la tua casa"). Optional; empty
+  // list = no extras declared.
+  home_features?: string[];
   language?: string;
   location?: { lat: number; lon: number; label: string; country_code?: string } | null;
 };
@@ -542,9 +556,14 @@ export function getApplianceDisplayName(a: Pick<Appliance, 'name' | 'category_ke
 }
 
 // Translate a room name: if room has an i18n `key`, use it; otherwise show the raw name.
+// Rename semantics (June 2026): when the user renames a preset room, the
+// backend now stores the override in `custom_name` and PRESERVES `key`.
+// custom_name always wins if present; otherwise we localize via `key`.
 export function translateRoomName(room: Pick<Room, 'name' | 'key'> | undefined | null): string {
   if (!room) return '';
   const key = (room as any).key as string | undefined;
+  const customName = (room as any).custom_name as string | undefined;
+  if (customName && customName.trim()) return customName;
   if (key) {
     // "Bedroom 2" → localise base name and append the numeric suffix as-is.
     const raw = room.name || '';
@@ -561,6 +580,12 @@ export function localizedFrequencyLabel(rec: RecurrenceRule | undefined | null, 
   if (!rec) return fallback || '';
   const int = Math.max(1, rec.interval || 1);
   const f = rec.frequency;
+  // Custom-days with interval 1 is semantically identical to "daily".
+  // Without this normalisation the frontend would render the literal
+  // "Ogni X giorni" template string as a label.
+  if (int === 1 && f === 'custom_days') {
+    return i18n.t('tasks.freq.daily', { defaultValue: fallback || '' });
+  }
   if (int === 1) return i18n.t(`tasks.freq.${f}`, { defaultValue: fallback || '' });
   if (f === 'daily' || f === 'custom_days') return i18n.t('tasks.freq.every_n_days', { n: int });
   if (f === 'weekly') return i18n.t('tasks.freq.every_n_weeks', { n: int });

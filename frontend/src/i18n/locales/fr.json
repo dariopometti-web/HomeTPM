@@ -189,7 +189,12 @@
     "notif_active_hint": "Vous serez averti·e 3 jours, 1 jour et 3 heures avant chaque échéance.",
     "notif_inactive_hint": "Recevez un rappel avant chaque échéance.",
     "notif_denied_title": "Notifications désactivées",
-    "notif_denied_body": "Les notifications sont bloquées. Activez-les dans les paramètres système."
+    "notif_denied_body": "Les notifications sont bloquées. Activez-les dans les paramètres système.",
+    "features_title": "Caractéristiques de la maison",
+    "features_hint": "Dites-nous si plantes, jardin, cheminée, barbecue, piscine ou autre en font partie. Les tâches associées apparaissent seulement après confirmation.",
+    "features_regen_title": "Régénérer les tâches ?",
+    "features_regen_body": "Mettre à jour le plan selon les caractéristiques modifiées. Vos tâches manuelles et l'historique restent intacts.",
+    "features_save": "Enregistrer"
   },
   "health": {
     "title": "Santé de la maison",
@@ -643,7 +648,8 @@
       "style": "Votre style",
       "rhythm": "Votre rythme",
       "place": "Où vous êtes",
-      "ready": "Presque prêt"
+      "ready": "Presque prêt",
+      "details": "Votre maison"
     },
     "welcome": {
       "chip_1": "Nous partons de vos pièces",
@@ -652,6 +658,50 @@
     },
     "rooms": {
       "total": "{{count}} pièces au total"
+    },
+    "appliances": {
+      "hint": "Vous ne trouvez pas ? Vous pourrez ajouter d'autres appareils à tout moment depuis votre maison."
+    },
+    "features": {
+      "title": "Parlez-nous un peu plus de votre maison",
+      "body": "Sélectionnez ce qui en fait partie. HomeTPM proposera uniquement des tâches vraiment utiles.",
+      "optional_hint": "Vous pouvez passer cette étape.",
+      "plants": {
+        "label": "Plantes à entretenir",
+        "desc": "Arrosage et soin des plantes intérieures ou extérieures"
+      },
+      "garden": {
+        "label": "Jardin ou pelouse",
+        "desc": "Espaces verts à entretenir"
+      },
+      "hedges": {
+        "label": "Haies",
+        "desc": "Taille périodique"
+      },
+      "outdoor_furniture": {
+        "label": "Mobilier extérieur",
+        "desc": "Tables, chaises et accessoires"
+      },
+      "car": {
+        "label": "Voiture / garage",
+        "desc": "Entretien des outils et contrôles"
+      },
+      "fireplace": {
+        "label": "Cheminée ou poêle",
+        "desc": "Nettoyage et contrôles"
+      },
+      "barbecue": {
+        "label": "Barbecue",
+        "desc": "Nettoyage et entretien saisonnier"
+      },
+      "pool": {
+        "label": "Piscine",
+        "desc": "Contrôle de l'eau et nettoyage"
+      }
+    },
+    "summary": {
+      "features_count_one": "1 caractéristique",
+      "features_count_other": "{{count}} caractéristiques"
     }
   },
   "plan": {

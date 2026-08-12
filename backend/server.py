@@ -49,6 +49,11 @@ class Room(BaseModel):
     icon: str = "home-outline"
     color: str = "#248A59"
     key: Optional[str] = None  # i18n key like "kitchen", "bathroom"...
+    # User-authored custom name. When set, the frontend prefers it over the
+    # localized preset name for `key`. This preserves the i18n key even after
+    # a rename (previously the key was dropped, which then leaked English
+    # room names like "Bathroom" back into IT UI).
+    custom_name: Optional[str] = None
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -78,6 +83,13 @@ class ChecklistItem(BaseModel):
 
 
 TaskCategory = Literal["cleaning", "maintenance"]
+# Task impact on Health Score (v4, June 2026):
+# - "core":     essential maintenance/cleanliness. Overdue lowers the score.
+# - "optional": lifestyle extras (plants, hedges, outdoor furniture, garage
+#               tools, barbecue, fireplace, pool). Weight 0 — never impacts
+#               the score if skipped, but still tracked so completions earn
+#               UX rewards (badges/streaks).
+TaskImpact = Literal["core", "optional"]
 
 
 class Task(BaseModel):
@@ -123,6 +135,15 @@ class Task(BaseModel):
     # authored tasks (via `POST /api/tasks`) default to False and are ALWAYS
     # preserved across regeneration so no user-authored content is lost.
     auto_generated: Optional[bool] = True
+    # Health Score impact (June 2026, v4). Defaults to "core" for legacy
+    # docs; presets tagged with `impact: "optional"` (piante, siepi, arredo
+    # esterno, garage extras, camino, barbecue, piscina) are excluded from
+    # score penalties.
+    impact: TaskImpact = "core"
+    # Feature requirements (June 2026). If set, the task is only surfaced /
+    # activated when ALL listed features are present in `preferences.home_features`.
+    # Used by onboarding_apply, plan/regenerate, /rooms POST and the Task Library.
+    requires: Optional[List[str]] = None
     created_at: datetime = Field(default_factory=now_utc)
 
 
@@ -316,6 +337,13 @@ class Preferences(BaseModel):
     # rooms collection is the source of truth for what rooms exist; this only
     # stores position/size/rotation. See /api/house-layout endpoints.
     house_layout: Optional[Dict[str, Any]] = None
+    # Home features declared by the user (June 2026, "Racconta la tua casa" step).
+    # Canonical keys: plants, garden, hedges, outdoor_furniture, car,
+    # fireplace, barbecue, pool, curtains, sofa_covers.
+    # Opt-in only: an empty list means the user has NOT declared anything
+    # and the corresponding tasks are neither generated nor shown in the
+    # Task Library.
+    home_features: List[str] = []
     updated_at: datetime = Field(default_factory=now_utc)
 
 
@@ -334,6 +362,9 @@ class PreferencesUpdate(BaseModel):
     # Household context — used by the AI Assistant + scheduling engine.
     household_size: Optional[int] = None
     pet_counts: Optional[Dict[str, int]] = None
+    # Home features (June 2026). Full replace semantics — client sends the
+    # complete list. Used by "Impostazioni → La mia casa → Caratteristiche".
+    home_features: Optional[List[str]] = None
 
 
 # ---- Digital Twin layout ----------------------------------------------------
@@ -375,6 +406,8 @@ class OnboardingApply(BaseModel):
     # Location for weather/AI features. Mandatory in new onboarding but optional
     # in this payload so pre-Block 8 clients still work.
     location: Optional[Dict[str, Any]] = None
+    # Home features declared during onboarding (June 2026). Opt-in only.
+    home_features: List[str] = []
 
 
 # ---------- Helpers ----------
@@ -502,6 +535,10 @@ DEFAULT_ROOMS = [
     {"name": "Studio", "key": "studio", "icon": "book-outline", "color": "#5856D6"},
     {"name": "Cellar", "key": "cellar", "icon": "wine-outline", "color": "#8E8E93"},
     {"name": "Attic", "key": "attic", "icon": "triangle-outline", "color": "#A2845E"},
+    # Loft (June 2026, "Solaio") — non-habitable storage attic. Shares
+    # preset behavior with attic (ventilation + dust). Named separately
+    # because in Italian usage the two are distinct.
+    {"name": "Loft", "key": "loft", "icon": "triangle-outline", "color": "#8E6E4E"},
     {"name": "Terrace", "key": "terrace", "icon": "sunny-outline", "color": "#FFCC00"},
     {"name": "Storage", "key": "storage", "icon": "cube-outline", "color": "#78716C"},
     {"name": "Entryway", "key": "entryway", "icon": "walk-outline", "color": "#059669"},
@@ -715,26 +752,22 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "vacuum_crevices", "label": "Vacuum crevices", "mandatory": True},
              {"key": "flip_cushions", "label": "Flip & vacuum cushions", "mandatory": True},
          ]},
-        {"key": "wash_sofa_covers", "name": "Wash sofa covers", "category": "cleaning", "icon": "cafe-outline",
-         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 30, "difficulty": "medium",
-         "checklist": [
-             {"key": "check_care_label_sofa", "label": "Check care labels", "mandatory": True},
-             {"key": "remove_covers", "label": "Remove covers", "mandatory": True},
-             {"key": "machine_wash_covers", "label": "Machine wash on delicate", "mandatory": True},
-         ]},
         {"key": "wash_curtains", "name": "Wash curtains", "category": "cleaning", "icon": "browsers-outline",
          "recurrence": {"frequency": "monthly", "interval": 4}, "estimated_duration_min": 45, "difficulty": "medium",
+         "impact": "optional", "requires": ["curtains"],
          "checklist": [
              {"key": "take_down_curtains", "label": "Take down curtains", "mandatory": True},
              {"key": "check_curtain_label", "label": "Check care label", "mandatory": True},
              {"key": "machine_wash_curtains", "label": "Machine wash or dry-clean", "mandatory": True},
              {"key": "iron_rehang", "label": "Iron & rehang", "mandatory": False},
          ]},
-        {"key": "clean_lampshades", "name": "Dust lampshades", "category": "cleaning", "icon": "bulb-outline",
-         "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
+        {"key": "wash_sofa_covers", "name": "Wash sofa covers", "category": "cleaning", "icon": "cafe-outline",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 30, "difficulty": "medium",
+         "impact": "optional", "requires": ["sofa_covers"],
          "checklist": [
-             {"key": "turn_off_lamp", "label": "Turn off lamp", "mandatory": True},
-             {"key": "dust_shade", "label": "Dust shade with soft brush", "mandatory": True},
+             {"key": "check_care_label_sofa", "label": "Check care labels", "mandatory": True},
+             {"key": "remove_covers", "label": "Remove covers", "mandatory": True},
+             {"key": "machine_wash_covers", "label": "Machine wash on delicate", "mandatory": True},
          ]},
         {"key": "declutter_living", "name": "Declutter surfaces", "category": "cleaning", "icon": "cube-outline",
          "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 10, "difficulty": "easy",
@@ -805,6 +838,24 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
              {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
          ]},
     ],
+    # "loft" (Solaio) — non-habitable storage attic. Fewer, sparser tasks
+    # than the habitable Mansarda. Reuses the attic preset keys so i18n +
+    # checklists work without new locale entries.
+    "loft": [
+        {"key": "check_attic_ventilation", "name": "Check loft ventilation", "category": "maintenance", "icon": "cog-outline",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "estimated_duration_min": 15, "difficulty": "medium",
+         "checklist": [
+             {"key": "inspect_vents", "label": "Inspect vents", "mandatory": True},
+             {"key": "check_insulation", "label": "Check the insulation", "mandatory": True},
+             {"key": "look_for_leaks", "label": "Look for water leaks", "mandatory": True},
+         ]},
+        {"key": "dust_attic", "name": "Dust loft surfaces", "category": "cleaning", "icon": "sparkles-outline",
+         "recurrence": {"frequency": "monthly", "interval": 6}, "estimated_duration_min": 20, "difficulty": "easy",
+         "checklist": [
+             {"key": "dust_beams", "label": "Dust the beams", "mandatory": True},
+             {"key": "sweep_floor", "label": "Sweep the floor", "mandatory": True},
+         ]},
+    ],
     "terrace": [
         {"key": "sweep_terrace", "name": "Sweep terrace", "category": "cleaning", "icon": "sparkles-outline",
          "recurrence": {"frequency": "weekly", "interval": 1}, "estimated_duration_min": 15, "difficulty": "easy",
@@ -815,6 +866,7 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          ]},
         {"key": "clean_terrace_furniture", "name": "Clean outdoor furniture", "category": "cleaning", "icon": "cafe-outline",
          "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 20, "difficulty": "easy",
+         "impact": "optional", "requires": ["outdoor_furniture"],
          "checklist": [
              {"key": "wipe_tables", "label": "Wipe tables", "mandatory": True},
              {"key": "wipe_chairs", "label": "Wipe chairs", "mandatory": True},
@@ -822,6 +874,7 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          ]},
         {"key": "water_plants_terrace", "name": "Water plants", "category": "maintenance", "icon": "leaf-outline",
          "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 5, "difficulty": "easy",
+         "impact": "optional", "requires": ["plants"],
          "checklist": [
              {"key": "check_soil", "label": "Check soil moisture", "mandatory": True},
              {"key": "water_plants", "label": "Water the plants", "mandatory": True},
@@ -915,6 +968,7 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          ]},
         {"key": "check_car_tools", "name": "Check car tools", "category": "maintenance", "icon": "construct-outline",
          "recurrence": {"frequency": "monthly", "interval": 3}, "estimated_duration_min": 10, "difficulty": "easy",
+         "impact": "optional", "requires": ["car"],
          "checklist": [
              {"key": "check_tire_pressure", "label": "Check tire pressure gauge", "mandatory": False},
              {"key": "check_jumper_cables", "label": "Verify jumper cables", "mandatory": True},
@@ -924,12 +978,14 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
     "garden": [
         {"key": "water_garden", "name": "Water the garden", "category": "maintenance", "icon": "leaf-outline",
          "recurrence": {"frequency": "custom_days", "interval": 2}, "estimated_duration_min": 15, "difficulty": "easy",
+         "impact": "optional", "requires": ["plants"],
          "checklist": [
              {"key": "check_soil", "label": "Check soil moisture", "mandatory": True},
              {"key": "water_plants", "label": "Water plants and lawn", "mandatory": True},
          ]},
         {"key": "trim_hedges", "name": "Trim hedges", "category": "maintenance", "icon": "cut-outline",
          "recurrence": {"frequency": "monthly", "interval": 1}, "estimated_duration_min": 45, "difficulty": "medium",
+         "impact": "optional", "requires": ["hedges"],
          "checklist": [
              {"key": "check_hedges", "label": "Inspect hedges", "mandatory": True},
              {"key": "trim_hedges", "label": "Trim overgrown branches", "mandatory": True},
@@ -945,6 +1001,7 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          ]},
         {"key": "water_plants_balcony", "name": "Water balcony plants", "category": "maintenance", "icon": "leaf-outline",
          "recurrence": {"frequency": "custom_days", "interval": 3}, "estimated_duration_min": 5, "difficulty": "easy",
+         "impact": "optional", "requires": ["plants"],
          "checklist": [
              {"key": "check_soil", "label": "Check soil moisture", "mandatory": True},
              {"key": "water_plants", "label": "Water the plants", "mandatory": True},
@@ -953,16 +1010,22 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 
-def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balanced") -> List[Dict[str, Any]]:
+def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balanced", features: Optional[set] = None) -> List[Dict[str, Any]]:
     """Build (but don't persist) the initial task list for a new room based on
     its type. The caller inserts them into the DB. Frequencies are scaled by
     the current house profile so a brand-new room joins the household rhythm.
+
+    Feature gate (June 2026): presets with a `requires` list are only
+    included when ALL required feature keys are present in `features`.
     """
     profile = normalize_house_profile(profile)
     presets = ROOM_TASK_PRESETS.get(room_key, [])
+    features = features or set()
     tasks: List[Dict[str, Any]] = []
     today = _schedule_anchor()
     for idx, p in enumerate(presets):
+        if not preset_is_active(p, features):
+            continue
         recurrence = scaled_recurrence(p["recurrence"], profile)
         checklist = [ChecklistItem(**c) for c in p.get("checklist", [])]
         # Day 0 rule: schedule the first occurrence a full recurrence cycle
@@ -984,6 +1047,8 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
             execution_mode="manual",
             next_due=today + timedelta(days=base_offset + idx),
             auto_generated=True,
+            impact=p.get("impact", "core"),
+            requires=p.get("requires"),
         )
         tasks.append(task.model_dump())
     return tasks
@@ -1305,7 +1370,11 @@ async def create_room(payload: RoomCreate):
     if payload.key:
         prefs = await get_prefs()
         profile = normalize_house_profile(prefs.get("house_profile", "balanced"))
-        tasks = generate_tasks_for_room(room.id, payload.key, profile)
+        # Compute effective features from prefs + already-registered appliances
+        appliances_docs = await db.appliances.find({}, {"_id": 0, "category_key": 1}).to_list(500)
+        appliance_cats = [a.get("category_key") for a in appliances_docs if a.get("category_key")]
+        effective_features = compute_effective_features(prefs.get("home_features") or [], appliance_cats)
+        tasks = generate_tasks_for_room(room.id, payload.key, profile, effective_features)
         for t in tasks:
             await db.tasks.insert_one(t)
             created_task_ids.append(t["id"])
@@ -1319,10 +1388,21 @@ async def update_room(room_id: str, payload: RoomUpdate):
     updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
     if not updates:
         raise HTTPException(status_code=400, detail="No updates provided")
-    # If the user renames a room, it's no longer a "default" — drop the i18n key
-    # so the raw name is used verbatim on all languages.
+    # Rename semantics (June 2026): instead of dropping the i18n `key` (which
+    # made the room name leak in English on other locales), we PRESERVE `key`
+    # and store the user-authored name in `custom_name`. The frontend picks
+    # `custom_name` when present, otherwise localises via `key`.
     if "name" in updates:
-        updates["key"] = None
+        # Detect whether the new name is just the localized preset name in
+        # any supported language. If so, do NOT set custom_name — that way
+        # the room stays fully i18n-driven. Otherwise persist the override.
+        new_name = str(updates["name"]).strip()
+        doc = await db.rooms.find_one({"id": room_id}, {"_id": 0})
+        if not doc:
+            raise HTTPException(status_code=404, detail="Room not found")
+        room_key = doc.get("key")
+        if room_key and new_name and new_name.lower() != (doc.get("name") or "").lower():
+            updates["custom_name"] = new_name
     await db.rooms.update_one({"id": room_id}, {"$set": updates})
     doc = await db.rooms.find_one({"id": room_id}, {"_id": 0})
     if not doc:
@@ -2022,79 +2102,80 @@ async def dashboard():
 # ---------- Home Health Score v2 ----------
 # Weights: cleaning 40 · maintenance 40 · consistency 20
 async def compute_health_score() -> Dict[str, Any]:
-    """Motivating health score (v3).
+    """Motivating Health Score (v4 — June 2026).
 
-    Design goals (per product spec — June 2026):
-    - Small wins ⇒ visible score increase (completing 1–2 tasks moves the needle).
-    - Slow decay ⇒ skipping a day or two barely dents the score.
-    - Never goes below a positive floor (min 30) so the "home is dead" feeling is impossible.
-    - Streak bonus is linear, not step-wise.
-    - Maintenance sub-score is neutral (weight 0) when no appliances exist yet.
-
-    The base metric is a weighted average of:
-        cleaning    (dynamic 45-55%)
-        maintenance (dynamic 25-40% if any, 0% otherwise)
-        consistency (20-25%)
-    Weights are rebalanced when a section is missing so we never bake in a
-    "you have no appliances" penalty that the user can't easily fix.
+    Design principles (per user spec):
+    - 100 when nothing CORE is truly neglected — no history-based baseline penalty.
+    - Optional tasks (plants, hedges, outdoor furniture, garage extras, barbecue,
+      fireplace, pool, decorative maintenance) have weight ZERO in scoring;
+      completing/skipping them NEVER moves the score.
+    - Only CORE tasks that are actually overdue penalise. Grace-curve is soft:
+      1 day late ≈ -0.5, 3 days ≈ -1.5, 7 days ≈ -4.5, plateaus at 8 pt/task.
+    - Consistency is an ADDITIVE BONUS (up to +5), never a hidden penalty.
+    - Global floor of 40 so an ignored house still recovers gracefully.
     """
     tasks = await db.tasks.find({}, {"_id": 0}).to_list(2000)
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    # FASE 3 (June 2026): suggestion-tasks are hidden from the health score
-    # until the user confirms them. Otherwise a fresh appliance with unknown
-    # maintenance history would dent the score before the user even
-    # interacted with it.
+    # Suggestion tasks stay outside the score until confirmed.
     tasks = [t for t in tasks if not t.get("is_suggestion")]
+    # Optional tasks NEVER move the score.
+    core_tasks = [t for t in tasks if t.get("impact", "core") != "optional"]
+    optional_tasks = [t for t in tasks if t.get("impact") == "optional"]
 
-    cleaning = [t for t in tasks if t.get("category", "cleaning") == "cleaning"]
-    maintenance = [t for t in tasks if t.get("category") == "maintenance"]
-
-    # ---- Grace curve for overdue days ------------------------------------
-    # 0–1 days   -> penalty 0 (grace period, motivational)
-    # 2–4 days   -> penalty 1..3 (mild)
-    # 5–7 days   -> penalty 4..7 (noticeable but recoverable)
-    # 8+ days    -> saturates at 12 per task
+    # ---- Per-task overdue penalty (soft, plateauing) ---------------------
     def overdue_penalty(days: int) -> float:
-        if days <= 1:
+        if days <= 0:
             return 0.0
+        if days == 1:
+            return 0.5
+        if days == 2:
+            return 1.0
         if days <= 4:
-            return (days - 1) * 1.0            # 1, 2, 3
+            return 1.5 + (days - 3) * 0.5    # 3d→1.5, 4d→2.0
         if days <= 7:
-            return 3.0 + (days - 4) * 1.3      # 4.3, 5.6, 6.9
-        return min(12.0, 7.0 + (days - 7) * 0.7)
+            return 2.5 + (days - 4) * 0.7    # 5d→3.2, 6d→3.9, 7d→4.6
+        if days <= 14:
+            return min(7.5, 4.6 + (days - 7) * 0.42)
+        return 8.0   # plateau
 
-    def sub_score(items: List[Dict[str, Any]]) -> Dict[str, Any]:
-        if not items:
-            return {"score": 100, "overdue": 0, "count": 0, "penalty": 0.0}
-        total_penalty = 0.0
-        overdue_count = 0
-        for t in items:
-            nd = parse_dt(t.get("next_due"))
-            if nd and nd < today_start:
-                days = (today_start - nd).days
-                total_penalty += overdue_penalty(days)
-                overdue_count += 1
-        # Normalise per task so many tasks don't create disproportionate pain.
-        avg_penalty = total_penalty / max(1, len(items))
-        raw = 100 - avg_penalty * 3.0  # tuned so ~2 tasks 5d overdue ≈ 82
-        # Floor at 40 per sub-section — no single area collapses to zero.
-        return {"score": int(max(40, min(100, round(raw)))), "overdue": overdue_count, "count": len(items), "penalty": avg_penalty}
+    core_overdue_count = 0
+    core_penalty = 0.0
+    core_overdue_by_severity = {"1d": 0, "2_4d": 0, "5_7d": 0, "8_14d": 0, "15plus": 0}
+    for t in core_tasks:
+        nd = parse_dt(t.get("next_due"))
+        if not nd or nd >= today_start:
+            continue
+        days = (today_start - nd).days
+        core_overdue_count += 1
+        core_penalty += overdue_penalty(days)
+        if days == 1:
+            core_overdue_by_severity["1d"] += 1
+        elif days <= 4:
+            core_overdue_by_severity["2_4d"] += 1
+        elif days <= 7:
+            core_overdue_by_severity["5_7d"] += 1
+        elif days <= 14:
+            core_overdue_by_severity["8_14d"] += 1
+        else:
+            core_overdue_by_severity["15plus"] += 1
 
-    cleaning_stats = sub_score(cleaning)
-    maintenance_defined = len(maintenance) > 0
-    if maintenance_defined:
-        maintenance_stats = sub_score(maintenance)
-    else:
-        # Neutral value that will be excluded from the weighted average via w=0.
-        maintenance_stats = {"score": 100, "overdue": 0, "count": 0, "penalty": 0.0}
+    # Global cap so an ignored home never crashes past the floor.
+    core_penalty = min(core_penalty, 60.0)
 
-    # ---- Consistency ------------------------------------------------------
-    completions_30d = await db.completions.find({"completed_at": {"$gte": now - timedelta(days=30)}}, {"_id": 0}).to_list(4000)
+    # Deep-neglect bump: many tasks stuck > 7 days signals a real problem.
+    deep_neglect = core_overdue_by_severity["8_14d"] + core_overdue_by_severity["15plus"]
+    if deep_neglect >= 5:
+        core_penalty = min(core_penalty + 3.0, 60.0)
+
+    # ---- Consistency bonus (0..+5) ----------------------------------------
+    completions_30d = await db.completions.find(
+        {"completed_at": {"$gte": now - timedelta(days=30)}}, {"_id": 0}
+    ).to_list(4000)
     completions_7d = [c for c in completions_30d if (parse_dt(c.get("completed_at")) or now) >= now - timedelta(days=7)]
 
-    # Streak (consecutive days with ≥1 completion, ending today or yesterday).
+    # Streak (consecutive days ending today or yesterday with ≥1 completion).
     day_set = set()
     for c in completions_30d:
         dt = parse_dt(c.get("completed_at"))
@@ -2108,52 +2189,50 @@ async def compute_health_score() -> Dict[str, Any]:
         streak += 1
         cursor -= timedelta(days=1)
 
-    # Motivating baseline: any activity in the last 7 days already earns 55.
-    # Then each completed day in the last 7 adds ~4 points, capped at 100.
+    consistency_bonus = 0.0
+    if len(completions_7d) >= 1:
+        consistency_bonus += 1.0
+    if streak >= 3:
+        consistency_bonus += 1.0
+    if streak >= 5:
+        consistency_bonus += 1.0
+    if streak >= 7:
+        consistency_bonus += 2.0
+    consistency_bonus = min(5.0, consistency_bonus)
+
+    # ---- Final score -----------------------------------------------------
+    raw_score = 100.0 - core_penalty + consistency_bonus
+    final_score = int(max(40, min(100, round(raw_score))))
+
+    # ---- Sub-scores for the UI (informational only) -----------------------
+    # cleaning_score & maintenance_score kept for backward-compat with the
+    # existing dashboard breakdown, but they're now purely descriptive.
+    def sub_score(items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        if not items:
+            return {"score": 100, "overdue": 0, "count": 0}
+        p = 0.0
+        overdue = 0
+        for t in items:
+            nd = parse_dt(t.get("next_due"))
+            if nd and nd < today_start:
+                p += overdue_penalty((today_start - nd).days)
+                overdue += 1
+        avg = p / max(1, len(items))
+        raw = 100 - avg * 4.0
+        return {"score": int(max(40, min(100, round(raw)))), "overdue": overdue, "count": len(items)}
+
+    cleaning_stats = sub_score([t for t in core_tasks if t.get("category", "cleaning") == "cleaning"])
+    maintenance_core = [t for t in core_tasks if t.get("category") == "maintenance"]
+    maintenance_defined = len(maintenance_core) > 0
+    maintenance_stats = sub_score(maintenance_core) if maintenance_defined else {"score": 100, "overdue": 0, "count": 0}
+
     days_active_7 = len({(parse_dt(c.get("completed_at")) or now).date() for c in completions_7d})
-    completions_7d_count = len(completions_7d)
+    consistency_score_display = int(min(100, 80 + consistency_bonus * 4))  # for UI ring only
 
-    if completions_7d_count == 0 and streak == 0:
-        # First-run / long inactive: soft baseline so the score isn't demotivating.
-        consistency_score = 55
-    else:
-        base = 55 + days_active_7 * 5           # 60..90
-        streak_bonus = min(15, streak * 1.5)    # linear, cap 15
-        volume_bonus = min(10, completions_7d_count * 1.5)
-        consistency_score = int(max(40, min(100, round(base + streak_bonus + volume_bonus))))
+    total_overdue = core_overdue_count
+    is_new_user = (total_overdue == 0 and len(completions_30d) == 0)
 
-    # ---- Dynamic weights --------------------------------------------------
-    # If no maintenance defined: cleaning 60%, consistency 40%.
-    # Else: cleaning 50%, maintenance 30%, consistency 20%.
-    if maintenance_defined:
-        w = {"cleaning": 50, "maintenance": 30, "consistency": 20}
-    else:
-        w = {"cleaning": 60, "maintenance": 0, "consistency": 40}
-
-    weighted = (
-        cleaning_stats["score"] * w["cleaning"]
-        + maintenance_stats["score"] * w["maintenance"]
-        + consistency_score * w["consistency"]
-    ) / 100.0
-
-    # Global floor: the home is never below 30.
-    final_score = int(max(30, min(100, round(weighted))))
-
-    # ---- New-user override -------------------------------------------------
-    # A brand-new home (or one right after an onboarding reset) has zero
-    # overdue tasks AND zero completion history. In that case the home is
-    # "pristine" by definition, and the UI should show a 100 % score with an
-    # empty-state message instead of an artificial 55–65 baseline.
-    # This ONLY kicks in when nothing is overdue anywhere; as soon as a task
-    # slips or a completion is recorded, the normal weighted score takes over.
-    total_overdue = cleaning_stats["overdue"] + maintenance_stats["overdue"]
-    total_history = len(completions_30d)
-    is_new_user = (total_overdue == 0 and total_history == 0)
-    if is_new_user:
-        final_score = 100
-        consistency_score = 100
-
-    # ---- Reasons & tips ---------------------------------------------------
+    # ---- Reasons ---------------------------------------------------------
     reasons_down: List[Dict[str, Any]] = []
     reasons_up: List[Dict[str, Any]] = []
     tips: List[str] = []
@@ -2168,32 +2247,34 @@ async def compute_health_score() -> Dict[str, Any]:
         reasons_down.append({"key": "cleaning_some_overdue", "n": cleaning_stats["overdue"]})
 
     if not maintenance_defined:
-        # Not a penalty anymore — it's a nudge.
         tips.append("add_appliance")
     elif maintenance_stats["overdue"] == 0:
         reasons_up.append({"key": "maintenance_good"})
     else:
         reasons_down.append({"key": "maintenance_some_overdue", "n": maintenance_stats["overdue"]})
 
-    if consistency_score >= 75:
+    if consistency_bonus >= 3:
         reasons_up.append({"key": "consistency_good"})
-    elif completions_7d_count == 0:
+    elif len(completions_7d) == 0:
         tips.append("keep_streak")
 
     if streak > 0:
         reasons_up.append({"key": "streak_days", "n": streak})
 
-    if cleaning_stats["overdue"] + maintenance_stats["overdue"] > 0:
+    if core_overdue_count > 0:
         tips.append("clear_overdue")
 
     return {
         "score": final_score,
-        "weights": w,
+        "weights": {"cleaning": None, "maintenance": None, "consistency": None},  # v4 uses direct penalty+bonus, no weighted average
         "is_new_user": is_new_user,
+        "version": "v4",
         "breakdown": {
             "cleaning": {"score": cleaning_stats["score"], "overdue": cleaning_stats["overdue"], "count": cleaning_stats["count"]},
             "maintenance": {"score": maintenance_stats["score"], "overdue": maintenance_stats["overdue"], "count": maintenance_stats["count"], "defined": maintenance_defined},
-            "consistency": {"score": consistency_score, "streak": streak, "completions_30d": len(completions_30d), "completions_7d": completions_7d_count, "days_active_7": days_active_7},
+            "consistency": {"score": consistency_score_display, "streak": streak, "completions_30d": len(completions_30d), "completions_7d": len(completions_7d), "days_active_7": days_active_7, "bonus": round(consistency_bonus, 1)},
+            "optional": {"count": len(optional_tasks), "excluded_from_score": True},
+            "core": {"total": len(core_tasks), "overdue": core_overdue_count, "penalty": round(core_penalty, 1), "by_severity": core_overdue_by_severity},
         },
         "reasons_up": reasons_up,
         "reasons_down": reasons_down,
@@ -2345,6 +2426,44 @@ def scaled_recurrence(base: Dict[str, Any], profile: str) -> Dict[str, Any]:
     lo, hi = PROFILE_INTERVAL_BOUNDS.get(freq, (1, 365))
     interval = max(lo, min(hi, interval))
     return {"frequency": freq, "interval": interval}
+
+
+# ---------------------------------------------------------------------------
+# Feature-flag helpers (June 2026 — "Racconta la tua casa").
+# ---------------------------------------------------------------------------
+# A preset can declare:
+#   - requires: List[str]  — feature keys that MUST all be present
+#   - impact:   "core" | "optional"
+# The effective set of features includes any appliance categories the user has
+# already registered, because a physical device is a stronger signal than the
+# feature toggle (e.g. registering a "barbecue" appliance implies barbecue).
+APPLIANCE_TO_FEATURE: Dict[str, str] = {
+    "barbecue": "barbecue",
+    "fireplace": "fireplace",
+    "wood_stove": "fireplace",   # stufa a legna → considera camino
+    "pool_pump": "pool",
+}
+
+
+def compute_effective_features(
+    declared: Optional[List[str]],
+    appliance_category_keys: Optional[List[str]] = None,
+) -> set:
+    """Union of user-declared features + features implied by registered appliances."""
+    features = set([f for f in (declared or []) if isinstance(f, str)])
+    for cat in (appliance_category_keys or []):
+        implied = APPLIANCE_TO_FEATURE.get(cat)
+        if implied:
+            features.add(implied)
+    return features
+
+
+def preset_is_active(preset: Dict[str, Any], features: set) -> bool:
+    """True if all `requires` of the preset are satisfied by `features`."""
+    reqs = preset.get("requires") or []
+    if not reqs:
+        return True
+    return all(r in features for r in reqs)
 
 
 @api_router.get("/preferences")
@@ -2630,6 +2749,12 @@ async def onboarding_apply(payload: OnboardingApply):
     daily_budget = pace_to_minutes(payload.daily_pace, payload.daily_time_budget_min)
     robot_type = payload.robot_type or "none"
 
+    # Home features — union with implicit ones from appliance list.
+    home_features = list({
+        *(payload.home_features or []),
+    })
+    effective_features = compute_effective_features(home_features, payload.appliance_keys or [])
+
     # 3. Persist preferences.
     await db.preferences.update_one(
         {"id": PREFS_ID},
@@ -2646,6 +2771,7 @@ async def onboarding_apply(payload: OnboardingApply):
             "has_pets": total_pets > 0,
             "pet_counts": {"cats": cats, "dogs": dogs},
             "room_counts": {k: max(0, int(v)) for k, v in room_counts_in.items()},
+            "home_features": home_features,
         }},
         upsert=True,
     )
@@ -2690,6 +2816,10 @@ async def onboarding_apply(payload: OnboardingApply):
         presets = ROOM_TASK_PRESETS.get(room_key, [])
         for room_id in room_ids:
             for p in presets:
+                # FEATURE GATE (June 2026): skip presets whose `requires`
+                # are not satisfied by the user's declared features.
+                if not preset_is_active(p, effective_features):
+                    continue
                 clone = dict(p)
                 clone["_room_id"] = room_id
                 clone["_room_key"] = room_key
@@ -2761,6 +2891,8 @@ async def onboarding_apply(payload: OnboardingApply):
             execution_mode=t.get("_execution_mode", "manual"),
             next_due=today + timedelta(days=offsets[i]),
             auto_generated=True,
+            impact=t.get("impact", "core"),
+            requires=t.get("requires"),
         )
         await db.tasks.insert_one(task.model_dump())
 
@@ -2816,6 +2948,7 @@ async def onboarding_apply(payload: OnboardingApply):
                 checklist=checklist_items,
                 next_due=today + timedelta(days=offset_days),
                 auto_generated=True,
+                impact=s.get("impact", "core"),
             )
             await db.tasks.insert_one(task.model_dump())
 
@@ -2925,6 +3058,7 @@ async def regenerate_plan():
     dogs = max(0, int(pet_counts.get("dogs", 0)))
     total_pets = cats + dogs
     household_size = max(1, int(prefs.get("household_size", 1)))
+    home_features = prefs.get("home_features") or []
 
     # 1. Delete only AUTO-generated tasks; keep manual ones untouched.
     deleted_manual_backup = await db.tasks.count_documents({"auto_generated": False})
@@ -2944,6 +3078,10 @@ async def regenerate_plan():
         if rk:
             rooms_by_key.setdefault(rk, []).append(r["id"])
 
+    # Effective features = declared + implied by registered appliances.
+    appliance_cats = [a.get("category_key") for a in appliances_docs if a.get("category_key")]
+    effective_features = compute_effective_features(home_features, appliance_cats)
+
     # 3. Duration & frequency bumps (same math as onboarding).
     hh_bump = 1.0 + 0.15 * max(0, household_size - 1)
     if total_pets > 0:
@@ -2956,6 +3094,9 @@ async def regenerate_plan():
         presets = ROOM_TASK_PRESETS.get(room_key, [])
         for room_id in room_ids:
             for p in presets:
+                # FEATURE GATE — same rule as onboarding.
+                if not preset_is_active(p, effective_features):
+                    continue
                 clone = dict(p)
                 clone["_room_id"] = room_id
                 clone["_room_key"] = room_key
@@ -3017,6 +3158,8 @@ async def regenerate_plan():
             execution_mode=t.get("_execution_mode", "manual"),
             next_due=today + timedelta(days=offsets[i]),
             auto_generated=True,
+            impact=t.get("impact", "core"),
+            requires=t.get("requires"),
         )
         await db.tasks.insert_one(task.model_dump())
         room_task_count += 1
@@ -3053,6 +3196,7 @@ async def regenerate_plan():
                 checklist=checklist_items,
                 next_due=today + timedelta(days=offset_days),
                 auto_generated=True,
+                impact=s.get("impact", "core"),
             )
             await db.tasks.insert_one(task.model_dump())
             appliance_task_count += 1

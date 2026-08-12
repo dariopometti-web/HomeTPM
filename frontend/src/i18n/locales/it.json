@@ -523,7 +523,12 @@
     "regenerate_plan_done_title": "Piano rigenerato",
     "regenerate_plan_done_body": "Create {{total}} nuove attività · {{preserved}} tue attività personali preservate.",
     "restart_onboarding": "Ricostruisci la casa da zero",
-    "restart_onboarding_body": "Riavvia la procedura guidata. Lo storico viene mantenuto ma stanze, elettrodomestici e attività verranno sostituiti."
+    "restart_onboarding_body": "Riavvia la procedura guidata. Lo storico viene mantenuto ma stanze, elettrodomestici e attività verranno sostituiti.",
+    "features_title": "Caratteristiche della casa",
+    "features_hint": "Dicci se ne fanno parte piante, giardino, camino, barbecue, piscina o altro. Le relative attività compariranno solo quando le confermi.",
+    "features_regen_title": "Rigenerare le attività?",
+    "features_regen_body": "Aggiornare il piano per riflettere le caratteristiche che hai modificato. Le tue attività manuali e la cronologia dei completamenti restano intatte.",
+    "features_save": "Salva caratteristiche"
   },
   "health": {
     "title": "Salute della casa",
@@ -1661,7 +1666,8 @@
     "balcony": "Balcone",
     "studio": "Studio",
     "cellar": "Cantina",
-    "attic": "Solaio",
+    "attic": "Mansarda",
+    "loft": "Solaio",
     "terrace": "Terrazza",
     "storage": "Ripostiglio",
     "entryway": "Ingresso",
@@ -1746,7 +1752,7 @@
     "appliances": {
       "title": "Cosa c'è nella tua casa?",
       "body": "Dicci quali elettrodomestici possiedi: aggiungeremo automaticamente le manutenzioni giuste per ciascuno.",
-      "hint": "Tocca per aggiungere / rimuovere"
+      "hint": "Non trovi qualcosa? Potrai aggiungere altri elettrodomestici e dispositivi in qualsiasi momento dalla tua casa."
     },
     "profile": {
       "title": "Scegli lo stile della tua casa",
@@ -1840,7 +1846,9 @@
       "estimated_tasks": "~{{n}} task / mese",
       "creating": "Sto creando la tua casa…",
       "success": "Tutto pronto!",
-      "success_body": "Abbiamo creato un piano con {{tasks}} attività e {{appliances}} elettrodomestici. Quando vuoi, cominciamo."
+      "success_body": "Abbiamo creato un piano con {{tasks}} attività e {{appliances}} elettrodomestici. Quando vuoi, cominciamo.",
+      "features_count_one": "1 caratteristica",
+      "features_count_other": "{{count}} caratteristiche"
     },
     "chapter": {
       "begin": "Il tuo inizio",
@@ -1851,7 +1859,45 @@
       "style": "Il tuo stile",
       "rhythm": "Il tuo ritmo",
       "place": "Dove sei",
-      "ready": "Quasi pronto"
+      "ready": "Quasi pronto",
+      "details": "La tua casa"
+    },
+    "features": {
+      "title": "Raccontaci qualcosa in più della tua casa",
+      "body": "Seleziona ciò che ne fa parte. HomeTPM userà queste informazioni per proporti solo attività davvero utili.",
+      "optional_hint": "Puoi anche saltare questo passaggio: non aggiungeremo attività non richieste.",
+      "plants": {
+        "label": "Piante da curare",
+        "desc": "Innaffiatura e cura di piante indoor o esterne"
+      },
+      "garden": {
+        "label": "Giardino o prato",
+        "desc": "Zone verdi da mantenere e sistemare"
+      },
+      "hedges": {
+        "label": "Siepi",
+        "desc": "Potatura periodica e cura dei margini"
+      },
+      "outdoor_furniture": {
+        "label": "Arredo da esterno",
+        "desc": "Tavoli, sedie e complementi da terrazzo o giardino"
+      },
+      "car": {
+        "label": "Auto / area garage",
+        "desc": "Manutenzione strumenti e controlli auto"
+      },
+      "fireplace": {
+        "label": "Camino o stufa",
+        "desc": "Pulizia, cenere e controlli di sicurezza"
+      },
+      "barbecue": {
+        "label": "Barbecue",
+        "desc": "Pulizia griglie e manutenzione stagionale"
+      },
+      "pool": {
+        "label": "Piscina",
+        "desc": "Controlli acqua e pulizia periodica"
+      }
     }
   },
   "twin": {

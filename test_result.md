@@ -903,3 +903,131 @@ agent_communication:
   - agent: "main"
     message: "Iteration 28 — Phase 5 (SuperMat 2× batch). User approved living_room test result and Option A (apply to all). Batch complete. In-app dark-mode screenshot confirms coherent silhouette across all 9 rooms with no halo. App is now feature-complete for the pre-release 5-phase plan."
 
+
+
+# =====================================================================
+# Iteration 31 — Context-aware task generation + Health Score v4
+# =====================================================================
+user_problem_statement: "Fix task generation so rooms/features/appliances the user didn't declare (plants, hedges, garden, garage extras, outdoor furniture, curtains…) don't produce tasks. Add feature flags (plants, garden, hedges, outdoor_furniture, car, fireplace, barbecue, pool). Distinguish core vs optional tasks. Rebalance Health Score so a user with no true delays is 100 (not 93). Fix i18n leaks (Bathroom→Bagno, 'Ogni X giorni'). Preserve manual tasks + completion history on regenerate."
+
+backend:
+  - task: "Feature-gated task generation (requires + impact)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added home_features:List[str] to Preferences + OnboardingApply + PreferencesUpdate. Tagged ROOM_TASK_PRESETS entries (water_plants_terrace, water_plants_balcony, water_garden, trim_hedges, clean_terrace_furniture, check_car_tools, wash_curtains, wash_sofa_covers, clean_lampshades) with 'requires' + 'impact'. Added helpers compute_effective_features + preset_is_active. Onboarding_apply and /plan/regenerate now filter presets by feature+appliance-implied features. Task model got 'impact: core|optional' and 'requires: List[str]'. Verified via curl: with empty home_features and rooms {kitchen,bathroom,bedroom,living_room,balcony,garden,garage,terrace} → 0 plant/garden/hedge/car/outdoor_furniture tasks. With home_features=['plants','hedges','car','outdoor_furniture'] → 7 optional tasks created, correctly gated. APPLIANCE_TO_FEATURE map ensures registered appliances (e.g. barbecue) imply their feature."
+  - task: "Health Score v4"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py compute_health_score"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Rewrote score: no baseline penalty for history, optional tasks weight 0, per-task grace curve (1d→0.5, 3d→1.5, 7d→4.5, plateau 8pt), consistency is +0..+5 bonus only, floor 40. Verified: home with 5 optional tasks 15d overdue → 100 (excluded). 1 core 1d → 100. 2 core 3d → 99. 5 core 7d + 3 more overdue → 80. Previous v3 gave 93 for an active user with no overdue; v4 correctly gives 100."
+  - task: "Loft (Solaio) room key + Attic Italian → Mansarda"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py + /app/frontend/src/i18n/locales/{it,en}.json"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added loft to DEFAULT_ROOMS + ROOM_TASK_PRESETS (sparser than attic). Renamed IT rooms.attic 'Solaio'→'Mansarda' and added rooms.loft='Solaio'. Added to onboarding ROOM_OPTIONS."
+  - task: "Room rename preserves i18n key + custom_name"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py update_room + /app/frontend/src/api.ts translateRoomName"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Previously PATCH /rooms dropped 'key' on rename, leaking English preset names in IT UI. Now stores user-authored name in Room.custom_name and PRESERVES key. Frontend translateRoomName prioritizes custom_name > localized(key) > raw name."
+
+frontend:
+  - task: "Onboarding step 7 — Home features (Racconta la tua casa)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/onboarding.tsx + locales"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added new skippable step at index 7 (Location→8, Summary→9). Contextual toggles: plants, garden, hedges, outdoor_furniture, car, fireplace, barbecue, pool. Toggles requiring specific rooms only visible when relevant rooms selected. Visual style consistent with existing PremiumCard/SelectableCard system, no emoji, Ionicons-only. FEATURE_OPTIONS state + toggleFeature + payload propagation to /api/onboarding/apply."
+  - task: "Rooms step — Studio, Cellar, Attic, Loft added"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/onboarding.tsx ROOM_OPTIONS"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Expanded ROOM_OPTIONS from 8 to 16 rooms: added dining, studio, entryway, storage, cellar, attic (Mansarda), loft (Solaio), terrace. Existing 8 preserved."
+  - task: "Appliances hint (extendable catalog)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/onboarding.tsx"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added discreet hint below the appliance grid: 'Non trovi qualcosa? Potrai aggiungere altri elettrodomestici e dispositivi in qualsiasi momento dalla tua casa.' with proper localization in all 6 languages."
+  - task: "Settings → Home Features editor + controlled regenerate"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/settings.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "New HomeFeaturesEditor component with per-feature Switch. Save triggers PUT /api/preferences with home_features, then prompts user to regenerate plan (opt-in, not forced). regeneratePlan preserves manual tasks + completion history."
+  - task: "i18n fix — custom_days interval=1 → 'Giornaliera'"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/api.ts localizedFrequencyLabel + /app/frontend/app/new-task.tsx freqLabel"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Fixed the 'Ogni X giorni' template leak. When frequency='custom_days' AND interval=1, both localizedFrequencyLabel (helper used everywhere) and new-task freqLabel now return tasks.freq.daily → 'Giornaliera'."
+
+metadata:
+  test_sequence: 31
+
+test_plan:
+  current_focus:
+    - "Feature-gated task generation (requires + impact)"
+    - "Health Score v4"
+    - "Onboarding step 7 — Home features"
+    - "Settings → Home Features editor"
+    - "i18n fix — custom_days interval=1"
+    - "Room rename preserves i18n key + custom_name"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 31 — Major refactor per user spec. Please test the following end-to-end scenarios: (1) Fresh onboarding with only standard rooms → NO plant/hedge/garage/car tasks appear. (2) Onboarding with balcony but no plants feature → no water_plants_balcony task. (3) Onboarding with balcony + plants → water_plants_balcony present. (4) Onboarding with garden without hedges → no trim_hedges. (5) Onboarding with garden + hedges → trim_hedges present. (6) Garage without car → no check_car_tools. (7) Garage + car → check_car_tools present. (8) Feature added later via Settings → Home Features editor → user prompted to regenerate → new tasks appear, manual tasks + completions preserved. (9) Feature removed via Settings → user prompted to regenerate → obsolete tasks removed. (10) Health Score v4 for fresh user w/ no overdue → 100 (previously 93). (11) Health Score with only optional tasks overdue → unchanged (100). (12) Health Score with 1 core task 1d overdue → 100 or 99. (13) Health Score with 5 core 7d overdue → ~78-82. (14) i18n: no 'Bathroom'/'Kitchen'/'Ogni X giorni' leaks anywhere in Italian UI (tasks screen, home, my-home, insights, twin editor, AI chat context). Backend already smoke-tested via curl (feature gates work, score v4 numeric targets met). Priority is FRONTEND E2E testing since backend is validated. Skip Digital Twin asset checks. Test credentials: existing app state (no auth). Verify with LANG=it."

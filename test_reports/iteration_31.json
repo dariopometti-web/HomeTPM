@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 31 backend testing — home_features feature-gate, Health Score v4, plan/regenerate, room rename i18n preservation. 15/16 tests pass. One real bug found: preset `clean_lampshades` (living_room preset) is marked impact='optional' but has NO `requires` field, so it leaks into fresh users even when home_features=[]. All other flows verified end-to-end: gated tasks (water_plants_*, water_garden, trim_hedges, clean_terrace_furniture, check_car_tools) correctly absent when features empty, present + marked optional + carrying `requires` when features set; POST /rooms terrace with plants+outdoor_furniture yields exactly 3 tasks (sweep_terrace + 2 gated) vs 1 without features; Health Score v4 returns 100 for fresh user with version=='v4' and breakdown.optional.excluded_from_score==true; grace curve validated (1d→99-100, +2×3d→≥96, +5×7d→70-85, floor 40 respected); 5 optional 15d-overdue tasks do NOT move score; POST /plan/regenerate preserves manual task + strips feature-gated tasks after home_features cleared, response exposes deleted_auto/preserved_manual/total_tasks_created; PUT /preferences home_features round-trips; PATCH /rooms name-change on bathroom keeps key='bathroom' + sets custom_name, and rename-to-current-localized-name does not set custom_name.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "POST /api/onboarding/apply (living_room preset)",
+        "issue": "Preset `clean_lampshades` in ROOM_TASK_PRESETS['living_room'] is impact='optional' but MISSING a `requires` gate (server.py:764-770), so it is generated for every fresh user regardless of home_features. Per the review spec, `clean_lampshades` must NOT appear when home_features=[]. Fix: add e.g. `\"requires\": [\"lamps\"]` (adding `lamps` to the canonical home_features list) or drop the preset. Currently harmless to Health Score (optional impact) but leaks a decorative task into the plan."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter31_home_features.py",
+    "/app/test_reports/pytest/iter31.xml"
+  ],
+  "action_items": [
+    "Add a `requires` gate to the `clean_lampshades` preset in ROOM_TASK_PRESETS['living_room'] (server.py ~764). Suggested key: `lamps` (extend Preferences.home_features canonical list) OR remove the preset. Optionally do the same audit for any other purely decorative optional presets to make sure they follow the same opt-in contract as `wash_curtains` / `wash_sofa_covers`."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 5030 LOC — over the 700-line guideline. Refactor into modules (models/, routes/onboarding.py, routes/rooms.py, routes/tasks.py, health_score.py, presets/) would materially help maintainability.",
+    "compute_effective_features + preset_is_active are clean and correctly reused across onboarding_apply, POST /rooms, and /plan/regenerate. Good DRY.",
+    "PATCH /rooms/{room_id} rename detection uses case-insensitive compare against the STORED (English) name only; if the client already localized the label to IT/FR and sends the localized string, custom_name will be set even if it matches the localized preset name. The review test only covers the English-name path so it passes. Consider comparing against a translated set of preset names or accepting an explicit `use_custom_name` flag."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter31_home_features.py (new pytest file with 16 test methods across 10 classes)"
+  ],
+  "success_rate": {"backend": "93.75% (15/16)", "frontend": "N/A (backend-only run)"},
+  "seed_data_creation": "Each test starts from a fresh /api/onboarding/apply which wipes and rebuilds rooms/tasks/appliances. One manual task (TEST_manual_task_iter31) is created inside TestPlanRegenerate and preserved by /plan/regenerate as expected.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Reusable pytest suite: /app/backend/tests/test_iter31_home_features.py. Covers full home_features feature-gate matrix, HS v4 (fresh + grace curve + optional exclusion), /plan/regenerate (manual preservation + feature strip), PUT /preferences round-trip, PATCH /rooms rename i18n. Uses daily_pace='steady' (do NOT use 'normale' — schema literal). BASE_URL from EXPO_PUBLIC_BACKEND_URL. After main agent fixes clean_lampshades gate, re-running should yield 16/16.",
+  "rca_of_issue": "clean_lampshades leak RCA: server.py line 764-770 declares the preset with `impact: \"optional\"` but omits the `requires` list that sibling optional living_room presets (wash_curtains → requires ['curtains'], wash_sofa_covers → requires ['sofa_covers']) all carry. preset_is_active() treats missing/empty requires as ALWAYS ACTIVE (line 2470-2473), so the task is generated on every onboarding regardless of home_features. Reproduction: POST /api/onboarding/apply with home_features=[] and any room_counts that include living_room=1 → GET /api/tasks contains a task with key='clean_lampshades'. Mitigation: append `\"requires\": [\"lamps\"]` (or the existing canonical `\"curtains\"` if lamps aren't tracked separately) to that preset dict."
+}

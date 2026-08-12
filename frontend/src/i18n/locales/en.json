@@ -523,7 +523,12 @@
     "regenerate_plan_done_title": "Plan regenerated",
     "regenerate_plan_done_body": "Created {{total}} new tasks · {{preserved}} custom tasks preserved.",
     "restart_onboarding": "Rebuild home from scratch",
-    "restart_onboarding_body": "This restarts the setup wizard. Your history is preserved but rooms, appliances and tasks will be replaced."
+    "restart_onboarding_body": "This restarts the setup wizard. Your history is preserved but rooms, appliances and tasks will be replaced.",
+    "features_title": "Home features",
+    "features_hint": "Tell us if plants, garden, fireplace, barbecue, pool or others are part of your home. Related tasks only appear once you confirm them.",
+    "features_regen_title": "Regenerate tasks?",
+    "features_regen_body": "Update the plan to reflect the features you just changed. Your manual tasks and completion history stay untouched.",
+    "features_save": "Save features"
   },
   "health": {
     "title": "Home Health",
@@ -1662,6 +1667,7 @@
     "studio": "Studio",
     "cellar": "Cellar",
     "attic": "Attic",
+    "loft": "Loft",
     "terrace": "Terrace",
     "storage": "Storage",
     "entryway": "Entryway",
@@ -1746,7 +1752,7 @@
     "appliances": {
       "title": "What's in your home?",
       "body": "Tell us the appliances you own — we'll automatically add the right maintenance for each one.",
-      "hint": "Tap to add / remove"
+      "hint": "Can't find something? You'll be able to add more appliances and devices at any time from your home."
     },
     "profile": {
       "title": "Choose your home style",
@@ -1840,7 +1846,9 @@
       "estimated_tasks": "~{{n}} tasks / month",
       "creating": "Creating your home…",
       "success": "You're all set!",
-      "success_body": "We've created a plan with {{tasks}} tasks and {{appliances}} appliances. Ready when you are."
+      "success_body": "We've created a plan with {{tasks}} tasks and {{appliances}} appliances. Ready when you are.",
+      "features_count_one": "1 feature",
+      "features_count_other": "{{count}} features"
     },
     "chapter": {
       "begin": "Your beginning",
@@ -1851,7 +1859,45 @@
       "style": "Your style",
       "rhythm": "Your rhythm",
       "place": "Where you are",
-      "ready": "Almost ready"
+      "ready": "Almost ready",
+      "details": "Your home"
+    },
+    "features": {
+      "title": "Tell us a little more about your home",
+      "body": "Select what's part of it. HomeTPM will use this to suggest only tasks that are truly useful.",
+      "optional_hint": "You can skip this step: we won't add tasks you didn't ask for.",
+      "plants": {
+        "label": "Plants to care for",
+        "desc": "Watering and care of indoor or outdoor plants"
+      },
+      "garden": {
+        "label": "Garden or lawn",
+        "desc": "Green areas to maintain"
+      },
+      "hedges": {
+        "label": "Hedges",
+        "desc": "Periodic trimming and edge care"
+      },
+      "outdoor_furniture": {
+        "label": "Outdoor furniture",
+        "desc": "Tables, chairs and outdoor accessories"
+      },
+      "car": {
+        "label": "Car / garage area",
+        "desc": "Tool maintenance and car checks"
+      },
+      "fireplace": {
+        "label": "Fireplace or stove",
+        "desc": "Cleaning, ash removal and safety checks"
+      },
+      "barbecue": {
+        "label": "Barbecue",
+        "desc": "Grill cleaning and seasonal maintenance"
+      },
+      "pool": {
+        "label": "Pool",
+        "desc": "Water checks and periodic cleaning"
+      }
     }
   },
   "twin": {
