@@ -206,8 +206,10 @@ export default function SettingsScreen() {
     }
   };
 
-  // GDPR right to erasure — wipes ALL device data server-side and returns
-  // the user to a fresh onboarding. Requires an explicit confirm.
+  // GDPR right to erasure — hard-deletes account + all home data server-side
+  // (Apple 5.1.1(v) requires in-app account deletion for subscription apps).
+  // Note: does NOT cancel Apple subscription — the user must do that from
+  // Settings → Apple ID → Subscriptions. We surface this in the confirm text.
   const onDeleteAccount = async () => {
     const ok = await confirm({
       title: t('settings.delete_account'),
@@ -218,14 +220,41 @@ export default function SettingsScreen() {
     if (!ok) return;
     try {
       setDeleting(true);
-      await HomeTPM.userDeleteAccount();
+      // New Nov 2026 flow: hits /api/auth/account which cascades sessions +
+      // home data + memberships. RC logOut() detaches the account on-device.
+      const { deleteAccount } = await import('@/src/auth/store');
+      const { unlinkRevenueCatAccount } = await import('@/src/billing/revenuecat');
+      await deleteAccount();
+      try { await unlinkRevenueCatAccount(); } catch {}
       try { await storage.setItem('homeflow.onboarding.completed.v1', ''); } catch {}
       Alert.alert(t('settings.delete_account'), t('settings.delete_account_done'));
-      router.replace('/onboarding');
+      router.replace('/sign-in');
     } catch (e: any) {
       Alert.alert(t('settings.delete_account'), String(e?.message || e || 'delete failed'));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  // Logout — end the current session, keep home data intact server-side so
+  // the user can sign back in and resume. Also detaches RC on-device.
+  const onLogout = async () => {
+    const ok = await confirm({
+      title: t('settings.logout', { defaultValue: 'Esci' }),
+      message: t('settings.logout_confirm', {
+        defaultValue: 'Vuoi uscire da HomeTPM? Potrai rientrare in qualsiasi momento con Sign in with Apple.',
+      }),
+      confirmText: t('settings.logout', { defaultValue: 'Esci' }),
+    });
+    if (!ok) return;
+    try {
+      const { logout } = await import('@/src/auth/store');
+      const { unlinkRevenueCatAccount } = await import('@/src/billing/revenuecat');
+      await logout();
+      try { await unlinkRevenueCatAccount(); } catch {}
+      router.replace('/sign-in');
+    } catch (e: any) {
+      Alert.alert(t('settings.logout', { defaultValue: 'Esci' }), String(e?.message || e));
     }
   };
 
@@ -664,6 +693,33 @@ export default function SettingsScreen() {
             <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{t('settings.delete_account_sub')}</Text>
           </View>
           {deleting && <ActivityIndicator size="small" color="#FF3B30" />}
+        </Pressable>
+
+        {/* Logout — safer than delete: just ends the session, keeps data. */}
+        <Pressable
+          testID="logout-btn"
+          onPress={onLogout}
+          style={[styles.card, {
+            backgroundColor: colors.surfaceSecondary,
+            borderColor: colors.border,
+            borderWidth: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.md,
+            marginTop: spacing.sm,
+          }]}
+        >
+          <Ionicons name="log-out-outline" size={22} color={colors.onSurfaceSecondary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '700' }}>
+              {t('settings.logout', { defaultValue: 'Esci dal tuo account' })}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {t('settings.logout_sub', {
+                defaultValue: 'Termina la sessione. La tua casa e i tuoi dati restano collegati al tuo account HomeTPM.',
+              })}
+            </Text>
+          </View>
         </Pressable>
 
         {/* About */}

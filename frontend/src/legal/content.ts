@@ -22,7 +22,7 @@
  */
 
 export const LEGAL = {
-  updatedISO: '2026-11-12',
+  updatedISO: '2026-08-13',
   contactEmail: 'hometpm.app@outlook.com',
   controllerName: 'Dario Pometti',
   productName: 'HomeTPM',
@@ -67,6 +67,8 @@ export const PRIVACY_IT: LegalSection[] = [
     title: '2. Dati che trattiamo',
     body:
       'HomeTPM raccoglie e conserva esclusivamente i dati funzionali al servizio:\n' +
+      '• Identità: quando accedi tramite Sign in with Apple, riceviamo dall\'Apple un identificativo pseudonimo stabile (campo `sub`). Non salviamo l\'identificativo in chiaro: conserviamo esclusivamente un hash SHA-256 non reversibile. Non richiediamo né conserviamo il tuo nome o la tua email (l\'app usa lo scope minimo di Apple).\n' +
+      '• Sessione: sul tuo dispositivo memorizziamo un access token e un refresh token nel Keychain di iOS. Nessuno dei due token viene mai condiviso al di fuori del tuo dispositivo o dei nostri server.\n' +
       '• Configurazione della tua casa: stanze, elettrodomestici (marca/modello facoltativi), attività di manutenzione, cronologia dei completamenti.\n' +
       '• Preferenze personali: profilo casa, ritmo giornaliero, presenza di robot, animali domestici, caratteristiche opzionali (piante, giardino, camino, barbecue, piscina, ecc.).\n' +
       '• Composizione del Digital Twin (posizione delle stanze sulla griglia interna).\n' +
@@ -75,7 +77,7 @@ export const PRIVACY_IT: LegalSection[] = [
       '• Immagini scattate all\'interno della funzione AI Vision (riconoscimento elettrodomestici).\n' +
       '• Stato dell\'abbonamento HomeTPM Pro (identificativo entitlement, prodotto attivo, data di scadenza) ottenuto tramite Apple StoreKit e RevenueCat.\n' +
       '• Log tecnici essenziali (errori applicativi, timestamp richieste API) per garantire il corretto funzionamento del servizio.\n\n' +
-      'HomeTPM NON raccoglie: contatti della rubrica, cronologia posizione continua, dati sanitari, ' +
+      'HomeTPM NON raccoglie: nome/email dell\'utente, contatti della rubrica, cronologia posizione continua, dati sanitari, ' +
       'identificatori pubblicitari (IDFA/AAID), tracciamento cross-app.',
   },
   {
@@ -158,6 +160,8 @@ export const PRIVACY_EN: LegalSection[] = [
     title: '2. Data we process',
     body:
       'HomeTPM collects and stores only data that is functional to the service:\n' +
+      '• Identity: when you sign in with Apple, we receive a stable pseudonymous identifier (`sub`) from Apple. We DO NOT store it in clear text: we only keep a non-reversible SHA-256 hash. We do not request nor store your name or email (the app uses the minimum Apple scope).\n' +
+      '• Session: your device stores an access token and a refresh token in the iOS Keychain. Neither token is ever shared outside your device or our servers.\n' +
       '• Your home configuration: rooms, appliances (optional brand/model), maintenance tasks, completion history.\n' +
       '• Personal preferences: house profile, daily pace, robot presence, pets, optional home features (plants, garden, fireplace, barbecue, pool, etc.).\n' +
       '• Digital Twin composition (room positions on the internal grid).\n' +
@@ -166,7 +170,7 @@ export const PRIVACY_EN: LegalSection[] = [
       '• Photos taken via the AI Vision function (appliance recognition).\n' +
       '• HomeTPM Pro subscription state (entitlement identifier, active product, expiry date) obtained via Apple StoreKit and RevenueCat.\n' +
       '• Essential technical logs (app errors, API request timestamps) to keep the service running correctly.\n\n' +
-      'HomeTPM DOES NOT collect: address book contacts, continuous location history, health data, ' +
+      'HomeTPM DOES NOT collect: user name/email, address book contacts, continuous location history, health data, ' +
       'advertising identifiers (IDFA/AAID), or cross-app tracking.',
   },
   {

@@ -1,4 +1,5 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Body, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Body, Request, Header
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -5000,6 +5001,192 @@ async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200)
 
 app.include_router(api_router)
 
+# ── Auth + multi-tenant (Nov 2026) ──────────────────────────────────────────
+# Mount the SIWA/session module. It uses request.app.state.db so we bind it now.
+from auth_module import (
+    router as auth_router,
+    require_home_scope,
+    optional_home_scope,
+)
+import contextvars as _ctxvars
+
+_current_home_id: _ctxvars.ContextVar = _ctxvars.ContextVar("hometpm_home_id", default=None)
+_current_account_id: _ctxvars.ContextVar = _ctxvars.ContextVar("hometpm_account_id", default=None)
+
+
+# Collections that hold user/home-scoped data. Every read/write MUST be
+# implicitly filtered by home_id. Non-scoped collections (accounts, sessions,
+# homes, home_memberships, system_config) bypass the proxy.
+SCOPED_COLLECTIONS = {
+    "tasks", "rooms", "appliances", "completions", "ai_chats",
+    "consumables", "ai_tip_states", "preferences", "subscriptions",
+}
+
+
+class _ScopedCollection:
+    """Motor collection proxy that auto-injects `home_id` filter/value.
+
+    - find/find_one/update_*/delete_*: adds `home_id` to the query filter
+    - insert_one/insert_many: adds `home_id` to the payload
+    - falls back to raw collection when the current context has no home_id
+      (only possible for whitelisted endpoints — the middleware rejects
+      user-scoped calls without a valid bearer).
+    """
+    __slots__ = ("_raw", "_name")
+
+    def __init__(self, raw, name: str):
+        self._raw = raw
+        self._name = name
+
+    def _hid(self):
+        return _current_home_id.get()
+
+    def _scoped_filter(self, filt):
+        hid = self._hid()
+        if hid is None:
+            return filt
+        f = dict(filt or {})
+        if "home_id" not in f:
+            f["home_id"] = hid
+        return f
+
+    def find(self, filt=None, *args, **kwargs):
+        return self._raw.find(self._scoped_filter(filt), *args, **kwargs)
+
+    def find_one(self, filt=None, *args, **kwargs):
+        return self._raw.find_one(self._scoped_filter(filt), *args, **kwargs)
+
+    def count_documents(self, filt=None, *args, **kwargs):
+        return self._raw.count_documents(self._scoped_filter(filt), *args, **kwargs)
+
+    def update_one(self, filt, update, *args, **kwargs):
+        return self._raw.update_one(self._scoped_filter(filt), update, *args, **kwargs)
+
+    def update_many(self, filt, update, *args, **kwargs):
+        return self._raw.update_many(self._scoped_filter(filt), update, *args, **kwargs)
+
+    def delete_one(self, filt, *args, **kwargs):
+        return self._raw.delete_one(self._scoped_filter(filt), *args, **kwargs)
+
+    def delete_many(self, filt, *args, **kwargs):
+        return self._raw.delete_many(self._scoped_filter(filt), *args, **kwargs)
+
+    def insert_one(self, doc, *args, **kwargs):
+        hid = self._hid()
+        if hid is not None and isinstance(doc, dict) and "home_id" not in doc:
+            doc = {**doc, "home_id": hid}
+        return self._raw.insert_one(doc, *args, **kwargs)
+
+    def insert_many(self, docs, *args, **kwargs):
+        hid = self._hid()
+        if hid is not None:
+            docs = [({**d, "home_id": hid} if isinstance(d, dict) and "home_id" not in d else d) for d in docs]
+        return self._raw.insert_many(docs, *args, **kwargs)
+
+    def aggregate(self, pipeline, *args, **kwargs):
+        hid = self._hid()
+        if hid is not None:
+            pipeline = [{"$match": {"home_id": hid}}, *(pipeline or [])]
+        return self._raw.aggregate(pipeline, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+
+class _ScopedDB:
+    """Wrapper around Motor DB that returns scoped collections transparently."""
+    __slots__ = ("_raw",)
+
+    def __init__(self, raw):
+        self._raw = raw
+
+    def __getitem__(self, name):
+        if name in SCOPED_COLLECTIONS:
+            return _ScopedCollection(self._raw[name], name)
+        return self._raw[name]
+
+    def __getattr__(self, name):
+        if name in SCOPED_COLLECTIONS:
+            return _ScopedCollection(self._raw[name], name)
+        return getattr(self._raw, name)
+
+
+# Replace the module-level `db` symbol so all existing routes go through the
+# scoped proxy without any refactor. `_raw_db` remains available for
+# auth_module + admin endpoints.
+_raw_db = db  # type: ignore[has-type]
+db = _ScopedDB(_raw_db)  # type: ignore[assignment]
+app.state.db = _raw_db  # auth_module uses the raw DB (accounts/sessions live outside scoping)
+app.include_router(auth_router, prefix="/api")
+
+
+# Admin migration endpoint (dormant — used ONLY when the operator explicitly
+# runs the singleton→account backfill, after backup + user confirmation).
+# Protected by the JWT secret (already random & long).
+@app.post("/api/admin/migrate-legacy-singleton")
+async def migrate_legacy_singleton(request: Request, x_admin_secret: str = Header(None), target_account_id: str = "", target_home_name: str = "Casa"):
+    if x_admin_secret != os.environ.get("HOMETPM_JWT_SECRET"):
+        raise HTTPException(403, "forbidden")
+    if not target_account_id:
+        raise HTTPException(400, "target_account_id required")
+    account = await _raw_db.accounts.find_one({"id": target_account_id, "status": "active"}, {"_id": 0})
+    if not account:
+        raise HTTPException(404, "account not found")
+    flag = await _raw_db.system_config.find_one({"id": "legacy_migration"}, {"_id": 0})
+    if flag and flag.get("done"):
+        raise HTTPException(409, "already migrated")
+    existing = await _raw_db.home_memberships.find_one({"account_id": target_account_id}, {"_id": 0})
+    if existing:
+        home_id = existing["home_id"]
+    else:
+        home_id = str(uuid.uuid4())
+        await _raw_db.homes.insert_one({"id": home_id, "owner_account_id": target_account_id,
+                                         "name": target_home_name, "created_at": datetime.now(timezone.utc)})
+        await _raw_db.home_memberships.insert_one({"account_id": target_account_id, "home_id": home_id,
+                                                    "role": "owner", "joined_at": datetime.now(timezone.utc)})
+    counters: Dict[str, int] = {}
+    for c in SCOPED_COLLECTIONS:
+        r = await _raw_db[c].update_many({"home_id": {"$exists": False}}, {"$set": {"home_id": home_id}})
+        counters[c] = r.modified_count
+    await _raw_db.system_config.update_one(
+        {"id": "legacy_migration"},
+        {"$set": {"done": True, "at": datetime.now(timezone.utc), "target_account_id": target_account_id, "target_home_id": home_id, "counts": counters}},
+        upsert=True,
+    )
+    return {"ok": True, "home_id": home_id, "counters": counters}
+
+
+# Global middleware: enforce bearer + home membership on user-scoped API paths,
+# and populate the contextvar so the scoped-DB proxy filters queries.
+LEGACY_UNAUTHENTICATED_PREFIXES = (
+    "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
+    "/api/health", "/api/admin",
+)
+
+
+@app.middleware("http")
+async def scope_middleware(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and not any(path.startswith(p) for p in LEGACY_UNAUTHENTICATED_PREFIXES):
+        auth_h = request.headers.get("authorization")
+        if auth_h and auth_h.lower().startswith("bearer "):
+            try:
+                # Reuse auth_module.require_home_scope for the JWT + membership check.
+                # We pass the RAW db via app.state.db so it looks up accounts/homes.
+                scope = await require_home_scope(request)
+                token_home = _current_home_id.set(scope["home_id"])
+                token_acc = _current_account_id.set(scope["account_id"])
+                try:
+                    return await call_next(request)
+                finally:
+                    _current_home_id.reset(token_home)
+                    _current_account_id.reset(token_acc)
+            except HTTPException as e:
+                return JSONResponse({"detail": e.detail}, status_code=e.status_code)
+        return JSONResponse({"detail": "authentication required"}, status_code=401)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
@@ -5014,7 +5201,23 @@ logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def on_startup():
-    await seed_if_empty()
+    # seed_if_empty() removed — the multi-tenant model requires each home
+    # to be created via SIWA + onboarding. No global demo dataset can leak
+    # across accounts anymore.
+    # Create indexes on account/home/session/scoped collections.
+    try:
+        await _raw_db.accounts.create_index([("provider", 1), ("provider_sub_hash", 1)], unique=True)
+        await _raw_db.accounts.create_index("id", unique=True)
+        await _raw_db.sessions.create_index("refresh_token_hash", unique=True)
+        await _raw_db.sessions.create_index("account_id")
+        await _raw_db.sessions.create_index("expires_at", expireAfterSeconds=0)
+        await _raw_db.homes.create_index("id", unique=True)
+        await _raw_db.home_memberships.create_index([("account_id", 1), ("home_id", 1)], unique=True)
+        await _raw_db.home_memberships.create_index("home_id")
+        for c in SCOPED_COLLECTIONS:
+            await _raw_db[c].create_index("home_id")
+    except Exception as _e:
+        logger.warning("index setup failed: %s", _e)
 
 
 @app.on_event("shutdown")

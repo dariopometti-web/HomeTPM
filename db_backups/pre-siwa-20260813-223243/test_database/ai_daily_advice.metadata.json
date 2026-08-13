@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"}],"uuid":"ee02a770bf9742718c546399c3b15293","collectionName":"ai_daily_advice","type":"collection"}

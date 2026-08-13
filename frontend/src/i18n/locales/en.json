@@ -478,10 +478,10 @@
     "export_data_sub": "Download a JSON file with all your data",
     "export_ok": "File saved: {{path}}",
     "delete_account": "Delete account",
-    "delete_account_sub": "Permanently erase all your data",
-    "delete_account_confirm": "Do you really want to delete ALL your data?\n\nThis action is irreversible: rooms, appliances, tasks, history and preferences will be removed. Any Premium subscription is not cancelled here (manage it from the App Store / Play Store).",
-    "delete_account_cta": "Delete everything",
-    "delete_account_done": "Your data has been deleted. You will be taken back to onboarding.",
+    "delete_account_sub": "Erase account, home and all associated data",
+    "delete_account_confirm": "Do you really want to delete your HomeTPM account?\n\nThis action is irreversible: account, session, home, rooms, appliances, tasks, history and preferences will be removed.\n\nYour Premium subscription is NOT automatically cancelled: manage it in iOS Settings → Apple ID → Subscriptions.",
+    "delete_account_cta": "Delete account",
+    "delete_account_done": "Your account has been deleted.",
     "title": "Settings",
     "appearance": "Appearance",
     "language": "Language",
@@ -528,7 +528,10 @@
     "features_hint": "Tell us if plants, garden, fireplace, barbecue, pool or others are part of your home. Related tasks only appear once you confirm them.",
     "features_regen_title": "Regenerate tasks?",
     "features_regen_body": "Update the plan to reflect the features you just changed. Your manual tasks and completion history stay untouched.",
-    "features_save": "Save features"
+    "features_save": "Save features",
+    "logout": "Sign out",
+    "logout_confirm": "Sign out of HomeTPM? You can sign back in any time with Sign in with Apple. Your home and data will not be deleted.",
+    "logout_sub": "End the session. Your home remains linked to your HomeTPM account."
   },
   "health": {
     "title": "Home Health",
@@ -1977,5 +1980,10 @@
     "expires_on": "Expires on",
     "renewal_cancelled": "Auto-renew is off. Premium access remains until the expiry date.",
     "price": "Price"
+  },
+  "signin": {
+    "tagline": "Your home, always with you.",
+    "desc": "Sign in to protect and sync your home configuration.",
+    "ios_only": "Sign in with Apple is only available on iPhone/iPad. Google will be added in a future release."
   }
 }

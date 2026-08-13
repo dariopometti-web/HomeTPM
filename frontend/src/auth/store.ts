@@ -1,0 +1,192 @@
+/**
+ * HomeTPM auth store (Nov 2026).
+ *
+ * Responsibilities:
+ *   • Persist access + refresh tokens in expo-secure-store (Keychain on iOS,
+ *     Keystore on Android, encrypted localStorage on web).
+ *   • Expose a minimal auth state that the app-gate + AxiosInterceptor read
+ *     synchronously after bootstrap.
+ *   • Sign-in with Apple via expo-apple-authentication (no scopes → we never
+ *     receive nor store name/email).
+ *   • Silent refresh via /api/auth/refresh — used by the axios interceptor
+ *     on any 401 response.
+ *   • Logout / delete-account helpers.
+ *
+ * The store is intentionally NOT a React context to keep it usable from
+ * non-React code (axios interceptor). A tiny listener API keeps the UI in
+ * sync.
+ */
+import * as SecureStore from 'expo-secure-store';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+import axios from 'axios';
+
+const KEY_ACCESS = 'hometpm.auth.access.v1';
+const KEY_REFRESH = 'hometpm.auth.refresh.v1';
+const KEY_ACCOUNT = 'hometpm.auth.account.v1';
+const KEY_HOME = 'hometpm.auth.home.v1';
+
+const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL as string) ||
+  (Constants.expoConfig?.extra as any)?.EXPO_PUBLIC_BACKEND_URL ||
+  '';
+const API = BACKEND_URL ? `${BACKEND_URL}/api` : '/api';
+
+type AuthState = {
+  accessToken: string | null;
+  refreshToken: string | null;
+  accountId: string | null;
+  homeId: string | null;
+  loading: boolean;
+};
+
+const state: AuthState = {
+  accessToken: null,
+  refreshToken: null,
+  accountId: null,
+  homeId: null,
+  loading: true,
+};
+
+type Listener = (s: AuthState) => void;
+const listeners = new Set<Listener>();
+
+function emit() { for (const l of listeners) l({ ...state }); }
+
+async function secureGet(key: string): Promise<string | null> {
+  try {
+    if (Platform.OS === 'web') return (globalThis as any).localStorage?.getItem(key) ?? null;
+    return await SecureStore.getItemAsync(key);
+  } catch { return null; }
+}
+async function secureSet(key: string, value: string) {
+  try {
+    if (Platform.OS === 'web') { (globalThis as any).localStorage?.setItem(key, value); return; }
+    await SecureStore.setItemAsync(key, value);
+  } catch {}
+}
+async function secureDelete(key: string) {
+  try {
+    if (Platform.OS === 'web') { (globalThis as any).localStorage?.removeItem(key); return; }
+    await SecureStore.deleteItemAsync(key);
+  } catch {}
+}
+
+async function persist() {
+  if (state.accessToken) await secureSet(KEY_ACCESS, state.accessToken); else await secureDelete(KEY_ACCESS);
+  if (state.refreshToken) await secureSet(KEY_REFRESH, state.refreshToken); else await secureDelete(KEY_REFRESH);
+  if (state.accountId) await secureSet(KEY_ACCOUNT, state.accountId); else await secureDelete(KEY_ACCOUNT);
+  if (state.homeId) await secureSet(KEY_HOME, state.homeId); else await secureDelete(KEY_HOME);
+}
+
+/** Load persisted tokens from SecureStore on cold start. */
+export async function initAuth(): Promise<AuthState> {
+  state.accessToken = await secureGet(KEY_ACCESS);
+  state.refreshToken = await secureGet(KEY_REFRESH);
+  state.accountId = await secureGet(KEY_ACCOUNT);
+  state.homeId = await secureGet(KEY_HOME);
+  state.loading = false;
+  emit();
+  return { ...state };
+}
+
+export function subscribeAuth(l: Listener): () => void {
+  listeners.add(l);
+  l({ ...state });
+  return () => { listeners.delete(l); };
+}
+
+export function getAuthSnapshot(): AuthState { return { ...state }; }
+export function getAccessToken(): string | null { return state.accessToken; }
+export function getHomeId(): string | null { return state.homeId; }
+
+export function isAppleSignInAvailable(): Promise<boolean> {
+  if (Platform.OS !== 'ios') return Promise.resolve(false);
+  return AppleAuthentication.isAvailableAsync().catch(() => false);
+}
+
+/** Sign in with Apple → verify server-side → store tokens. */
+export async function signInWithApple(): Promise<{ hasHome: boolean; isNewAccount: boolean }> {
+  const credential = await AppleAuthentication.signInAsync({
+    // No scopes — we never request name/email. Apple still shows the
+    // Continue with Apple sheet; the user just doesn't share PII.
+    requestedScopes: [],
+  });
+  if (!credential.identityToken) throw new Error('No identity token from Apple');
+
+  const resp = await axios.post(`${API}/auth/apple`, {
+    identity_token: credential.identityToken,
+    device_label: Platform.OS === 'ios' ? 'iPhone' : Platform.OS,
+  });
+  const data = resp.data as {
+    access_token: string; refresh_token: string;
+    account_id: string; home_id: string | null;
+    has_home: boolean; is_new_account: boolean;
+  };
+  state.accessToken = data.access_token;
+  state.refreshToken = data.refresh_token;
+  state.accountId = data.account_id;
+  state.homeId = data.home_id;
+  await persist();
+  emit();
+  return { hasHome: data.has_home, isNewAccount: data.is_new_account };
+}
+
+/** Create the home for the current account (called at end of onboarding). */
+export async function ensureHome(name?: string): Promise<string> {
+  const resp = await axios.post(`${API}/auth/homes`, { name }, {
+    headers: { Authorization: `Bearer ${state.accessToken}` },
+  });
+  const home = resp.data.home;
+  // Server rotates the access token to include the new home_id claim.
+  if (resp.data.access_token) state.accessToken = resp.data.access_token;
+  state.homeId = home.id;
+  await persist();
+  emit();
+  return home.id;
+}
+
+/** Refresh the access token silently. Called by the axios interceptor. */
+export async function refreshSession(): Promise<boolean> {
+  if (!state.refreshToken) return false;
+  try {
+    const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: state.refreshToken });
+    state.accessToken = resp.data.access_token;
+    state.refreshToken = resp.data.refresh_token;
+    state.homeId = resp.data.home_id;
+    await persist();
+    emit();
+    return true;
+  } catch {
+    // Refresh failed — user must sign in again.
+    await clearSession();
+    return false;
+  }
+}
+
+export async function logout(): Promise<void> {
+  const rt = state.refreshToken;
+  await clearSession();
+  if (rt) {
+    try { await axios.post(`${API}/auth/logout`, { refresh_token: rt }); } catch {}
+  }
+}
+
+export async function deleteAccount(): Promise<void> {
+  const at = state.accessToken;
+  if (!at) return clearSession();
+  try {
+    await axios.delete(`${API}/auth/account`, { headers: { Authorization: `Bearer ${at}` } });
+  } finally {
+    await clearSession();
+  }
+}
+
+export async function clearSession(): Promise<void> {
+  state.accessToken = null;
+  state.refreshToken = null;
+  state.accountId = null;
+  state.homeId = null;
+  await persist();
+  emit();
+}

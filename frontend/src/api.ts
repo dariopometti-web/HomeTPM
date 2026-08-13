@@ -1,11 +1,31 @@
 import axios, { AxiosError, AxiosRequestConfig } from 'axios';
 import i18n from './i18n';
+import { getAccessToken, refreshSession, getHomeId } from './auth/store';
 
 const BASE = process.env.EXPO_PUBLIC_BACKEND_URL;
 export const api = axios.create({
   baseURL: `${BASE}/api`,
   timeout: 30000,
 });
+
+// Auth interceptor (Nov 2026): auto-attach Bearer + X-Home-Id from the auth
+// store, and transparently refresh on 401. All user-scoped endpoints require
+// a valid session — the middleware in the FastAPI backend rejects requests
+// without a bearer with 401 and requests without matching home membership
+// with 403.
+api.interceptors.request.use((cfg) => {
+  const at = getAccessToken();
+  if (at) {
+    cfg.headers = cfg.headers || {};
+    (cfg.headers as any).Authorization = `Bearer ${at}`;
+    const hid = getHomeId();
+    if (hid) (cfg.headers as any)['X-Home-Id'] = hid;
+  }
+  return cfg;
+});
+
+// Track a single in-flight refresh so parallel 401s coalesce.
+let refreshingPromise: Promise<boolean> | null = null;
 
 // Automatic retry for transient gateway errors (520/502/503/504).
 // These happen when the backend restarts (dev reload) or the edge proxy hiccups.
@@ -17,15 +37,27 @@ const MAX_RETRIES = 3;
 api.interceptors.response.use(
   (r) => r,
   async (error: AxiosError) => {
-    const cfg = (error.config || {}) as RetryConfig;
-    if (!cfg || cfg._retryCount === undefined) cfg._retryCount = 0;
+    const cfg = (error.config || {}) as RetryConfig & { _authRetried?: boolean };
     const status = error.response?.status;
+
+    // Silent refresh on 401 (once per request).
+    if (status === 401 && !cfg._authRetried && cfg.url && !cfg.url.includes('/auth/')) {
+      cfg._authRetried = true;
+      if (!refreshingPromise) refreshingPromise = refreshSession().finally(() => { refreshingPromise = null; });
+      const ok = await refreshingPromise;
+      if (ok) {
+        const newAt = getAccessToken();
+        if (newAt && cfg.headers) (cfg.headers as any).Authorization = `Bearer ${newAt}`;
+        return api.request(cfg);
+      }
+    }
+
+    if (!cfg || cfg._retryCount === undefined) cfg._retryCount = 0;
     const isNetwork = !error.response;
     const shouldRetry =
       (status !== undefined && TRANSIENT_STATUSES.has(status)) || isNetwork;
     if (shouldRetry && cfg._retryCount < MAX_RETRIES) {
       cfg._retryCount++;
-      // Exponential backoff: 700ms, 1900ms, 3900ms
       const delay = 300 + cfg._retryCount * cfg._retryCount * 400;
       await new Promise((res) => setTimeout(res, delay));
       return api.request(cfg);

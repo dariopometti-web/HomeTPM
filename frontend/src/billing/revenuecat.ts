@@ -392,6 +392,41 @@ export async function getActiveEntitlements(): Promise<string[]> {
   } catch { return []; }
 }
 
+/**
+ * Link the current RevenueCat session to the HomeTPM account UUID.
+ *
+ * Called immediately after a successful Sign in with Apple. Purchases.logIn()
+ * associates any existing anonymous entitlement to the persistent account so
+ * a plan bought on this device before signing in remains attached to the
+ * user across reinstalls and devices.
+ *
+ * STRICT MODE (per user directive Nov 2026): if logIn returns an unexpected
+ * state we throw so the caller can surface a diagnostic. We do NOT silently
+ * fall back to alternative sync logic — RC is the source of truth.
+ */
+export async function linkRevenueCatAccount(): Promise<{ appUserId: string; created: boolean } | null> {
+  const sdk = await getPurchases();
+  if (!sdk) return null;
+  // Read the HomeTPM account UUID from the auth store lazily so we don't
+  // create a circular import at module load time.
+  const { getAuthSnapshot } = await import('@/src/auth/store');
+  const snap = getAuthSnapshot();
+  if (!snap.accountId) throw new Error('No accountId — call after signInWithApple');
+  const result = await sdk.logIn(snap.accountId);
+  // `result.customerInfo` reflects the merged entitlements; `result.created`
+  // is true when RC minted a brand-new app-user-id.
+  const info = result?.customerInfo;
+  if (!info) throw new Error('RC logIn returned no customerInfo');
+  return { appUserId: snap.accountId, created: !!result.created };
+}
+
+/** Detach the RC session at logout so the next login starts clean. */
+export async function unlinkRevenueCatAccount(): Promise<void> {
+  const sdk = await getPurchases();
+  if (!sdk) return;
+  try { await sdk.logOut(); } catch { /* not logged in */ }
+}
+
 // ---------------------------------------------------------------------------
 // Active subscription snapshot (Nov 2026 — subscription-manage source of truth)
 // ---------------------------------------------------------------------------

@@ -478,10 +478,10 @@
     "export_data_sub": "Scarica un file JSON con tutti i tuoi dati",
     "export_ok": "File salvato: {{path}}",
     "delete_account": "Elimina account",
-    "delete_account_sub": "Cancella tutti i dati in modo permanente",
-    "delete_account_confirm": "Vuoi davvero cancellare TUTTI i tuoi dati?\n\nQuesta azione è irreversibile: stanze, elettrodomestici, task, storico e preferenze verranno rimossi. L'abbonamento Premium eventuale non viene cancellato (gestiscilo dall'App Store / Play Store).",
-    "delete_account_cta": "Elimina tutto",
-    "delete_account_done": "I tuoi dati sono stati cancellati. Verrai riportato all'onboarding.",
+    "delete_account_sub": "Cancella account, casa e tutti i dati associati",
+    "delete_account_confirm": "Vuoi davvero eliminare il tuo account HomeTPM?\n\nQuesta azione è irreversibile: account, sessione, casa, stanze, elettrodomestici, task, storico e preferenze verranno cancellati.\n\nL'abbonamento Premium NON viene cancellato automaticamente: gestiscilo da Impostazioni iOS → Apple ID → Abbonamenti.",
+    "delete_account_cta": "Elimina account",
+    "delete_account_done": "Il tuo account è stato eliminato.",
     "title": "Impostazioni",
     "appearance": "Aspetto",
     "language": "Lingua",
@@ -528,7 +528,10 @@
     "features_hint": "Dicci se ne fanno parte piante, giardino, camino, barbecue, piscina o altro. Le relative attività compariranno solo quando le confermi.",
     "features_regen_title": "Rigenerare le attività?",
     "features_regen_body": "Aggiornare il piano per riflettere le caratteristiche che hai modificato. Le tue attività manuali e la cronologia dei completamenti restano intatte.",
-    "features_save": "Salva caratteristiche"
+    "features_save": "Salva caratteristiche",
+    "logout": "Esci dal tuo account",
+    "logout_confirm": "Vuoi uscire da HomeTPM? Potrai rientrare in qualsiasi momento con Sign in with Apple. La tua casa e i tuoi dati non verranno cancellati.",
+    "logout_sub": "Termina la sessione. La tua casa resta collegata al tuo account HomeTPM."
   },
   "health": {
     "title": "Salute della casa",
@@ -1978,5 +1981,10 @@
     "renewal_cancelled": "Il rinnovo automatico è disattivato. L'accesso Premium resta fino alla data di scadenza.",
     "price": "Prezzo"
   },
-  "onboarding_welcome": {}
+  "onboarding_welcome": {},
+  "signin": {
+    "tagline": "La tua casa, sempre con te.",
+    "desc": "Accedi per proteggere e sincronizzare la configurazione della tua casa.",
+    "ios_only": "Sign in with Apple è disponibile solo su iPhone/iPad. Google verrà aggiunto in una release successiva."
+  }
 }

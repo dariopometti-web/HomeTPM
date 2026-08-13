@@ -33,6 +33,7 @@ export default function RootLayout() {
           <SubscriptionProvider>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
+            <Stack.Screen name="sign-in" options={{ presentation: "card", gestureEnabled: false }} />
             {/* Public web pages (also accessible on native but not linked
                 from the app tab bar). App Store Connect references these
                 URLs for Support / Privacy / Terms. */}

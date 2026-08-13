@@ -177,6 +177,11 @@ export default function OnboardingScreen() {
     try {
       const compactRoomCounts: Record<string, number> = {};
       for (const [k, v] of Object.entries(roomCounts)) if (v > 0) compactRoomCounts[k] = v;
+      // Ensure the authenticated account has a home_id before calling any
+      // user-scoped endpoints. Idempotent: if the home already exists on the
+      // server, this returns the existing one and rotates our access token.
+      const { ensureHome } = await import('@/src/auth/store');
+      await ensureHome('Casa');
       await HomeTPM.applyOnboarding({
         house_profile: profile,
         daily_pace: pace,

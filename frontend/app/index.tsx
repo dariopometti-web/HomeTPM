@@ -35,33 +35,34 @@ export default function Index() {
 }
 
 // ---------------------------------------------------------------------------
-// Native app gate — preserved verbatim from the original implementation.
+// Native app gate — session-aware (Nov 2026 SIWA release).
+// ---------------------------------------------------------------------------
+//   No session token         →  /sign-in
+//   Session + no home        →  /onboarding
+//   Session + home available →  /(tabs)/home
 // ---------------------------------------------------------------------------
 function NativeGate() {
   const { colors } = useTheme();
-  const [status, setStatus] = useState<'loading' | 'onboard' | 'home'>('loading');
+  const [status, setStatus] = useState<'loading' | 'signin' | 'onboard' | 'home'>('loading');
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let local: string | null = null;
-      try { local = await storage.getItem<string>(ONBOARDING_KEY, ''); } catch {}
-      if (local === 'true') {
-        if (!cancelled) setStatus('home');
-        return;
-      }
-      try {
-        const prefs = await HomeTPM.preferences();
-        if (cancelled) return;
-        if (prefs?.onboarding_completed) {
-          try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
-          setStatus('home');
-        } else {
-          setStatus('onboard');
-        }
-      } catch {
-        if (!cancelled) setStatus('home');
-      }
+      // initAuth reads Keychain-stored refresh tokens. If nothing is stored
+      // the user has never signed in on this device → sign-in screen.
+      const { initAuth, refreshSession, getAuthSnapshot } = await import('@/src/auth/store');
+      const snap = await initAuth();
+      if (cancelled) return;
+      if (!snap.refreshToken) { setStatus('signin'); return; }
+
+      // Verify the session is still alive; refresh silently.
+      const refreshed = await refreshSession();
+      if (cancelled) return;
+      if (!refreshed) { setStatus('signin'); return; }
+
+      const s = getAuthSnapshot();
+      if (!s.homeId) { setStatus('onboard'); return; }
+      setStatus('home');
     })();
     return () => { cancelled = true; };
   }, []);
@@ -73,6 +74,7 @@ function NativeGate() {
       </View>
     );
   }
+  if (status === 'signin') return <Redirect href="/sign-in" />;
   if (status === 'onboard') return <Redirect href="/onboarding" />;
   return <Redirect href="/(tabs)/home" />;
 }
