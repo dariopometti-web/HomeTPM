@@ -11,6 +11,7 @@ import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
 import { PricedPackage, debugSnapshot } from '@/src/billing/revenuecat';
+import { LegalLinksRow } from '@/src/legal/LegalLinksRow';
 
 type PlanKey = 'monthly' | 'yearly';
 
@@ -308,6 +309,10 @@ export default function PremiumScreen() {
               <Text style={[styles.legal, { color: colors.onSurfaceTertiary }]}>
                 {t('premium.legal')}
               </Text>
+
+              {/* Apple 3.1.2(c) — Privacy Policy + EULA links required on the
+                  paywall of any auto-renewable-subscription app. */}
+              <LegalLinksRow />
             </>
           )}
 

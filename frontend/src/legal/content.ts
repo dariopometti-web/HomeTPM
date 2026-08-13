@@ -27,6 +27,19 @@ export const LEGAL = {
   controllerName: 'Dario Pometti',
   productName: 'HomeTPM',
   proSku: 'HomeTPM Pro',
+  // Public URLs referenced from in-app paywall + manage-subscription screens
+  // (Apple 3.1.2(c) compliance — subscription apps must expose Privacy Policy
+  // and EULA links from within the app itself).
+  //
+  // - PRIVACY_URL is the public HomeTPM Privacy Policy hosted at /privacy on
+  //   the same domain as the App Store Connect metadata. Keeping it centralised
+  //   here means we never accidentally drift out of sync with what App Review
+  //   sees in the store metadata.
+  // - EULA_URL is Apple's Standard End User License Agreement, as required
+  //   for auto-renewable subscriptions unless the app ships a custom EULA
+  //   accepted by App Review.
+  privacyUrl: 'https://homepm-pro.preview.emergentagent.com/privacy',
+  eulaUrl: 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
 };
 
 // ---------------------------------------------------------------------------

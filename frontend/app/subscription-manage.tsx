@@ -31,6 +31,7 @@ import {
 import { HomeTPM } from '@/src/api';
 import { useTheme } from '@/src/theme-context';
 import { spacing, radius } from '@/src/theme';
+import { LegalLinksRow } from '@/src/legal/LegalLinksRow';
 
 export default function SubscriptionManageScreen() {
   const { t, i18n } = useTranslation();
@@ -477,6 +478,10 @@ export default function SubscriptionManageScreen() {
             </Text>
           </Pressable>
         )}
+
+        {/* Apple 3.1.2(c) — Privacy Policy + EULA links required on the
+            subscription management screen as well as the paywall. */}
+        <LegalLinksRow />
       </ScrollView>
     </View>
   );
