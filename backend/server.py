@@ -5162,9 +5162,20 @@ async def migrate_legacy_singleton(request: Request, x_admin_secret: str = Heade
 
 # Global middleware: enforce bearer + home membership on user-scoped API paths,
 # and populate the contextvar so the scoped-DB proxy filters queries.
+#
+# LEGACY_UNAUTHENTICATED_PREFIXES = paths that MUST work without a valid bearer
+# OR without a home_id in the JWT. Includes:
+#   • /api/auth       — the auth endpoints themselves (login/refresh/logout/me/homes)
+#   • /api/subscription/apple-webhook — Apple → us (no user context)
+#   • /api/legal      — public legal pages
+#   • /api/health     — liveness probe
+#   • /api/admin      — the migration endpoint (JWT-protected separately)
+#   • /api/weather/search — PUBLIC geocoding proxy. The onboarding location
+#     picker calls this BEFORE the user has a Home, so it cannot require a
+#     home membership. It contains no user data (only ?q=CityName).
 LEGACY_UNAUTHENTICATED_PREFIXES = (
     "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
-    "/api/health", "/api/admin",
+    "/api/health", "/api/admin", "/api/weather/search",
 )
 
 

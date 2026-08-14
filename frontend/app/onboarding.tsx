@@ -208,11 +208,20 @@ export default function OnboardingScreen() {
   const skip = async () => {
     setBusy(true);
     try {
-      await HomeTPM.skipOnboarding();
+      // CRITICAL (June 2026): even when the user skips, they need a Home
+      // bound to their account — otherwise the app-gate on next cold boot
+      // sees `homeId=null` and sends them back to onboarding forever.
+      // ensureHome is idempotent (returns the existing home if already
+      // created) so this is safe to call every time.
+      const { ensureHome } = await import('@/src/auth/store');
+      try { await ensureHome('Casa'); } catch (e) { console.warn('ensureHome failed on skip:', e); }
+      try { await HomeTPM.skipOnboarding(); } catch (e) { console.warn('skipOnboarding failed:', e); }
       try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
       router.replace('/(tabs)/home');
     } catch {
       router.replace('/(tabs)/home');
+    } finally {
+      setBusy(false);
     }
   };
 

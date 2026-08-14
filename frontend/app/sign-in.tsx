@@ -60,7 +60,9 @@ export default function SignInScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={[styles.wrap, { backgroundColor: colors.surface }]}>
         <View style={styles.hero}>
-          <View style={[styles.logoRing, { backgroundColor: colors.brandPrimary + '18', borderColor: colors.brandPrimary + '33' }]}>
+          <View style={[styles.logoRing, { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary }]}>
+            {/* LOCAL asset — regenerated via /app/frontend/scripts/gen_hometpm_logo.py.
+                No remote URL, no Emergent placeholder. */}
             <Image source={require('@/assets/images/app-image.png')} style={styles.logoImg} resizeMode="contain" />
           </View>
           <Text style={[styles.brand, { color: colors.onSurface }]}>HomeTPM</Text>
@@ -132,7 +134,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     marginBottom: spacing.xl,
   },
-  logoImg: { width: 74, height: 74 },
+  logoImg: { width: 96, height: 96 },
   brand: { fontSize: 34, fontWeight: '900', letterSpacing: -1, marginBottom: 6 },
   tagline: { fontSize: 17, fontWeight: '700', textAlign: 'center', letterSpacing: -0.3 },
   desc: { fontSize: 15, lineHeight: 22, marginTop: spacing.md, textAlign: 'center', maxWidth: 320 },

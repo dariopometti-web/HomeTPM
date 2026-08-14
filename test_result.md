@@ -1104,3 +1104,71 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Iteration 33 — P0 SIWA regressions. Root cause identified + fixed: /api/auth/refresh was crashing 500 on 'can't compare offset-naive and offset-aware datetimes'. This single bug caused all 4 regressions cascade (session loss, 403 CRUD, onboarding wipe, location/weather). Backend verified via /app/backend/tests/diag_siwa_flow.py (26/26 PASS). Please test BACKEND with focus on: (1) SIWA lifecycle — create fake account+session via seed helpers (see /app/memory/test_credentials.md), verify /api/auth/refresh returns 200 consistently, verify rotated refresh tokens invalidate old ones. (2) Multi-tenant isolation — create Account A + Account B, verify B cannot read A's rooms/preferences/subscription (X-Home-Id spoofing → 403). (3) Onboarding lifecycle — new account, no home → GET /api/rooms 403; POST /api/auth/homes → 200 + rotated AT; POST /api/onboarding/apply with new AT → 200; GET /api/preferences returns location; POST /api/rooms creates room. (4) Delete-account — DELETE /api/auth/account wipes home data (rooms.count==0, preferences.count==0), sessions revoked. FRONTEND testing not possible in web preview (Apple SIWA requires real iOS device); frontend layer relies on the fixed backend + auth store logic that's already in place. Focus testing agent efforts on BACKEND side. DO NOT run migrate-legacy-singleton. Diagnostic logging active via HOMETPM_AUTH_DEBUG=1 — will be disabled after test passes."
+
+
+# =====================================================================
+# Iteration 34 — P0 SIWA regressions found in REAL TestFlight (Jun 2026)
+# =====================================================================
+user_problem_statement: "Iteration 33 backend E2E passed 56/56 but real iPhone TestFlight testing revealed the P0 is still open: (a) location search 'Cornaredo' returns NO results — user cannot pick a city; (b) after kill/reopen the app skips signin (session works) but sends the user BACK TO ONBOARDING from scratch — data not recognized/persisted; (c) sign-in screen shows the wrong Emergent placeholder logo. Fix all three in a single intervention."
+
+backend:
+  - task: "Weather/search public endpoint (unblocks location picker at onboarding)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py LEGACY_UNAUTHENTICATED_PREFIXES"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "ROOT CAUSE #2: /api/weather/search was gated by scope_middleware → require_home_scope. During onboarding step 8 (location picker), the user has JUST signed in but hasn't reached the 'apply' page yet (which is what calls ensureHome). So their JWT has home_id=null → 403 → search returned empty results → user could not select 'Cornaredo' or any city → couldn't proceed. This is the search-bug the user reported."
+      - working: true
+        agent: "main"
+        comment: "Fix: added /api/weather/search to LEGACY_UNAUTHENTICATED_PREFIXES. The endpoint is a pure Open-Meteo geocoding proxy with NO user data — it takes ?q=CityName and returns candidates. Verified via diag_siwa_flow: GET /api/weather/search?q=Cornaredo returns 200 with 1 result WITHOUT bearer AND WITH bearer but no home membership. Not affected: /api/weather (current weather) still requires home context because it reads preferences.location as fallback."
+
+frontend:
+  - task: "Skip() must call ensureHome (prevent cold-boot onboarding loop)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/onboarding.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "ROOT CAUSE #3 (cold-boot onboarding loop): The onboarding 'Skip' button (visible from step 1 in the header) only called HomeTPM.skipOnboarding() which just marks preferences.onboarding_completed=true. It did NOT call ensureHome. So a user who skipped had: state.homeId = null (never set) → SecureStore KEY_HOME = null → on cold boot, initAuth reads null homeId → refreshSession backend returns null home_id (no membership exists) → app-gate: 'no homeId → onboarding' → INFINITE LOOP. This is the bug the user hit when they couldn't proceed past step 8 (location search broken) and hit Skip."
+      - working: true
+        agent: "main"
+        comment: "Fix: skip() now dynamically imports ensureHome and calls it FIRST (idempotent — returns existing home if any), then skipOnboarding. This guarantees the account has a Home + membership after any successful skip path. Combined with the weather/search fix, users can now either (a) complete onboarding proper OR (b) hit Skip — both paths create a home and prevent the cold-boot loop."
+  - task: "HomeTPM branded logo (replaces Emergent placeholder)"
+    implemented: true
+    working: true
+    file: "/app/frontend/assets/images/{icon,adaptive-icon,favicon,splash-image,app-image}.png + /app/frontend/scripts/gen_hometpm_logo.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "The default Emergent 'e' placeholder was still baked into all icon slots (icon.png, adaptive-icon.png, favicon.png, splash-image.png, app-image.png). Sign-in screen showed the blue-e placeholder inside a subtle brand-tinted ring."
+      - working: true
+        agent: "main"
+        comment: "Fix: added /app/frontend/scripts/gen_hometpm_logo.py — Pillow-based generator that produces all 5 assets from a single palette (brand green gradient + white house silhouette + door cutout + baseline underline). Regenerated every icon. Updated sign-in.tsx logo ring to solid brand primary (was tinted) and enlarged the logoImg to 96×96. Assets are LOCAL — no remote URL, no preview dependency. Screenshot confirms clean composition on the sign-in screen."
+
+metadata:
+  test_sequence: 34
+
+test_plan:
+  current_focus:
+    - "Weather/search public endpoint"
+    - "Skip() must call ensureHome"
+    - "HomeTPM branded logo"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 34 — Real TestFlight P0 fix. Three fixes, one intervention. (1) /api/weather/search added to LEGACY_UNAUTHENTICATED_PREFIXES — location picker now works during onboarding when user has no home yet. Verified via diag_siwa_flow: GET /api/weather/search?q=Cornaredo returns 200 + 1 result, with AND without bearer. (2) onboarding.tsx skip() now calls ensureHome() before skipOnboarding. This prevents the cold-boot onboarding loop that hit real users: they couldn't pick a city → hit Skip → no home created → homeId=null → cold-boot gate sends them back to onboarding forever. (3) HomeTPM app icon + splash + sign-in logo regenerated from scratch (script committed at /app/frontend/scripts/gen_hometpm_logo.py). All assets LOCAL (no Emergent placeholder, no remote URL). Please test BACKEND with focus on the weather search endpoint accessibility (with/without bearer, with/without home), plus a full lifecycle simulation: seed account with NO home → GET /api/weather/search must succeed → POST /api/auth/homes → GET /api/preferences empty → POST /api/onboarding/apply with location → GET /api/preferences.location populated → kill/reopen simulated via refresh_session → home_id round-trips correctly. Full existing 30-test suite in /app/backend/tests/test_p0_siwa_regressions.py must ALSO still pass. Diagnostic logging left OFF by default. Migrate-legacy-singleton STILL BLOCKED."

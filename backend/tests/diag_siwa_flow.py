@@ -258,6 +258,41 @@ async def main():
         (ok if r.status_code == 401 else fail)(
             f"A: refresh after logout → {r.status_code} (expected 401)")
 
+        # ── ONBOARDING LIFECYCLE HARDENING (P0 iter 34) ─────────────────────
+        # Regression from real TestFlight: "location search returns nothing"
+        # + "onboarding restarts on cold boot". Both stem from the same root
+        # cause — /api/weather/search was gated by require_home_scope so it
+        # returned 403 during onboarding (user has no home yet), forcing the
+        # user to Skip → skip() didn't call ensureHome → homeId stayed null
+        # → cold-boot gate loops back to onboarding.
+        print()
+        info("=== Onboarding lifecycle (iter 34) ===")
+
+        # 15a. Weather search must be public (no auth required).
+        r = await http.get("/api/weather/search",
+                           params={"q": "Cornaredo", "lang": "it"})
+        (ok if r.status_code == 200 else fail)(
+            f"weather/search WITHOUT bearer → {r.status_code} (expected 200)")
+        if r.status_code == 200:
+            results = r.json().get("results", [])
+            (ok if len(results) > 0 else fail)(
+                f"weather/search Cornaredo → {len(results)} results")
+
+        # 15b. Weather search must also work WITH a bearer that has NO home
+        # (this is the actual onboarding scenario — user signed in but hasn't
+        # called /auth/homes yet).
+        acc_new = await seed_account(db, "onboarding")
+        at_new_login, _ = await seed_session(db, acc_new)
+        r = await http.get("/api/weather/search",
+                           params={"q": "Cornaredo", "lang": "it"},
+                           headers={"Authorization": f"Bearer {at_new_login}"})
+        (ok if r.status_code == 200 else fail)(
+            f"weather/search WITH bearer (no home) → {r.status_code}")
+
+        # Cleanup for this account.
+        await db.sessions.delete_many({"account_id": acc_new})
+        await db.accounts.delete_many({"id": acc_new})
+
         # 16. Delete-account: revokes remaining sessions AND wipes home data.
         # First, re-authenticate A so we can call DELETE /api/auth/account.
         at_new, rt_new = await seed_session(db, acc_a)

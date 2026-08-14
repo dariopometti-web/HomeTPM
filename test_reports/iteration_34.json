@@ -1,0 +1,34 @@
+{
+  "summary": "Iter 34 — Verificati i 3 fix post-TestFlight P0 (backend-only). ESITO: 38/38 test PASS + diag_siwa_flow tutto verde. FIX #1 (weather/search pubblico): 4/4 test PASS — GET /api/weather/search?q=Cornaredo restituisce 200 con >=1 risultato SIA senza bearer SIA con bearer di account senza home; q vuoto e città inesistente vengono gestiti gracefully (200 con results vuoto, nessun 500). FIX #1 SECURITY: 2/2 test PASS — GET /api/weather (current, no lat/lon) senza bearer → 401 e con bearer ma senza home → 403; il weather 'current' rimane correttamente protetto, solo /search è stato aggiunto ai LEGACY_UNAUTHENTICATED_PREFIXES. FIX #2 (POST /api/auth/homes idempotente): 1/1 test PASS — chiamando /api/auth/homes tre volte per lo stesso account restituisce lo STESSO home_id, non duplica membership (count=1) né home (count=1), e ogni risposta include un access_token ruotato con claim home_id corretta. LIFECYCLE end-to-end: 1/1 test PASS — simulato l'esatto scenario TestFlight (seed account → search Cornaredo no-home 200 → create home → onboarding.apply con location {lat,lon,label='Cornaredo'} → refresh (kill+reopen) → preferences.location='Cornaredo' persiste con lat/lon esatti dopo il refresh, home_id invariato). REGRESSIONE: le 30 test esistenti del suite test_p0_siwa_regressions.py continuano a 30/30 PASS. diag_siwa_flow.py completa tutti i check verdi (comprese le nuove asserzioni 15a/15b su weather/search). Nessuna azione correttiva richiesta al main agent.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter34_weather_search_and_lifecycle.py",
+    "/app/backend/tests/test_p0_siwa_regressions.py",
+    "/app/backend/tests/diag_siwa_flow.py",
+    "/app/test_reports/pytest/iter34_p0_siwa.xml",
+    "/app/test_reports/pytest/iter34_weather_lifecycle.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py:5176-5178 — LEGACY_UNAUTHENTICATED_PREFIXES include correttamente '/api/weather/search'. Il prefisso è specifico (non '/api/weather'), quindi /api/weather (current) resta gated. Verificato con test test_05 (401 no-bearer) e test_06 (403 no-home).",
+    "L'idempotenza di POST /api/auth/homes è comportamento server-side: la seconda chiamata riconosce la membership esistente e ritorna lo stesso home_id, ruotando comunque l'AT con la claim aggiornata. Questo rende sicuro il fix frontend in onboarding.tsx dove skip() ora chiama ensureHome() incondizionatamente prima di skipOnboarding.",
+    "diag_siwa_flow.py contiene già i check 15a/15b sul weather/search (linee 271-294). Nessuna modifica necessaria."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter34_weather_search_and_lifecycle.py (nuovo file, 8 test)"
+  ],
+  "success_rate": {"backend": "100% (38/38 test: 30 regression + 8 iter34 nuovi)", "frontend": "N/A (backend-only per richiesta)"},
+  "seed_data_creation": "Account Apple fake seed-ati direttamente in Mongo (accounts + sessions) tramite auth_module.issue_access_token/generate_refresh_token/hash_refresh, come da /app/memory/test_credentials.md. Cleanup automatico via fixture module-scoped (cancella accounts/sessions/home_memberships/homes + dati home su tasks/rooms/appliances/preferences/subscriptions).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "I 3 fix di iter34 sono verificati backend-side. Le validazioni frontend (icone rigenerate + onboarding.tsx skip() che chiama ensureHome()) restano da confermare sul dispositivo reale (TestFlight) — la parte backend che le supporta (weather/search pubblico + homes idempotente) è green. Il file test_iter34_weather_search_and_lifecycle.py è pytest-ready per regressione futura e usa module-scoped fixtures (safe da lanciare in sequenza con test_p0_siwa_regressions.py). HOMETPM_AUTH_DEBUG lasciato a 0 come richiesto."
+}
