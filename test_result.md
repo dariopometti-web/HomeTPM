@@ -1031,3 +1031,76 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Iteration 31 — Major refactor per user spec. Please test the following end-to-end scenarios: (1) Fresh onboarding with only standard rooms → NO plant/hedge/garage/car tasks appear. (2) Onboarding with balcony but no plants feature → no water_plants_balcony task. (3) Onboarding with balcony + plants → water_plants_balcony present. (4) Onboarding with garden without hedges → no trim_hedges. (5) Onboarding with garden + hedges → trim_hedges present. (6) Garage without car → no check_car_tools. (7) Garage + car → check_car_tools present. (8) Feature added later via Settings → Home Features editor → user prompted to regenerate → new tasks appear, manual tasks + completions preserved. (9) Feature removed via Settings → user prompted to regenerate → obsolete tasks removed. (10) Health Score v4 for fresh user w/ no overdue → 100 (previously 93). (11) Health Score with only optional tasks overdue → unchanged (100). (12) Health Score with 1 core task 1d overdue → 100 or 99. (13) Health Score with 5 core 7d overdue → ~78-82. (14) i18n: no 'Bathroom'/'Kitchen'/'Ogni X giorni' leaks anywhere in Italian UI (tasks screen, home, my-home, insights, twin editor, AI chat context). Backend already smoke-tested via curl (feature gates work, score v4 numeric targets met). Priority is FRONTEND E2E testing since backend is validated. Skip Digital Twin asset checks. Test credentials: existing app state (no auth). Verify with LANG=it."
+
+
+# =====================================================================
+# Iteration 33 — P0 SIWA multi-tenant regressions (Jun 2026)
+# =====================================================================
+user_problem_statement: "After transitioning to a multi-tenant backend architecture with Sign In With Apple (SIWA), the app has P0 critical regressions: (1) session persistence fails after killing/reopening the app (returns to SIWA prompt), (2) newly onboarded data is not persisted, (3) 403 Forbidden errors when creating rooms or appliances on the user's own Home, (4) location/weather saving is broken. DO NOT execute the legacy data migration until fully fixed."
+
+backend:
+  - task: "Auth refresh datetime tz-mismatch fix (P0 root cause)"
+    implemented: true
+    working: true
+    file: "/app/backend/auth_module.py + /app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "ROOT CAUSE FOUND: POST /api/auth/refresh crashed with 500 'TypeError: can't compare offset-naive and offset-aware datetimes' at auth_module.py:333. Motor returned expires_at as naive datetime, now_utc() is UTC-aware. This single bug cascaded: session persistence failure (refresh fails on cold start → clearSession → sign-in), 403s on CRUD (access token expires after 15 min → interceptor tries refresh → 500 → session cleared), onboarding data loss (session dies mid-flow), location/weather (prefs saved but session then dies)."
+      - working: true
+        agent: "main"
+        comment: "Fix 1: auth_module refresh_session now safely normalises tzinfo before comparison. Fix 2: Motor client configured with tz_aware=True, tzinfo=UTC in server.py — prevents this class of bug in all future datetime reads. Verified via /app/backend/tests/diag_siwa_flow.py: 26/26 checks PASS. Includes: multiple refresh rotations (3 consecutive OK; previous RTs invalidated), cold-start with expired AT + valid RT recovers session with same account_id/home_id, logout revokes RT (subsequent refresh → 401), delete-account wipes home data + revokes sessions (refresh → 401, /me → 401), cross-tenant isolation (B with X-Home-Id of A → 403), B tier=free (no Premium leak)."
+  - task: "SubscriptionProvider auth-aware refresh (prevents 401 storm at cold start)"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/subscription-context.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "SubscriptionProvider now subscribes to the auth store. It only calls subscriptionStatus() when both account_id + home_id are hydrated, and it clears cached tier/entitlement on logout (prevents Account A's Premium leaking to Account B). Loading spinner ends when auth hydration finishes."
+  - task: "Diagnostic auth logging (HOMETPM_AUTH_DEBUG flag)"
+    implemented: true
+    working: true
+    file: "/app/backend/auth_module.py + /app/backend/server.py + /app/frontend/src/auth/store.ts"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added verbose auth tracing: backend logs require_home_scope input/decision, apple_login, create_home_for_account, refresh_session, scope_middleware requests+rejections. Frontend logs initAuth, signInWithApple, ensureHome, refreshSession. Backend controlled by HOMETPM_AUTH_DEBUG=1 env (currently ON in /app/backend/.env). Frontend controlled by AUTH_DEBUG constant in store.ts (currently ON). Both will be disabled AFTER E2E validation."
+
+frontend:
+  - task: "SIWA session lifecycle (cold-start restore)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/src/auth/store.ts + /app/frontend/app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Backend refresh is now stable. Client logic already reads SecureStore + calls refreshSession() at boot in NativeGate. Needs verification: after signIn + full app kill, reopen must NOT show /sign-in (goes straight to /(tabs)/home). This is currently untested from the frontend testing angle."
+
+metadata:
+  test_sequence: 33
+
+test_plan:
+  current_focus:
+    - "Auth refresh datetime tz-mismatch fix (P0 root cause)"
+    - "SubscriptionProvider auth-aware refresh"
+    - "SIWA session lifecycle (cold-start restore)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 33 — P0 SIWA regressions. Root cause identified + fixed: /api/auth/refresh was crashing 500 on 'can't compare offset-naive and offset-aware datetimes'. This single bug caused all 4 regressions cascade (session loss, 403 CRUD, onboarding wipe, location/weather). Backend verified via /app/backend/tests/diag_siwa_flow.py (26/26 PASS). Please test BACKEND with focus on: (1) SIWA lifecycle — create fake account+session via seed helpers (see /app/memory/test_credentials.md), verify /api/auth/refresh returns 200 consistently, verify rotated refresh tokens invalidate old ones. (2) Multi-tenant isolation — create Account A + Account B, verify B cannot read A's rooms/preferences/subscription (X-Home-Id spoofing → 403). (3) Onboarding lifecycle — new account, no home → GET /api/rooms 403; POST /api/auth/homes → 200 + rotated AT; POST /api/onboarding/apply with new AT → 200; GET /api/preferences returns location; POST /api/rooms creates room. (4) Delete-account — DELETE /api/auth/account wipes home data (rooms.count==0, preferences.count==0), sessions revoked. FRONTEND testing not possible in web preview (Apple SIWA requires real iOS device); frontend layer relies on the fixed backend + auth store logic that's already in place. Focus testing agent efforts on BACKEND side. DO NOT run migrate-legacy-singleton. Diagnostic logging active via HOMETPM_AUTH_DEBUG=1 — will be disabled after test passes."

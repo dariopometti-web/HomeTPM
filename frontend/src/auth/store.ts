@@ -27,6 +27,20 @@ const KEY_REFRESH = 'hometpm.auth.refresh.v1';
 const KEY_ACCOUNT = 'hometpm.auth.account.v1';
 const KEY_HOME = 'hometpm.auth.home.v1';
 
+// Diagnostic auth trace — OFF by default. Flip to true to help debug SIWA
+// lifecycle issues; logs client-side state transitions without ever leaking
+// raw token bodies.
+const AUTH_DEBUG = false;
+const dlog = (msg: string, extra: Record<string, unknown> = {}) => {
+  if (!AUTH_DEBUG) return;
+  const safe: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(extra)) {
+    if (typeof v === 'string' && v.length > 24) safe[k] = `${v.slice(0, 12)}…len=${v.length}`;
+    else safe[k] = v;
+  }
+  console.log('[AUTH]', msg, safe);
+};
+
 const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL as string) ||
   (Constants.expoConfig?.extra as any)?.EXPO_PUBLIC_BACKEND_URL ||
   '';
@@ -86,6 +100,12 @@ export async function initAuth(): Promise<AuthState> {
   state.accountId = await secureGet(KEY_ACCOUNT);
   state.homeId = await secureGet(KEY_HOME);
   state.loading = false;
+  dlog('initAuth', {
+    hasAccess: !!state.accessToken,
+    hasRefresh: !!state.refreshToken,
+    accountId: state.accountId,
+    homeId: state.homeId,
+  });
   emit();
   return { ...state };
 }
@@ -128,6 +148,10 @@ export async function signInWithApple(): Promise<{ hasHome: boolean; isNewAccoun
   state.accountId = data.account_id;
   state.homeId = data.home_id;
   await persist();
+  dlog('signInWithApple:success', {
+    accountId: data.account_id, homeId: data.home_id,
+    hasHome: data.has_home, isNewAccount: data.is_new_account,
+  });
   emit();
   return { hasHome: data.has_home, isNewAccount: data.is_new_account };
 }
@@ -142,22 +166,27 @@ export async function ensureHome(name?: string): Promise<string> {
   if (resp.data.access_token) state.accessToken = resp.data.access_token;
   state.homeId = home.id;
   await persist();
+  dlog('ensureHome', { homeId: home.id, created: resp.data.created });
   emit();
   return home.id;
 }
 
 /** Refresh the access token silently. Called by the axios interceptor. */
 export async function refreshSession(): Promise<boolean> {
-  if (!state.refreshToken) return false;
+  if (!state.refreshToken) { dlog('refreshSession:no_refresh_token'); return false; }
   try {
     const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: state.refreshToken });
     state.accessToken = resp.data.access_token;
     state.refreshToken = resp.data.refresh_token;
     state.homeId = resp.data.home_id;
     await persist();
+    dlog('refreshSession:ok', { homeId: state.homeId });
     emit();
     return true;
-  } catch {
+  } catch (e: any) {
+    dlog('refreshSession:failed', {
+      status: e?.response?.status, message: e?.message,
+    });
     // Refresh failed — user must sign in again.
     await clearSession();
     return false;

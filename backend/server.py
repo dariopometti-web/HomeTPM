@@ -19,7 +19,11 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
+# tz_aware=True so all datetimes we read from Mongo are already offset-aware
+# (UTC). Prevents the "can't compare offset-naive and offset-aware datetimes"
+# class of bugs that plagued the SIWA rollout (auth refresh, session expiry,
+# subscription expiry, ai chat timestamps).
+client = AsyncIOMotorClient(mongo_url, tz_aware=True, tzinfo=timezone.utc)
 db = client[os.environ['DB_NAME']]
 
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
@@ -5169,6 +5173,10 @@ async def scope_middleware(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/") and not any(path.startswith(p) for p in LEGACY_UNAUTHENTICATED_PREFIXES):
         auth_h = request.headers.get("authorization")
+        xh = request.headers.get("x-home-id")
+        if os.environ.get("HOMETPM_AUTH_DEBUG", "0").strip() == "1":
+            logger.info("[SCOPE] %s %s auth=%s x-home-id=%s",
+                        request.method, path, bool(auth_h), xh)
         if auth_h and auth_h.lower().startswith("bearer "):
             try:
                 # Reuse auth_module.require_home_scope for the JWT + membership check.
@@ -5182,6 +5190,9 @@ async def scope_middleware(request: Request, call_next):
                     _current_home_id.reset(token_home)
                     _current_account_id.reset(token_acc)
             except HTTPException as e:
+                if os.environ.get("HOMETPM_AUTH_DEBUG", "0").strip() == "1":
+                    logger.warning("[SCOPE] REJECT %s %s → %s %s",
+                                   request.method, path, e.status_code, e.detail)
                 return JSONResponse({"detail": e.detail}, status_code=e.status_code)
         return JSONResponse({"detail": "authentication required"}, status_code=401)
     return await call_next(request)

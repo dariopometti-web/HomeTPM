@@ -13,6 +13,7 @@ Public exports:
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import secrets
 import time
@@ -24,6 +25,20 @@ import httpx
 import jwt as pyjwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
+
+# Diagnostic auth logger — set HOMETPM_AUTH_DEBUG=1 in backend/.env to enable
+# verbose auth/home-scope tracing. All logs go to `auth_diag` so they can be
+# easily grep'd / silenced independently from the rest of the app.
+AUTH_DEBUG = os.environ.get("HOMETPM_AUTH_DEBUG", "0").strip() == "1"
+_diag = logging.getLogger("auth_diag")
+if AUTH_DEBUG and _diag.level == logging.NOTSET:
+    _diag.setLevel(logging.INFO)
+
+
+def _dlog(msg: str, **kv):
+    if AUTH_DEBUG:
+        extras = " ".join(f"{k}={v!r}" for k, v in kv.items())
+        _diag.info("[AUTH] %s %s", msg, extras)
 
 
 # ---------------------------------------------------------------------------
@@ -201,15 +216,28 @@ async def require_home_scope(request: Request) -> Dict[str, Any]:
     """
     payload = await _current_account(request)
     account_id: str = payload["sub"]
-    home_id: Optional[str] = request.headers.get("x-home-id") or payload.get("home_id")
+    header_hid = request.headers.get("x-home-id")
+    jwt_hid = payload.get("home_id")
+    home_id: Optional[str] = header_hid or jwt_hid
+    _dlog("require_home_scope: input",
+          path=request.url.path,
+          account_id=account_id,
+          header_hid=header_hid,
+          jwt_hid=jwt_hid,
+          resolved_hid=home_id)
     if not home_id:
+        _dlog("require_home_scope: DENY — no home_id", account_id=account_id)
         raise HTTPException(403, "No home associated with this account")
     db = _get_db(request)
     membership = await db.home_memberships.find_one({
         "account_id": account_id, "home_id": home_id
     }, {"_id": 0})
     if not membership:
+        _dlog("require_home_scope: DENY — no membership",
+              account_id=account_id, home_id=home_id)
         raise HTTPException(403, "Not a member of this home")
+    _dlog("require_home_scope: OK",
+          account_id=account_id, home_id=home_id, role=membership.get("role"))
     return {"account_id": account_id, "home_id": home_id, "role": membership.get("role", "member")}
 
 
@@ -267,6 +295,10 @@ async def apple_login(body: AppleLoginBody, request: Request):
     # Find the primary home of this account (if any).
     membership = await db.home_memberships.find_one({"account_id": account_id}, {"_id": 0})
     home_id: Optional[str] = membership["home_id"] if membership else None
+    _dlog("apple_login",
+          account_id=account_id,
+          is_new_account=is_new_account,
+          existing_home_id=home_id)
 
     # Issue tokens + persist session.
     refresh_raw = generate_refresh_token()
@@ -298,7 +330,13 @@ async def refresh_session(body: RefreshBody, request: Request):
     db = _get_db(request)
     rh = hash_refresh(body.refresh_token)
     sess = await db.sessions.find_one({"refresh_token_hash": rh}, {"_id": 0})
-    if not sess or sess.get("revoked") or sess["expires_at"] < now_utc():
+    if not sess or sess.get("revoked"):
+        raise HTTPException(401, "Invalid or expired refresh token")
+    # Motor returns naive datetimes by default → compare in UTC-safe way.
+    exp = sess["expires_at"]
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < now_utc():
         raise HTTPException(401, "Invalid or expired refresh token")
 
     # Rotate refresh token to reduce theft window.
@@ -315,6 +353,8 @@ async def refresh_session(body: RefreshBody, request: Request):
     membership = await db.home_memberships.find_one({"account_id": account_id}, {"_id": 0})
     home_id = membership["home_id"] if membership else None
     access = issue_access_token(account_id, home_id)
+    _dlog("refresh_session",
+          account_id=account_id, home_id=home_id, rotated=True)
     return SessionBundle(
         access_token=access,
         refresh_token=new_refresh,
@@ -375,6 +415,8 @@ async def create_home_for_account(body: CreateHomeBody, request: Request):
         home = await db.homes.find_one({"id": existing["home_id"]}, {"_id": 0})
         # Rotate access token now that home_id is bound.
         access = issue_access_token(account_id, existing["home_id"])
+        _dlog("create_home_for_account: existing",
+              account_id=account_id, home_id=existing["home_id"])
         return {"home": home, "access_token": access, "created": False}
     home_id = str(uuid.uuid4())
     home = {
@@ -391,6 +433,8 @@ async def create_home_for_account(body: CreateHomeBody, request: Request):
         "joined_at": now_utc(),
     })
     access = issue_access_token(account_id, home_id)
+    _dlog("create_home_for_account: created",
+          account_id=account_id, home_id=home_id, name=home["name"])
     return {"home": home, "access_token": access, "created": True}
 
 

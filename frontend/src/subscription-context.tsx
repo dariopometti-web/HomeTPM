@@ -191,9 +191,47 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   // so a user who already bought Premium on a previous session sees the
   // paywall closed and the AI features unlocked immediately, without
   // having to reach the backend at all.
+  //
+  // SIWA (Nov 2026): subscribe to the auth store and re-fetch subscription
+  // status whenever the account/home changes so a fresh sign-in immediately
+  // reflects the correct tier for THAT account (no leftover state from a
+  // previous account, no forced FREE while the request that fired before
+  // auth hydration returned 401).
   useEffect(() => {
-    refresh();
-    if (!purchasesSupportedRef.current) return;
+    let cancelled = false;
+    let lastAccountId: string | null = null;
+    let lastHomeId: string | null = null;
+
+    (async () => {
+      const { subscribeAuth } = await import('@/src/auth/store');
+      const unsub = subscribeAuth((snap) => {
+        if (cancelled) return;
+        // Once auth hydration finished (loading=false), we can stop the
+        // spinner regardless of sign-in state. Signed-out users see the
+        // sign-in gate — the subscription context is not queried.
+        if (!snap.loading) setLoading(false);
+        // Detect logout / account switch → wipe the cached status so we
+        // never render a previous account's tier for a new one.
+        if (!snap.accountId && (lastAccountId || lastHomeId)) {
+          lastAccountId = null; lastHomeId = null;
+          setStatus(null); setClientEntitlementActive(false);
+          return;
+        }
+        // Only refresh when we have BOTH an account + a home, and when the
+        // (account, home) pair changed. Skipping empty states avoids the
+        // guaranteed 401 storm from calling scoped endpoints without a
+        // bearer.
+        if (snap.accountId && snap.homeId &&
+            (snap.accountId !== lastAccountId || snap.homeId !== lastHomeId)) {
+          lastAccountId = snap.accountId;
+          lastHomeId = snap.homeId;
+          refresh();
+        }
+      });
+      return () => { unsub(); };
+    })();
+
+    if (!purchasesSupportedRef.current) return () => { cancelled = true; };
     const timer = setTimeout(() => {
       (async () => {
         try {
@@ -205,7 +243,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
         }
       })();
     }, 800);
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [refresh, refreshClientEntitlement]);
 
   const backendTier: SubscriptionTier = (status?.tier || 'free') as SubscriptionTier;
