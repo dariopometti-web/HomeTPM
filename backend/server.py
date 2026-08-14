@@ -5124,40 +5124,13 @@ app.state.db = _raw_db  # auth_module uses the raw DB (accounts/sessions live ou
 app.include_router(auth_router, prefix="/api")
 
 
-# Admin migration endpoint (dormant — used ONLY when the operator explicitly
-# runs the singleton→account backfill, after backup + user confirmation).
-# Protected by the JWT secret (already random & long).
-@app.post("/api/admin/migrate-legacy-singleton")
-async def migrate_legacy_singleton(request: Request, x_admin_secret: str = Header(None), target_account_id: str = "", target_home_name: str = "Casa"):
-    if x_admin_secret != os.environ.get("HOMETPM_JWT_SECRET"):
-        raise HTTPException(403, "forbidden")
-    if not target_account_id:
-        raise HTTPException(400, "target_account_id required")
-    account = await _raw_db.accounts.find_one({"id": target_account_id, "status": "active"}, {"_id": 0})
-    if not account:
-        raise HTTPException(404, "account not found")
-    flag = await _raw_db.system_config.find_one({"id": "legacy_migration"}, {"_id": 0})
-    if flag and flag.get("done"):
-        raise HTTPException(409, "already migrated")
-    existing = await _raw_db.home_memberships.find_one({"account_id": target_account_id}, {"_id": 0})
-    if existing:
-        home_id = existing["home_id"]
-    else:
-        home_id = str(uuid.uuid4())
-        await _raw_db.homes.insert_one({"id": home_id, "owner_account_id": target_account_id,
-                                         "name": target_home_name, "created_at": datetime.now(timezone.utc)})
-        await _raw_db.home_memberships.insert_one({"account_id": target_account_id, "home_id": home_id,
-                                                    "role": "owner", "joined_at": datetime.now(timezone.utc)})
-    counters: Dict[str, int] = {}
-    for c in SCOPED_COLLECTIONS:
-        r = await _raw_db[c].update_many({"home_id": {"$exists": False}}, {"$set": {"home_id": home_id}})
-        counters[c] = r.modified_count
-    await _raw_db.system_config.update_one(
-        {"id": "legacy_migration"},
-        {"$set": {"done": True, "at": datetime.now(timezone.utc), "target_account_id": target_account_id, "target_home_id": home_id, "counts": counters}},
-        upsert=True,
-    )
-    return {"ok": True, "home_id": home_id, "counters": counters}
+# NOTE (Aug 2026 iter 36): the migrate-legacy-singleton endpoint was removed
+# after user confirmation. Legacy single-tenant data was never migrated and
+# is not associated with any SIWA account — see /app/db_backups/pre-siwa-*
+# for the historical snapshot. `SCOPED_COLLECTIONS` (defined above) is still
+# needed by the _ScopedDB proxy and by the startup index-creation loop, so
+# it stays. If a future forensic restore is ever needed, load the backup
+# into a scratch database and diff against production.
 
 
 # Global middleware: enforce bearer + home membership on user-scoped API paths,

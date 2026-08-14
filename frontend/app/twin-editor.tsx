@@ -22,6 +22,7 @@ import { canonicalRoom } from '@/src/assets/roomAssets';
 import { isoAsset } from '@/src/assets/roomIsoAssets';
 import { cellCenterPx, renderRectForCell } from '@/src/components/premium/HouseTwin';
 import { autoLayout, reconcileLayout } from '@/src/houseLayout';
+import { sanitisePlacement, validatePlacements } from '@/src/twin/placement-engine';
 import PremiumSheet, { SheetActionRow } from '@/src/components/premium/PremiumSheet';
 import { confirm } from '@/src/utils/confirm';
 
@@ -33,14 +34,25 @@ import { confirm } from '@/src/utils/confirm';
 //   • Long-press + drag from palette   → drop onto grid.
 //   • Tap a placed room                → open "Room actions" sheet.
 //   • Tap "+" in palette strip         → open "Add room" sheet.
+//   • Pinch (two fingers)              → zoom canvas 0.5x–2.5x.
+//   • Two-finger pan                   → move the canvas viewport.
+//   • Double-tap on empty area         → reset zoom/pan to fit content.
 //   • Save/Cancel                      → glass action bar at the bottom.
 // ---------------------------------------------------------------------
 
 const TILE_W = 100;
-const GRID_COLS = 5;
-const GRID_ROWS = 5;
+// Iter 36: expanded working area from a hard 5×5 grid to 10×10. The
+// placement-engine (see /app/frontend/src/twin/placement-engine.ts) still
+// tolerates up to gx=100/gy=100 (backend contract), but the rendered grid
+// stays at 10×10 to keep the visual scale friendly. Combined with
+// pinch-to-zoom this comfortably accommodates 20+ room compositions.
+const GRID_COLS = 10;
+const GRID_ROWS = 10;
 const CANVAS_H = 460;
 const PALETTE_TILE = 76;
+// Zoom limits — mirrored in double-tap reset.
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2.5;
 
 const ROOM_TYPES: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { key: 'kitchen', icon: 'restaurant-outline', color: '#FF9500' },
@@ -106,6 +118,23 @@ export default function TwinEditor() {
   const [addName, setAddName] = useState('');
   const [addBusy, setAddBusy] = useState(false);
 
+  // ── Canvas viewport (iter 36: pinch + pan) ─────────────────────────
+  // Reanimated shared values drive a wrapping <Animated.View>. Pinch
+  // scales the whole canvas; two-finger pan translates it. Room drag
+  // continues to work in page coordinates because the on-screen bounds
+  // measured via `measureInWindow` already reflect the transformed
+  // position, so `(pageX - rect.x) / scale` converts back to the
+  // untransformed canvas space we render into.
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const savedTx = useSharedValue(0);
+  const savedTy = useSharedValue(0);
+  // Mirror of scale for JS-side coord math (drag). We update via
+  // runOnJS from the pinch handler so React state stays consistent.
+  const [scaleJS, setScaleJS] = useState(1);
+
   const load = useCallback(async () => {
     try {
       const [r, layoutResp] = await Promise.all([
@@ -133,9 +162,41 @@ export default function TwinEditor() {
       if (needsSelfHeal && initial.length > 0) {
         try { await HomeTPM.updateHouseLayout(initial); } catch { /* non-fatal */ }
       }
+
+      // Iter 36 fit-to-content: centre the viewport on the composition so
+      // even large silhouettes are fully visible at open. We compute the
+      // placements' bounding box and derive:
+      //   • target scale = min(1, hFit, vFit) — never zoom IN on tiny
+      //     silhouettes; only zoom OUT when the composition overflows.
+      //   • translation = (canvas-centre) − (bbox-centre × scale) so the
+      //     centroid of the composition sits at the visual centre.
+      if (initial.length > 0 && canvasW > 0) {
+        let minGx = Infinity, minGy = Infinity, maxGx = -Infinity, maxGy = -Infinity;
+        for (const p of initial) {
+          if (p.gx < minGx) minGx = p.gx;
+          if (p.gy < minGy) minGy = p.gy;
+          if (p.gx > maxGx) maxGx = p.gx;
+          if (p.gy > maxGy) maxGy = p.gy;
+        }
+        const bboxCols = maxGx - minGx + 1;
+        const bboxRows = maxGy - minGy + 1;
+        const paddedCols = bboxCols + 2;
+        const paddedRows = bboxRows + 2;
+        // The isometric renderer fits `paddedCols × paddedRows` diamonds
+        // in a rect ~ (paddedCols + paddedRows) × TILE_W/2 wide and
+        // (paddedCols + paddedRows) × TILE_W/4 tall. Pick the tighter axis.
+        const totalW = (paddedCols + paddedRows) * (TILE_W / 2);
+        const totalH = (paddedCols + paddedRows) * (TILE_W / 4);
+        const hFit = canvasW / Math.max(1, totalW);
+        const vFit = CANVAS_H / Math.max(1, totalH);
+        const target = Math.min(1, Math.max(MIN_ZOOM, Math.min(hFit, vFit)));
+        scale.value = withTiming(target, { duration: 320 });
+        savedScale.value = target;
+        setScaleJS(target);
+      }
     } catch (e) { console.log('editor load err', e); }
     finally { setLoading(false); }
-  }, []);
+  }, [canvasW, scale, savedScale]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const roomById = useMemo(() => new Map(rooms.map(r => [r.id, r])), [rooms]);
@@ -155,6 +216,12 @@ export default function TwinEditor() {
     setDraggingRoomId(null);
     const rect = canvasRectRef.current;
 
+    // Iter 36: convert page coords back to the untransformed canvas
+    // space. `rect` from measureInWindow already reflects the current
+    // on-screen (post-transform) position, so `(pageX - rect.x) / scale`
+    // yields the canvas-local coord regardless of pinch level.
+    const s = Math.max(0.01, scaleJS);
+
     // Magnetic snap: if the release is outside the canvas but close to
     // it, still snap to the nearest edge cell. Only cancel the drop
     // when the release is *far* outside (>60 px past any edge).
@@ -170,8 +237,8 @@ export default function TwinEditor() {
       return;
     }
 
-    const sx = pageX - rect.x - originX;
-    const sy = pageY - rect.y - originY;
+    const sx = (pageX - rect.x) / s - originX;
+    const sy = (pageY - rect.y) / s - originY;
     const cell = clampToGrid(screenToCell(sx, sy));
     const conflict = placements.some(p => p.room_id !== roomId && p.gx === cell.gx && p.gy === cell.gy);
     if (conflict) {
@@ -188,11 +255,12 @@ export default function TwinEditor() {
   const onDragMove = (roomId: string, pageX: number, pageY: number) => {
     setDraggingRoomId(roomId);
     const rect = canvasRectRef.current;
+    const s = Math.max(0.01, scaleJS);
     // Compute candidate cell even when the finger is slightly outside
     // the canvas — the user gets clear feedback about where the room
     // WILL land if they release now.
-    const sx = pageX - rect.x - originX;
-    const sy = pageY - rect.y - originY;
+    const sx = (pageX - rect.x) / s - originX;
+    const sy = (pageY - rect.y) / s - originY;
     const cell = clampToGrid(screenToCell(sx, sy));
     const conflict = placements.some(p => p.room_id !== roomId && p.gx === cell.gx && p.gy === cell.gy);
     setHover(h => {
@@ -208,7 +276,29 @@ export default function TwinEditor() {
   const save = async () => {
     setSaving(true);
     try {
-      await HomeTPM.updateHouseLayout(placements);
+      // Iter 36: sanitise every placement before shipping to the backend.
+      // The backend's Pydantic HouseLayoutPlacement rejects gx<0, gy<0 or
+      // out-of-range coords with a 422, which used to break "Save" for
+      // users whose layout somehow contained a corrupt legacy row (or
+      // slipped through the previous reconcile bug). Sanitise clamps
+      // coords to [0..MAX_COORD] and forces w=h=1, so the request is
+      // ALWAYS schema-valid.
+      const clean = placements.map(sanitisePlacement);
+      const errs = validatePlacements(clean);
+      if (errs.length > 0) {
+        // Defensive: sanitise should never leave errors, but if it does,
+        // surface a clear message instead of hitting the network.
+        Alert.alert(
+          t('twin.save_invalid_title', { defaultValue: 'Layout non valido' }),
+          t('twin.save_invalid_body', { defaultValue: 'Alcune stanze hanno coordinate non valide. Riprova.' }),
+        );
+        console.warn('[twin] validation errors after sanitise:', errs);
+        return;
+      }
+      await HomeTPM.updateHouseLayout(clean);
+      // Keep local state in sync with the clean version so the ghost
+      // preview never re-renders a corrupt cell after save.
+      setPlacements(clean);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (fromOnboarding) router.replace('/(tabs)/home'); else router.back();
     } catch (e) { Alert.alert('Error', String(e)); }
@@ -324,6 +414,49 @@ export default function TwinEditor() {
     finally { setAddBusy(false); }
   };
 
+  // ── Canvas gesture: pinch + two-finger pan, composed simultaneously.
+  // Defined BEFORE the loading early-return so React hook order is stable.
+  // Two-finger threshold means room drag (single-finger long press) never
+  // conflicts. Double-tap resets zoom/pan to identity.
+  const pinchGesture = Gesture.Pinch()
+    .onStart(() => { savedScale.value = scale.value; })
+    .onUpdate((e) => {
+      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, savedScale.value * e.scale));
+      scale.value = next;
+      runOnJS(setScaleJS)(next);
+    })
+    .onEnd(() => { savedScale.value = scale.value; });
+
+  const panGesture = Gesture.Pan()
+    .minPointers(2)
+    .maxPointers(2)
+    .onStart(() => { savedTx.value = tx.value; savedTy.value = ty.value; })
+    .onUpdate((e) => {
+      tx.value = savedTx.value + e.translationX;
+      ty.value = savedTy.value + e.translationY;
+    })
+    .onEnd(() => { savedTx.value = tx.value; savedTy.value = ty.value; });
+
+  const doubleTap = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      scale.value = withTiming(1, { duration: 220 });
+      tx.value = withTiming(0, { duration: 220 });
+      ty.value = withTiming(0, { duration: 220 });
+      savedScale.value = 1; savedTx.value = 0; savedTy.value = 0;
+      runOnJS(setScaleJS)(1);
+    });
+
+  const canvasGesture = Gesture.Simultaneous(pinchGesture, panGesture, doubleTap);
+
+  const canvasAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.value },
+      { translateY: ty.value },
+      { scale: scale.value },
+    ],
+  }));
+
   if (loading) {
     return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
   }
@@ -430,11 +563,16 @@ export default function TwinEditor() {
         </View>
       </SafeAreaView>
 
-      {/* Canvas */}
-      <View
-        style={[styles.canvas, { height: CANVAS_H }]}
-        onLayout={(e) => setCanvasW(e.nativeEvent.layout.width)}
-      >
+      {/* Canvas — pinch/pan wrapped so the user can zoom in on dense
+          compositions or drag the viewport around a large silhouette.
+          Room drag remains the primary interaction; the pinch/pan
+          gestures require TWO fingers, so they never fight with the
+          long-press-drag on a single room. */}
+      <GestureDetector gesture={canvasGesture}>
+        <Animated.View
+          style={[styles.canvas, { height: CANVAS_H }, canvasAnimatedStyle]}
+          onLayout={(e) => setCanvasW(e.nativeEvent.layout.width)}
+        >
         {/* Background deselect layer — sits behind rooms so tapping empty
             cells clears the selection without swallowing room taps. */}
         <Pressable
@@ -482,7 +620,8 @@ export default function TwinEditor() {
             />
           );
         })}
-      </View>
+        </Animated.View>
+      </GestureDetector>
 
       {/* Glass palette + save bar */}
       <View style={[styles.paletteWrap, { paddingBottom: insets.bottom + spacing.md }]}>

@@ -13,6 +13,7 @@
 
 import { CanonicalRoom, canonicalRoom } from '@/src/assets/roomAssets';
 import { Room, HouseLayoutPlacement } from '@/src/api';
+import { placeMissingRooms, MAX_COORD } from '@/src/twin/placement-engine';
 
 export type Footprint = { w: number; h: number };
 
@@ -167,41 +168,10 @@ export function reconcileLayout(
   // for the missing rooms (which is all rooms).
   if (kept.length === 0) return autoLayout(rooms);
 
-  // BFS frontier: cells adjacent to existing silhouette.
-  const occupied = new Set(kept.map(p => `${p.gx},${p.gy}`));
-  const out = [...kept];
-  const neighbours: Array<[number, number]> = [
-    [1, 0], [-1, 0], [0, 1], [0, -1],
-  ];
-
-  for (const r of missing) {
-    const frontier: Array<{ gx: number; gy: number; score: number }> = [];
-    for (const key of occupied) {
-      const [ox, oy] = key.split(',').map(Number);
-      for (const [dx, dy] of neighbours) {
-        const cx = ox + dx;
-        const cy = oy + dy;
-        const ck = `${cx},${cy}`;
-        if (occupied.has(ck)) continue;
-        let filled = 0;
-        for (const [ndx, ndy] of neighbours) {
-          if (occupied.has(`${cx + ndx},${cy + ndy}`)) filled += 1;
-        }
-        frontier.push({ gx: cx, gy: cy, score: filled });
-      }
-    }
-    frontier.sort((a, b) => (b.score - a.score) || ((a.gx + a.gy) - (b.gx + b.gy)));
-    const target = frontier[0] ?? { gx: 0, gy: 0 };
-    out.push({
-      room_id: r.id,
-      gx: target.gx, gy: target.gy,
-      w: 1, h: 1,
-      rotation: 0,
-    });
-    occupied.add(`${target.gx},${target.gy}`);
-  }
-
-  return out;
+  // Delegate to the pure placement engine — see /app/frontend/src/twin/
+  // placement-engine.ts for the algorithm + invariants (0<=gx<=100, etc).
+  // The engine guarantees: no negative coords, no overlaps, in-bounds.
+  return placeMissingRooms(kept, missing);
 }
 
 // -----------------------------------------------------------------------
