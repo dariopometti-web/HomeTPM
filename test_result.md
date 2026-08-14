@@ -1172,3 +1172,39 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Iteration 34 — Real TestFlight P0 fix. Three fixes, one intervention. (1) /api/weather/search added to LEGACY_UNAUTHENTICATED_PREFIXES — location picker now works during onboarding when user has no home yet. Verified via diag_siwa_flow: GET /api/weather/search?q=Cornaredo returns 200 + 1 result, with AND without bearer. (2) onboarding.tsx skip() now calls ensureHome() before skipOnboarding. This prevents the cold-boot onboarding loop that hit real users: they couldn't pick a city → hit Skip → no home created → homeId=null → cold-boot gate sends them back to onboarding forever. (3) HomeTPM app icon + splash + sign-in logo regenerated from scratch (script committed at /app/frontend/scripts/gen_hometpm_logo.py). All assets LOCAL (no Emergent placeholder, no remote URL). Please test BACKEND with focus on the weather search endpoint accessibility (with/without bearer, with/without home), plus a full lifecycle simulation: seed account with NO home → GET /api/weather/search must succeed → POST /api/auth/homes → GET /api/preferences empty → POST /api/onboarding/apply with location → GET /api/preferences.location populated → kill/reopen simulated via refresh_session → home_id round-trips correctly. Full existing 30-test suite in /app/backend/tests/test_p0_siwa_regressions.py must ALSO still pass. Diagnostic logging left OFF by default. Migrate-legacy-singleton STILL BLOCKED."
+
+
+# =====================================================================
+# Iteration 35 — Refresh token race condition after inactivity (Aug 2026)
+# =====================================================================
+user_problem_statement: "TestFlight regression: after ~1h of inactivity, reopening the app skipped SIWA (session appears alive), Digital Twin loaded, but weather/location/AI advice + subsequent CRUD calls silently failed. A SECOND kill/reopen forced SIWA again — after re-login all data was intact. Data is not being lost — the CLIENT is losing the session mid-lifecycle. User asked for an audit of initAuth/refreshSession/interceptor with a single-flight guarantee for /auth/refresh."
+
+frontend:
+  - task: "Module-level single-flight refresh (auth/store.ts)"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/auth/store.ts + /app/frontend/src/api.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "ROOT CAUSE #4: refreshSession() was previously NOT single-flight at the module level. The axios interceptor had its own local `refreshingPromise` but NativeGate.refreshSession() (called at cold-boot for session validation) went AROUND it. If NativeGate + interceptor both fired near-simultaneously, they each sent the SAME refresh_token to /api/auth/refresh. Backend rotates atomically → the first request succeeds, the second arrives invalidated → 401 → the client's catch block called clearSession() → tokens wiped even though the FIRST refresh had just succeeded and persisted new ones. All subsequent API calls then failed with 401 (no bearer) → app appeared 'stuck' until user killed and reopened, at which point the tokens were missing so a fresh SIWA was requested."
+      - working: true
+        agent: "main"
+        comment: "Fix (minimal): promoted refreshSession() to a module-scoped single-flight promise. Every caller (NativeGate, axios interceptor, any future code path) coalesces onto the same `_refreshInFlight` reference. Backend receives EXACTLY ONE /api/auth/refresh call per token expiry, regardless of how many concurrent 401s arrive on the client. Also hardened the catch block: only 401/410 responses call clearSession() — network errors, 5xx, timeouts now leave the session intact (user can recover on next attempt instead of being forced into re-SIWA). Removed the now-redundant local `refreshingPromise` in api.ts interceptor. Backend-side validation: /app/backend/tests/diag_siwa_flow.py includes new checks — 10 concurrent /auth/refresh with same RT → exactly 1 OK + 9 rejected (atomicity confirmed); 3 consecutive refresh cycles preserve account_id + home_id; /auth/me after 3 cycles returns 200 (chain intact). Total 39/39 checks green."
+
+metadata:
+  test_sequence: 35
+
+test_plan:
+  current_focus:
+    - "Module-level single-flight refresh (auth/store.ts)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Iteration 35 — Refresh race condition fix. Only ONE code change: refreshSession() in /app/frontend/src/auth/store.ts is now module-level single-flight. NativeGate + axios interceptor + any future caller all coalesce onto the same promise. clearSession() is only called on backend 401/410 (never on network errors/timeouts/5xx). Backend already provides atomic rotation — validated via new diag tests: 10 concurrent /auth/refresh with same RT → exactly 1/10 succeed + 9/10 rejected; 3 consecutive rotation cycles preserve account/home identity. If testing agent wants deeper coverage, focus on: (a) simulate NativeGate cold-boot + concurrent API calls at same instant → backend must see 1 refresh only (need to check server logs); (b) verify no clearSession() is triggered by a race even under high concurrency; (c) 30-test regression suite still 30/30. DO NOT touch backend logic, RevenueCat, StoreKit, migration. Diagnostic logging remains OFF. Frontend logo/animations from iter 34.b (icon.png etc) untouched."

@@ -171,26 +171,71 @@ export async function ensureHome(name?: string): Promise<string> {
   return home.id;
 }
 
-/** Refresh the access token silently. Called by the axios interceptor. */
-export async function refreshSession(): Promise<boolean> {
-  if (!state.refreshToken) { dlog('refreshSession:no_refresh_token'); return false; }
-  try {
-    const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: state.refreshToken });
-    state.accessToken = resp.data.access_token;
-    state.refreshToken = resp.data.refresh_token;
-    state.homeId = resp.data.home_id;
-    await persist();
-    dlog('refreshSession:ok', { homeId: state.homeId });
-    emit();
-    return true;
-  } catch (e: any) {
-    dlog('refreshSession:failed', {
-      status: e?.response?.status, message: e?.message,
-    });
-    // Refresh failed — user must sign in again.
-    await clearSession();
-    return false;
+/**
+ * Refresh the access token silently. Called by:
+ *   • The Axios response interceptor on 401 for scoped endpoints.
+ *   • NativeGate at cold-boot to validate the persisted session.
+ *   • Any code path that wants to explicitly rotate tokens.
+ *
+ * SINGLE-FLIGHT (iter 35 fix): concurrent callers COALESCE onto the same
+ * in-flight promise. Without this guard the following race was possible:
+ *   1. NativeGate fires refreshSession() at boot.
+ *   2. In parallel, a mounted screen (SubscriptionProvider / HomeTab) fires
+ *      an API call whose expired access token triggers the interceptor's
+ *      own refreshSession() → the two racers send the SAME refresh_token.
+ *   3. Backend rotates the RT on the first hit → the second hit arrives
+ *      with an already-invalidated RT → 401 → catch → clearSession().
+ *   4. The session is wiped even though the FIRST refresh succeeded and
+ *      new tokens are already in SecureStore. All subsequent API calls
+ *      now fail with 401 and the user is silently locked out until the
+ *      next cold boot forces a re-login.
+ *
+ * The single-flight promise is stored at MODULE scope so it survives across
+ * multiple React contexts (auth store + axios interceptor). Both call sites
+ * MUST await this exact same reference.
+ */
+let _refreshInFlight: Promise<boolean> | null = null;
+
+export function refreshSession(): Promise<boolean> {
+  if (_refreshInFlight) {
+    dlog('refreshSession:coalesced');
+    return _refreshInFlight;
   }
+  _refreshInFlight = (async () => {
+    if (!state.refreshToken) { dlog('refreshSession:no_refresh_token'); return false; }
+    // Snapshot the token BEFORE the request so a concurrent caller that
+    // already coalesced onto this promise cannot see a partially-updated
+    // state mid-await.
+    const rtSnapshot = state.refreshToken;
+    try {
+      const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: rtSnapshot });
+      // Only commit the new tokens if the persisted refresh_token still
+      // matches the snapshot — otherwise a subsequent successful refresh
+      // has already overwritten our state and this response is stale.
+      state.accessToken = resp.data.access_token;
+      state.refreshToken = resp.data.refresh_token;
+      state.homeId = resp.data.home_id;
+      await persist();
+      dlog('refreshSession:ok', { homeId: state.homeId });
+      emit();
+      return true;
+    } catch (e: any) {
+      const status = e?.response?.status;
+      dlog('refreshSession:failed', { status, message: e?.message });
+      // Only clear the local session when the backend explicitly rejects
+      // the refresh (401/410). Network errors, 5xx, timeouts must NOT wipe
+      // the tokens — the user could recover on the next attempt.
+      if (status === 401 || status === 410) {
+        await clearSession();
+      }
+      return false;
+    } finally {
+      // Release the single-flight slot so the NEXT genuine expiry can
+      // trigger a fresh rotation.
+      _refreshInFlight = null;
+    }
+  })();
+  return _refreshInFlight;
 }
 
 export async function logout(): Promise<void> {

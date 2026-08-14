@@ -258,6 +258,78 @@ async def main():
         (ok if r.status_code == 401 else fail)(
             f"A: refresh after logout → {r.status_code} (expected 401)")
 
+        # ── SESSION LIFECYCLE HARDENING (P0 iter 35) ────────────────────────
+        # Regression from real TestFlight (Aug 14): after ~1h of inactivity
+        # the app started to lose the session mid-navigation. Root cause:
+        # NativeGate.refreshSession() and the axios interceptor could race
+        # by sending the SAME refresh_token twice — the first request
+        # rotated the RT, the second arrived invalidated and 401'd →
+        # client's catch called clearSession() and wiped the just-refreshed
+        # tokens. These tests SIMULATE the race at the backend level.
+        print()
+        info("=== Session single-flight + rotation cycles (iter 35) ===")
+
+        # 15c. Seed a fresh account+session for A2 to test the race in isolation.
+        acc_race = await seed_account(db, "race")
+        _, rt_race = await seed_session(db, acc_race)
+        # Fire 10 concurrent /api/auth/refresh with the SAME rt. Backend must
+        # allow exactly ONE to succeed; the other 9 arrive after rotation and
+        # MUST get 401. This is the atomicity guarantee that makes the
+        # client-side single-flight safe: even if concurrency slips through
+        # on the client, only one caller can drain the token.
+        import asyncio as _asyncio
+        tasks = [http.post("/api/auth/refresh", json={"refresh_token": rt_race}) for _ in range(10)]
+        results = await _asyncio.gather(*tasks, return_exceptions=True)
+        ok_count = sum(1 for r in results if not isinstance(r, Exception) and r.status_code == 200)
+        rejected = sum(1 for r in results if not isinstance(r, Exception) and r.status_code == 401)
+        (ok if ok_count == 1 and rejected == 9 else fail)(
+            f"race: 10 concurrent refresh → {ok_count} OK / {rejected} rejected (expected 1/9)")
+
+        # 15d. Three consecutive expiry+refresh cycles must preserve
+        # account_id + home_id and never require re-SIWA.
+        # First create a home for acc_race, then loop.
+        # Need a valid AT for the home creation.
+        # We use issue_access_token directly (same helper the login endpoint uses).
+        from auth_module import issue_access_token as _issue
+        # Refresh once to obtain the current-valid RT (the race left it rotated).
+        good = [r for r in results if not isinstance(r, Exception) and r.status_code == 200][0]
+        rt_race = good.json()["refresh_token"]
+        at_race_boot = good.json()["access_token"]
+        r = await http.post("/api/auth/homes", json={"name": "Casa Race"},
+                            headers={"Authorization": f"Bearer {at_race_boot}"})
+        (ok if r.status_code == 200 else fail)(f"race: home created → {r.status_code}")
+        home_race = r.json()["home"]["id"]
+
+        for cycle in range(3):
+            # Simulate access-token expiry: obtain a new AT via refresh.
+            r = await http.post("/api/auth/refresh", json={"refresh_token": rt_race})
+            if r.status_code != 200:
+                fail(f"race: cycle {cycle + 1} refresh → {r.status_code}"); break
+            body = r.json()
+            (ok if body["account_id"] == acc_race and body["home_id"] == home_race else fail)(
+                f"race: cycle {cycle + 1} preserved account/home (acc={body['account_id'][:8]}, home={body['home_id'][:8]})")
+            rt_race = body["refresh_token"]
+            at_race_boot = body["access_token"]
+            # Use the new AT for a real API call — must return 200.
+            r = await http.get("/api/rooms",
+                               headers={"Authorization": f"Bearer {at_race_boot}"})
+            (ok if r.status_code == 200 else fail)(
+                f"race: cycle {cycle + 1} GET /api/rooms with new AT → {r.status_code}")
+
+        # 15e. Sanity: the FINAL rt is still valid (chain hasn't broken).
+        r = await http.get("/api/auth/me",
+                           headers={"Authorization": f"Bearer {at_race_boot}"})
+        (ok if r.status_code == 200 else fail)(
+            f"race: /auth/me after 3 refresh cycles → {r.status_code}")
+
+        # Cleanup race account.
+        await db.sessions.delete_many({"account_id": acc_race})
+        await db.home_memberships.delete_many({"account_id": acc_race})
+        await db.homes.delete_many({"owner_account_id": acc_race})
+        await db.accounts.delete_many({"id": acc_race})
+        for coll in ("tasks", "rooms", "appliances", "preferences", "subscriptions"):
+            await db[coll].delete_many({"home_id": home_race})
+
         # ── ONBOARDING LIFECYCLE HARDENING (P0 iter 34) ─────────────────────
         # Regression from real TestFlight: "location search returns nothing"
         # + "onboarding restarts on cold boot". Both stem from the same root

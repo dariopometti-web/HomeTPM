@@ -24,9 +24,6 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
-// Track a single in-flight refresh so parallel 401s coalesce.
-let refreshingPromise: Promise<boolean> | null = null;
-
 // Automatic retry for transient gateway errors (520/502/503/504).
 // These happen when the backend restarts (dev reload) or the edge proxy hiccups.
 // Only idempotent-ish endpoints are retried; read-only GETs get 2 retries, writes get 1.
@@ -41,10 +38,14 @@ api.interceptors.response.use(
     const status = error.response?.status;
 
     // Silent refresh on 401 (once per request).
+    // refreshSession() is now module-level single-flight in auth/store.ts:
+    // multiple concurrent 401s all coalesce onto the same promise, so the
+    // backend receives EXACTLY ONE /api/auth/refresh call per token expiry.
+    // This prevents the "second refresh sends already-rotated RT → clearSession()
+    // race" that intermittently locked users out after ~1h of inactivity.
     if (status === 401 && !cfg._authRetried && cfg.url && !cfg.url.includes('/auth/')) {
       cfg._authRetried = true;
-      if (!refreshingPromise) refreshingPromise = refreshSession().finally(() => { refreshingPromise = null; });
-      const ok = await refreshingPromise;
+      const ok = await refreshSession();
       if (ok) {
         const newAt = getAccessToken();
         if (newAt && cfg.headers) (cfg.headers as any).Authorization = `Bearer ${newAt}`;
