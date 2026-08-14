@@ -22,6 +22,8 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import axios from 'axios';
 
+import { createSingleFlight } from './refresh-coalescer';
+
 const KEY_ACCESS = 'hometpm.auth.access.v1';
 const KEY_REFRESH = 'hometpm.auth.refresh.v1';
 const KEY_ACCOUNT = 'hometpm.auth.account.v1';
@@ -194,49 +196,33 @@ export async function ensureHome(name?: string): Promise<string> {
  * multiple React contexts (auth store + axios interceptor). Both call sites
  * MUST await this exact same reference.
  */
-let _refreshInFlight: Promise<boolean> | null = null;
-
-export function refreshSession(): Promise<boolean> {
-  if (_refreshInFlight) {
-    dlog('refreshSession:coalesced');
-    return _refreshInFlight;
-  }
-  _refreshInFlight = (async () => {
-    if (!state.refreshToken) { dlog('refreshSession:no_refresh_token'); return false; }
-    // Snapshot the token BEFORE the request so a concurrent caller that
-    // already coalesced onto this promise cannot see a partially-updated
-    // state mid-await.
-    const rtSnapshot = state.refreshToken;
-    try {
-      const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: rtSnapshot });
-      // Only commit the new tokens if the persisted refresh_token still
-      // matches the snapshot — otherwise a subsequent successful refresh
-      // has already overwritten our state and this response is stale.
-      state.accessToken = resp.data.access_token;
-      state.refreshToken = resp.data.refresh_token;
-      state.homeId = resp.data.home_id;
-      await persist();
-      dlog('refreshSession:ok', { homeId: state.homeId });
-      emit();
-      return true;
-    } catch (e: any) {
-      const status = e?.response?.status;
-      dlog('refreshSession:failed', { status, message: e?.message });
-      // Only clear the local session when the backend explicitly rejects
-      // the refresh (401/410). Network errors, 5xx, timeouts must NOT wipe
-      // the tokens — the user could recover on the next attempt.
-      if (status === 401 || status === 410) {
-        await clearSession();
-      }
-      return false;
-    } finally {
-      // Release the single-flight slot so the NEXT genuine expiry can
-      // trigger a fresh rotation.
-      _refreshInFlight = null;
+export const refreshSession: () => Promise<boolean> = createSingleFlight(async () => {
+  if (!state.refreshToken) { dlog('refreshSession:no_refresh_token'); return false; }
+  // Snapshot the token BEFORE the request so a concurrent caller that
+  // already coalesced onto this promise cannot see a partially-updated
+  // state mid-await.
+  const rtSnapshot = state.refreshToken;
+  try {
+    const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: rtSnapshot });
+    state.accessToken = resp.data.access_token;
+    state.refreshToken = resp.data.refresh_token;
+    state.homeId = resp.data.home_id;
+    await persist();
+    dlog('refreshSession:ok', { homeId: state.homeId });
+    emit();
+    return true;
+  } catch (e: any) {
+    const status = e?.response?.status;
+    dlog('refreshSession:failed', { status, message: e?.message });
+    // Only clear the local session when the backend explicitly rejects
+    // the refresh (401/410). Network errors, 5xx, timeouts must NOT wipe
+    // the tokens — the user could recover on the next attempt.
+    if (status === 401 || status === 410) {
+      await clearSession();
     }
-  })();
-  return _refreshInFlight;
-}
+    return false;
+  }
+});
 
 export async function logout(): Promise<void> {
   const rt = state.refreshToken;
