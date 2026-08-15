@@ -5,6 +5,14 @@ const { FileStore } = require('metro-cache');
 
 const config = getDefaultConfig(__dirname);
 
+// Iter 39 — Digital Twin V2 POC needs Metro to bundle .glb/.gltf files as
+// static assets so `require('@/assets/3d/kitchen/xxx.glb')` returns a valid
+// URI usable by three.js GLTFLoader via expo-asset.
+config.resolver.assetExts = [
+  ...config.resolver.assetExts.filter((e) => e !== 'glb' && e !== 'gltf' && e !== 'bin'),
+  'glb', 'gltf', 'bin',
+];
+
 // Use a stable on-disk store (shared across web/android)
 const root = process.env.METRO_CACHE_ROOT || path.join(__dirname, '.metro-cache');
 config.cacheStores = [
