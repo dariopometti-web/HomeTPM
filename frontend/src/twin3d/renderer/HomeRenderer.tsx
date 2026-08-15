@@ -16,9 +16,10 @@ import { useLoader, useFrame, useThree } from '@react-three/fiber/native';
 import { OrbitControls, ContactShadows } from '@react-three/drei/native';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { HomeConfiguration, RoomPlacement, PickedInstance } from '../types';
+import type { HomeConfiguration, RoomPlacement, PickedInstance, FloorMaterial } from '../types';
 import { homeBounds } from '../demoHome';
-import { suggestedFloor, type FloorMaterial } from '../templates';
+import { defaultKind, defaultRoof, defaultFloor } from '../templates';
+const suggestedFloor = defaultFloor;
 
 // Materiali procedurali per pavimento (fallback in assenza di GLB tile texture)
 const FLOOR_MAT: Record<FloorMaterial, { color: string; roughness: number; metalness: number }> = {
@@ -27,6 +28,12 @@ const FLOOR_MAT: Record<FloorMaterial, { color: string; roughness: number; metal
   tile_light:    { color: '#DED9CE', roughness: 0.30, metalness: 0.03 },
   tile_dark:     { color: '#6E6E68', roughness: 0.40, metalness: 0.05 },
   marble:        { color: '#EEECE5', roughness: 0.15, metalness: 0.05 },
+  concrete:      { color: '#9C9992', roughness: 0.90, metalness: 0.02 },
+  grass:         { color: '#7BA35A', roughness: 0.95, metalness: 0.00 },
+  wood_deck:     { color: '#8A6944', roughness: 0.70, metalness: 0.02 },
+  stone_patio:   { color: '#B7B0A2', roughness: 0.75, metalness: 0.03 },
+  water:         { color: '#5A9BC9', roughness: 0.05, metalness: 0.20 },
+  gravel:        { color: '#A6A29A', roughness: 0.98, metalness: 0.00 },
 };
 const WALL_COLOR = '#F1EDE3';
 const BASEBOARD_COLOR = '#EDE7D8';
@@ -75,7 +82,7 @@ function GLB({
   );
 }
 
-// ── Shell stanza: pavimento (materiale per-room) + pareti + battiscopa ──
+// ── Shell stanza: pavimento (materiale per-room) + pareti + battiscopa + roof mode ──
 function RoomShell({
   room, hideWalls, cutawayFace, onPickRoom,
 }: {
@@ -84,10 +91,19 @@ function RoomShell({
   cutawayFace?: 'front' | null;
   onPickRoom?: (roomId: string) => void;
 }) {
-  const floorMat = FLOOR_MAT[suggestedFloor(room.type)];
+  const floorMat = FLOOR_MAT[room.floorMaterial ?? defaultFloor(room.type)];
+  const kind = room.kind ?? defaultKind(room.type);
+  const roof = room.roof ?? defaultRoof(room.type);
   const wallH = room.height;
-  const t = 0.08; // wall thickness
-  const bh = 0.09; // baseboard height
+  const t = 0.08;
+  const bh = 0.09;
+  const isOutdoor = kind === 'outdoor';
+  const isSemi = kind === 'semiOutdoor';
+  // In overview: muri corti (0.9m) per separare stanze; in room view: pareti intere
+  const wallHeightEffective = hideWalls ? 0.9 : wallH;
+  const showFullWalls = !isOutdoor && kind === 'indoor';
+  const showParapet = (isSemi || roof === 'parapet');
+  const parapetH = 1.1;
   return (
     <group position={[room.x, 0, room.z]} rotation-y={room.rotationY} userData={{ kind: 'room', roomId: room.roomId }}>
       {/* Pavimento */}
@@ -101,32 +117,27 @@ function RoomShell({
         <meshStandardMaterial color={floorMat.color} roughness={floorMat.roughness} metalness={floorMat.metalness} />
       </mesh>
 
-      {!hideWalls && (
+      {showFullWalls && (
         <>
-          {/* Parete posteriore (Z-) */}
-          <mesh position={[0, wallH / 2, -room.length / 2 - t / 2]} castShadow receiveShadow>
-            <boxGeometry args={[room.width + t * 2, wallH, t]} />
+          <mesh position={[0, wallHeightEffective / 2, -room.length / 2 - t / 2]} castShadow receiveShadow>
+            <boxGeometry args={[room.width + t * 2, wallHeightEffective, t]} />
             <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
           </mesh>
-          {/* Parete sinistra (X-) */}
-          <mesh position={[-room.width / 2 - t / 2, wallH / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[t, wallH, room.length]} />
+          <mesh position={[-room.width / 2 - t / 2, wallHeightEffective / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[t, wallHeightEffective, room.length]} />
             <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
           </mesh>
-          {/* Parete destra (X+) */}
-          <mesh position={[room.width / 2 + t / 2, wallH / 2, 0]} castShadow receiveShadow>
-            <boxGeometry args={[t, wallH, room.length]} />
+          <mesh position={[room.width / 2 + t / 2, wallHeightEffective / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[t, wallHeightEffective, room.length]} />
             <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
           </mesh>
-          {/* Parete anteriore (Z+) — omessa se cutawayFace=front */}
           {cutawayFace !== 'front' && (
-            <mesh position={[0, wallH / 2, room.length / 2 + t / 2]} castShadow receiveShadow>
-              <boxGeometry args={[room.width + t * 2, wallH, t]} />
+            <mesh position={[0, wallHeightEffective / 2, room.length / 2 + t / 2]} castShadow receiveShadow>
+              <boxGeometry args={[room.width + t * 2, wallHeightEffective, t]} />
               <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
             </mesh>
           )}
-
-          {/* Battiscopa (baseboard) — 4 lati sottili */}
+          {/* Battiscopa */}
           <mesh position={[0, bh / 2, -room.length / 2 + 0.015]} receiveShadow>
             <boxGeometry args={[room.width, bh, 0.03]} />
             <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
@@ -146,13 +157,37 @@ function RoomShell({
             </mesh>
           )}
 
-          {/* Soffitto — solo in overview (nascosto in Room View per esporre pendant lamps) */}
-          {false && (
-            <mesh position={[0, wallH + 0.005, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
-              <planeGeometry args={[room.width, room.length]} />
-              <meshStandardMaterial color={CEILING_COLOR} roughness={0.95} side={THREE.DoubleSide} />
-            </mesh>
-          )}
+      {/* Roof: sloped gable (attic) o sloped mono (loft) — solo in room view */}
+      {!hideWalls && showFullWalls && roof === 'sloped_gable' && (
+        <mesh position={[0, wallH + 0.4, 0]} castShadow receiveShadow>
+          <coneGeometry args={[Math.max(room.width, room.length) * 0.7, 0.8, 4]} />
+          <meshStandardMaterial color="#8B6650" roughness={0.9} />
+        </mesh>
+      )}
+      {!hideWalls && showFullWalls && roof === 'sloped_mono' && (
+        <mesh position={[0, wallH + 0.1, 0]} rotation={[-Math.PI / 12, 0, 0]} receiveShadow>
+          <planeGeometry args={[room.width, room.length]} />
+          <meshStandardMaterial color={CEILING_COLOR} roughness={0.95} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+        </>
+      )}
+
+      {/* Semi-outdoor / parapet — muretto basso perimetrale */}
+      {showParapet && (
+        <>
+          <mesh position={[0, parapetH / 2, -room.length / 2 - t / 2]} castShadow receiveShadow>
+            <boxGeometry args={[room.width + t * 2, parapetH, t]} />
+            <meshStandardMaterial color="#C9C2B0" roughness={0.85} />
+          </mesh>
+          <mesh position={[-room.width / 2 - t / 2, parapetH / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[t, parapetH, room.length]} />
+            <meshStandardMaterial color="#C9C2B0" roughness={0.85} />
+          </mesh>
+          <mesh position={[room.width / 2 + t / 2, parapetH / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[t, parapetH, room.length]} />
+            <meshStandardMaterial color="#C9C2B0" roughness={0.85} />
+          </mesh>
         </>
       )}
     </group>

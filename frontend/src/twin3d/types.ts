@@ -1,135 +1,177 @@
 /**
- * Digital Twin V2 — Domain Model (iter 40)
+ * Digital Twin V2 — Domain Model v3 (iter 41)
  *
- * Fonte di verità unica per casa, stanze, elementi strutturali e oggetti.
- * Progettato per supportare:
- *   • Multi-floor (piano terra, primo piano, seminterrato, …)
- *   • Indoor + outdoor nello stesso world-space (giardino/piscina/patio)
- *   • Editing dichiarativo: HomeConfiguration è tutto ciò che serve
- *   • Object picking → { instanceId, assetId, roomId }
- *
- * Convenzioni:
- *   • Y-up, 1 Three.js unit = 1 metro reale.
- *   • Coordinate stanze in world-space assoluto (x, z centro pavimento).
- *   • Coordinate istanze/strutture in space LOCALE alla stanza (lx, lz, ly).
- *   • Nessuna normalizzazione delle dimensioni asset.
+ * Estensioni rispetto a v2:
+ *   • RoomPlacement.kind: 'indoor' | 'semiOutdoor' | 'outdoor'
+ *   • RoomPlacement.roof: 'flat' | 'sloped_gable' | 'sloped_mono' | 'none' | 'parapet'
+ *   • RoomPlacement.floorMaterial (override)
+ *   • Instance orientation metadata → orientation-metadata.ts
+ *   • Structural walls tra stanze visibili in Overview
  */
 
 export type RoomType =
   | 'kitchen'
   | 'living_room'
   | 'bedroom'
+  | 'bedroom_single'
+  | 'kids_room_boy'
+  | 'kids_room_girl'
   | 'kids_room'
   | 'bathroom'
   | 'dining_room'
   | 'office'
+  | 'study'
   | 'laundry'
-  | 'garage'
   | 'entry'
+  | 'storage'
+  | 'garage'
+  | 'basement'         // taverna/cantina
+  | 'cellar'
+  | 'attic'            // mansarda (soffitto inclinato)
+  | 'loft'             // solaio (altezza ridotta)
+  | 'balcony'
+  | 'terrace'
   | 'garden'
   | 'patio'
-  | 'pool_area';
+  | 'veranda'
+  | 'pool_area'
+  | 'bbq_area'
+  | 'driveway';
+
+export type RoomKind = 'indoor' | 'semiOutdoor' | 'outdoor';
+
+export type RoofMode =
+  | 'flat'         // soffitto piano (default indoor)
+  | 'sloped_gable' // mansarda a due falde
+  | 'sloped_mono'  // solaio a una falda
+  | 'parapet'      // terrazza/balcone con parapetto
+  | 'none';        // outdoor totalmente aperto
+
+export type FloorMaterial =
+  | 'parquet_oak' | 'parquet_dark'
+  | 'tile_light' | 'tile_dark'
+  | 'marble'
+  | 'concrete'     // garage, cantina
+  | 'grass'        // giardino
+  | 'wood_deck'    // balcone, veranda
+  | 'stone_patio'  // patio
+  | 'water'        // piscina
+  | 'gravel';      // vialetto
 
 export type StructuralKind =
-  | 'wall'         // divisorio interno
-  | 'door'         // porta interna/esterna
-  | 'window'       // finestra
-  | 'opening'      // apertura senza porta
-  | 'column'
-  | 'floor_patch'; // pavimento locale opzionale (override rispetto al floor room)
+  | 'wall' | 'door' | 'window' | 'opening' | 'column' | 'floor_patch'
+  | 'railing' | 'parapet' | 'roof_slope';
 
-/** Piano/livello della casa. floors è opzionale: se assente si assume un singolo livello a level=0. */
 export interface FloorLevel {
   floorId: string;
-  level: number;      // 0 = piano terra, 1 = primo piano, -1 = seminterrato, ...
+  level: number;
   label?: string;
-  baseY?: number;     // altezza in metri (default level * 3.0)
+  baseY?: number;
 }
 
-/** Placement di una stanza (o area esterna) nello world-space della casa. */
 export interface RoomPlacement {
   roomId: string;
   type: RoomType;
-  floorId?: string;   // opzionale: default single-floor implicito
-  // World transform (metri)
-  x: number;          // centro X
-  z: number;          // centro Z
-  rotationY: number;  // radianti
-  // Footprint (metri)
-  width: number;      // asse X locale
-  length: number;     // asse Z locale
-  height: number;     // asse Y (parete)
-  // Meta
-  label?: string;
-  color?: string;     // colore brand per label overview
-  outdoor?: boolean;  // true per garden/patio/pool_area
+  kind?: RoomKind;               // default 'indoor'
+  roof?: RoofMode;                // default indoor='flat', outdoor='none'
+  floorMaterial?: FloorMaterial;  // override; default deriva dal type
+  floorId?: string;
+  x: number; z: number; rotationY: number;
+  width: number; length: number; height: number;
+  label?: string; color?: string;
+  hasCeiling?: boolean;           // default true per indoor
 }
 
-/** Elemento strutturale (muri, porte, finestre, colonne, pavimenti patch). */
 export interface StructuralPlacement {
   structuralId: string;
   kind: StructuralKind;
-  roomId: string;                 // la stanza a cui appartiene (per snap/picking)
-  assetId?: string;               // GLB opzionale (es. door_internal, window_120)
-  // Coordinate LOCALI alla stanza (metri)
+  roomId: string;
+  assetId?: string;
   lx: number; lz: number; ly?: number;
-  rotationY: number;              // 0 = allineato all'asse locale X
-  length?: number;                // per muri: lunghezza segmento
-  height?: number;                // per muri/porte/finestre
-  thickness?: number;             // per muri: default 0.1
+  rotationY: number;
+  length?: number; height?: number; thickness?: number;
   tint?: string;
 }
 
-/** Istanza di un asset (arredo, elettrodomestico, decoro, veicolo, pianta, ...). */
 export interface InstancePlacement {
-  instanceId: string;             // UUID unico nella HomeConfiguration
-  assetId: string;                // === filename stem del catalog (no aliases)
-  roomId: string;                 // FK
-  // Coordinate LOCALI alla stanza (metri, origin = centro pavimento della stanza)
+  instanceId: string;
+  assetId: string;
+  roomId: string;
   lx: number; lz: number; ly?: number;
-  rotationY: number;              // radianti
-  scale?: number;                 // default 1 — NIENTE normalizzazione forzata
-  tint?: string;                  // material override (roughness/metalness auto)
-  // Per collegamento futuro a scheda dispositivo/manutenzione:
+  rotationY: number;
+  scale?: number;
+  tint?: string;
   deviceRef?: string;
   meta?: Record<string, string | number | boolean>;
 }
 
 export interface HomeConfiguration {
   homeId: string;
-  version: number;                // schema version — bump alla prima migration
+  version: number;
   label?: string;
-  floors?: FloorLevel[];          // opzionale (single-floor default)
+  floors?: FloorLevel[];
   rooms: RoomPlacement[];
   structural?: StructuralPlacement[];
   instances: InstancePlacement[];
 }
 
-// ── Object picking payload ─────────────────────────────────────────
 export interface PickedInstance {
   instanceId: string;
   assetId: string;
   roomId: string;
-  // Info aggiuntive utili al debug/UI
   worldX?: number;
   worldZ?: number;
 }
 
-// ── Asset catalog (mirror del catalog.json del pack) ──────────────
 export interface CatalogAsset {
   assetId: string;
   file: string;
   category: string;
   dimensions_m: { x: number; y: number; z: number };
   tags?: string[];
+  placementType?: string;
+  roomCompatibility?: string[];
+  notes?: string;
 }
 
-export interface AssetCatalog {
-  pack: string;
-  assetCount: number;
-  format: 'GLB';
-  units: 'meters';
-  coordinateSystem: 'Y-up';
-  namingContract: string;
-  assets: CatalogAsset[];
+// ── Orientation metadata per asset ───────────────────────────────────
+export type ForwardAxis = '+Z' | '-Z' | '+X' | '-X';
+export type PlacementSurface = 'floor' | 'wall' | 'ceiling' | 'countertop' | 'freestanding';
+
+export interface OrientationMeta {
+  /** Angolo di default (yaw in radianti) da applicare quando l'asset è "in default orientation". */
+  defaultYaw?: number;
+  /** Direzione "front" naturale del modello. */
+  forwardAxis?: ForwardAxis;
+  /** Superficie di posizionamento naturale. */
+  placementSurface?: PlacementSurface;
+  /** True se il centro del GLB è al retro della bounding box (utile per mount a parete). */
+  originAtBack?: boolean;
+  /** True se richiede appoggio contro una parete (verrà validato). */
+  wallMounted?: boolean;
+  /** True se richiede appoggio a soffitto. */
+  ceilingMounted?: boolean;
+  /** Altezza minima consigliata sopra il pavimento (per elementi appesi). */
+  minY?: number;
+}
+
+// ── Validator report ─────────────────────────────────────────────────
+export type PlacementIssueSeverity = 'error' | 'warning' | 'info';
+export type PlacementIssueKind =
+  | 'under_floor'
+  | 'floating'
+  | 'out_of_bounds'
+  | 'overlap'
+  | 'wall_far'
+  | 'wrong_surface'
+  | 'orientation'
+  | 'missing_asset';
+
+export interface PlacementIssue {
+  severity: PlacementIssueSeverity;
+  kind: PlacementIssueKind;
+  instanceId: string;
+  assetId: string;
+  roomId: string;
+  message: string;
 }
