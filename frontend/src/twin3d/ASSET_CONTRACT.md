@@ -169,4 +169,97 @@ Il renderer ha logica di riconoscimento automatica:
 
 ---
 
-Ultimo aggiornamento: iter 42 (milestone realism v3.1)
+## 8. Limiti asset consigliati per pack premium (Meshy o simili)
+
+Per garantire performance su iPhone/Android reali senza degradare il Digital Twin,
+rispetta questi budget tecnici quando produci i nuovi asset:
+
+### Triangoli per asset
+
+| Categoria asset | Target tris | Max tris | Note |
+|---|---|---|---|
+| Decor piccolo (kettle, bottle, teddy, place setting) | 300–800 | 1.500 | Nascosti in Overview |
+| Sedie / lampade tavolo / accessori bagno | 800–1.500 | 2.500 | Ripetuti → instanced |
+| Mobili medi (nightstand, bookshelf, coffee table, dresser) | 1.500–3.000 | 5.000 | — |
+| Mobili grandi (divano, letto, armadio, isola, sideboard) | 3.000–6.000 | 10.000 | Silhouette pulita |
+| Elettrodomestici (frigo, oven, lavastoviglie, cappa) | 2.000–4.000 | 6.000 | UV puliti per texture |
+| Sanitari (toilet, vanity, bathtub, shower) | 2.500–4.500 | 7.000 | Ceramica pulita |
+| Auto / grandi outdoor (pool, sun_lounger) | 4.000–8.000 | 12.000 | Solo se protagonista |
+| Strutture (walls, doors, windows, roof) | 500–2.000 | 4.000 | Semplici, PBR pulito |
+
+**Budget totale suggerito per Room View**: ≤ **60.000 tris** (con instancing su sedie/cabinet).
+**Budget totale suggerito per Home Overview**: ≤ **40.000 tris** (con decor filter attivo).
+
+### Mesh / submesh
+
+- Max **6 mesh nodes** per asset (idealmente 1–3)
+- Preferire **una geometria unita** per parti staticamente collegate
+- Evitare > 30 submesh per asset (kills draw calls)
+
+### Materiali
+
+- Max **3 materiali distinti** per asset (idealmente 1)
+- Se più materiali servono, considera texture atlas
+- Naming coerente: se un materiale è vetro/acqua/specchio, includi il termine (`glass`, `water`, `mirror`) nel nome — il renderer lo riconosce automaticamente
+
+### Texture
+
+- **Dimensione max consigliata**: 1024×1024 (baseColor)
+- Normal / Roughness / Metalness: 512×512 sufficiente per la maggior parte
+- **Non superare 2048×2048** su nessuna texture
+- Formato: PNG o JPG. Preferibile embed nel GLB via `KHR_texture_basisu` per compressione GPU (se supportato dal pipeline)
+- Numero max di texture uniche per asset: **4** (baseColor + normal + MR + AO/emissive opzionale)
+
+### Shadow policy
+
+Il renderer applica automaticamente:
+- **Shadow cast disabilitato** per: tappeti, quadri, tende, backsplash, doormat, patch outdoor
+- **Solo la key light** produce ombre — inutile ottimizzare l'asset per multi-light shadows
+- Ombre soft con PCF filtering — no shadow sharpness ultra-fine richiesta
+
+### LOD (livelli di dettaglio) — futuro
+
+Il renderer non usa attualmente LOD, ma il contract è già predisposto:
+- LOD0: mesh completa (per Room View)
+- LOD1: mesh semplificata a ~40% del budget tris (per Overview) — futuro
+- Se fornisci solo LOD0, il decor filter compensa
+
+Naming: `<assetId>.glb` (LOD0), `<assetId>_lod1.glb` (LOD1 opzionale).
+
+### Contract di consegna Meshy
+
+Ogni nuovo asset premium DEVE fornire:
+- ✅ File `.glb` con naming corretto (`assetId === filename stem`)
+- ✅ Textures embedded (no file esterni)
+- ✅ Transform baked (no rotazioni root)
+- ✅ Bounding box coerente con `dimensions_m` nel `catalog.json`
+- ✅ Pivot rispettoso di `placementSurface`
+- ✅ `originAtBack` corretto se wall-mounted
+- ✅ Materiali PBR Metallic/Roughness (no MatCap, no custom shader)
+- ✅ Convenzione `+Z` forward
+
+---
+
+## 9. Quality Profiles runtime
+
+Il renderer applica automaticamente:
+
+**OVERVIEW_QUALITY** (Home Overview):
+- Decor asset nascosti (kettle, quadri, tende, lampade, doormat, planter, ecc.)
+- Shadow map 1024×1024
+- Contact shadows: OFF
+- Adaptive DPR: attivo
+- Instancing: attivo (batching asset ripetuti)
+
+**ROOM_QUALITY** (Room View):
+- Tutti gli asset visibili
+- Shadow map 2048×2048
+- Contact shadows: ON
+- Adaptive DPR: attivo
+- Instancing: attivo
+
+La scelta è automatica in base a `selectedRoomId`. Nessuna configurazione UI necessaria per l'utente finale.
+
+---
+
+Ultimo aggiornamento: iter 43 (milestone renderer v3.2 — instancing + quality profiles)

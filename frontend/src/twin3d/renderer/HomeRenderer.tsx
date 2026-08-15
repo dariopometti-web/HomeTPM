@@ -22,6 +22,7 @@ import { homeBounds } from '../demoHome';
 import { defaultKind, defaultRoof, defaultFloor } from '../templates';
 import { getOrientation } from '../orientation-metadata';
 import { getCatalogAsset } from '../asset-registry';
+import { OVERVIEW_QUALITY, ROOM_QUALITY, shouldRender, groupByBatch } from '../quality-profiles';
 
 // Materiali procedurali per pavimento (fallback in assenza di GLB tile texture)
 const FLOOR_MAT: Record<FloorMaterial, { color: string; roughness: number; metalness: number }> = {
@@ -139,6 +140,102 @@ function GLB({
     </group>
   );
 }
+
+// ── InstancedGLBGroup — batching di N istanze di stesso assetId+tint in InstancedMesh ──
+// Funziona solo se le istanze condividono materiale (stesso tint). Riduce draw calls
+// da N per instance a 1 per mesh nel GLB.
+type InstanceEntry = {
+  instanceId: string; assetId: string; roomId: string;
+  lx: number; ly: number; lz: number;
+  rotationY: number; scale: number;
+  tint?: string;
+  worldX: number; worldZ: number;
+};
+
+function InstancedGLBGroup({
+  uri, items, onPick,
+}: {
+  uri: string;
+  items: InstanceEntry[];
+  onPick?: (p: PickedInstance) => void;
+}) {
+  const gltf: any = useLoader(GLTFLoader, uri);
+  const tint = items[0]?.tint;
+  const assetId = items[0]?.assetId;
+  const skipShadow = SHADOW_SKIP.has(assetId);
+  // originAtBack offset
+  const ori = getOrientation(assetId);
+  const cat = getCatalogAsset(assetId);
+  const forwardOffset = ori?.originAtBack && cat ? cat.dimensions_m.z / 2 : 0;
+
+  const group = useMemo(() => {
+    const grp = new THREE.Group();
+    const meshTemplates: THREE.Mesh[] = [];
+    // Aggiorna world matrix del gltf.scene per catturare transform dei mesh child
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o: any) => { if (o.isMesh) meshTemplates.push(o); });
+    if (meshTemplates.length === 0) return grp;
+
+    const count = items.length;
+    const dummy = new THREE.Object3D();
+    const localMat = new THREE.Matrix4();
+    const worldMat = new THREE.Matrix4();
+
+    for (const meshT of meshTemplates) {
+      // Materiale: preserva PBR o applica tint (una volta sola per il batch)
+      let material = meshT.material as any;
+      if (tint) {
+        const src: any = Array.isArray(material) ? material[0] : material;
+        const m = src?.clone ? src.clone() : new THREE.MeshStandardMaterial();
+        if (m.color?.set) m.color.set(tint);
+        material = m;
+      } else if (material && isTransparentMaterial(material)) {
+        material = Array.isArray(material) ? material[0].clone() : material.clone();
+        material.transparent = true;
+        if (material.opacity == null || material.opacity >= 0.99) material.opacity = 0.35;
+        material.depthWrite = false;
+      }
+      const inst = new THREE.InstancedMesh(meshT.geometry, material, count);
+      inst.castShadow = !skipShadow;
+      inst.receiveShadow = true;
+      inst.frustumCulled = true;
+      // Local transform del mesh child dentro gltf.scene (relative a scene root)
+      localMat.copy(meshT.matrixWorld);
+      for (let i = 0; i < count; i++) {
+        const it = items[i];
+        const cos = Math.cos(it.rotationY);
+        const sin = Math.sin(it.rotationY);
+        const px = it.lx + sin * forwardOffset;
+        const pz = it.lz + cos * forwardOffset;
+        dummy.position.set(px, it.ly, pz);
+        dummy.rotation.set(0, it.rotationY, 0);
+        dummy.scale.setScalar(it.scale);
+        dummy.updateMatrix();
+        // Combine: instance transform × mesh-local (gltf hierarchy)
+        worldMat.multiplyMatrices(dummy.matrix, localMat);
+        inst.setMatrixAt(i, worldMat);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.userData = { kind: 'instanced_batch', items };
+      grp.add(inst);
+    }
+    return grp;
+  }, [gltf, items, tint, skipShadow, forwardOffset]);
+
+  return (
+    <primitive
+      object={group}
+      onClick={(e: any) => {
+        const idx: number | undefined = e.instanceId;
+        if (idx == null || idx < 0 || idx >= items.length) return;
+        e.stopPropagation();
+        const p = items[idx];
+        onPick?.({ instanceId: p.instanceId, assetId: p.assetId, roomId: p.roomId, worldX: p.worldX, worldZ: p.worldZ });
+      }}
+    />
+  );
+}
+
 
 // ── Shell stanza: pavimento (materiale per-room) + pareti + battiscopa + roof mode ──
 function RoomShell({
@@ -396,6 +493,7 @@ export function HomeRenderer({
 }) {
   const controlsRef = useRef<any>(null);
   const isOverview = selectedRoomId === null;
+  const quality = isOverview ? OVERVIEW_QUALITY : ROOM_QUALITY;
   const bounds = useMemo(() => homeBounds(config), [config]);
   const selectedRoom = useMemo(() => config.rooms.find((r) => r.roomId === selectedRoomId), [config, selectedRoomId]);
 
@@ -423,8 +521,8 @@ export function HomeRenderer({
         position={[8, 12, 6]}
         intensity={1.15}
         castShadow
-        shadow-mapSize-width={isOverview ? 1024 : 2048}
-        shadow-mapSize-height={isOverview ? 1024 : 2048}
+        shadow-mapSize-width={quality.shadowMapSize}
+        shadow-mapSize-height={quality.shadowMapSize}
         shadow-camera-left={-14}
         shadow-camera-right={14}
         shadow-camera-top={14}
@@ -447,10 +545,21 @@ export function HomeRenderer({
       {/* Rooms */}
       {config.rooms.map((room) => {
         const isSelected = room.roomId === selectedRoomId;
-        // In Room View nascondi le altre stanze
         if (!isOverview && !isSelected) return null;
         const hideWalls = isOverview;
-        const roomInstances = config.instances.filter((i) => i.roomId === room.roomId);
+        const roomInstances = config.instances
+          .filter((i) => i.roomId === room.roomId)
+          .filter((i) => shouldRender(i.assetId, quality));
+        // Batch by (assetId, tint) for InstancedMesh
+        const cos = Math.cos(room.rotationY), sin = Math.sin(room.rotationY);
+        const enriched: InstanceEntry[] = roomInstances.map((inst) => ({
+          instanceId: inst.instanceId, assetId: inst.assetId, roomId: inst.roomId,
+          lx: inst.lx, ly: inst.ly ?? 0, lz: inst.lz,
+          rotationY: inst.rotationY, scale: inst.scale ?? 1, tint: inst.tint,
+          worldX: room.x + inst.lx * cos - inst.lz * sin,
+          worldZ: room.z + inst.lx * sin + inst.lz * cos,
+        }));
+        const groups = quality.enableInstancing ? groupByBatch(enriched) : new Map<string, InstanceEntry[]>();
         return (
           <group key={room.roomId}>
             <RoomShell
@@ -460,35 +569,70 @@ export function HomeRenderer({
               onPickRoom={isOverview ? onSelectRoom : undefined}
             />
             <group position={[room.x, 0, room.z]} rotation-y={room.rotationY}>
-              {roomInstances.map((inst) => {
-                const uri = uris[inst.assetId];
-                if (!uri) return null;
-                const cos = Math.cos(room.rotationY), sin = Math.sin(room.rotationY);
-                const wx = room.x + inst.lx * cos - inst.lz * sin;
-                const wz = room.z + inst.lx * sin + inst.lz * cos;
-                return (
-                  <GLB
-                    key={inst.instanceId}
-                    uri={uri}
-                    instanceId={inst.instanceId}
-                    assetId={inst.assetId}
-                    roomId={inst.roomId}
-                    position={[inst.lx, inst.ly ?? 0, inst.lz]}
-                    rotationY={inst.rotationY}
-                    scale={inst.scale}
-                    tint={inst.tint}
-                    worldX={wx}
-                    worldZ={wz}
-                    onPick={isOverview ? undefined : onSelectInstance}
-                  />
-                );
-              })}
+              {quality.enableInstancing ? (
+                Array.from(groups.entries()).map(([key, items]) => {
+                  const first = items[0];
+                  const uri = uris[first.assetId];
+                  if (!uri) return null;
+                  if (items.length >= 2) {
+                    return (
+                      <InstancedGLBGroup
+                        key={key}
+                        uri={uri}
+                        items={items}
+                        onPick={isOverview ? undefined : onSelectInstance}
+                      />
+                    );
+                  }
+                  // Single instance → GLB fallback
+                  const inst = items[0];
+                  return (
+                    <GLB
+                      key={inst.instanceId}
+                      uri={uri}
+                      instanceId={inst.instanceId}
+                      assetId={inst.assetId}
+                      roomId={inst.roomId}
+                      position={[inst.lx, inst.ly, inst.lz]}
+                      rotationY={inst.rotationY}
+                      scale={inst.scale}
+                      tint={inst.tint}
+                      worldX={inst.worldX}
+                      worldZ={inst.worldZ}
+                      onPick={isOverview ? undefined : onSelectInstance}
+                    />
+                  );
+                })
+              ) : (
+                enriched.map((inst) => {
+                  const uri = uris[inst.assetId];
+                  if (!uri) return null;
+                  return (
+                    <GLB
+                      key={inst.instanceId}
+                      uri={uri}
+                      instanceId={inst.instanceId}
+                      assetId={inst.assetId}
+                      roomId={inst.roomId}
+                      position={[inst.lx, inst.ly, inst.lz]}
+                      rotationY={inst.rotationY}
+                      scale={inst.scale}
+                      tint={inst.tint}
+                      worldX={inst.worldX}
+                      worldZ={inst.worldZ}
+                      onPick={isOverview ? undefined : onSelectInstance}
+                    />
+                  );
+                })
+              )}
             </group>
           </group>
         );
       })}
 
-      <ContactShadows position={[bounds.cx, 0.008, bounds.cz]} opacity={0.35} scale={Math.max(bounds.w, bounds.l) * 1.6} blur={2.8} far={3.5} />
+      {quality.contactShadows && (
+        <ContactShadows position={[bounds.cx, 0.008, bounds.cz]} opacity={0.35} scale={Math.max(bounds.w, bounds.l) * 1.6} blur={2.8} far={3.5} />
+      )}
 
       <CameraController target={target} controls={controlsRef} />
       {onMetrics && <MetricsReporter onSample={onMetrics} />}
