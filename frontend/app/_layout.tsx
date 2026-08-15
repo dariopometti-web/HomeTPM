@@ -32,16 +32,21 @@ export default function RootLayout() {
         <ThemeProvider>
           <SubscriptionProvider>
           <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="sign-in" options={{ presentation: "card", gestureEnabled: false }} />
+            {/* iter 37 startup UX — the entry screen renders a full-screen
+                branded startup instead of a spinner. Destination screens
+                (sign-in / onboarding / tabs) use a soft fade so the visual
+                handoff from startup to the app is continuous, without
+                the "slide-in-from-right" default. */}
+            <Stack.Screen name="index" options={{ animation: 'fade', animationDuration: 240 }} />
+            <Stack.Screen name="sign-in" options={{ presentation: "card", gestureEnabled: false, animation: 'fade', animationDuration: 260 }} />
             {/* Public web pages (also accessible on native but not linked
                 from the app tab bar). App Store Connect references these
                 URLs for Support / Privacy / Terms. */}
             <Stack.Screen name="support" />
             <Stack.Screen name="privacy" />
             <Stack.Screen name="terms" />
-            <Stack.Screen name="onboarding" options={{ presentation: "card" }} />
-            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="onboarding" options={{ presentation: "card", animation: 'fade', animationDuration: 260 }} />
+            <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: 260 }} />
             <Stack.Screen name="task/[id]" options={{ presentation: "card" }} />
             <Stack.Screen name="new-task" options={{ presentation: "modal" }} />
             <Stack.Screen name="room/[id]" options={{ presentation: "card" }} />
