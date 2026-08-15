@@ -72,14 +72,15 @@ export interface FloorLevel {
 export interface RoomPlacement {
   roomId: string;
   type: RoomType;
-  kind?: RoomKind;               // default 'indoor'
-  roof?: RoofMode;                // default indoor='flat', outdoor='none'
-  floorMaterial?: FloorMaterial;  // override; default deriva dal type
+  kind?: RoomKind;
+  roof?: RoofMode;
+  roofAssetId?: string;           // Hook per GLB tetto dedicato (fallback: cone/plane geometrico)
+  floorMaterial?: FloorMaterial;
   floorId?: string;
   x: number; z: number; rotationY: number;
   width: number; length: number; height: number;
   label?: string; color?: string;
-  hasCeiling?: boolean;           // default true per indoor
+  hasCeiling?: boolean;
 }
 
 export interface StructuralPlacement {

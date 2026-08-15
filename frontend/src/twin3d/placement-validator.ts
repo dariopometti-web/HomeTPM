@@ -117,11 +117,16 @@ export function validateHome(cfg: HomeConfiguration): PlacementIssue[] {
       issues.push({ severity: 'warning', kind: 'out_of_bounds', instanceId: inst.instanceId, assetId: inst.assetId, roomId: inst.roomId, message: `fuori dai bounds su asse Z (lz=${inst.lz.toFixed(2)}, room.l=${room.length}m)` });
     }
 
-    // 5. wall_far (per wall-mounted)
+    // 5. wall_far (per wall-mounted) — SKIP se stanza outdoor/semiOutdoor o asset naturalmente stand-alone
     if (isWallMounted(inst.assetId)) {
-      const d = distanceToNearestWall(inst, room);
-      if (d > 0.35) {
-        issues.push({ severity: 'warning', kind: 'wall_far', instanceId: inst.instanceId, assetId: inst.assetId, roomId: inst.roomId, message: `wall-mounted lontano da qualsiasi parete (dist=${d.toFixed(2)}m)` });
+      const roomKind = (room as any).kind;
+      const isOutdoorRoom = roomKind === 'outdoor' || roomKind === 'semiOutdoor';
+      const isNaturallyFreestanding = /outdoor_sofa|hedge|tree|planter|grass|patio_|pool_|garden_path/.test(inst.assetId);
+      if (!isOutdoorRoom && !isNaturallyFreestanding) {
+        const d = distanceToNearestWall(inst, room);
+        if (d > 0.4) {
+          issues.push({ severity: 'warning', kind: 'wall_far', instanceId: inst.instanceId, assetId: inst.assetId, roomId: inst.roomId, message: `wall-mounted lontano da qualsiasi parete (dist=${d.toFixed(2)}m)` });
+        }
       }
     }
   }

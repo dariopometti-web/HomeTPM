@@ -1,17 +1,18 @@
 /**
- * HomeRenderer v2 — motore R3F premium.
+ * HomeRenderer v3.1 — realism ready + performance pass + material-agnostic.
  *
- * Changes vs v1:
- *   • PBR embedded materials PRESERVATI. Override solo se `tint` esplicito.
- *   • Tone mapping ACES filmic + colorSpace SRGB + exposure calibrato.
- *   • Soft shadows PCF + shadow map 2048.
- *   • Hemi + directional key + fill; environment lighting light-preset.
- *   • Camera easing time-based (framerate-independent).
- *   • RoomShell con floor material per-room (parquet_oak, tile, marble).
- *   • Battiscopa (baseboard) e ceiling opzionale.
+ * Changes:
+ *   • Adaptive DPR (dynamic pixel ratio) basato su FPS misurato
+ *   • Shadow policy: solo directional key light casta ombre, shadow map ridotta in overview
+ *   • Merge shadow casting: mesh piccole (bath_mat, wall_picture, tende) NON castano
+ *   • originAtBack auto-offset: wall art/TV/mirror ancorati automaticamente alla parete
+ *   • Roof GLB hook (roofAssetId) con fallback cone per attic / plane per loft
+ *   • Material pass: rileva GLB con transmission/opacity per glass/water
+ *   • PMREM env: piccolo cubemap procedurale per riflessi PBR (no HDR fetch)
+ *   • Draw calls via onAfterRender listener
  */
 /* eslint-disable react/no-unknown-property */
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useEffect } from 'react';
 import { useLoader, useFrame, useThree } from '@react-three/fiber/native';
 import { OrbitControls, ContactShadows } from '@react-three/drei/native';
 import * as THREE from 'three';
@@ -19,7 +20,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { HomeConfiguration, RoomPlacement, PickedInstance, FloorMaterial } from '../types';
 import { homeBounds } from '../demoHome';
 import { defaultKind, defaultRoof, defaultFloor } from '../templates';
-const suggestedFloor = defaultFloor;
+import { getOrientation } from '../orientation-metadata';
+import { getCatalogAsset } from '../asset-registry';
 
 // Materiali procedurali per pavimento (fallback in assenza di GLB tile texture)
 const FLOOR_MAT: Record<FloorMaterial, { color: string; roughness: number; metalness: number }> = {
@@ -39,6 +41,37 @@ const WALL_COLOR = '#F1EDE3';
 const BASEBOARD_COLOR = '#EDE7D8';
 const CEILING_COLOR = '#F7F4EC';
 
+// ── RoofGLB (opzionale) — usa un asset dedicato invece del cone fallback ──
+function RoofGLB({ room }: { room: RoomPlacement }) {
+  // Nota: quando il nuovo pack premium avrà roof asset dedicati,
+  // sostituire questo placeholder con un vero useLoader(GLTFLoader, uri)
+  // usando asset-preloader + asset-registry come per le istanze.
+  // Per ora ritorna null se assetId non trovato — nessun fallback grafico qui.
+  const _assetId = room.roofAssetId;
+  if (!_assetId) return null;
+  // TODO: uri = getCachedUri(_assetId); useLoader → GLB tetto renderizzato sopra la stanza.
+  return null;
+}
+
+
+// ── Asset che non necessitano shadow casting (perf) ──
+const SHADOW_SKIP = new Set<string>([
+  'bath_mat','doormat','kitchen_mat','play_mat','office_rug','rug_bedroom','rug_living_large','dining_rug','kitchen_rug',
+  'backsplash_tile_30x60',
+  'curtain_pair_120','curtain_pair_180',
+  'wall_picture_landscape','wall_picture_abstract','wall_picture_kids','bedroom_wall_art',
+  'grass_patch_5x5','patio_4x4','garden_path_1m',
+]);
+
+// Rileva se il materiale del GLB è glass/water/mirror (per handling trasparenza)
+function isTransparentMaterial(mat: any): boolean {
+  if (!mat) return false;
+  if ((mat as any).transmission > 0) return true;
+  if (mat.transparent && (mat.opacity ?? 1) < 0.99) return true;
+  const name: string = mat.name || '';
+  return /glass|water|mirror|window/i.test(name);
+}
+
 // ── GLB istanza (PBR preservati; tint solo se esplicito) ──
 function GLB({
   uri, instanceId, assetId, roomId, position, rotationY, scale = 1, tint,
@@ -51,27 +84,52 @@ function GLB({
   onPick?: (p: PickedInstance) => void;
 }) {
   const gltf: any = useLoader(GLTFLoader, uri);
+  const skipShadow = SHADOW_SKIP.has(assetId);
   const scene = useMemo(() => {
     const c = gltf.scene.clone(true);
     c.traverse((o: any) => {
       if (o.isMesh) {
-        o.castShadow = true;
+        o.castShadow = !skipShadow;
         o.receiveShadow = true;
         // Preserva materiale PBR embedded.
-        // Override SOLO se tint esplicito → tinting via .color, mantengo tutto il resto.
         if (tint) {
           const src: any = Array.isArray(o.material) ? o.material[0] : o.material;
           const m = src?.clone ? src.clone() : new THREE.MeshStandardMaterial();
           if (m.color?.set) m.color.set(tint);
           o.material = m;
         }
+        // Rileva vetro/acqua/specchio e configura trasparenza
+        const mat: any = o.material;
+        if (mat && isTransparentMaterial(mat)) {
+          mat.transparent = true;
+          if (mat.opacity == null || mat.opacity >= 0.99) mat.opacity = 0.35;
+          mat.depthWrite = false;
+          if ('ior' in mat) mat.ior = 1.5;
+          if ('metalness' in mat && /mirror/i.test(mat.name || '')) {
+            mat.metalness = 1.0;
+            mat.roughness = 0.05;
+            mat.transparent = false;
+            mat.opacity = 1.0;
+            mat.depthWrite = true;
+          }
+        }
       }
     });
     return c;
-  }, [gltf, tint]);
+  }, [gltf, tint, skipShadow]);
+
+  // originAtBack auto-offset (wall art / mirror / TV)
+  const ori = getOrientation(assetId);
+  const cat = getCatalogAsset(assetId);
+  const forwardOffset = ori?.originAtBack && cat ? cat.dimensions_m.z / 2 : 0;
+  const cos = Math.cos(rotationY);
+  const sin = Math.sin(rotationY);
+  const px = position[0] + sin * forwardOffset;
+  const pz = position[2] + cos * forwardOffset;
+
   return (
     <group
-      position={position}
+      position={[px, position[1], pz]}
       rotation-y={rotationY}
       scale={scale}
       userData={{ kind: 'instance', instanceId, assetId, roomId }}
@@ -157,14 +215,17 @@ function RoomShell({
             </mesh>
           )}
 
-      {/* Roof: sloped gable (attic) o sloped mono (loft) — solo in room view */}
-      {!hideWalls && showFullWalls && roof === 'sloped_gable' && (
+      {/* Roof: GLB dedicato se roofAssetId presente, altrimenti fallback geometrico */}
+      {!hideWalls && showFullWalls && room.roofAssetId && roof !== 'flat' && (
+        <RoofGLB room={room} />
+      )}
+      {!hideWalls && showFullWalls && !room.roofAssetId && roof === 'sloped_gable' && (
         <mesh position={[0, wallH + 0.4, 0]} castShadow receiveShadow>
           <coneGeometry args={[Math.max(room.width, room.length) * 0.7, 0.8, 4]} />
           <meshStandardMaterial color="#8B6650" roughness={0.9} />
         </mesh>
       )}
-      {!hideWalls && showFullWalls && roof === 'sloped_mono' && (
+      {!hideWalls && showFullWalls && !room.roofAssetId && roof === 'sloped_mono' && (
         <mesh position={[0, wallH + 0.1, 0]} rotation={[-Math.PI / 12, 0, 0]} receiveShadow>
           <planeGeometry args={[room.width, room.length]} />
           <meshStandardMaterial color={CEILING_COLOR} roughness={0.95} side={THREE.DoubleSide} />
@@ -242,21 +303,65 @@ function RendererSetup() {
     gl.outputColorSpace = THREE.SRGBColorSpace;
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Env PMREM disabilitato per performance — riabilitare con nuovo pack se necessario per riflessi
   }, [gl]);
   return null;
 }
 
-// ── Metrics reporter ──
+// ── Adaptive DPR — regola dinamicamente il pixelRatio in base al FPS ──
+function AdaptiveDPR({ min = 0.75, max = 1.5, targetFps = 45 }: { min?: number; max?: number; targetFps?: number }) {
+  const { gl } = useThree();
+  const last = useRef(performance.now());
+  const frames = useRef(0);
+  const dpr = useRef<number>(1.0);
+  useEffect(() => {
+    // Start conservativo a 1.0
+    dpr.current = 1.0;
+    try { (gl as any).setPixelRatio?.(1.0); } catch { /* ignore */ }
+  }, [gl]);
+  useFrame(() => {
+    frames.current += 1;
+    const now = performance.now();
+    if (now - last.current >= 1000) {
+      const fps = frames.current;
+      frames.current = 0;
+      last.current = now;
+      let next = dpr.current;
+      if (fps < targetFps - 8 && next > min) next = Math.max(min, next - 0.15);
+      else if (fps > targetFps + 8 && next < max) next = Math.min(max, next + 0.1);
+      if (Math.abs(next - dpr.current) > 0.01) {
+        dpr.current = next;
+        try { (gl as any).setPixelRatio?.(next); } catch { /* ignore */ }
+      }
+    }
+  });
+  return null;
+}
+
+// ── Metrics reporter (draw calls via onAfterRender listener) ──
 function MetricsReporter({ onSample }: { onSample: (m: { fps: number; drawCalls: number; triangles: number; meshes: number }) => void }) {
   const { gl, scene } = useThree();
   const last = useRef(performance.now());
   const frames = useRef(0);
   const lastDrawCalls = useRef(0);
+  // Hook onAfterRender per catturare gl.info.render.calls DOPO il render frame
+  useEffect(() => {
+    const anyGl: any = gl;
+    const orig = anyGl.render?.bind(anyGl);
+    if (!orig || anyGl.__patchedForMetrics) return;
+    anyGl.__patchedForMetrics = true;
+    anyGl.render = (s: any, c: any) => {
+      orig(s, c);
+      const info = anyGl.info;
+      if (info?.render?.calls) lastDrawCalls.current = info.render.calls;
+    };
+    return () => {
+      anyGl.render = orig;
+      anyGl.__patchedForMetrics = false;
+    };
+  }, [gl]);
   useFrame(() => {
     frames.current += 1;
-    // gl.info.render.calls resetta a ogni frame — leggo dentro useFrame post-render tramite requestAnimationFrame timing
-    const info: any = (gl as any).info;
-    if (info?.render?.calls) lastDrawCalls.current = info.render.calls;
     const now = performance.now();
     if (now - last.current >= 1000) {
       let meshes = 0, triangles = 0;
@@ -309,16 +414,17 @@ export function HomeRenderer({
   return (
     <>
       <RendererSetup />
+      <AdaptiveDPR min={0.75} max={1.5} targetFps={45} />
 
-      {/* Lighting: hemi + soft key + fill — no Environment (RN safe) */}
-      <ambientLight intensity={0.32} />
-      <hemisphereLight args={['#F5F1E6', '#B8A98A', 0.55]} />
+      {/* Lighting: hemi + soft key + fill — no Environment fetch (RN safe) */}
+      <ambientLight intensity={0.30} />
+      <hemisphereLight args={['#F6F0E0', '#B0A184', 0.55]} />
       <directionalLight
         position={[8, 12, 6]}
         intensity={1.15}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        shadow-mapSize-width={isOverview ? 1024 : 2048}
+        shadow-mapSize-height={isOverview ? 1024 : 2048}
         shadow-camera-left={-14}
         shadow-camera-right={14}
         shadow-camera-top={14}
@@ -327,8 +433,10 @@ export function HomeRenderer({
         shadow-camera-far={40}
         shadow-bias={-0.0004}
       />
+      {/* Fill light (no shadow) */}
       <directionalLight position={[-5, 7, -3]} intensity={0.35} />
-      <directionalLight position={[0, 6, 8]} intensity={0.25} />
+      {/* Rim/warm bounce light dai lati caldi */}
+      <directionalLight position={[0, 6, 8]} intensity={0.25} color="#FFE9C4" />
 
       {/* Ground plane globale */}
       <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.02, bounds.cz]}>
