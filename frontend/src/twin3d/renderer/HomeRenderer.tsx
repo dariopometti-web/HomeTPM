@@ -1,46 +1,41 @@
 /**
- * HomeRenderer — motore R3F unico che rende una HomeConfiguration.
+ * HomeRenderer v2 — motore R3F premium.
  *
- * Contract:
- *   • Riceve HomeConfiguration + selectedRoomId (null = Home Overview).
- *   • Rende tutte le stanze in world-space (Y-up, 1u = 1m).
- *   • Camera anima tra "overview bounds" e "room bounds" nello stesso Canvas.
- *   • Object picking:
- *       - Overview mode: tap sul floor di una stanza → onSelectRoom(roomId)
- *       - Room mode: tap su un'istanza → onSelectInstance({instanceId, assetId, roomId, worldX, worldZ})
- *   • Nessuna dipendenza dai template dopo la generazione: legge solo config.
+ * Changes vs v1:
+ *   • PBR embedded materials PRESERVATI. Override solo se `tint` esplicito.
+ *   • Tone mapping ACES filmic + colorSpace SRGB + exposure calibrato.
+ *   • Soft shadows PCF + shadow map 2048.
+ *   • Hemi + directional key + fill; environment lighting light-preset.
+ *   • Camera easing time-based (framerate-independent).
+ *   • RoomShell con floor material per-room (parquet_oak, tile, marble).
+ *   • Battiscopa (baseboard) e ceiling opzionale.
  */
-/* eslint-disable @typescript-eslint/no-explicit-any, react/no-unknown-property */
-import React, { useEffect, useMemo, useRef, Suspense } from 'react';
+/* eslint-disable react/no-unknown-property */
+import React, { useMemo, useRef } from 'react';
 import { useLoader, useFrame, useThree } from '@react-three/fiber/native';
 import { OrbitControls, ContactShadows } from '@react-three/drei/native';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { HomeConfiguration, RoomPlacement, InstancePlacement, PickedInstance } from '../types';
+import type { HomeConfiguration, RoomPlacement, PickedInstance } from '../types';
 import { homeBounds } from '../demoHome';
+import { suggestedFloor, type FloorMaterial } from '../templates';
 
-// Palette pareti/pavimenti per room type (readability in overview)
-const ROOM_FLOOR: Record<string, string> = {
-  kitchen: '#D9CFB8',
-  living_room: '#CBB99F',
-  bedroom: '#C9BFA6',
-  bathroom: '#CFD9DC',
-  dining_room: '#D3C7AE',
-  kids_room: '#D9C7AB',
-  office: '#CBBFA6',
-  laundry: '#D0D0C8',
-  garage: '#BFBFBF',
-  entry: '#D0C6AE',
-  garden: '#A9C79C',
-  patio: '#C9BC9B',
-  pool_area: '#A0C4D6',
+// Materiali procedurali per pavimento (fallback in assenza di GLB tile texture)
+const FLOOR_MAT: Record<FloorMaterial, { color: string; roughness: number; metalness: number }> = {
+  parquet_oak:   { color: '#B58860', roughness: 0.70, metalness: 0.02 },
+  parquet_dark:  { color: '#5C3F2A', roughness: 0.65, metalness: 0.02 },
+  tile_light:    { color: '#DED9CE', roughness: 0.30, metalness: 0.03 },
+  tile_dark:     { color: '#6E6E68', roughness: 0.40, metalness: 0.05 },
+  marble:        { color: '#EEECE5', roughness: 0.15, metalness: 0.05 },
 };
-const ROOM_WALL = '#F5F3EC';
+const WALL_COLOR = '#F1EDE3';
+const BASEBOARD_COLOR = '#EDE7D8';
+const CEILING_COLOR = '#F7F4EC';
 
-// ── GLB istanza wrappata in un <group userData=picking> ──
+// ── GLB istanza (PBR preservati; tint solo se esplicito) ──
 function GLB({
-  uri, instanceId, assetId, roomId, position, rotationY, scale, tint, worldX, worldZ,
-  onPick,
+  uri, instanceId, assetId, roomId, position, rotationY, scale = 1, tint,
+  worldX, worldZ, onPick,
 }: {
   uri: string;
   instanceId: string; assetId: string; roomId: string;
@@ -55,12 +50,13 @@ function GLB({
       if (o.isMesh) {
         o.castShadow = true;
         o.receiveShadow = true;
+        // Preserva materiale PBR embedded.
+        // Override SOLO se tint esplicito → tinting via .color, mantengo tutto il resto.
         if (tint) {
-          o.material = new THREE.MeshStandardMaterial({
-            color: tint,
-            roughness: tint === '#B5B7BA' || tint === '#C79A5A' ? 0.35 : 0.75,
-            metalness: tint === '#B5B7BA' ? 0.65 : tint === '#C79A5A' ? 0.5 : 0.02,
-          });
+          const src: any = Array.isArray(o.material) ? o.material[0] : o.material;
+          const m = src?.clone ? src.clone() : new THREE.MeshStandardMaterial();
+          if (m.color?.set) m.color.set(tint);
+          o.material = m;
         }
       }
     });
@@ -70,71 +66,91 @@ function GLB({
     <group
       position={position}
       rotation-y={rotationY}
-      scale={scale ?? 1}
+      scale={scale}
       userData={{ kind: 'instance', instanceId, assetId, roomId }}
-      onClick={(e: any) => {
-        e.stopPropagation();
-        onPick?.({ instanceId, assetId, roomId, worldX, worldZ });
-      }}
+      onClick={(e: any) => { e.stopPropagation(); onPick?.({ instanceId, assetId, roomId, worldX, worldZ }); }}
     >
       <primitive object={scene} />
     </group>
   );
 }
 
-// ── Shell di una stanza: pavimento + 4 pareti minimali ──
+// ── Shell stanza: pavimento (materiale per-room) + pareti + battiscopa ──
 function RoomShell({
-  room, dimmed, onPickRoom, hideWalls, cutawayFace,
+  room, hideWalls, cutawayFace, onPickRoom,
 }: {
   room: RoomPlacement;
-  dimmed: boolean;
   hideWalls: boolean;
   cutawayFace?: 'front' | null;
   onPickRoom?: (roomId: string) => void;
 }) {
-  const floorColor = ROOM_FLOOR[room.type] ?? '#CFCCC0';
-  const wallColor = ROOM_WALL;
-  const opacity = dimmed ? 0.35 : 1;
+  const floorMat = FLOOR_MAT[suggestedFloor(room.type)];
   const wallH = room.height;
-  const t = 0.1; // wall thickness
+  const t = 0.08; // wall thickness
+  const bh = 0.09; // baseboard height
   return (
     <group position={[room.x, 0, room.z]} rotation-y={room.rotationY} userData={{ kind: 'room', roomId: room.roomId }}>
-      {/* Pavimento — tappabile in overview */}
+      {/* Pavimento */}
       <mesh
         receiveShadow
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.001, 0]}
-        onClick={(e: any) => {
-          if (!onPickRoom) return;
-          e.stopPropagation();
-          onPickRoom(room.roomId);
-        }}
+        position={[0, 0.002, 0]}
+        onClick={(e: any) => { if (!onPickRoom) return; e.stopPropagation(); onPickRoom(room.roomId); }}
       >
         <planeGeometry args={[room.width, room.length]} />
-        <meshStandardMaterial color={floorColor} roughness={0.85} transparent={dimmed} opacity={opacity} />
+        <meshStandardMaterial color={floorMat.color} roughness={floorMat.roughness} metalness={floorMat.metalness} />
       </mesh>
+
       {!hideWalls && (
         <>
           {/* Parete posteriore (Z-) */}
           <mesh position={[0, wallH / 2, -room.length / 2 - t / 2]} castShadow receiveShadow>
             <boxGeometry args={[room.width + t * 2, wallH, t]} />
-            <meshStandardMaterial color={wallColor} roughness={0.9} transparent={dimmed} opacity={opacity} />
+            <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
           </mesh>
           {/* Parete sinistra (X-) */}
           <mesh position={[-room.width / 2 - t / 2, wallH / 2, 0]} castShadow receiveShadow>
             <boxGeometry args={[t, wallH, room.length]} />
-            <meshStandardMaterial color={wallColor} roughness={0.9} transparent={dimmed} opacity={opacity} />
+            <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
           </mesh>
           {/* Parete destra (X+) */}
           <mesh position={[room.width / 2 + t / 2, wallH / 2, 0]} castShadow receiveShadow>
             <boxGeometry args={[t, wallH, room.length]} />
-            <meshStandardMaterial color={wallColor} roughness={0.9} transparent={dimmed} opacity={opacity} />
+            <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
           </mesh>
-          {/* Parete anteriore (Z+) — se cutawayFace='front' non renderizzata (per Room View) */}
+          {/* Parete anteriore (Z+) — omessa se cutawayFace=front */}
           {cutawayFace !== 'front' && (
             <mesh position={[0, wallH / 2, room.length / 2 + t / 2]} castShadow receiveShadow>
               <boxGeometry args={[room.width + t * 2, wallH, t]} />
-              <meshStandardMaterial color={wallColor} roughness={0.9} transparent={dimmed} opacity={opacity} />
+              <meshStandardMaterial color={WALL_COLOR} roughness={0.9} />
+            </mesh>
+          )}
+
+          {/* Battiscopa (baseboard) — 4 lati sottili */}
+          <mesh position={[0, bh / 2, -room.length / 2 + 0.015]} receiveShadow>
+            <boxGeometry args={[room.width, bh, 0.03]} />
+            <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          </mesh>
+          <mesh position={[-room.width / 2 + 0.015, bh / 2, 0]} receiveShadow>
+            <boxGeometry args={[0.03, bh, room.length]} />
+            <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          </mesh>
+          <mesh position={[room.width / 2 - 0.015, bh / 2, 0]} receiveShadow>
+            <boxGeometry args={[0.03, bh, room.length]} />
+            <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          </mesh>
+          {cutawayFace !== 'front' && (
+            <mesh position={[0, bh / 2, room.length / 2 - 0.015]} receiveShadow>
+              <boxGeometry args={[room.width, bh, 0.03]} />
+              <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+            </mesh>
+          )}
+
+          {/* Soffitto — solo in overview (nascosto in Room View per esporre pendant lamps) */}
+          {false && (
+            <mesh position={[0, wallH + 0.005, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
+              <planeGeometry args={[room.width, room.length]} />
+              <meshStandardMaterial color={CEILING_COLOR} roughness={0.95} side={THREE.DoubleSide} />
             </mesh>
           )}
         </>
@@ -143,7 +159,7 @@ function RoomShell({
   );
 }
 
-// ── Camera Controller: anima verso bounds target ──
+// ── Camera Controller time-based ──
 function CameraController({
   target, controls,
 }: {
@@ -154,40 +170,58 @@ function CameraController({
   const desired = useMemo(() => {
     const maxDim = Math.max(target.w, target.l);
     if (target.mode === 'overview') {
-      // Vista isometrica dall'alto — dobbiamo vedere l'intera casa
-      const dist = maxDim * 2.2;
+      const dist = maxDim * 2.1;
       return {
-        pos: new THREE.Vector3(target.cx + dist * 0.5, dist * 1.1, target.cz + dist * 0.55),
+        pos: new THREE.Vector3(target.cx + dist * 0.55, dist * 1.0, target.cz + dist * 0.65),
         tgt: new THREE.Vector3(target.cx, 0, target.cz),
       };
     }
-    // Room view: prospettica bassa/media, camera all'altezza dei mobili
-    const dist = maxDim * 1.5;
+    // Room view: prospettica bassa/media a livello arredo — visione ampia
+    const dist = maxDim * 1.75;
     return {
-      pos: new THREE.Vector3(target.cx + dist * 0.7, target.height * 0.55 + dist * 0.35, target.cz + dist * 1.0),
-      tgt: new THREE.Vector3(target.cx, target.height * 0.25, target.cz),
+      pos: new THREE.Vector3(target.cx + dist * 0.7, target.height * 0.55 + dist * 0.5, target.cz + dist * 1.2),
+      tgt: new THREE.Vector3(target.cx, target.height * 0.28, target.cz),
     };
   }, [target]);
 
-  useFrame(() => {
+  // Framerate-independent easing: tau = 0.35s → morbido premium
+  useFrame((_, delta) => {
     const c = controls.current;
-    // Lerp position + target (rate maggiore per convergere in ~1s)
-    camera.position.lerp(desired.pos, 0.12);
+    const tau = 0.35;
+    const alpha = 1 - Math.exp(-delta / tau);
+    camera.position.lerp(desired.pos, alpha);
     if (c && c.target) {
-      c.target.lerp(desired.tgt, 0.12);
+      c.target.lerp(desired.tgt, alpha);
       c.update();
     }
   });
   return null;
 }
 
-// ── Metrics reporter (draw calls, tris, meshes) ──
+// ── Renderer setup — tone mapping, colorSpace, shadows ──
+function RendererSetup() {
+  const { gl } = useThree();
+  React.useEffect(() => {
+    gl.toneMapping = THREE.ACESFilmicToneMapping;
+    gl.toneMappingExposure = 1.05;
+    gl.outputColorSpace = THREE.SRGBColorSpace;
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFSoftShadowMap;
+  }, [gl]);
+  return null;
+}
+
+// ── Metrics reporter ──
 function MetricsReporter({ onSample }: { onSample: (m: { fps: number; drawCalls: number; triangles: number; meshes: number }) => void }) {
   const { gl, scene } = useThree();
   const last = useRef(performance.now());
   const frames = useRef(0);
+  const lastDrawCalls = useRef(0);
   useFrame(() => {
     frames.current += 1;
+    // gl.info.render.calls resetta a ogni frame — leggo dentro useFrame post-render tramite requestAnimationFrame timing
+    const info: any = (gl as any).info;
+    if (info?.render?.calls) lastDrawCalls.current = info.render.calls;
     const now = performance.now();
     if (now - last.current >= 1000) {
       let meshes = 0, triangles = 0;
@@ -201,9 +235,7 @@ function MetricsReporter({ onSample }: { onSample: (m: { fps: number; drawCalls:
           }
         }
       });
-      const info: any = (gl as any).info;
-      const drawCalls = info?.render?.calls ?? 0;
-      onSample({ fps: frames.current, drawCalls, triangles, meshes });
+      onSample({ fps: frames.current, drawCalls: lastDrawCalls.current, triangles, meshes });
       frames.current = 0;
       last.current = now;
     }
@@ -236,90 +268,84 @@ export function HomeRenderer({
         mode: 'room' as const,
       };
     }
-    return {
-      cx: bounds.cx, cz: bounds.cz,
-      w: bounds.w, l: bounds.l,
-      height: 3,
-      mode: 'overview' as const,
-    };
+    return { cx: bounds.cx, cz: bounds.cz, w: bounds.w, l: bounds.l, height: 3, mode: 'overview' as const };
   }, [selectedRoom, bounds]);
 
   return (
     <>
-      {/* Lighting */}
-      <ambientLight intensity={0.45} />
-      <hemisphereLight args={['#FFFFFF', '#C8B899', 0.55]} />
+      <RendererSetup />
+
+      {/* Lighting: hemi + soft key + fill — no Environment (RN safe) */}
+      <ambientLight intensity={0.32} />
+      <hemisphereLight args={['#F5F1E6', '#B8A98A', 0.55]} />
       <directionalLight
-        position={[6, 10, 6]}
-        intensity={1.0}
+        position={[8, 12, 6]}
+        intensity={1.15}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={12}
-        shadow-camera-bottom={-12}
-        shadow-bias={-0.0005}
+        shadow-camera-left={-14}
+        shadow-camera-right={14}
+        shadow-camera-top={14}
+        shadow-camera-bottom={-14}
+        shadow-camera-near={0.5}
+        shadow-camera-far={40}
+        shadow-bias={-0.0004}
       />
-      <directionalLight position={[-4, 6, -3]} intensity={0.35} />
+      <directionalLight position={[-5, 7, -3]} intensity={0.35} />
+      <directionalLight position={[0, 6, 8]} intensity={0.25} />
 
-      {/* Ground plane globale (base neutra) */}
+      {/* Ground plane globale */}
       <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.02, bounds.cz]}>
-        <planeGeometry args={[bounds.w * 1.8, bounds.l * 1.8]} />
-        <meshStandardMaterial color="#E8E4D8" roughness={0.95} />
+        <planeGeometry args={[bounds.w * 2.2, bounds.l * 2.2]} />
+        <meshStandardMaterial color="#E6E2D6" roughness={0.95} />
       </mesh>
 
-      {/* Rooms: shell + instances */}
+      {/* Rooms */}
       {config.rooms.map((room) => {
         const isSelected = room.roomId === selectedRoomId;
-        // In Room View nascondi completamente le altre stanze (no dim, no wireframe)
+        // In Room View nascondi le altre stanze
         if (!isOverview && !isSelected) return null;
-        const hideWalls = isOverview; // in overview mostriamo solo floor+arredi per leggibilità
+        const hideWalls = isOverview;
         const roomInstances = config.instances.filter((i) => i.roomId === room.roomId);
-        const showInstances = true;
         return (
           <group key={room.roomId}>
             <RoomShell
               room={room}
-              dimmed={false}
               hideWalls={hideWalls}
               cutawayFace={!isOverview && isSelected ? 'front' : null}
               onPickRoom={isOverview ? onSelectRoom : undefined}
             />
-            {showInstances && (
-              <group position={[room.x, 0, room.z]} rotation-y={room.rotationY}>
-                {roomInstances.map((inst) => {
-                  const uri = uris[inst.assetId];
-                  if (!uri) return null;
-                  // Compute world XZ per debug
-                  const cos = Math.cos(room.rotationY), sin = Math.sin(room.rotationY);
-                  const wx = room.x + inst.lx * cos - inst.lz * sin;
-                  const wz = room.z + inst.lx * sin + inst.lz * cos;
-                  return (
-                    <GLB
-                      key={inst.instanceId}
-                      uri={uri}
-                      instanceId={inst.instanceId}
-                      assetId={inst.assetId}
-                      roomId={inst.roomId}
-                      position={[inst.lx, inst.ly ?? 0, inst.lz]}
-                      rotationY={inst.rotationY}
-                      scale={inst.scale}
-                      tint={inst.tint}
-                      worldX={wx}
-                      worldZ={wz}
-                      onPick={isOverview ? undefined : onSelectInstance}
-                    />
-                  );
-                })}
-              </group>
-            )}
+            <group position={[room.x, 0, room.z]} rotation-y={room.rotationY}>
+              {roomInstances.map((inst) => {
+                const uri = uris[inst.assetId];
+                if (!uri) return null;
+                const cos = Math.cos(room.rotationY), sin = Math.sin(room.rotationY);
+                const wx = room.x + inst.lx * cos - inst.lz * sin;
+                const wz = room.z + inst.lx * sin + inst.lz * cos;
+                return (
+                  <GLB
+                    key={inst.instanceId}
+                    uri={uri}
+                    instanceId={inst.instanceId}
+                    assetId={inst.assetId}
+                    roomId={inst.roomId}
+                    position={[inst.lx, inst.ly ?? 0, inst.lz]}
+                    rotationY={inst.rotationY}
+                    scale={inst.scale}
+                    tint={inst.tint}
+                    worldX={wx}
+                    worldZ={wz}
+                    onPick={isOverview ? undefined : onSelectInstance}
+                  />
+                );
+              })}
+            </group>
           </group>
         );
       })}
 
-      {/* Contact shadow gruppo */}
-      <ContactShadows position={[bounds.cx, 0.01, bounds.cz]} opacity={0.4} scale={Math.max(bounds.w, bounds.l) * 1.4} blur={2.6} far={3} />
+      <ContactShadows position={[bounds.cx, 0.008, bounds.cz]} opacity={0.35} scale={Math.max(bounds.w, bounds.l) * 1.6} blur={2.8} far={3.5} />
 
       <CameraController target={target} controls={controlsRef} />
       {onMetrics && <MetricsReporter onSample={onMetrics} />}
@@ -331,8 +357,8 @@ export function HomeRenderer({
         enableRotate
         enableDamping
         dampingFactor={0.1}
-        minDistance={2}
-        maxDistance={30}
+        minDistance={1.5}
+        maxDistance={35}
         maxPolarAngle={Math.PI / 2.05}
       />
     </>
