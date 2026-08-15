@@ -22,7 +22,7 @@
  */
 
 export const LEGAL = {
-  updatedISO: '2026-08-13',
+  updatedISO: '2026-08-14',
   contactEmail: 'hometpm.app@outlook.com',
   controllerName: 'Dario Pometti',
   productName: 'HomeTPM',
@@ -32,13 +32,17 @@ export const LEGAL = {
   // and EULA links from within the app itself).
   //
   // - PRIVACY_URL is the public HomeTPM Privacy Policy hosted at /privacy on
-  //   the same domain as the App Store Connect metadata. Keeping it centralised
-  //   here means we never accidentally drift out of sync with what App Review
-  //   sees in the store metadata.
+  //   the deployed production domain (homepm-pro.emergent.host). This URL
+  //   MUST match the "Privacy Policy URL" field in App Store Connect →
+  //   App Information, and it MUST be the production domain — not the
+  //   preview/dev URL — otherwise Apple Review 3.1.2(c) will reject the
+  //   submission with "no functional link to the privacy policy".
   // - EULA_URL is Apple's Standard End User License Agreement, as required
   //   for auto-renewable subscriptions unless the app ships a custom EULA
   //   accepted by App Review.
-  privacyUrl: 'https://homepm-pro.preview.emergentagent.com/privacy',
+  privacyUrl: 'https://homepm-pro.emergent.host/privacy',
+  termsUrl: 'https://homepm-pro.emergent.host/terms',
+  supportUrl: 'https://homepm-pro.emergent.host/support',
   eulaUrl: 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
 };
 
@@ -266,6 +270,18 @@ export const TERMS_IT: LegalSection[] = [
       'l\'EULA Apple, prevalgono i contenuti dell\'EULA Apple limitatamente alla distribuzione tramite App Store.',
   },
   {
+    title: '3. Account e accesso',
+    body:
+      'L\'accesso a HomeTPM avviene esclusivamente tramite Sign in with Apple. Non sono previsti account con email/password né ' +
+      'registrazione manuale. Al primo accesso, HomeTPM crea automaticamente un account pseudonimo legato al tuo Apple ID (identificato ' +
+      'da un hash SHA-256 non reversibile del campo `sub` fornito da Apple) e una "Casa" (Home) di default a te associata.\n\n' +
+      '• Non richiediamo né conserviamo il tuo nome o la tua email — usiamo lo scope minimo di Apple.\n' +
+      '• Access token e refresh token vengono salvati esclusivamente nel Keychain iOS del tuo dispositivo.\n' +
+      '• Sei l\'unico proprietario (owner) della tua Home; gli altri utenti non possono accedere ai tuoi dati (isolamento multi-tenant).\n' +
+      '• Puoi eliminare in qualsiasi momento l\'account (con tutti i dati associati sui nostri server) da Impostazioni → "Elimina il mio account".\n' +
+      '• Se revochi Sign in with Apple da Impostazioni iOS → Apple ID → Sicurezza → App che usano il tuo Apple ID, l\'account HomeTPM verrà chiuso e i dati eliminati alla successiva sincronizzazione.',
+  },
+  {
     title: '3. Funzionalità e limitazioni',
     body:
       'HomeTPM offre strumenti di gestione domestica basati sul metodo Total Productive Maintenance: pianificazione delle attività, ' +
@@ -364,6 +380,18 @@ export const TERMS_EN: LegalSection[] = [
       'and use HomeTPM on Apple devices in compliance with Apple\'s Standard End User License Agreement (EULA) and ' +
       'the Apple Media Services Terms and Conditions. In case of conflict between these Terms and the Apple EULA, ' +
       'the Apple EULA prevails with respect to App Store distribution.',
+  },
+  {
+    title: '3. Account and sign-in',
+    body:
+      'HomeTPM sign-in is available exclusively via Sign in with Apple. There are no email/password accounts and no ' +
+      'manual registration. On first sign-in, HomeTPM automatically creates a pseudonymous account linked to your Apple ID ' +
+      '(identified by a non-reversible SHA-256 hash of Apple\'s `sub` claim) and a default "Home" owned by you.\n\n' +
+      '• We do not request or store your name or email — the app uses Apple\'s minimum scope.\n' +
+      '• Access tokens and refresh tokens are stored exclusively in the iOS Keychain of your device.\n' +
+      '• You are the sole owner of your Home; other users cannot access your data (multi-tenant isolation).\n' +
+      '• You can delete the account (and all associated data on our servers) at any time from Settings → "Delete my account".\n' +
+      '• If you revoke Sign in with Apple from iOS Settings → Apple ID → Security → Apps using Apple ID, your HomeTPM account will be closed and data erased at the next sync.',
   },
   {
     title: '3. Features and limitations',
