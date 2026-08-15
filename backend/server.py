@@ -5123,6 +5123,13 @@ db = _ScopedDB(_raw_db)  # type: ignore[assignment]
 app.state.db = _raw_db  # auth_module uses the raw DB (accounts/sessions live outside scoping)
 app.include_router(auth_router, prefix="/api")
 
+# Public HTML legal pages served at the root of the production domain
+# (homepm-pro.emergent.host). These bypass /api/* and the auth middleware
+# so App Store Review 3.1.2(c) can reach a functional Privacy Policy /
+# Terms of Use / Support page from any HTTP client. See legal_pages.py.
+from legal_pages import legal_router  # noqa: E402
+app.include_router(legal_router)
+
 
 # NOTE (Aug 2026 iter 36): the migrate-legacy-singleton endpoint was removed
 # after user confirmation. Legacy single-tenant data was never migrated and
