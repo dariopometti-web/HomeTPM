@@ -1,10 +1,12 @@
 /**
- * Digital Twin V2 — Room Preset Multi-LOD Bench (iter 45)
+ * Digital Twin V2 — Room Preset Multi-LOD Bench (iter 48)
  * Route: /dev/twin-3d-preset-bench
  *
- * Confronto 4 Kitchen preset × 3 LOD tier (LOD0 master, LOD1 room, LOD2 overview)
- * con benchmark HUD live (FPS · draw calls · tris · GPU mem) e hotspot picking
- * su fused mesh via HotspotRegistry.
+ * Preset switcher (K01/K02/K03/K04) × LOD tier (LOD0/LOD1/LOD2) con:
+ *   • Benchmark HUD (FPS · draw calls · tris · GPU mem · load ms)
+ *   • Mode switcher: Room View (con DeviceMarker) / Home Overview (no marker)
+ *   • Toggle markers show/hide (solo Room View)
+ *   • Detail card premium sul tap marker (mock HomeTPM info)
  */
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports, react/no-unknown-property, global-require */
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,11 +19,14 @@ import { OrbitControls, ContactShadows } from '@react-three/drei/native';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Asset } from 'expo-asset';
-import { getHotspots, getPresetInfo, type Hotspot } from '@/src/twin3d/hotspot-registry';
+import { getPresetAnchors } from '@/src/twin3d/device-anchors';
+import { getUserDevicesForRoom, type UserDevice } from '@/src/twin3d/user-devices';
+import { DeviceMarker3D } from '@/src/twin3d/DeviceMarker3D';
 
 // ── Asset table ────────────────────────────────────────────────────────────
 type LODKey = 'lod0' | 'lod1' | 'lod2';
 type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04';
+type ViewMode = 'room' | 'overview';
 
 const ASSETS: Record<PresetKey, Record<LODKey, number>> = {
   kitchen_01: {
@@ -84,64 +89,45 @@ function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (s: { tris: numb
   return <primitive object={gltf.scene} />;
 }
 
-// ── Hotspots (box + sphere) ────────────────────────────────────────────────
-function Hotspots({ hotspots, onPick, visible }: { hotspots: Hotspot[]; onPick: (h: Hotspot) => void; visible: boolean }) {
-  const opacity = visible ? 0.22 : 0.0; // opacity 0 = invisible ma pickable
+// ── Device Markers (Room View only) ────────────────────────────────────────
+function DeviceMarkersLayer({ presetId, onPress }: { presetId: string; onPress: (d: UserDevice) => void }) {
+  const anchors = useMemo(() => getPresetAnchors(presetId), [presetId]);
+  const userDevices = useMemo(() => getUserDevicesForRoom(presetId), [presetId]);
+  const markers = useMemo(() =>
+    userDevices
+      .map((d) => {
+        const anchor = anchors.find((a) => a.deviceType === d.deviceType);
+        return anchor ? { anchor, device: d } : null;
+      })
+      .filter(Boolean) as { anchor: (typeof anchors)[number]; device: UserDevice }[],
+  [anchors, userDevices]);
   return (
     <group>
-      {hotspots.map((h) => {
-        const color = h.confidence === 'high' ? '#248A59' : h.confidence === 'medium' ? '#F0A020' : '#D14060';
-        if (h.shape === 'box') {
-          const [cx, cy, cz] = h.center;
-          const [sx, sy, sz] = h.size;
-          return (
-            <group key={h.id} position={[cx, cy, cz]} rotation={[0, h.rotation || 0, 0]}>
-              <mesh onClick={(e: any) => { e.stopPropagation(); onPick(h); }}>
-                <boxGeometry args={[sx, sy, sz]} />
-                <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} />
-              </mesh>
-              {visible && (
-                <lineSegments>
-                  <edgesGeometry args={[new (require('three').BoxGeometry)(sx, sy, sz)]} />
-                  <lineBasicMaterial color={color} linewidth={2} />
-                </lineSegments>
-              )}
-            </group>
-          );
-        }
-        return (
-          <mesh
-            key={h.id}
-            position={[h.lx, h.ly, h.lz]}
-            onClick={(e: any) => { e.stopPropagation(); onPick(h); }}
-          >
-            <sphereGeometry args={[h.radius, 16, 12]} />
-            <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} />
-          </mesh>
-        );
-      })}
+      {markers.map(({ anchor, device }) => (
+        <DeviceMarker3D key={device.id} anchor={anchor} device={device} onPress={onPress} />
+      ))}
     </group>
   );
 }
 
-// ── RoomShell derivato dal bbox ────────────────────────────────────────────
+// ── RoomShell dinamico ──────────────────────────────────────────────────────
 function RoomShell({ w, d, h }: { w: number; d: number; h: number }) {
   const t = 0.08;
   return (
     <group>
-      <mesh receiveShadow rotation={[-Math.PI/2, 0, 0]} position={[0, 0.001, 0]}>
+      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
         <planeGeometry args={[w, d]} />
         <meshStandardMaterial color="#B58860" roughness={0.7} />
       </mesh>
-      <mesh position={[0, h/2, -d/2 - t/2]} castShadow receiveShadow>
-        <boxGeometry args={[w + t*2, h, t]} />
+      <mesh position={[0, h / 2, -d / 2 - t / 2]} castShadow receiveShadow>
+        <boxGeometry args={[w + t * 2, h, t]} />
         <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
       </mesh>
-      <mesh position={[-w/2 - t/2, h/2, 0]} castShadow receiveShadow>
+      <mesh position={[-w / 2 - t / 2, h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[t, h, d]} />
         <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
       </mesh>
-      <mesh position={[w/2 + t/2, h/2, 0]} castShadow receiveShadow>
+      <mesh position={[w / 2 + t / 2, h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[t, h, d]} />
         <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
       </mesh>
@@ -187,32 +173,47 @@ function Bench({ onSample }: { onSample: (m: any) => void }) {
 // ── Main Screen ────────────────────────────────────────────────────────────
 export default function Twin3DPresetBench() {
   const router = useRouter();
-  const [preset, setPreset] = useState<PresetKey>('kitchen_01');
+  const [preset, setPreset] = useState<PresetKey>('kitchen_03');
   const [lod, setLod] = useState<LODKey>('lod0');
+  const [viewMode, setViewMode] = useState<ViewMode>('room');
+  const [markersVisible, setMarkersVisible] = useState<boolean>(true);
   const [uri, setUri] = useState<string | null>(null);
   const [loadMs, setLoadMs] = useState<number | null>(null);
   const [presetStats, setPresetStats] = useState<any>(null);
   const [bench, setBench] = useState<any>({ fps: 0, frameTime: '-', tris: 0, drawCalls: 0, geometries: 0, textures: 0 });
-  const [picked, setPicked] = useState<Hotspot | null>(null);
-  // hotspotsVisible: null=off, true=visible, false=invisible-but-pickable (picking test)
-  const [hotspotsVisible, setHotspotsVisible] = useState<boolean | null>(true);
+  const [pickedDevice, setPickedDevice] = useState<UserDevice | null>(null);
 
-  const hotspots = useMemo(() => getHotspots(preset), [preset]);
-  const bboxInfo = useMemo(() => getPresetInfo(preset)?.bbox, [preset]);
+  const anchors = useMemo(() => getPresetAnchors(preset), [preset]);
+  const userDevices = useMemo(() => getUserDevicesForRoom(preset), [preset]);
+  const markerCount = useMemo(
+    () => userDevices.filter((d) => anchors.some((a) => a.deviceType === d.deviceType)).length,
+    [anchors, userDevices]
+  );
+
+  // Camera position depends on view mode
+  const camera = useMemo(
+    () => (viewMode === 'overview'
+      ? { position: [0, 12, 12] as [number, number, number], fov: 45 }
+      : { position: [5.5, 3.8, 6.8] as [number, number, number], fov: 50 }),
+    [viewMode]
+  );
 
   // Deriva dimensioni RoomShell dal bbox del preset (+ margine 20cm)
   const shellDims = useMemo(() => {
-    if (!bboxInfo) return { w: 4.4, d: 3.5, h: 2.6 };
-    const w = (bboxInfo.max[0] - bboxInfo.min[0]) + 0.4;
-    const d = (bboxInfo.max[2] - bboxInfo.min[2]) + 0.4;
-    const h = Math.max(2.4, bboxInfo.max[1] + 0.1);
-    return { w, d, h };
-  }, [bboxInfo]);
+    const bboxes: Record<PresetKey, { min: [number, number, number]; max: [number, number, number] }> = {
+      kitchen_01: { min: [-2.03, 0, -1.71], max: [2.03, 2.40, 1.71] },
+      kitchen_02: { min: [-1.82, 0, -1.05], max: [1.82, 2.40, 1.05] },
+      kitchen_03: { min: [-1.84, 0, -0.88], max: [1.84, 2.20, 0.87] },
+      kitchen_04: { min: [-1.89, 0, -1.37], max: [1.88, 2.20, 1.36] },
+    };
+    const b = bboxes[preset];
+    return { w: (b.max[0] - b.min[0]) + 0.4, d: (b.max[2] - b.min[2]) + 0.4, h: Math.max(2.4, b.max[1] + 0.1) };
+  }, [preset]);
 
   useEffect(() => {
     let cancelled = false;
     const t0 = performance.now();
-    setUri(null); setLoadMs(null); setPresetStats(null); setPicked(null);
+    setUri(null); setLoadMs(null); setPresetStats(null); setPickedDevice(null);
     (async () => {
       try {
         const u = await preload(ASSETS[preset][lod]);
@@ -222,7 +223,9 @@ export default function Twin3DPresetBench() {
     return () => { cancelled = true; };
   }, [preset, lod]);
 
-  const canvasKey = `${preset}-${lod}`;
+  const canvasKey = `${preset}-${lod}-${viewMode}`;
+  // Markers renderizzati SOLO in Room View AND markersVisible=true
+  const showMarkers = viewMode === 'room' && markersVisible;
 
   return (
     <>
@@ -235,7 +238,7 @@ export default function Twin3DPresetBench() {
             <Canvas
               key={canvasKey}
               shadows
-              camera={{ position: [5.5, 3.8, 6.8], fov: 50, near: 0.1, far: 100 }}
+              camera={camera}
               gl={{ antialias: true, alpha: false }}
               onCreated={(s: any) => s.gl.setClearColor('#F0EDE3')}
             >
@@ -252,7 +255,7 @@ export default function Twin3DPresetBench() {
               <Suspense fallback={null}>
                 <PresetGLB uri={uri} onLoaded={setPresetStats} />
               </Suspense>
-              {hotspotsVisible !== null && <Hotspots hotspots={hotspots} onPick={setPicked} visible={hotspotsVisible} />}
+              {showMarkers && <DeviceMarkersLayer presetId={preset} onPress={setPickedDevice} />}
               <ContactShadows position={[0, 0.008, 0]} opacity={0.35} scale={10} blur={2.8} far={3.5} />
               <OrbitControls enablePan enableZoom enableRotate enableDamping dampingFactor={0.1} minDistance={2} maxDistance={22} maxPolarAngle={Math.PI / 2.05} target={[0, 0.9, 0]} />
               <Bench onSample={setBench} />
@@ -263,19 +266,19 @@ export default function Twin3DPresetBench() {
           <View style={styles.topBar}>
             <Pressable style={styles.iconBtn} onPress={() => router.back()}><Ionicons name="chevron-back" size={22} color="#FFF" /></Pressable>
             <View style={styles.titleBox}>
-              <Text style={styles.title}>{preset} · {lod.toUpperCase()}</Text>
-              <Text style={styles.subtitle}>{presetStats ? `${presetStats.tris.toLocaleString()} tris · ${presetStats.meshes} mesh · load ${loadMs}ms` : 'loading…'}</Text>
+              <Text style={styles.title}>{preset} · {lod.toUpperCase()} · {viewMode === 'room' ? 'Room' : 'Overview'}</Text>
+              <Text style={styles.subtitle}>
+                {presetStats ? `${presetStats.tris.toLocaleString()} tris · load ${loadMs}ms · ${viewMode === 'room' ? `${markerCount} device marker` : 'no markers'}` : 'loading…'}
+              </Text>
             </View>
-            <Pressable
-              style={[styles.iconBtn, { backgroundColor: hotspotsVisible === true ? '#248A59' : hotspotsVisible === false ? '#F0A020' : '#8E9995' }]}
-              onPress={() => setHotspotsVisible((v) => v === true ? false : v === false ? null : true)}
-            >
-              <Ionicons
-                name={hotspotsVisible === true ? 'locate' : hotspotsVisible === false ? 'eye-off' : 'locate-outline'}
-                size={20}
-                color="#FFF"
-              />
-            </Pressable>
+            {viewMode === 'room' && (
+              <Pressable
+                style={[styles.iconBtn, { backgroundColor: markersVisible ? '#248A59' : '#8E9995' }]}
+                onPress={() => setMarkersVisible((v) => !v)}
+              >
+                <Ionicons name={markersVisible ? 'pricetag' : 'pricetag-outline'} size={20} color="#FFF" />
+              </Pressable>
+            )}
           </View>
 
           {/* HUD */}
@@ -283,7 +286,7 @@ export default function Twin3DPresetBench() {
             <Text style={styles.hudRow}><Text style={styles.hudK}>FPS   </Text>{bench.fps}   <Text style={styles.hudK}>frame  </Text>{bench.frameTime}ms</Text>
             <Text style={styles.hudRow}><Text style={styles.hudK}>tris  </Text>{bench.tris.toLocaleString()}   <Text style={styles.hudK}>draws  </Text>{bench.drawCalls}</Text>
             <Text style={styles.hudRow}><Text style={styles.hudK}>geom  </Text>{bench.geometries}   <Text style={styles.hudK}>tex    </Text>{bench.textures}</Text>
-            <Text style={styles.hudRow}><Text style={styles.hudK}>load  </Text>{loadMs ?? '…'}ms   <Text style={styles.hudK}>hs     </Text>{hotspots.length}</Text>
+            <Text style={styles.hudRow}><Text style={styles.hudK}>load  </Text>{loadMs ?? '…'}ms   <Text style={styles.hudK}>mrk    </Text>{showMarkers ? markerCount : 0}</Text>
           </View>
 
           {/* Preset switcher */}
@@ -300,37 +303,91 @@ export default function Twin3DPresetBench() {
             ))}
           </ScrollView>
 
-          {/* LOD switcher */}
-          <View style={styles.lodSwitcher}>
-            {LODS.map((l) => (
-              <Pressable key={l.key} onPress={() => setLod(l.key)} style={[styles.pill, lod === l.key && styles.pillActive]}>
-                <Text style={[styles.pillText, lod === l.key && styles.pillTextActive]}>{l.label}</Text>
-                <Text style={[styles.pillNote, lod === l.key && styles.pillNoteActive]}>{l.note}</Text>
+          {/* View mode + LOD switcher */}
+          <View style={styles.bottomBar}>
+            <View style={styles.viewModeSwitcher}>
+              <Pressable onPress={() => setViewMode('room')} style={[styles.modePill, viewMode === 'room' && styles.modePillActive]}>
+                <Ionicons name="home" size={13} color={viewMode === 'room' ? '#FFF' : '#4A5450'} />
+                <Text style={[styles.modePillText, viewMode === 'room' && styles.modePillTextActive]}>Room</Text>
               </Pressable>
-            ))}
+              <Pressable onPress={() => setViewMode('overview')} style={[styles.modePill, viewMode === 'overview' && styles.modePillActive]}>
+                <Ionicons name="map" size={13} color={viewMode === 'overview' ? '#FFF' : '#4A5450'} />
+                <Text style={[styles.modePillText, viewMode === 'overview' && styles.modePillTextActive]}>Overview</Text>
+              </Pressable>
+            </View>
+            <View style={styles.lodSwitcher}>
+              {LODS.map((l) => (
+                <Pressable key={l.key} onPress={() => setLod(l.key)} style={[styles.pill, lod === l.key && styles.pillActive]}>
+                  <Text style={[styles.pillText, lod === l.key && styles.pillTextActive]}>{l.label}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
 
-          {/* Pick Card */}
-          {picked && (
-            <View style={styles.pickCard}>
-              <View style={styles.pickHeader}>
-                <Ionicons name="cube-outline" size={18} color="#248A59" />
-                <Text style={styles.pickTitle}>{picked.label}</Text>
-                <Pressable onPress={() => setPicked(null)} hitSlop={10}><Ionicons name="close" size={20} color="#4A5450" /></Pressable>
+          {/* Device Detail Card (premium HomeTPM info) */}
+          {pickedDevice && (
+            <ScrollView style={styles.deviceCard} contentContainerStyle={styles.deviceCardContent}>
+              <View style={styles.deviceCardHeader}>
+                <View style={styles.deviceCardIcon}>
+                  <Ionicons name={pickedDevice.deviceType === 'fridge' ? 'snow' : pickedDevice.deviceType === 'oven' ? 'flame' : pickedDevice.deviceType === 'cooktop' ? 'bonfire' : pickedDevice.deviceType === 'sink' ? 'water' : pickedDevice.deviceType === 'microwave' ? 'flash' : pickedDevice.deviceType === 'coffee_machine' ? 'cafe' : pickedDevice.deviceType === 'hood' ? 'cloud' : pickedDevice.deviceType === 'dishwasher' ? 'sync' : 'hardware-chip-outline'} size={22} color="#FFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.deviceCardTitle}>{pickedDevice.brand ? `${pickedDevice.brand} ${pickedDevice.model || ''}`.trim() : pickedDevice.deviceType}</Text>
+                  <Text style={styles.deviceCardSubtitle}>{pickedDevice.deviceType}{pickedDevice.installDate ? ` · installato ${pickedDevice.installDate.slice(0, 7)}` : ''}</Text>
+                </View>
+                <Pressable onPress={() => setPickedDevice(null)} hitSlop={10}>
+                  <Ionicons name="close-circle" size={26} color="#4A5450" />
+                </Pressable>
               </View>
-              <Text style={styles.pickRow}><Text style={styles.pickLabel}>deviceType: </Text>{picked.deviceType}</Text>
-              <Text style={styles.pickRow}><Text style={styles.pickLabel}>hotspotId:  </Text>{picked.id}</Text>
-              {picked.shape === 'box' ? (
-                <>
-                  <Text style={styles.pickRow}><Text style={styles.pickLabel}>shape:      </Text>box</Text>
-                  <Text style={styles.pickRow}><Text style={styles.pickLabel}>center:     </Text>({picked.center[0].toFixed(2)}, {picked.center[1].toFixed(2)}, {picked.center[2].toFixed(2)})</Text>
-                  <Text style={styles.pickRow}><Text style={styles.pickLabel}>size:       </Text>{picked.size[0].toFixed(2)}×{picked.size[1].toFixed(2)}×{picked.size[2].toFixed(2)} m</Text>
-                </>
-              ) : (
-                <Text style={styles.pickRow}><Text style={styles.pickLabel}>local:      </Text>({picked.lx.toFixed(2)}, {picked.ly.toFixed(2)}, {picked.lz.toFixed(2)})</Text>
+
+              {/* Maintenance list */}
+              {pickedDevice.upcomingMaintenances && pickedDevice.upcomingMaintenances.length > 0 && (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Prossime manutenzioni</Text>
+                  {pickedDevice.upcomingMaintenances.map((m) => (
+                    <View key={m.id} style={styles.maintRow}>
+                      <View style={[styles.maintDot, { backgroundColor: m.status === 'overdue' ? '#E74C3C' : m.status === 'warning' ? '#F39C12' : '#248A59' }]} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.maintTitle}>{m.title}</Text>
+                        <Text style={styles.maintDue}>{m.daysLeft != null ? (m.daysLeft < 0 ? `${Math.abs(m.daysLeft)} giorni fa` : `tra ${m.daysLeft} giorni`) : m.dueDate}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
               )}
-              <Text style={styles.pickRow}><Text style={styles.pickLabel}>confidence: </Text>{picked.confidence}</Text>
-            </View>
+
+              {/* Consumables */}
+              {pickedDevice.consumables && pickedDevice.consumables.length > 0 && (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Consumabili</Text>
+                  {pickedDevice.consumables.map((c, i) => (
+                    <View key={i} style={styles.maintRow}>
+                      <Ionicons name="cube-outline" size={16} color="#4A5450" />
+                      <View style={{ flex: 1, marginLeft: 6 }}>
+                        <Text style={styles.maintTitle}>{c.name}</Text>
+                        {c.nextRefillDate && <Text style={styles.maintDue}>prossimo refill {c.nextRefillDate}</Text>}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Recent activities */}
+              {pickedDevice.recentActivities && pickedDevice.recentActivities.length > 0 && (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Storico recente</Text>
+                  {pickedDevice.recentActivities.map((a, i) => (
+                    <View key={i} style={styles.maintRow}>
+                      <Ionicons name="checkmark-circle" size={16} color="#248A59" />
+                      <View style={{ flex: 1, marginLeft: 6 }}>
+                        <Text style={styles.maintTitle}>{a.title}</Text>
+                        <Text style={styles.maintDue}>{a.date}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
           )}
         </View>
       </SafeAreaView>
@@ -351,22 +408,33 @@ const styles = StyleSheet.create({
   hud: { position: 'absolute', top: 68, right: 12, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, minWidth: 180 },
   hudRow: { fontFamily: 'monospace', fontSize: 11, color: '#0F1614', lineHeight: 16 },
   hudK: { color: '#248A59', fontWeight: '700' },
-  presetSwitcher: { position: 'absolute', bottom: 88, left: 0, right: 0, maxHeight: 44 },
+  presetSwitcher: { position: 'absolute', bottom: 130, left: 0, right: 0, maxHeight: 44 },
   presetSwitcherContent: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
   presetPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
   presetPillActive: { backgroundColor: '#0F1614', borderColor: '#0F1614' },
   presetPillText: { fontSize: 12, fontWeight: '600', color: '#4A5450' },
   presetPillTextActive: { color: '#FFF' },
-  lodSwitcher: { position: 'absolute', bottom: 20, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', alignItems: 'center', minWidth: 88 },
-  pillActive: { backgroundColor: '#248A59', borderColor: '#248A59' },
-  pillText: { fontSize: 13, fontWeight: '700', color: '#4A5450' },
+  bottomBar: { position: 'absolute', bottom: 24, left: 0, right: 0, alignItems: 'center', gap: 10 },
+  viewModeSwitcher: { flexDirection: 'row', gap: 8, backgroundColor: 'rgba(255,255,255,0.9)', padding: 4, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  modePill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16 },
+  modePillActive: { backgroundColor: '#248A59' },
+  modePillText: { fontSize: 12, fontWeight: '600', color: '#4A5450' },
+  modePillTextActive: { color: '#FFF' },
+  lodSwitcher: { flexDirection: 'row', gap: 8 },
+  pill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  pillActive: { backgroundColor: '#0F1614', borderColor: '#0F1614' },
+  pillText: { fontSize: 12, fontWeight: '700', color: '#4A5450' },
   pillTextActive: { color: '#FFF' },
-  pillNote: { fontSize: 10, color: '#8E9995', marginTop: 1 },
-  pillNoteActive: { color: 'rgba(255,255,255,0.85)' },
-  pickCard: { position: 'absolute', bottom: 140, left: 16, right: 16, backgroundColor: '#FFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: 'rgba(36,138,89,0.25)' },
-  pickHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  pickTitle: { flex: 1, color: '#0F1614', fontSize: 14, fontWeight: '700' },
-  pickRow: { color: '#4A5450', fontSize: 11, fontFamily: 'monospace', marginTop: 1 },
-  pickLabel: { color: '#248A59', fontWeight: '700' },
+  deviceCard: { position: 'absolute', bottom: 180, left: 16, right: 16, maxHeight: 320, backgroundColor: '#FFF', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 16, elevation: 8 },
+  deviceCardContent: { padding: 14 },
+  deviceCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  deviceCardIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#248A59', alignItems: 'center', justifyContent: 'center' },
+  deviceCardTitle: { color: '#0F1614', fontSize: 15, fontWeight: '700' },
+  deviceCardSubtitle: { color: '#4A5450', fontSize: 11, marginTop: 1 },
+  section: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)' },
+  sectionTitle: { color: '#248A59', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', marginBottom: 6 },
+  maintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  maintDot: { width: 10, height: 10, borderRadius: 5 },
+  maintTitle: { color: '#0F1614', fontSize: 12, fontWeight: '600' },
+  maintDue: { color: '#4A5450', fontSize: 10, marginTop: 1 },
 });
