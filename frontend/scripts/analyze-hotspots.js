@@ -131,6 +131,90 @@ function extent(g){
   for (const p of g){ if (p.x<mnx) mnx=p.x; if (p.x>mxx) mxx=p.x; if (p.z<mnz) mnz=p.z; if (p.z>mxz) mxz=p.z; }
   return { w: mxx-mnx, d: mxz-mnz };
 }
+/** Compute tight AABB of cluster points (with X,Y,Z fields). */
+function aabb(g){
+  let mnx=Infinity,mny=Infinity,mnz=Infinity,mxx=-Infinity,mxy=-Infinity,mxz=-Infinity;
+  for (const p of g){
+    if (p.x<mnx) mnx=p.x; if (p.x>mxx) mxx=p.x;
+    if (p.y != null){ if (p.y<mny) mny=p.y; if (p.y>mxy) mxy=p.y; }
+    if (p.z<mnz) mnz=p.z; if (p.z>mxz) mxz=p.z;
+  }
+  return { min: [mnx, isFinite(mny) ? mny : 0, mnz], max: [mxx, isFinite(mxy) ? mxy : 0, mxz] };
+}
+
+/**
+ * Typical appliance dimensions (m). Used as safeguard: if the cluster AABB is
+ * too small (< typical/2) or too large (> typical*1.6), we clamp to typical.
+ * This keeps the interaction box realistic even when the cluster is partial.
+ */
+const TYPICAL = {
+  fridge:     { w: 0.85, h: 1.80, d: 0.65 },
+  oven:       { w: 0.60, h: 0.60, d: 0.60 },
+  cooktop:    { w: 0.60, h: 0.10, d: 0.55 },  // thin horizontal slab
+  sink:       { w: 0.80, h: 0.20, d: 0.50 },  // basin volume
+  dishwasher: { w: 0.60, h: 0.82, d: 0.60 },
+};
+
+/** Build a Box interaction volume for a device. Combines cluster AABB + typical dims safeguard.
+ *  Returns { center: [x,y,z], size: [w,h,d], source: 'cluster|typical|mixed' }. */
+function buildBox(deviceType, clusterPts, opts = {}) {
+  const typ = TYPICAL[deviceType];
+  const box = aabb(clusterPts);
+  const clW = box.max[0] - box.min[0];
+  const clH = box.max[1] - box.min[1];
+  const clD = box.max[2] - box.min[2];
+  const cx = (box.min[0] + box.max[0]) / 2;
+  const cy = (box.min[1] + box.max[1]) / 2;
+  const cz = (box.min[2] + box.max[2]) / 2;
+
+  // Device-specific override rules for dims that cluster can't determine reliably
+  let w, h, d, centerY = cy;
+  let src = 'cluster';
+
+  if (deviceType === 'fridge') {
+    // Cluster gives good X extent + Y extent. Depth (Z) is unreliable from tall-columns
+    // (only a thin front-face of the fridge is sampled). Use typical depth.
+    w = Math.min(Math.max(clW + 0.10, typ.w * 0.6), typ.w * 1.4);
+    h = Math.max(clH, 1.50);  // fridge is at least 1.5m tall
+    d = typ.d;
+    centerY = h / 2;  // fridge sits on floor
+    src = 'mixed';
+  } else if (deviceType === 'cooktop') {
+    // Cluster gives good X,Z extent on counter surface. Height is thin slab.
+    w = Math.max(clW + 0.06, typ.w * 0.5);
+    d = Math.max(clD + 0.06, typ.d * 0.5);
+    h = typ.h;
+    centerY = opts.counterY != null ? opts.counterY : 0.90;
+    src = 'mixed';
+  } else if (deviceType === 'sink') {
+    // Sink cavity XZ extent is tight. Volume covers basin (below counter Y).
+    w = Math.max(clW + 0.08, typ.w * 0.5);
+    d = Math.max(clD + 0.08, typ.d * 0.5);
+    h = typ.h;
+    centerY = 0.83;  // basin roughly Y ∈ [0.73, 0.93]
+    src = 'mixed';
+  } else if (deviceType === 'oven' || deviceType === 'dishwasher') {
+    // Front-face cluster. Width from cluster. Height/Depth typical (front visible only).
+    w = Math.max(clW + 0.06, typ.w * 0.5);
+    h = typ.h;
+    d = typ.d;
+    centerY = deviceType === 'oven' ? 0.55 : 0.45;  // oven mid-height, dw mid-height
+    src = 'mixed';
+  } else {
+    w = Math.max(clW + 0.05, 0.20);
+    h = 0.30;
+    d = Math.max(clD + 0.05, 0.20);
+    src = 'cluster';
+  }
+
+  return {
+    shape: 'box',
+    center: [+cx.toFixed(3), +centerY.toFixed(3), +cz.toFixed(3)],
+    size:   [+w.toFixed(3), +h.toFixed(3), +d.toFixed(3)],
+    rotation: 0, // axis-aligned; can be extended per model if wall is rotated
+    source: src,
+  };
+}
 
 function analyze(name, tris) {
   console.log(`\n════ ${name} ════`);
@@ -184,10 +268,17 @@ function analyze(name, tris) {
     } else {
     const ext = best.ext;
     if (ext.w < 1.30 && best.cl.length >= 3) {
-      const c = centroid(best.cl);
+      // Enrich cluster pts with Y range from tallColumns.yMax and use yMin as floor
+      const enriched = best.cl.map((p) => ({ x: p.x, y: p.yMax / 2, z: p.z, area: p.area }));
+      // For fridge Y extent: use tall column yMax → box height
+      const yMaxAll = Math.max(...best.cl.map((p) => p.yMax));
+      const box = buildBox('fridge', enriched);
+      // Override Y from actual tall column measurement
+      box.size[1] = +Math.max(yMaxAll, 1.60).toFixed(3);
+      box.center[1] = +(box.size[1] / 2).toFixed(3);
       const conf = ext.w > 0.55 && ext.w < 1.05 ? 'high' : 'medium';
-      hotspots.push({ id: `${name}_fridge`, deviceType: 'fridge', lx: +c.x.toFixed(3), ly: 1.00, lz: +c.z.toFixed(3), radius: 0.40, label: 'Frigo', _diag: { conf, n: best.cl.length, ext: `${ext.w.toFixed(2)}×${ext.d.toFixed(2)}` } });
-      console.log(`  ✓ fridge  (${c.x.toFixed(2)}, 1.00, ${c.z.toFixed(2)})  n=${best.cl.length} ext=${ext.w.toFixed(2)}×${ext.d.toFixed(2)}  conf=${conf}`);
+      hotspots.push({ id: `${name}_fridge`, deviceType: 'fridge', label: 'Frigo', confidence: conf, ...box, _diag: { n: best.cl.length, ext: `${ext.w.toFixed(2)}×${ext.d.toFixed(2)}`, yMax: yMaxAll.toFixed(2) } });
+      console.log(`  ✓ fridge  center=(${box.center[0].toFixed(2)}, ${box.center[1].toFixed(2)}, ${box.center[2].toFixed(2)}) size=(${box.size[0].toFixed(2)}, ${box.size[1].toFixed(2)}, ${box.size[2].toFixed(2)}) n=${best.cl.length} conf=${conf}`);
     } else {
       skipped.push({ device: 'fridge', reason: `cluster too big (${ext.w.toFixed(2)}m) or too small (n=${best.cl.length})` });
     }
@@ -208,8 +299,9 @@ function analyze(name, tris) {
     if (filtered.length) {
       const best = filtered[0];
       const conf = best.cl.length >= 20 ? 'high' : 'medium';
-      hotspots.push({ id: `${name}_cooktop`, deviceType: 'cooktop', lx: +best.c.x.toFixed(3), ly: +best.c.y.toFixed(3), lz: +best.c.z.toFixed(3), radius: 0.28, label: 'Piano cottura', _diag: { conf, n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}` } });
-      console.log(`  ✓ cooktop (${best.c.x.toFixed(2)}, ${best.c.y.toFixed(2)}, ${best.c.z.toFixed(2)})  n=${best.cl.length} ext=${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}  conf=${conf}`);
+      const box = buildBox('cooktop', best.cl, { counterY: best.c.y });
+      hotspots.push({ id: `${name}_cooktop`, deviceType: 'cooktop', label: 'Piano cottura', confidence: conf, ...box, _diag: { n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}` } });
+      console.log(`  ✓ cooktop center=(${box.center[0].toFixed(2)}, ${box.center[1].toFixed(2)}, ${box.center[2].toFixed(2)}) size=(${box.size[0].toFixed(2)}, ${box.size[1].toFixed(2)}, ${box.size[2].toFixed(2)}) n=${best.cl.length} conf=${conf}`);
     } else {
       skipped.push({ device: 'cooktop', reason: 'no cluster with cooktop-like extent' });
     }
@@ -227,8 +319,9 @@ function analyze(name, tris) {
     if (filtered.length) {
       const best = filtered[0];
       const conf = best.cl.length >= 15 && best.ext.w > 0.30 ? 'high' : 'medium';
-      hotspots.push({ id: `${name}_sink`, deviceType: 'sink', lx: +best.c.x.toFixed(3), ly: 0.90, lz: +best.c.z.toFixed(3), radius: 0.28, label: 'Lavello', _diag: { conf, n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}` } });
-      console.log(`  ✓ sink    (${best.c.x.toFixed(2)}, 0.90, ${best.c.z.toFixed(2)})  n=${best.cl.length} ext=${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}  conf=${conf}`);
+      const box = buildBox('sink', best.cl);
+      hotspots.push({ id: `${name}_sink`, deviceType: 'sink', label: 'Lavello', confidence: conf, ...box, _diag: { n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}` } });
+      console.log(`  ✓ sink    center=(${box.center[0].toFixed(2)}, ${box.center[1].toFixed(2)}, ${box.center[2].toFixed(2)}) size=(${box.size[0].toFixed(2)}, ${box.size[1].toFixed(2)}, ${box.size[2].toFixed(2)}) n=${best.cl.length} conf=${conf}`);
     } else {
       skipped.push({ device: 'sink', reason: 'no cluster with sink-like extent' });
     }
@@ -253,8 +346,9 @@ function analyze(name, tris) {
     if (filtered.length) {
       const best = filtered[0];
       const conf = best.cl.length >= 25 ? 'high' : 'medium';
-      hotspots.push({ id: `${name}_oven`, deviceType: 'oven', lx: +best.c.x.toFixed(3), ly: 0.45, lz: +best.c.z.toFixed(3), radius: 0.28, label: 'Forno', _diag: { conf, n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}` } });
-      console.log(`  ✓ oven    (${best.c.x.toFixed(2)}, 0.45, ${best.c.z.toFixed(2)})  n=${best.cl.length} ext=${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}  conf=${conf}`);
+      const box = buildBox('oven', best.cl);
+      hotspots.push({ id: `${name}_oven`, deviceType: 'oven', label: 'Forno', confidence: conf, ...box, _diag: { n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}` } });
+      console.log(`  ✓ oven    center=(${box.center[0].toFixed(2)}, ${box.center[1].toFixed(2)}, ${box.center[2].toFixed(2)}) size=(${box.size[0].toFixed(2)}, ${box.size[1].toFixed(2)}, ${box.size[2].toFixed(2)}) n=${best.cl.length} conf=${conf}`);
     } else {
       skipped.push({ device: 'oven', reason: 'no cluster with oven-like extent' });
     }
@@ -266,10 +360,11 @@ function analyze(name, tris) {
   // Only detect if there's a distinctly METALLIC front @ built-in Y, near sink, low saturation
   const sinkH = hotspots.find((h) => h.deviceType === 'sink');
   if (sinkH) {
+    const sinkX = sinkH.center[0], sinkZ = sinkH.center[2];
     const dwCands = tris.filter((t) =>
       t.cy >= 0.30 && t.cy <= 0.75 && Math.abs(t.ny) < 0.4 &&
       t.bright > 90 && t.bright < 180 && t.sat < 0.12 && t.area > 0.0003 &&
-      Math.hypot(t.cx - sinkH.lx, t.cz - sinkH.lz) < 1.0 && Math.hypot(t.cx - sinkH.lx, t.cz - sinkH.lz) > 0.30
+      Math.hypot(t.cx - sinkX, t.cz - sinkZ) < 1.0 && Math.hypot(t.cx - sinkX, t.cz - sinkZ) > 0.30
     );
     console.log(`  dw cands (metallic, near sink): ${dwCands.length}`);
     if (dwCands.length > 25) {
@@ -278,13 +373,14 @@ function analyze(name, tris) {
       const ovenHs = hotspots.find((h) => h.deviceType === 'oven');
       const filtered = clusters.map((cl) => ({ cl, ext: extent(cl), c: centroid(cl) })).filter((x) => {
         if (!(x.ext.w > 0.25 && x.ext.w < 0.85)) return false;
-        if (ovenHs && Math.hypot(x.c.x - ovenHs.lx, x.c.z - ovenHs.lz) < 0.30) return false;
+        if (ovenHs && Math.hypot(x.c.x - ovenHs.center[0], x.c.z - ovenHs.center[2]) < 0.30) return false;
         return true;
       });
       if (filtered.length) {
         const best = filtered[0];
-        hotspots.push({ id: `${name}_dishwasher`, deviceType: 'dishwasher', lx: +best.c.x.toFixed(3), ly: 0.45, lz: +best.c.z.toFixed(3), radius: 0.28, label: 'Lavastoviglie', _diag: { conf: 'low', n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}`, note: 'metallic front near sink' } });
-        console.log(`  ✓ dishwash (${best.c.x.toFixed(2)}, 0.45, ${best.c.z.toFixed(2)})  n=${best.cl.length}  conf=low`);
+        const box = buildBox('dishwasher', best.cl);
+        hotspots.push({ id: `${name}_dishwasher`, deviceType: 'dishwasher', label: 'Lavastoviglie', confidence: 'low', ...box, _diag: { n: best.cl.length, ext: `${best.ext.w.toFixed(2)}×${best.ext.d.toFixed(2)}`, note: 'metallic front near sink' } });
+        console.log(`  ✓ dishwash center=(${box.center[0].toFixed(2)}, ${box.center[1].toFixed(2)}, ${box.center[2].toFixed(2)}) size=(${box.size[0].toFixed(2)}, ${box.size[1].toFixed(2)}, ${box.size[2].toFixed(2)}) n=${best.cl.length} conf=low`);
       } else {
         skipped.push({ device: 'dishwasher', reason: 'no metallic cluster near sink' });
       }
@@ -314,7 +410,9 @@ function analyze(name, tris) {
   console.log('\n════ SUMMARY ════');
   for (const [name, r] of Object.entries(out.presets)) {
     console.log(`\n${name}: found=${r.hotspots?.length || 0}/5`);
-    for (const h of r.hotspots || []) console.log(`   ✓ ${h.deviceType.padEnd(11)} (${h.lx.toFixed(2)}, ${h.ly.toFixed(2)}, ${h.lz.toFixed(2)})  ext=${h._diag.ext || 'n/a'}  conf=${h._diag.conf}`);
+    for (const h of r.hotspots || []) {
+      console.log(`   ✓ ${h.deviceType.padEnd(11)}  center=(${h.center[0].toFixed(2)}, ${h.center[1].toFixed(2)}, ${h.center[2].toFixed(2)})  size=(${h.size[0].toFixed(2)}×${h.size[1].toFixed(2)}×${h.size[2].toFixed(2)})  conf=${h.confidence}`);
+    }
     for (const s of r.skipped || []) console.log(`   ✗ ${s.device.padEnd(11)}  → ${s.reason}`);
   }
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -84,13 +84,31 @@ function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (s: { tris: numb
   return <primitive object={gltf.scene} />;
 }
 
-// ── Hotspots ───────────────────────────────────────────────────────────────
+// ── Hotspots (box + sphere) ────────────────────────────────────────────────
 function Hotspots({ hotspots, onPick, visible }: { hotspots: Hotspot[]; onPick: (h: Hotspot) => void; visible: boolean }) {
   const opacity = visible ? 0.22 : 0.0; // opacity 0 = invisible ma pickable
   return (
     <group>
       {hotspots.map((h) => {
         const color = h.confidence === 'high' ? '#248A59' : h.confidence === 'medium' ? '#F0A020' : '#D14060';
+        if (h.shape === 'box') {
+          const [cx, cy, cz] = h.center;
+          const [sx, sy, sz] = h.size;
+          return (
+            <group key={h.id} position={[cx, cy, cz]} rotation={[0, h.rotation || 0, 0]}>
+              <mesh onClick={(e: any) => { e.stopPropagation(); onPick(h); }}>
+                <boxGeometry args={[sx, sy, sz]} />
+                <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} />
+              </mesh>
+              {visible && (
+                <lineSegments>
+                  <edgesGeometry args={[new (require('three').BoxGeometry)(sx, sy, sz)]} />
+                  <lineBasicMaterial color={color} linewidth={2} />
+                </lineSegments>
+              )}
+            </group>
+          );
+        }
         return (
           <mesh
             key={h.id}
@@ -302,7 +320,16 @@ export default function Twin3DPresetBench() {
               </View>
               <Text style={styles.pickRow}><Text style={styles.pickLabel}>deviceType: </Text>{picked.deviceType}</Text>
               <Text style={styles.pickRow}><Text style={styles.pickLabel}>hotspotId:  </Text>{picked.id}</Text>
-              <Text style={styles.pickRow}><Text style={styles.pickLabel}>local:      </Text>({picked.lx.toFixed(2)}, {picked.ly.toFixed(2)}, {picked.lz.toFixed(2)})</Text>
+              {picked.shape === 'box' ? (
+                <>
+                  <Text style={styles.pickRow}><Text style={styles.pickLabel}>shape:      </Text>box</Text>
+                  <Text style={styles.pickRow}><Text style={styles.pickLabel}>center:     </Text>({picked.center[0].toFixed(2)}, {picked.center[1].toFixed(2)}, {picked.center[2].toFixed(2)})</Text>
+                  <Text style={styles.pickRow}><Text style={styles.pickLabel}>size:       </Text>{picked.size[0].toFixed(2)}×{picked.size[1].toFixed(2)}×{picked.size[2].toFixed(2)} m</Text>
+                </>
+              ) : (
+                <Text style={styles.pickRow}><Text style={styles.pickLabel}>local:      </Text>({picked.lx.toFixed(2)}, {picked.ly.toFixed(2)}, {picked.lz.toFixed(2)})</Text>
+              )}
+              <Text style={styles.pickRow}><Text style={styles.pickLabel}>confidence: </Text>{picked.confidence}</Text>
             </View>
           )}
         </View>
