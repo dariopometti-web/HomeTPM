@@ -85,19 +85,23 @@ function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (s: { tris: numb
 }
 
 // ── Hotspots ───────────────────────────────────────────────────────────────
-function Hotspots({ hotspots, onPick }: { hotspots: Hotspot[]; onPick: (h: Hotspot) => void }) {
+function Hotspots({ hotspots, onPick, visible }: { hotspots: Hotspot[]; onPick: (h: Hotspot) => void; visible: boolean }) {
+  const opacity = visible ? 0.22 : 0.0; // opacity 0 = invisible ma pickable
   return (
     <group>
-      {hotspots.map((h) => (
-        <mesh
-          key={h.id}
-          position={[h.lx, h.ly, h.lz]}
-          onClick={(e: any) => { e.stopPropagation(); onPick(h); }}
-        >
-          <sphereGeometry args={[h.radius, 16, 12]} />
-          <meshBasicMaterial color="#248A59" transparent opacity={0.20} depthWrite={false} />
-        </mesh>
-      ))}
+      {hotspots.map((h) => {
+        const color = h.confidence === 'high' ? '#248A59' : h.confidence === 'medium' ? '#F0A020' : '#D14060';
+        return (
+          <mesh
+            key={h.id}
+            position={[h.lx, h.ly, h.lz]}
+            onClick={(e: any) => { e.stopPropagation(); onPick(h); }}
+          >
+            <sphereGeometry args={[h.radius, 16, 12]} />
+            <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} />
+          </mesh>
+        );
+      })}
     </group>
   );
 }
@@ -172,7 +176,8 @@ export default function Twin3DPresetBench() {
   const [presetStats, setPresetStats] = useState<any>(null);
   const [bench, setBench] = useState<any>({ fps: 0, frameTime: '-', tris: 0, drawCalls: 0, geometries: 0, textures: 0 });
   const [picked, setPicked] = useState<Hotspot | null>(null);
-  const [hotspotsVisible, setHotspotsVisible] = useState<boolean>(true);
+  // hotspotsVisible: null=off, true=visible, false=invisible-but-pickable (picking test)
+  const [hotspotsVisible, setHotspotsVisible] = useState<boolean | null>(true);
 
   const hotspots = useMemo(() => getHotspots(preset), [preset]);
   const bboxInfo = useMemo(() => getPresetInfo(preset)?.bbox, [preset]);
@@ -229,7 +234,7 @@ export default function Twin3DPresetBench() {
               <Suspense fallback={null}>
                 <PresetGLB uri={uri} onLoaded={setPresetStats} />
               </Suspense>
-              {hotspotsVisible && <Hotspots hotspots={hotspots} onPick={setPicked} />}
+              {hotspotsVisible !== null && <Hotspots hotspots={hotspots} onPick={setPicked} visible={hotspotsVisible} />}
               <ContactShadows position={[0, 0.008, 0]} opacity={0.35} scale={10} blur={2.8} far={3.5} />
               <OrbitControls enablePan enableZoom enableRotate enableDamping dampingFactor={0.1} minDistance={2} maxDistance={22} maxPolarAngle={Math.PI / 2.05} target={[0, 0.9, 0]} />
               <Bench onSample={setBench} />
@@ -244,10 +249,14 @@ export default function Twin3DPresetBench() {
               <Text style={styles.subtitle}>{presetStats ? `${presetStats.tris.toLocaleString()} tris · ${presetStats.meshes} mesh · load ${loadMs}ms` : 'loading…'}</Text>
             </View>
             <Pressable
-              style={[styles.iconBtn, { backgroundColor: hotspotsVisible ? '#248A59' : '#8E9995' }]}
-              onPress={() => setHotspotsVisible((v) => !v)}
+              style={[styles.iconBtn, { backgroundColor: hotspotsVisible === true ? '#248A59' : hotspotsVisible === false ? '#F0A020' : '#8E9995' }]}
+              onPress={() => setHotspotsVisible((v) => v === true ? false : v === false ? null : true)}
             >
-              <Ionicons name={hotspotsVisible ? 'locate' : 'locate-outline'} size={20} color="#FFF" />
+              <Ionicons
+                name={hotspotsVisible === true ? 'locate' : hotspotsVisible === false ? 'eye-off' : 'locate-outline'}
+                size={20}
+                color="#FFF"
+              />
             </Pressable>
           </View>
 

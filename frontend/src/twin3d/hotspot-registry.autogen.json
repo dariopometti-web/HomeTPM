@@ -1,0 +1,312 @@
+{
+  "generatedAt": "2026-08-16T12:06:42.660Z",
+  "presets": {
+    "kitchen_01": {
+      "presetId": "kitchen_01",
+      "bbox": {
+        "min": [
+          -2.0315309365590415,
+          0.00003627936045328776,
+          -1.7138295968373616
+        ],
+        "max": [
+          2.0274880727132163,
+          2.3994878133138022,
+          1.7147645950317383
+        ]
+      },
+      "hotspots": [
+        {
+          "id": "kitchen_01_cooktop",
+          "deviceType": "cooktop",
+          "lx": 0.317,
+          "ly": 0.808,
+          "lz": 1.208,
+          "radius": 0.28,
+          "label": "Piano cottura",
+          "_diag": {
+            "conf": "high",
+            "n": 116,
+            "ext": "0.41×0.35"
+          }
+        },
+        {
+          "id": "kitchen_01_sink",
+          "deviceType": "sink",
+          "lx": -1.774,
+          "ly": 0.9,
+          "lz": -0.892,
+          "radius": 0.28,
+          "label": "Lavello",
+          "_diag": {
+            "conf": "medium",
+            "n": 52,
+            "ext": "0.26×0.63"
+          }
+        },
+        {
+          "id": "kitchen_01_oven",
+          "deviceType": "oven",
+          "lx": 0.138,
+          "ly": 0.45,
+          "lz": 1.323,
+          "radius": 0.28,
+          "label": "Forno",
+          "_diag": {
+            "conf": "high",
+            "n": 256,
+            "ext": "0.74×0.47"
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "device": "fridge",
+          "reason": "no cluster from 14 tall columns"
+        },
+        {
+          "device": "dishwasher",
+          "reason": "only 14 metallic candidates — likely paneled"
+        }
+      ]
+    },
+    "kitchen_02": {
+      "presetId": "kitchen_02",
+      "bbox": {
+        "min": [
+          -1.8152689536412556,
+          0.00020885467529296875,
+          -1.0540527900060017
+        ],
+        "max": [
+          1.8181504011154175,
+          2.3999814987182617,
+          1.053891658782959
+        ]
+      },
+      "hotspots": [
+        {
+          "id": "kitchen_02_fridge",
+          "deviceType": "fridge",
+          "lx": 1.729,
+          "ly": 1,
+          "lz": -0.777,
+          "radius": 0.4,
+          "label": "Frigo",
+          "_diag": {
+            "conf": "medium",
+            "n": 14,
+            "ext": "0.25×0.63"
+          }
+        },
+        {
+          "id": "kitchen_02_cooktop",
+          "deviceType": "cooktop",
+          "lx": -0.532,
+          "ly": 0.836,
+          "lz": -0.775,
+          "radius": 0.28,
+          "label": "Piano cottura",
+          "_diag": {
+            "conf": "high",
+            "n": 26,
+            "ext": "0.41×0.27"
+          }
+        },
+        {
+          "id": "kitchen_02_sink",
+          "deviceType": "sink",
+          "lx": 0.263,
+          "ly": 0.9,
+          "lz": 0.473,
+          "radius": 0.28,
+          "label": "Lavello",
+          "_diag": {
+            "conf": "high",
+            "n": 88,
+            "ext": "0.61×0.65"
+          }
+        },
+        {
+          "id": "kitchen_02_dishwasher",
+          "deviceType": "dishwasher",
+          "lx": 0.717,
+          "ly": 0.45,
+          "lz": -0.198,
+          "radius": 0.28,
+          "label": "Lavastoviglie",
+          "_diag": {
+            "conf": "low",
+            "n": 146,
+            "ext": "0.59×0.17",
+            "note": "metallic front near sink"
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "device": "oven",
+          "reason": "only 0 dark built-in tris"
+        }
+      ]
+    },
+    "kitchen_03": {
+      "presetId": "kitchen_03",
+      "bbox": {
+        "min": [
+          -1.844531774520874,
+          0.00016347567240397135,
+          -0.8751868804295858
+        ],
+        "max": [
+          1.840888261795044,
+          2.199807087580363,
+          0.8701808253924052
+        ]
+      },
+      "hotspots": [
+        {
+          "id": "kitchen_03_fridge",
+          "deviceType": "fridge",
+          "lx": 1.703,
+          "ly": 1,
+          "lz": 0.159,
+          "radius": 0.4,
+          "label": "Frigo",
+          "_diag": {
+            "conf": "medium",
+            "n": 28,
+            "ext": "0.38×1.75"
+          }
+        },
+        {
+          "id": "kitchen_03_cooktop",
+          "deviceType": "cooktop",
+          "lx": -0.026,
+          "ly": 0.824,
+          "lz": 0.333,
+          "radius": 0.28,
+          "label": "Piano cottura",
+          "_diag": {
+            "conf": "high",
+            "n": 76,
+            "ext": "0.72×0.34"
+          }
+        },
+        {
+          "id": "kitchen_03_sink",
+          "deviceType": "sink",
+          "lx": -0.347,
+          "ly": 0.9,
+          "lz": -0.574,
+          "radius": 0.28,
+          "label": "Lavello",
+          "_diag": {
+            "conf": "high",
+            "n": 45,
+            "ext": "0.39×0.60"
+          }
+        },
+        {
+          "id": "kitchen_03_oven",
+          "deviceType": "oven",
+          "lx": -0.512,
+          "ly": 0.45,
+          "lz": 0.759,
+          "radius": 0.28,
+          "label": "Forno",
+          "_diag": {
+            "conf": "high",
+            "n": 54,
+            "ext": "0.72×0.22"
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "device": "dishwasher",
+          "reason": "only 0 metallic candidates — likely paneled"
+        }
+      ]
+    },
+    "kitchen_04": {
+      "presetId": "kitchen_04",
+      "bbox": {
+        "min": [
+          -1.8871911366780598,
+          0.0007701317469278971,
+          -1.3656978607177734
+        ],
+        "max": [
+          1.8833508888880413,
+          2.1994568506876626,
+          1.3604957262674968
+        ]
+      },
+      "hotspots": [
+        {
+          "id": "kitchen_04_fridge",
+          "deviceType": "fridge",
+          "lx": -0.907,
+          "ly": 1,
+          "lz": -1.36,
+          "radius": 0.4,
+          "label": "Frigo",
+          "_diag": {
+            "conf": "high",
+            "n": 10,
+            "ext": "0.88×0.13"
+          }
+        },
+        {
+          "id": "kitchen_04_cooktop",
+          "deviceType": "cooktop",
+          "lx": 0.668,
+          "ly": 0.803,
+          "lz": -1.241,
+          "radius": 0.28,
+          "label": "Piano cottura",
+          "_diag": {
+            "conf": "high",
+            "n": 22,
+            "ext": "0.66×0.17"
+          }
+        },
+        {
+          "id": "kitchen_04_sink",
+          "deviceType": "sink",
+          "lx": 1.521,
+          "ly": 0.9,
+          "lz": -0.966,
+          "radius": 0.28,
+          "label": "Lavello",
+          "_diag": {
+            "conf": "high",
+            "n": 67,
+            "ext": "0.93×0.61"
+          }
+        },
+        {
+          "id": "kitchen_04_oven",
+          "deviceType": "oven",
+          "lx": -0.118,
+          "ly": 0.45,
+          "lz": 1.138,
+          "radius": 0.28,
+          "label": "Forno",
+          "_diag": {
+            "conf": "high",
+            "n": 210,
+            "ext": "0.40×0.38"
+          }
+        }
+      ],
+      "skipped": [
+        {
+          "device": "dishwasher",
+          "reason": "only 1 metallic candidates — likely paneled"
+        }
+      ]
+    }
+  }
+}
