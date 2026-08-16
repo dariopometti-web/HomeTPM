@@ -1,48 +1,90 @@
 #!/usr/bin/env node
 /**
- * Build LOD1 files for Room Presets.
- * Uses @gltf-transform/cli to:
- *   • simplify geometry to ~20% (target 10-15K tris from ~50K)
- *   • compress textures to 512² WebP
- *   • weld duplicate vertices
+ * Build 3-tier LOD files for Room Presets (Digital Twin V2).
+ *
+ * Uses @gltf-transform/cli to generate two LOD tiers from each master GLB:
+ *   • LOD1 (Room View):  simplify 0.40, textures 1024² — target ~30-50K tris
+ *   • LOD2 (Overview):   simplify 0.15, textures 512²  — target ~10-20K tris
+ *
+ * Master (LOD0) is preserved untouched.
+ *
+ * Notes on ratios:
+ *   Ratios are "not fixed": if visual quality degrades unacceptably, revisit here.
+ *   Overview is meant to be viewed from ≥4m distance (Home floorplan level).
  */
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const PRESETS_DIR = path.join(__dirname, '..', 'assets', '3d', 'presets');
-const SIMPLIFY_RATIO = 0.20;
-const SIMPLIFY_ERROR = 0.005;
-const TEXTURE_SIZE = 512;
 
-function listPresets() {
-  return fs.readdirSync(PRESETS_DIR)
-    .filter((f) => f.endsWith('.glb') && !f.endsWith('_lod1.glb'));
+const TIERS = [
+  {
+    suffix: '_lod1',
+    label: 'LOD1 · Room View',
+    simplifyRatio: 0.40,
+    simplifyError: 0.005,
+    textureSize: 1024,
+  },
+  {
+    suffix: '_lod2',
+    label: 'LOD2 · Overview',
+    simplifyRatio: 0.15,
+    simplifyError: 0.01,
+    textureSize: 512,
+  },
+];
+
+const LOD_SUFFIXES = TIERS.map((t) => t.suffix);
+
+function listMasters() {
+  return fs
+    .readdirSync(PRESETS_DIR)
+    .filter((f) => f.endsWith('.glb') && !LOD_SUFFIXES.some((s) => f.endsWith(`${s}.glb`)));
 }
 
-function buildLod(preset) {
-  const input = path.join(PRESETS_DIR, preset);
-  const output = path.join(PRESETS_DIR, preset.replace('.glb', '_lod1.glb'));
-  const inputSize = (fs.statSync(input).size / 1024 / 1024).toFixed(2);
-  console.log(`\n=== ${preset} (${inputSize} MB) ===`);
+function humanMB(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function buildTier(masterFile, tier) {
+  const input = path.join(PRESETS_DIR, masterFile);
+  const output = path.join(PRESETS_DIR, masterFile.replace('.glb', `${tier.suffix}.glb`));
+  const inputSize = fs.statSync(input).size;
+
+  console.log(`\n  → ${tier.label}  (ratio ${tier.simplifyRatio}, tex ${tier.textureSize}²)`);
+
   const cmd = [
     'npx --yes @gltf-transform/cli optimize',
-    `"${input}"`, `"${output}"`,
-    '--simplify', `--simplify-ratio ${SIMPLIFY_RATIO}`,
-    `--simplify-error ${SIMPLIFY_ERROR}`,
+    `"${input}"`,
+    `"${output}"`,
+    '--simplify',
+    `--simplify-ratio ${tier.simplifyRatio}`,
+    `--simplify-error ${tier.simplifyError}`,
     '--weld',
-    `--texture-size ${TEXTURE_SIZE}`,
+    `--texture-size ${tier.textureSize}`,
     '--compress meshopt',
   ].join(' ');
+
   try {
-    execSync(cmd, { stdio: 'inherit' });
-    const outSize = (fs.statSync(output).size / 1024 / 1024).toFixed(2);
-    console.log(`✅ ${path.basename(output)} (${outSize} MB)`);
+    execSync(cmd, { stdio: ['inherit', 'pipe', 'inherit'] });
+    const outSize = fs.statSync(output).size;
+    const reduction = (100 * (1 - outSize / inputSize)).toFixed(1);
+    console.log(`    ✅ ${path.basename(output)}  ${humanMB(outSize)}  (-${reduction}%)`);
   } catch (e) {
-    console.error(`❌ Failed: ${e.message}`);
+    console.error(`    ❌ Failed: ${e.message}`);
   }
 }
 
-const presets = listPresets();
-console.log(`Found ${presets.length} preset(s): ${presets.join(', ')}`);
-for (const p of presets) buildLod(p);
+function buildAll(masterFile) {
+  const size = fs.statSync(path.join(PRESETS_DIR, masterFile)).size;
+  console.log(`\n═══ ${masterFile}  (${humanMB(size)}) ═══`);
+  for (const tier of TIERS) buildTier(masterFile, tier);
+}
+
+const masters = listMasters();
+console.log(`Presets found: ${masters.length} → ${masters.join(', ')}`);
+console.log(`LOD tiers: ${TIERS.map((t) => t.label).join('  |  ')}`);
+for (const m of masters) buildAll(m);
+
+console.log('\n✨ Done.');

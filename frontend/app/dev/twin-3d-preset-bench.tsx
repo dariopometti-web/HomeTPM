@@ -1,43 +1,67 @@
 /**
- * Digital Twin V2 — Room Preset POC (iter 44)
+ * Digital Twin V2 — Room Preset Multi-LOD Bench (iter 45)
  * Route: /dev/twin-3d-preset-bench
  *
- * Confronto LOD0 vs LOD1 di kitchen_01 + benchmark HUD + hotspot POC.
+ * Confronto 4 Kitchen preset × 3 LOD tier (LOD0 master, LOD1 room, LOD2 overview)
+ * con benchmark HUD live (FPS · draw calls · tris · GPU mem) e hotspot picking
+ * su fused mesh via HotspotRegistry.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports, react/no-unknown-property, global-require */
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, useLoader, useFrame, useThree } from '@react-three/fiber/native';
 import { OrbitControls, ContactShadows } from '@react-three/drei/native';
-import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Asset } from 'expo-asset';
+import { getHotspots, getPresetInfo, type Hotspot } from '@/src/twin3d/hotspot-registry';
 
-const LOD0 = require('@/assets/3d/presets/kitchen_01.glb');
-const LOD1 = require('@/assets/3d/presets/kitchen_01_lod1.glb');
+// ── Asset table ────────────────────────────────────────────────────────────
+type LODKey = 'lod0' | 'lod1' | 'lod2';
+type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04';
 
-// Hotspot registry per kitchen_01 (coordinate LOCALI, in metri, Y=0 al pavimento)
-// Bbox modello: X 4.06m, Y 2.40m, Z 3.43m. Hotspot approssimati dal layout tipico.
-const KITCHEN_01_HOTSPOTS = [
-  { id: 'fridge',      deviceType: 'fridge',      lx: -1.60, ly: 1.00, lz: -1.30, radius: 0.45, label: 'Frigo' },
-  { id: 'oven',        deviceType: 'oven',        lx:  0.20, ly: 0.35, lz: -1.55, radius: 0.30, label: 'Forno' },
-  { id: 'cooktop',     deviceType: 'cooktop',     lx:  0.20, ly: 0.90, lz: -1.55, radius: 0.30, label: 'Piano cottura' },
-  { id: 'dishwasher',  deviceType: 'dishwasher',  lx:  1.20, ly: 0.45, lz: -1.55, radius: 0.30, label: 'Lavastoviglie' },
-  { id: 'sink',        deviceType: 'sink',        lx: -0.60, ly: 0.90, lz: -1.55, radius: 0.30, label: 'Lavello' },
+const ASSETS: Record<PresetKey, Record<LODKey, number>> = {
+  kitchen_01: {
+    lod0: require('@/assets/3d/presets/kitchen_01.glb'),
+    lod1: require('@/assets/3d/presets/kitchen_01_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kitchen_01_lod2.glb'),
+  },
+  kitchen_02: {
+    lod0: require('@/assets/3d/presets/kitchen_02.glb'),
+    lod1: require('@/assets/3d/presets/kitchen_02_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kitchen_02_lod2.glb'),
+  },
+  kitchen_03: {
+    lod0: require('@/assets/3d/presets/kitchen_03.glb'),
+    lod1: require('@/assets/3d/presets/kitchen_03_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kitchen_03_lod2.glb'),
+  },
+  kitchen_04: {
+    lod0: require('@/assets/3d/presets/kitchen_04.glb'),
+    lod1: require('@/assets/3d/presets/kitchen_04_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kitchen_04_lod2.glb'),
+  },
+};
+
+const PRESETS: PresetKey[] = ['kitchen_01', 'kitchen_02', 'kitchen_03', 'kitchen_04'];
+const LODS: { key: LODKey; label: string; note: string }[] = [
+  { key: 'lod0', label: 'LOD0', note: 'Master' },
+  { key: 'lod1', label: 'LOD1', note: 'Room' },
+  { key: 'lod2', label: 'LOD2', note: 'Overview' },
 ];
 
-// Preload helper con MeshoptDecoder per LOD1
+// ── Preload ────────────────────────────────────────────────────────────────
 async function preload(mod: number): Promise<string> {
   const a = Asset.fromModule(mod);
   if (!a.localUri) await a.downloadAsync();
   return a.localUri || a.uri;
 }
 
-function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (stats: { tris: number; verts: number; meshes: number }) => void }) {
+// ── GLB primitive ──────────────────────────────────────────────────────────
+function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (s: { tris: number; verts: number; meshes: number }) => void }) {
   const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
     try { loader.setMeshoptDecoder(MeshoptDecoder); } catch { /* ignore */ }
   });
@@ -60,48 +84,50 @@ function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (stats: { tris: 
   return <primitive object={gltf.scene} />;
 }
 
-function Hotspots({ onPick }: { onPick: (h: typeof KITCHEN_01_HOTSPOTS[number]) => void }) {
+// ── Hotspots ───────────────────────────────────────────────────────────────
+function Hotspots({ hotspots, onPick }: { hotspots: Hotspot[]; onPick: (h: Hotspot) => void }) {
   return (
     <group>
-      {KITCHEN_01_HOTSPOTS.map((h) => (
+      {hotspots.map((h) => (
         <mesh
           key={h.id}
           position={[h.lx, h.ly, h.lz]}
           onClick={(e: any) => { e.stopPropagation(); onPick(h); }}
         >
           <sphereGeometry args={[h.radius, 16, 12]} />
-          <meshBasicMaterial color="#248A59" transparent opacity={0.18} depthWrite={false} />
+          <meshBasicMaterial color="#248A59" transparent opacity={0.20} depthWrite={false} />
         </mesh>
       ))}
     </group>
   );
 }
 
-function RoomShellSimple() {
-  // Cucina 4.4 × 3.5 m, walls 2.6m
-  const w = 4.4, l = 3.5, h = 2.6, t = 0.08;
+// ── RoomShell derivato dal bbox ────────────────────────────────────────────
+function RoomShell({ w, d, h }: { w: number; d: number; h: number }) {
+  const t = 0.08;
   return (
     <group>
       <mesh receiveShadow rotation={[-Math.PI/2, 0, 0]} position={[0, 0.001, 0]}>
-        <planeGeometry args={[w, l]} />
+        <planeGeometry args={[w, d]} />
         <meshStandardMaterial color="#B58860" roughness={0.7} />
       </mesh>
-      <mesh position={[0, h/2, -l/2 - t/2]} castShadow receiveShadow>
+      <mesh position={[0, h/2, -d/2 - t/2]} castShadow receiveShadow>
         <boxGeometry args={[w + t*2, h, t]} />
         <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
       </mesh>
       <mesh position={[-w/2 - t/2, h/2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[t, h, l]} />
+        <boxGeometry args={[t, h, d]} />
         <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
       </mesh>
       <mesh position={[w/2 + t/2, h/2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[t, h, l]} />
+        <boxGeometry args={[t, h, d]} />
         <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
       </mesh>
     </group>
   );
 }
 
+// ── Bench sampler ──────────────────────────────────────────────────────────
 function Bench({ onSample }: { onSample: (m: any) => void }) {
   const { gl, scene } = useThree();
   const last = useRef(performance.now());
@@ -119,13 +145,13 @@ function Bench({ onSample }: { onSample: (m: any) => void }) {
     frames.current += 1;
     const now = performance.now();
     if (now - last.current >= 1000) {
-      let tris = 0, meshes = 0;
-      scene.traverse((o: any) => { if (o.isMesh) { meshes++; const g = o.geometry; if (g?.attributes?.position) { const idx = g.index ? g.index.count : g.attributes.position.count; tris += Math.floor(idx / 3); } } });
+      let tris = 0;
+      scene.traverse((o: any) => { if (o.isMesh) { const g = o.geometry; if (g?.attributes?.position) { const idx = g.index ? g.index.count : g.attributes.position.count; tris += Math.floor(idx / 3); } } });
       const info: any = (gl as any).info;
       onSample({
         fps: frames.current,
         frameTime: (1000 / Math.max(1, frames.current)).toFixed(1),
-        tris, meshes,
+        tris,
         drawCalls: drawCalls.current,
         geometries: info?.memory?.geometries ?? 0,
         textures: info?.memory?.textures ?? 0,
@@ -136,27 +162,44 @@ function Bench({ onSample }: { onSample: (m: any) => void }) {
   return null;
 }
 
+// ── Main Screen ────────────────────────────────────────────────────────────
 export default function Twin3DPresetBench() {
   const router = useRouter();
-  const [lodLevel, setLodLevel] = useState<'lod0' | 'lod1'>('lod0');
+  const [preset, setPreset] = useState<PresetKey>('kitchen_01');
+  const [lod, setLod] = useState<LODKey>('lod0');
   const [uri, setUri] = useState<string | null>(null);
   const [loadMs, setLoadMs] = useState<number | null>(null);
   const [presetStats, setPresetStats] = useState<any>(null);
   const [bench, setBench] = useState<any>({ fps: 0, frameTime: '-', tris: 0, drawCalls: 0, geometries: 0, textures: 0 });
-  const [picked, setPicked] = useState<any>(null);
+  const [picked, setPicked] = useState<Hotspot | null>(null);
+  const [hotspotsVisible, setHotspotsVisible] = useState<boolean>(true);
+
+  const hotspots = useMemo(() => getHotspots(preset), [preset]);
+  const bboxInfo = useMemo(() => getPresetInfo(preset)?.bbox, [preset]);
+
+  // Deriva dimensioni RoomShell dal bbox del preset (+ margine 20cm)
+  const shellDims = useMemo(() => {
+    if (!bboxInfo) return { w: 4.4, d: 3.5, h: 2.6 };
+    const w = (bboxInfo.max[0] - bboxInfo.min[0]) + 0.4;
+    const d = (bboxInfo.max[2] - bboxInfo.min[2]) + 0.4;
+    const h = Math.max(2.4, bboxInfo.max[1] + 0.1);
+    return { w, d, h };
+  }, [bboxInfo]);
 
   useEffect(() => {
     let cancelled = false;
     const t0 = performance.now();
-    setUri(null); setLoadMs(null); setPresetStats(null);
+    setUri(null); setLoadMs(null); setPresetStats(null); setPicked(null);
     (async () => {
       try {
-        const u = await preload(lodLevel === 'lod0' ? LOD0 : LOD1);
+        const u = await preload(ASSETS[preset][lod]);
         if (!cancelled) { setUri(u); setLoadMs(Math.round(performance.now() - t0)); }
       } catch (e) { console.warn(e); }
     })();
     return () => { cancelled = true; };
-  }, [lodLevel]);
+  }, [preset, lod]);
+
+  const canvasKey = `${preset}-${lod}`;
 
   return (
     <>
@@ -164,12 +207,12 @@ export default function Twin3DPresetBench() {
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <View style={styles.canvasWrap}>
           {!uri ? (
-            <View style={styles.center}><ActivityIndicator size="large" color="#248A59" /><Text style={styles.loadingText}>Loading {lodLevel}…</Text></View>
+            <View style={styles.center}><ActivityIndicator size="large" color="#248A59" /><Text style={styles.loadingText}>Loading {preset} · {lod.toUpperCase()}…</Text></View>
           ) : (
             <Canvas
-              key={lodLevel}
+              key={canvasKey}
               shadows
-              camera={{ position: [5.5, 3.5, 6.5], fov: 50, near: 0.1, far: 100 }}
+              camera={{ position: [5.5, 3.8, 6.8], fov: 50, near: 0.1, far: 100 }}
               gl={{ antialias: true, alpha: false }}
               onCreated={(s: any) => s.gl.setClearColor('#F0EDE3')}
             >
@@ -182,41 +225,65 @@ export default function Twin3DPresetBench() {
                 shadow-camera-top={8} shadow-camera-bottom={-8}
               />
               <directionalLight position={[-5, 7, -3]} intensity={0.35} />
-              <RoomShellSimple />
+              <RoomShell w={shellDims.w} d={shellDims.d} h={shellDims.h} />
               <Suspense fallback={null}>
                 <PresetGLB uri={uri} onLoaded={setPresetStats} />
               </Suspense>
-              <Hotspots onPick={setPicked} />
-              <ContactShadows position={[0, 0.008, 0]} opacity={0.35} scale={8} blur={2.8} far={3.5} />
-              <OrbitControls enablePan enableZoom enableRotate enableDamping dampingFactor={0.1} minDistance={2} maxDistance={20} maxPolarAngle={Math.PI / 2.05} target={[0, 0.8, 0]} />
+              {hotspotsVisible && <Hotspots hotspots={hotspots} onPick={setPicked} />}
+              <ContactShadows position={[0, 0.008, 0]} opacity={0.35} scale={10} blur={2.8} far={3.5} />
+              <OrbitControls enablePan enableZoom enableRotate enableDamping dampingFactor={0.1} minDistance={2} maxDistance={22} maxPolarAngle={Math.PI / 2.05} target={[0, 0.9, 0]} />
               <Bench onSample={setBench} />
             </Canvas>
           )}
 
+          {/* Top Bar */}
           <View style={styles.topBar}>
             <Pressable style={styles.iconBtn} onPress={() => router.back()}><Ionicons name="chevron-back" size={22} color="#FFF" /></Pressable>
             <View style={styles.titleBox}>
-              <Text style={styles.title}>kitchen_01 · {lodLevel.toUpperCase()}</Text>
-              <Text style={styles.subtitle}>{presetStats ? `${presetStats.tris.toLocaleString()} tris · ${presetStats.meshes} meshes` : 'loading…'}</Text>
+              <Text style={styles.title}>{preset} · {lod.toUpperCase()}</Text>
+              <Text style={styles.subtitle}>{presetStats ? `${presetStats.tris.toLocaleString()} tris · ${presetStats.meshes} mesh · load ${loadMs}ms` : 'loading…'}</Text>
             </View>
+            <Pressable
+              style={[styles.iconBtn, { backgroundColor: hotspotsVisible ? '#248A59' : '#8E9995' }]}
+              onPress={() => setHotspotsVisible((v) => !v)}
+            >
+              <Ionicons name={hotspotsVisible ? 'locate' : 'locate-outline'} size={20} color="#FFF" />
+            </Pressable>
           </View>
 
+          {/* HUD */}
           <View style={styles.hud}>
-            <Text style={styles.hudRow}><Text style={styles.hudK}>FPS  </Text>{bench.fps}   <Text style={styles.hudK}>frame  </Text>{bench.frameTime}ms</Text>
+            <Text style={styles.hudRow}><Text style={styles.hudK}>FPS   </Text>{bench.fps}   <Text style={styles.hudK}>frame  </Text>{bench.frameTime}ms</Text>
             <Text style={styles.hudRow}><Text style={styles.hudK}>tris  </Text>{bench.tris.toLocaleString()}   <Text style={styles.hudK}>draws  </Text>{bench.drawCalls}</Text>
-            <Text style={styles.hudRow}><Text style={styles.hudK}>geom  </Text>{bench.geometries}   <Text style={styles.hudK}>tex  </Text>{bench.textures}</Text>
-            <Text style={styles.hudRow}><Text style={styles.hudK}>load  </Text>{loadMs ?? '…'}ms</Text>
+            <Text style={styles.hudRow}><Text style={styles.hudK}>geom  </Text>{bench.geometries}   <Text style={styles.hudK}>tex    </Text>{bench.textures}</Text>
+            <Text style={styles.hudRow}><Text style={styles.hudK}>load  </Text>{loadMs ?? '…'}ms   <Text style={styles.hudK}>hs     </Text>{hotspots.length}</Text>
           </View>
 
-          <View style={styles.switcher}>
-            <Pressable onPress={() => setLodLevel('lod0')} style={[styles.pill, lodLevel === 'lod0' && styles.pillActive]}>
-              <Text style={[styles.pillText, lodLevel === 'lod0' && styles.pillTextActive]}>LOD0 · Room</Text>
-            </Pressable>
-            <Pressable onPress={() => setLodLevel('lod1')} style={[styles.pill, lodLevel === 'lod1' && styles.pillActive]}>
-              <Text style={[styles.pillText, lodLevel === 'lod1' && styles.pillTextActive]}>LOD1 · Overview</Text>
-            </Pressable>
+          {/* Preset switcher */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.presetSwitcher}
+            contentContainerStyle={styles.presetSwitcherContent}
+          >
+            {PRESETS.map((p) => (
+              <Pressable key={p} onPress={() => setPreset(p)} style={[styles.presetPill, preset === p && styles.presetPillActive]}>
+                <Text style={[styles.presetPillText, preset === p && styles.presetPillTextActive]}>{p.replace('kitchen_', 'K')}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          {/* LOD switcher */}
+          <View style={styles.lodSwitcher}>
+            {LODS.map((l) => (
+              <Pressable key={l.key} onPress={() => setLod(l.key)} style={[styles.pill, lod === l.key && styles.pillActive]}>
+                <Text style={[styles.pillText, lod === l.key && styles.pillTextActive]}>{l.label}</Text>
+                <Text style={[styles.pillNote, lod === l.key && styles.pillNoteActive]}>{l.note}</Text>
+              </Pressable>
+            ))}
           </View>
 
+          {/* Pick Card */}
           {picked && (
             <View style={styles.pickCard}>
               <View style={styles.pickHeader}>
@@ -225,8 +292,8 @@ export default function Twin3DPresetBench() {
                 <Pressable onPress={() => setPicked(null)} hitSlop={10}><Ionicons name="close" size={20} color="#4A5450" /></Pressable>
               </View>
               <Text style={styles.pickRow}><Text style={styles.pickLabel}>deviceType: </Text>{picked.deviceType}</Text>
-              <Text style={styles.pickRow}><Text style={styles.pickLabel}>hotspotId: </Text>{picked.id}</Text>
-              <Text style={styles.pickRow}><Text style={styles.pickLabel}>local: </Text>({picked.lx.toFixed(2)}, {picked.ly.toFixed(2)}, {picked.lz.toFixed(2)})</Text>
+              <Text style={styles.pickRow}><Text style={styles.pickLabel}>hotspotId:  </Text>{picked.id}</Text>
+              <Text style={styles.pickRow}><Text style={styles.pickLabel}>local:      </Text>({picked.lx.toFixed(2)}, {picked.ly.toFixed(2)}, {picked.lz.toFixed(2)})</Text>
             </View>
           )}
         </View>
@@ -245,15 +312,23 @@ const styles = StyleSheet.create({
   titleBox: { flex: 1 },
   title: { color: '#0F1614', fontSize: 15, fontWeight: '700' },
   subtitle: { color: '#4A5450', fontSize: 11, marginTop: 2 },
-  hud: { position: 'absolute', top: 68, right: 12, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, minWidth: 170 },
+  hud: { position: 'absolute', top: 68, right: 12, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, minWidth: 180 },
   hudRow: { fontFamily: 'monospace', fontSize: 11, color: '#0F1614', lineHeight: 16 },
   hudK: { color: '#248A59', fontWeight: '700' },
-  switcher: { position: 'absolute', bottom: 20, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  pill: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  presetSwitcher: { position: 'absolute', bottom: 88, left: 0, right: 0, maxHeight: 44 },
+  presetSwitcherContent: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  presetPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
+  presetPillActive: { backgroundColor: '#0F1614', borderColor: '#0F1614' },
+  presetPillText: { fontSize: 12, fontWeight: '600', color: '#4A5450' },
+  presetPillTextActive: { color: '#FFF' },
+  lodSwitcher: { position: 'absolute', bottom: 20, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', alignItems: 'center', minWidth: 88 },
   pillActive: { backgroundColor: '#248A59', borderColor: '#248A59' },
-  pillText: { fontSize: 13, fontWeight: '600', color: '#4A5450' },
+  pillText: { fontSize: 13, fontWeight: '700', color: '#4A5450' },
   pillTextActive: { color: '#FFF' },
-  pickCard: { position: 'absolute', bottom: 80, left: 16, right: 16, backgroundColor: '#FFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: 'rgba(36,138,89,0.25)' },
+  pillNote: { fontSize: 10, color: '#8E9995', marginTop: 1 },
+  pillNoteActive: { color: 'rgba(255,255,255,0.85)' },
+  pickCard: { position: 'absolute', bottom: 140, left: 16, right: 16, backgroundColor: '#FFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: 'rgba(36,138,89,0.25)' },
   pickHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   pickTitle: { flex: 1, color: '#0F1614', fontSize: 14, fontWeight: '700' },
   pickRow: { color: '#4A5450', fontSize: 11, fontFamily: 'monospace', marginTop: 1 },
