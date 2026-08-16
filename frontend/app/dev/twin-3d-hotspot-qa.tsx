@@ -26,7 +26,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Asset } from 'expo-asset';
-import { getPresetInfo } from '@/src/twin3d/hotspot-registry';
+import { getPresetBbox } from '@/src/twin3d/device-anchors';
 
 type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04';
 type ViewMode = 'top' | 'front';
@@ -206,7 +206,7 @@ export default function HotspotQA() {
   const overlayHs = useMemo(() => parseHotspots(params.hs as string | undefined), [params.hs]);
 
   const [uri, setUri] = useState<string | null>(null);
-  const bbox = useMemo(() => getPresetInfo(preset)?.bbox ?? { min: [-2, 0, -2], max: [2, 2.5, 2] }, [preset]);
+  const bbox = useMemo(() => getPresetBbox(preset) ?? { min: [-2, 0, -2] as [number, number, number], max: [2, 2.5, 2] as [number, number, number] }, [preset]);
 
   useEffect(() => {
     let cancel = false;

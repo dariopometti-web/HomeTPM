@@ -1,33 +1,36 @@
 /**
- * DeviceMarker3D — floating 3D marker per Room View (iter 48)
+ * DeviceMarker3D — Premium 3D marker per Room View (iter 49)
  *
- * Approccio LEGGERO: nessun troika-three-text async, solo meshes + Billboard.
- *   • Pill scuro con circolo colorato (device-type)
- *   • Badge urgenza (dot rosso/arancio se manutenzione overdue/warning)
- *   • Leader line verticale verso il device
- *   • Tap target ampio invisibile per touch friendly
+ * Composizione:
+ *   • Pin anchor (piccolo dot colorato al punto dispositivo)
+ *   • Leader line sottile verso il pill
+ *   • Pill texturato con icona + label + urgency (premium canvas-baked)
+ *   • Billboard + auto-scale in base a distanza camera
+ *   • Tap target ampio (>=44pt mobile) invisibile
  *
- * Il LABEL testuale è omesso dal 3D (evita font loading async) — appare
- * nella card premium al tap. Il colore del pill + posizione + Y differente
- * per device type sono sufficienti a distinguere i marker visivamente.
+ * Design principles:
+ *   • Sottile e discreto — pill ~15cm world height
+ *   • Sempre leggibile — auto-scale che clampa min/max
+ *   • Depth handling: pill sempre visibile (POI style), pin rispetta depth
  */
-/* eslint-disable react/no-unknown-property */
-import React, { useMemo } from 'react';
+/* eslint-disable react/no-unknown-property, @typescript-eslint/no-explicit-any */
+import React, { useMemo, useRef } from 'react';
 import { Billboard } from '@react-three/drei/native';
+import { useFrame, useThree } from '@react-three/fiber/native';
 import * as THREE from 'three';
-import type { DeviceType } from './device-anchors';
+import type { DeviceAnchor, DeviceType } from './device-anchors';
 import type { UserDevice } from './user-devices';
+import { getMarkerTexture } from './marker-texture';
 
 interface Props {
-  anchor: { lx: number; ly: number; lz: number; label: string; confidence: 'high' | 'medium' | 'low' };
+  anchor: DeviceAnchor;
   device: UserDevice;
   onPress: (device: UserDevice) => void;
+  /** Draw leader line from pin up to pill */
   showLeader?: boolean;
-  scale?: number;
 }
 
-// Device type → color premium palette (matches HomeTPM ui likely)
-const DEVICE_COLOR: Record<DeviceType, string> = {
+const PIN_COLOR: Record<DeviceType, string> = {
   fridge:         '#2E86DE',
   oven:           '#E17055',
   cooktop:        '#D14060',
@@ -42,75 +45,119 @@ const DEVICE_COLOR: Record<DeviceType, string> = {
   ac:             '#74B9FF',
 };
 
-function getUrgencyColor(device: UserDevice): string | null {
+function urgencyOf(device: UserDevice): 'none' | 'warning' | 'overdue' {
   const list = device.upcomingMaintenances ?? [];
-  if (list.some((m) => m.status === 'overdue')) return '#E74C3C';
-  if (list.some((m) => m.status === 'warning')) return '#F39C12';
-  return null;
+  if (list.some((m) => m.status === 'overdue')) return 'overdue';
+  if (list.some((m) => m.status === 'warning')) return 'warning';
+  return 'none';
 }
 
-export function DeviceMarker3D({ anchor, device, onPress, showLeader = true, scale = 1 }: Props) {
-  const color = DEVICE_COLOR[device.deviceType] ?? '#248A59';
-  const urgencyColor = getUrgencyColor(device);
-  const markerY = anchor.ly + 0.15 * scale;
+// Marker base dimensions (world meters at reference distance = 4m)
+const PILL_HEIGHT = 0.16;      // 16 cm world
+const PILL_ASPECT = 4;         // 4:1 aspect
+const PILL_WIDTH = PILL_HEIGHT * PILL_ASPECT;
+const PIN_SIZE = 0.035;        // 3.5 cm world
+const LEADER_LEN = 0.22;
+const REFERENCE_DIST = 4.0;
+const MIN_SCALE = 0.70;
+const MAX_SCALE = 1.20;
 
+export function DeviceMarker3D({ anchor, device, onPress, showLeader = true }: Props) {
+  const color = PIN_COLOR[device.deviceType] ?? '#248A59';
+  const urgency = urgencyOf(device);
+
+  // Marker Y = anchor Y + leader length (marker fluttua sopra device)
+  const anchorPos = useMemo<[number, number, number]>(
+    () => [anchor.lx, anchor.ly, anchor.lz],
+    [anchor.lx, anchor.ly, anchor.lz]
+  );
+  const pillPos = useMemo<[number, number, number]>(
+    () => [anchor.lx, anchor.ly + LEADER_LEN, anchor.lz],
+    [anchor.lx, anchor.ly, anchor.lz]
+  );
+
+  // Canvas-baked texture per pill (cached)
+  const { texture, aspect } = useMemo(
+    () => getMarkerTexture({ deviceType: device.deviceType, label: anchor.label, urgency }),
+    [device.deviceType, anchor.label, urgency]
+  );
+
+  const pillW = PILL_HEIGHT * aspect;
+
+  // Leader line geometry (from pin up to pill bottom)
   const leaderGeom = useMemo(() => {
     if (!showLeader) return null;
     return new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, -0.10, 0),
-      new THREE.Vector3(0, -0.32, 0),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, LEADER_LEN - PILL_HEIGHT / 2 - 0.005, 0),
     ]);
   }, [showLeader]);
 
+  // Auto-scale group ref (updated in useFrame based on camera distance)
+  const groupRef = useRef<any>(null);
+  const camWorld = useMemo(() => new THREE.Vector3(), []);
+  const markerWorld = useMemo(() => new THREE.Vector3(), []);
+  const { camera } = useThree();
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    // Compute distance camera↔marker in world space
+    camera.getWorldPosition(camWorld);
+    groupRef.current.getWorldPosition(markerWorld);
+    const dist = camWorld.distanceTo(markerWorld);
+    // Compensate: scale grows with distance so screen size stays roughly constant
+    // At REFERENCE_DIST scale = 1, at dist = 8m scale = 2, at dist = 2m scale = 0.5
+    const raw = dist / REFERENCE_DIST;
+    const scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, raw));
+    groupRef.current.scale.setScalar(scale);
+  });
+
   return (
-    <group position={[anchor.lx, markerY, anchor.lz]}>
-      {/* Leader line vertical */}
+    <group ref={groupRef} position={anchorPos}>
+      {/* ── Pin at device anchor ── */}
+      <mesh>
+        <sphereGeometry args={[PIN_SIZE, 12, 10]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[PIN_SIZE * 1.4, 12, 10]} />
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+
+      {/* ── Leader line vertical ── */}
       {leaderGeom && (
         <lineSegments geometry={leaderGeom}>
-          <lineBasicMaterial color="#0F1614" transparent opacity={0.5} />
+          <lineBasicMaterial color={color} transparent opacity={0.7} />
         </lineSegments>
       )}
 
-      {/* Billboard: always faces camera */}
-      <Billboard follow lockX={false} lockY={false} lockZ={false}>
-        {/* Tap target (invisible expanded) */}
-        <mesh onClick={(e: any) => { e.stopPropagation(); onPress(device); }} renderOrder={100}>
-          <planeGeometry args={[0.35 * scale, 0.35 * scale]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} depthTest={false} />
-        </mesh>
+      {/* ── Pill (billboard, texture-baked, always visible) ── */}
+      <group position={[0, LEADER_LEN, 0]}>
+        <Billboard follow lockX={false} lockY={false} lockZ={false}>
+          {/* Big tap target (invisible) for mobile-friendly touch */}
+          <mesh
+            onClick={(e: any) => {
+              e.stopPropagation();
+              onPress(device);
+            }}
+            renderOrder={999}
+          >
+            <planeGeometry args={[pillW * 1.15, PILL_HEIGHT * 1.6]} />
+            <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
+          </mesh>
 
-        {/* Outer ring (white) */}
-        <mesh position={[0, 0, 0.001]} renderOrder={101}>
-          <circleGeometry args={[0.14 * scale, 32]} />
-          <meshBasicMaterial color="#FFFFFF" transparent opacity={0.95} depthWrite={false} depthTest={false} />
-        </mesh>
-
-        {/* Colored inner circle */}
-        <mesh position={[0, 0, 0.002]} renderOrder={102}>
-          <circleGeometry args={[0.11 * scale, 32]} />
-          <meshBasicMaterial color={color} depthWrite={false} depthTest={false} />
-        </mesh>
-
-        {/* Center dot for contrast */}
-        <mesh position={[0, 0, 0.003]} renderOrder={103}>
-          <circleGeometry args={[0.035 * scale, 24]} />
-          <meshBasicMaterial color="#FFFFFF" depthWrite={false} depthTest={false} />
-        </mesh>
-
-        {/* Urgency badge (top-right corner) */}
-        {urgencyColor && (
-          <>
-            <mesh position={[0.10 * scale, 0.10 * scale, 0.004]} renderOrder={104}>
-              <circleGeometry args={[0.055 * scale, 20]} />
-              <meshBasicMaterial color="#FFFFFF" depthWrite={false} depthTest={false} />
-            </mesh>
-            <mesh position={[0.10 * scale, 0.10 * scale, 0.005]} renderOrder={105}>
-              <circleGeometry args={[0.042 * scale, 20]} />
-              <meshBasicMaterial color={urgencyColor} depthWrite={false} depthTest={false} />
-            </mesh>
-          </>
-        )}
-      </Billboard>
+          {/* Pill visual (texture) */}
+          <mesh renderOrder={1000}>
+            <planeGeometry args={[pillW, PILL_HEIGHT]} />
+            <meshBasicMaterial
+              map={texture}
+              transparent
+              depthTest={false}
+              depthWrite={false}
+            />
+          </mesh>
+        </Billboard>
+      </group>
     </group>
   );
 }

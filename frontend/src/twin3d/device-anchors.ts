@@ -46,12 +46,15 @@ export interface DeviceAnchor {
 
 export interface PresetAnchors {
   presetId: string;
+  /** Bounding box del preset (utilizzato dal QA harness per ortho projection) */
+  bbox: { min: [number, number, number]; max: [number, number, number] };
   anchors: DeviceAnchor[];
 }
 
 // ═══ kitchen_01 (L-shape complesso · POC) ═══
 const KITCHEN_01: PresetAnchors = {
   presetId: 'kitchen_01',
+  bbox: { min: [-2.03, 0, -1.71], max: [2.03, 2.40, 1.71] },
   anchors: [
     { deviceType: 'cooktop',    lx: 0.34,  ly: 1.05, lz: 1.21,  confidence: 'medium', label: 'Piano cottura' },
     { deviceType: 'sink',       lx: -1.77, ly: 1.05, lz: -0.89, confidence: 'medium', label: 'Lavello' },
@@ -68,6 +71,7 @@ const KITCHEN_01: PresetAnchors = {
 // ═══ kitchen_02 (lineare + isola) ═══
 const KITCHEN_02: PresetAnchors = {
   presetId: 'kitchen_02',
+  bbox: { min: [-1.82, 0, -1.05], max: [1.82, 2.40, 1.05] },
   anchors: [
     { deviceType: 'cooktop',    lx: -0.50, ly: 1.10, lz: -0.79, confidence: 'high',   label: 'Piano cottura' },
     { deviceType: 'fridge',     lx: 1.75,  ly: 1.90, lz: -0.69, confidence: 'medium', label: 'Frigo' },
@@ -84,6 +88,7 @@ const KITCHEN_02: PresetAnchors = {
 // ═══ kitchen_03 (peninsula design · BEST RESULT) ═══
 const KITCHEN_03: PresetAnchors = {
   presetId: 'kitchen_03',
+  bbox: { min: [-1.84, 0, -0.88], max: [1.84, 2.20, 0.87] },
   anchors: [
     { deviceType: 'cooktop',    lx: -0.03, ly: 1.05, lz: 0.34,  confidence: 'high',   label: 'Piano cottura' },
     { deviceType: 'sink',       lx: -0.36, ly: 1.05, lz: -0.53, confidence: 'high',   label: 'Lavello' },
@@ -99,16 +104,17 @@ const KITCHEN_03: PresetAnchors = {
 // ═══ kitchen_04 (L-shape con breakfast bar) ═══
 const KITCHEN_04: PresetAnchors = {
   presetId: 'kitchen_04',
+  bbox: { min: [-1.89, 0, -1.37], max: [1.88, 2.20, 1.36] },
   anchors: [
     { deviceType: 'fridge',     lx: -0.94, ly: 1.95, lz: -1.31, confidence: 'high',   label: 'Frigo' },
-    { deviceType: 'cooktop',    lx: 0.57,  ly: 1.05, lz: -1.24, confidence: 'high',   label: 'Piano cottura' },
-    { deviceType: 'sink',       lx: 1.38,  ly: 1.05, lz: -1.03, confidence: 'high',   label: 'Lavello' },
-    { deviceType: 'oven',       lx: 0.57,  ly: 0.85, lz: -1.24, confidence: 'medium', label: 'Forno' },
+    { deviceType: 'cooktop',    lx: 0.57,  ly: 1.25, lz: -1.24, confidence: 'high',   label: 'Piano cottura' },
+    { deviceType: 'sink',       lx: 1.38,  ly: 1.10, lz: -1.03, confidence: 'high',   label: 'Lavello' },
+    { deviceType: 'oven',       lx: 0.57,  ly: 0.60, lz: -1.24, confidence: 'medium', label: 'Forno' },
     // Hood above cooktop
-    { deviceType: 'hood',       lx: 0.57,  ly: 1.75, lz: -1.24, confidence: 'medium', label: 'Cappa' },
-    { deviceType: 'microwave',  lx: 0.57,  ly: 1.55, lz: -1.24, confidence: 'low',    label: 'Microonde' },
-    { deviceType: 'coffee_machine', lx: 1.10, ly: 1.05, lz: -1.10, confidence: 'low',  label: 'Caffè' },
-    { deviceType: 'dishwasher', lx: 1.05,  ly: 1.00, lz: -1.10, confidence: 'low',    label: 'Lavastoviglie' },
+    { deviceType: 'hood',       lx: 0.57,  ly: 1.85, lz: -1.24, confidence: 'medium', label: 'Cappa' },
+    { deviceType: 'microwave',  lx: -0.10, ly: 1.55, lz: -1.24, confidence: 'low',    label: 'Microonde' },
+    { deviceType: 'coffee_machine', lx: 1.15, ly: 1.15, lz: -1.10, confidence: 'low',  label: 'Caffè' },
+    { deviceType: 'dishwasher', lx: 1.05,  ly: 0.55, lz: -1.10, confidence: 'low',    label: 'Lavastoviglie' },
   ],
 };
 
@@ -121,4 +127,8 @@ export const DEVICE_ANCHORS: Readonly<Record<string, PresetAnchors>> = {
 
 export function getPresetAnchors(presetId: string): DeviceAnchor[] {
   return DEVICE_ANCHORS[presetId]?.anchors ?? [];
+}
+
+export function getPresetBbox(presetId: string): PresetAnchors['bbox'] | undefined {
+  return DEVICE_ANCHORS[presetId]?.bbox;
 }

@@ -22,6 +22,7 @@ import { Asset } from 'expo-asset';
 import { getPresetAnchors } from '@/src/twin3d/device-anchors';
 import { getUserDevicesForRoom, type UserDevice } from '@/src/twin3d/user-devices';
 import { DeviceMarker3D } from '@/src/twin3d/DeviceMarker3D';
+import { applyRendererQuality, enhanceGLBMaterials } from '@/src/twin3d/renderer-quality';
 
 // ── Asset table ────────────────────────────────────────────────────────────
 type LODKey = 'lod0' | 'lod1' | 'lod2';
@@ -75,7 +76,6 @@ function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (s: { tris: numb
     gltf.scene.traverse((o: any) => {
       if (o.isMesh) {
         meshes += 1;
-        o.castShadow = true; o.receiveShadow = true;
         const g = o.geometry;
         if (g?.attributes?.position) {
           verts += g.attributes.position.count;
@@ -84,6 +84,8 @@ function PresetGLB({ uri, onLoaded }: { uri: string; onLoaded?: (s: { tris: numb
         }
       }
     });
+    // Apply premium material enhancements (anisotropy, roughness tune, shadows)
+    enhanceGLBMaterials(gltf.scene, { anisotropy: 8 });
     onLoaded?.({ tris, verts, meshes });
   }, [gltf, onLoaded]);
   return <primitive object={gltf.scene} />;
@@ -239,18 +241,33 @@ export default function Twin3DPresetBench() {
               key={canvasKey}
               shadows
               camera={camera}
-              gl={{ antialias: true, alpha: false }}
-              onCreated={(s: any) => s.gl.setClearColor('#F0EDE3')}
+              gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+              onCreated={(s: any) => applyRendererQuality(s.gl, s.scene)}
             >
-              <ambientLight intensity={0.35} />
-              <hemisphereLight args={['#F6F0E0', '#B0A184', 0.55]} />
+              {/* Ambient soft base */}
+              <ambientLight intensity={0.28} color="#FFF6E5" />
+              {/* Sky/ground fill (natural interior tone) */}
+              <hemisphereLight args={['#FFF2D9', '#8A7458', 0.65]} />
+              {/* Key directional (window-like), warm */}
               <directionalLight
-                position={[8, 12, 6]} intensity={1.15} castShadow
-                shadow-mapSize-width={2048} shadow-mapSize-height={2048}
-                shadow-camera-left={-8} shadow-camera-right={8}
-                shadow-camera-top={8} shadow-camera-bottom={-8}
+                position={[6, 10, 5]}
+                intensity={1.35}
+                color="#FFF3D8"
+                castShadow
+                shadow-mapSize-width={1024}
+                shadow-mapSize-height={1024}
+                shadow-camera-left={-6}
+                shadow-camera-right={6}
+                shadow-camera-top={6}
+                shadow-camera-bottom={-6}
+                shadow-camera-near={0.5}
+                shadow-camera-far={30}
+                shadow-bias={-0.0005}
               />
-              <directionalLight position={[-5, 7, -3]} intensity={0.35} />
+              {/* Fill directional (cool side, softer) */}
+              <directionalLight position={[-5, 7, -3]} intensity={0.28} color="#D4E0F0" />
+              {/* Bounce light from floor (warm up) */}
+              <pointLight position={[0, 0.4, 0]} intensity={0.18} distance={5} decay={2} color="#F5C990" />
               <RoomShell w={shellDims.w} d={shellDims.d} h={shellDims.h} />
               <Suspense fallback={null}>
                 <PresetGLB uri={uri} onLoaded={setPresetStats} />
