@@ -1,0 +1,52 @@
+{
+  "summary": "iter 53 security audit remediation (SEC-001..SEC-004) verified via 18 pytest cases against the public preview URL. All security gates behave as expected: anonymous callers get 401 on the previously-vulnerable endpoints (/api/admin/reset-demo, /api/subscription/dev-toggle, /api/subscription/rc-sync, /api/revenuecat/webhook), fake bearer tokens get 401 from JWT signature verification, and regression endpoints (/api/weather/search, /legal/*, /api/auth/apple, /api/auth/me, /api/auth/refresh, /api/subscription/status) still respond correctly. Backend imports cleanly (no ImportError from lazy require_home_scope imports); no 500s on any hardened path. 18/18 backend tests PASSED.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "/api/health",
+        "issue": "Whitelisted in LEGACY_UNAUTHENTICATED_PREFIXES (server.py:5250) but no matching route exists → returns 404 to anonymous callers. Not caused by this iter (pre-existing), but the review request explicitly listed /api/health as a regression check. Consider adding a minimal `@api_router.get('/health')` returning `{ok:True}` so liveness probes and the App Store review team don't hit 404s."
+      },
+      {
+        "endpoint": "/api/legal",
+        "issue": "Whitelisted in middleware but `legal_router` is mounted at ROOT without an /api prefix (legal_pages.py). Public pages work at /legal/privacy, /legal/terms, /legal/support — the /api/legal comment in server.py:5238 is misleading. Cosmetic — update the comment or add an api-prefixed alias."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iter53_security.py",
+    "/app/test_reports/pytest/iter53_security.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: add a `@api_router.get('/health')` route returning {ok:True} so the /api/health whitelist entry actually resolves (currently 404).",
+    "OPTIONAL: fix the misleading comment at server.py:5238 — /api/legal is whitelisted but no /api/legal routes exist; legal_router lives at /legal/*.",
+    "No blocking issues found — SEC-001..SEC-004 fixes are correct and ready for Build 127."
+  ],
+  "critical_code_review_comments": [
+    "server.py:35-37 — HOMEFLOW_ENV fail-closed logic is correct: `.strip().lower()` + explicit whitelist of ('development','production') means typos/empty/missing all resolve to 'production'. Good defense-in-depth.",
+    "server.py:3335-3356 — reset-demo now enforces IS_DEV_ENV, require_home_scope, role=='admin', and scopes every delete_many to {home_id: <caller>}. delete_many({}) is completely gone.",
+    "server.py:3801-3807 — dev-toggle uses the same 3-layer defense (env + auth + admin). Ordering is correct: env-check happens first, so wrong-env callers can't even probe the auth error surface.",
+    "server.py:4157-4173 — rc-sync derives app_user_id from the JWT scope (account_id) and rejects any client-supplied value that doesn't match (403 app_user_id_mismatch). This closes SEC-003 without breaking existing clients that already send their own account_id (Purchases.logIn wired in src/billing/revenuecat.ts).",
+    "server.py:5248-5251 — LEGACY_UNAUTHENTICATED_PREFIXES no longer contains /api/admin. Middleware default is fail-closed (any /api/* not in whitelist AND without bearer → 401). This is the correct top-level SEC-004 defense.",
+    "Lazy `from auth_module import require_home_scope as _rhs` inside handler bodies (server.py:3341, 3804, 4157) works but creates 3 duplicated import lines; consider hoisting to a module-level import (require_home_scope is already imported at line 5100 for the middleware) to avoid the copy-paste."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iter53_security.py (new)",
+    "/app/test_reports/pytest/iter53_security.xml (new)"
+  ],
+  "success_rate": {
+    "backend": "100%",
+    "frontend": "not tested (backend-only request)"
+  },
+  "seed_data_creation": "No seed data created. Tests run entirely against public unauth surfaces or with invalid bearers to exercise the 401/403 layers.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend security audit remediation is confirmed working via /app/backend/tests/test_iter53_security.py (18 tests, all pass). No real Apple JWT is available in this env, so authenticated-happy-path branches (admin can actually delete, dev-toggle actually flips tier, rc-sync actually calls RevenueCat) are NOT covered — those need a valid HOMETPM_JWT_SECRET-signed token or a full SIWA e2e. If the main agent later provides a test JWT or a way to mint one server-side (e.g. a dev helper), the same test file can be extended to cover: (a) reset-demo with a non-admin user → 403 admin_only, (b) reset-demo with admin → 200 + scoped delete verification, (c) dev-toggle with non-admin → 403 admin_only, (d) rc-sync with matching app_user_id → 200/503 rc_sync_not_configured, (e) rc-sync with mismatched app_user_id → 403 app_user_id_mismatch. HOMEFLOW_ENV missing → 403 also requires restarting the backend with the var unset, which was not attempted (would affect other running flows).",
+  "rca_of_issue": "N/A — no bugs found. This iter is a verification of already-applied security fixes; the fixes are correct."
+}

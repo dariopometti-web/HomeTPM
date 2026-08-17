@@ -28,10 +28,13 @@ db = client[os.environ['DB_NAME']]
 
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY', '')
 # HOMEFLOW_ENV controls whether dev-only endpoints (like the Premium
-# demo toggle) are exposed. Defaults to "development" so `Reset Demo` +
-# `dev-toggle` work locally. Production builds MUST set this to "production"
-# in the container env so the toggle becomes a 403.
-HOMEFLOW_ENV = os.environ.get('HOMEFLOW_ENV', 'development').lower()
+# demo toggle) are exposed. Since iter 53 (security audit fix SEC-002),
+# the default is FAIL-CLOSED to "production". Local development must set
+# HOMEFLOW_ENV=development explicitly in the container env. Any unknown
+# value ("staging", typo, missing) is treated as production (fail-closed).
+_raw_env = os.environ.get('HOMEFLOW_ENV', 'production').strip().lower()
+HOMEFLOW_ENV = _raw_env if _raw_env in ('development', 'production') else 'production'
+IS_DEV_ENV = (HOMEFLOW_ENV == 'development')
 
 app = FastAPI(title="HomeTPM API")
 api_router = APIRouter(prefix="/api")
@@ -2577,10 +2580,20 @@ async def update_house_layout(payload: HouseLayoutPayload):
 # When multi-user auth lands, the same handlers key off `current_user`.
 # =====================================================================
 
+# User-scoped collections that are safe to include in a per-user data export
+# or per-user account deletion. All of these are tenant-scoped (home_id) and
+# will be auto-filtered by the ScopedCollection proxy at query time.
+#
+# iter 53 · SEC-005 fix — previously this list also contained non-scoped
+# collections (`timeline`, `ai_chat_messages`, `ai_daily_advice`, `rc_events`)
+# which caused `/api/user/export` to leak all tenants' data and
+# `/api/user/account` to `delete_many({})` on shared caches / webhook audit
+# logs globally. Only tenant-scoped collections are listed here now; shared
+# caches regenerate on their own and the RC webhook idempotency log is
+# operational data that must not be wiped by a single user's account-delete.
 USER_COLLECTIONS = [
     "preferences", "rooms", "appliances", "tasks", "completions",
-    "timeline", "ai_chat_messages", "ai_daily_advice", "ai_tip_states",
-    "subscriptions", "rc_events", "consumables",
+    "ai_tip_states", "subscriptions", "consumables",
 ]
 
 
@@ -3314,15 +3327,43 @@ async def floor_rec_all():
     return FLOOR_RECOMMENDATIONS
 
 
-# Reset demo data
+# Reset demo data — DEV-ONLY tenant-scoped reset (iter 53 · SEC-001 fix).
+#
+# Prior to iter 53 this endpoint was:
+#   • whitelisted in LEGACY_UNAUTHENTICATED_PREFIXES (no auth required)
+#   • unscoped (delete_many({})) → wiped EVERY tenant's data globally
+#
+# SEC-001 fix:
+#   1. Removed from LEGACY_UNAUTHENTICATED_PREFIXES → requires bearer JWT
+#   2. Gated by IS_DEV_ENV (HOMEFLOW_ENV == "development" explicit)
+#   3. Requires role=admin on the authenticated user's home membership
+#   4. DB operations are scoped to the caller's home_id (never {} filter)
+#
+# NOTE: `require_home_scope` is imported near the bottom of this file, so we
+# reference it lazily via `_ah.require_home_scope(request)` (same pattern as
+# the middleware in `scope_middleware`).
 @api_router.post("/admin/reset-demo")
-async def reset_demo():
-    await db.tasks.delete_many({})
-    await db.completions.delete_many({})
-    await db.rooms.delete_many({})
-    await db.appliances.delete_many({})
+async def reset_demo(request: Request):
+    # Fail-closed on prod / any env other than explicit development.
+    if not IS_DEV_ENV:
+        raise HTTPException(status_code=403, detail="dev-only endpoint")
+    # Enforce auth + home membership via the standard dependency.
+    from auth_module import require_home_scope as _rhs  # local import — see NOTE
+    scope = await _rhs(request)
+    # Require admin role on the authenticated home membership.
+    if (scope.get("role") or "").lower() != "admin":
+        raise HTTPException(status_code=403, detail="admin only")
+    home_id = scope.get("home_id")
+    if not home_id:
+        raise HTTPException(status_code=400, detail="home_id required")
+    # Tenant-scope every delete. NEVER use {} as a filter on tenant data.
+    tenant = {"home_id": home_id}
+    await db.tasks.delete_many(tenant)
+    await db.completions.delete_many(tenant)
+    await db.rooms.delete_many(tenant)
+    await db.appliances.delete_many(tenant)
     await seed_if_empty()
-    return {"ok": True}
+    return {"ok": True, "scope": home_id}
 
 
 # ---------- Insights timeseries (Block 6 — June 2026) ----------
@@ -3745,12 +3786,35 @@ async def subscription_status():
 
 
 @api_router.post("/subscription/dev-toggle")
-async def subscription_dev_toggle(payload: Dict[str, Any] = Body(default={})):
-    """Dev-only tier toggle. Disabled in production builds (403).
-    Accepts either `premium: bool` (legacy) or `tier: <tier-name>` (multi-tier).
+async def subscription_dev_toggle(
+    request: Request,
+    payload: Dict[str, Any] = Body(default={}),
+):
+    """Dev-only tier toggle (iter 53 · SEC-002 hardening).
+
+    Prior to iter 53 this endpoint was reachable by any authenticated user
+    when the container did NOT explicitly set `HOMEFLOW_ENV=production`
+    (the default was `development`, i.e. fail-open). A single missing
+    environment variable in a production deploy would let every logged-in
+    user grant themselves Premium at will.
+
+    Hardened flow:
+      1. `IS_DEV_ENV` is fail-closed (see top of file) — unknown/missing
+         env → treated as production.
+      2. Endpoint is refused unless `HOMEFLOW_ENV == "development"`.
+      3. Even in dev, the caller must be an authenticated admin on their
+         home membership. This makes accidental production exposure
+         (e.g. env leak in staging) impossible to exploit for a random
+         signed-in user.
     """
-    if HOMEFLOW_ENV != "development":
+    # Layer 1: env-gated fail-closed.
+    if not IS_DEV_ENV:
         raise HTTPException(status_code=403, detail="dev_toggle_disabled_in_production")
+    # Layer 2: require valid session + home membership + admin role.
+    from auth_module import require_home_scope as _rhs
+    scope = await _rhs(request)
+    if (scope.get("role") or "").lower() != "admin":
+        raise HTTPException(status_code=403, detail="admin_only")
 
     # Multi-tier form takes precedence when provided.
     requested_tier = str(payload.get("tier") or "").strip().lower()
@@ -4072,18 +4136,52 @@ def _parse_rc_datetime(v: Any) -> Optional[datetime]:
 
 
 @api_router.post("/subscription/rc-sync")
-async def subscription_rc_sync(payload: RcSyncPayload):
+async def subscription_rc_sync(request: Request, payload: RcSyncPayload):
     """Force immediate reconciliation with RevenueCat's server.
 
-    Called by the client right after a successful purchase / restore so
-    `require_premium()` starts returning 200 without waiting for the
-    webhook. Never exposes the Secret Key. Never trusts the client for the
-    entitlement itself — we ONLY use the supplied `app_user_id` to LOOK UP
-    the truth at RevenueCat.
+    iter 53 · SEC-003 hardening:
+      Prior to this fix, the server TRUSTED any `app_user_id` supplied by
+      the client and applied the resulting entitlements to the caller's
+      home subscription. This allowed an attacker who guessed a paying
+      user's account UUID to inherit their Premium.
+
+      The client is required (see `linkRevenueCatAccount` in
+      `src/billing/revenuecat.ts`) to call `Purchases.logIn(accountId)`
+      right after Apple Sign-In, which guarantees
+      `rc.app_user_id == homeTpm.account.id` for every signed-in user.
+
+      We now:
+        1. Require an authenticated session (already enforced by the
+           scope middleware — `/api/subscription/*` is not whitelisted).
+        2. DERIVE the app_user_id server-side from the authenticated
+           account. The client-supplied value is IGNORED for security;
+           we only accept a MATCHING value (backward compat) — a
+           mismatch is rejected as 403 so it surfaces early during
+           dev but never silently escalates entitlements.
+
+      Never exposes the Secret Key. Never trusts the client for the
+      entitlement itself — we ONLY use the authenticated account UUID
+      to look up the truth at RevenueCat.
     """
-    app_user_id = (payload.app_user_id or "").strip()
-    if not app_user_id:
-        raise HTTPException(status_code=400, detail="missing_app_user_id")
+    # Layer 1: require authenticated session tied to a home membership.
+    from auth_module import require_home_scope as _rhs
+    scope = await _rhs(request)
+    account_id = (scope.get("account_id") or "").strip()
+    if not account_id:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+
+    # Layer 2: DERIVE app_user_id from the authenticated account.
+    # The client MAY still send its own value for observability; we reject
+    # any mismatch so we never operate on someone else's RC identity.
+    client_supplied = (payload.app_user_id or "").strip()
+    if client_supplied and client_supplied != account_id:
+        logging.warning(
+            "rc-sync: rejecting mismatched app_user_id (client=%s, session=%s)",
+            client_supplied, account_id,
+        )
+        raise HTTPException(status_code=403, detail="app_user_id_mismatch")
+    app_user_id = account_id  # authoritative identity from JWT
+
     if not REVENUECAT_SECRET_KEY or not REVENUECAT_PROJECT_ID:
         raise HTTPException(status_code=503, detail="rc_sync_not_configured")
 
@@ -5149,13 +5247,17 @@ app.include_router(legal_router)
 #   • /api/subscription/apple-webhook — Apple → us (no user context)
 #   • /api/legal      — public legal pages
 #   • /api/health     — liveness probe
-#   • /api/admin      — the migration endpoint (JWT-protected separately)
 #   • /api/weather/search — PUBLIC geocoding proxy. The onboarding location
 #     picker calls this BEFORE the user has a Home, so it cannot require a
 #     home membership. It contains no user data (only ?q=CityName).
+#
+# NOTE (iter 53 · SEC-001 fix): `/api/admin` was previously whitelisted here,
+# allowing anonymous callers to invoke `reset_demo` and wipe every tenant's
+# data via `delete_many({})`. Removed. `reset_demo` now enforces
+# require_home_scope + role=admin + IS_DEV_ENV internally.
 LEGACY_UNAUTHENTICATED_PREFIXES = (
     "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
-    "/api/health", "/api/admin", "/api/weather/search",
+    "/api/health", "/api/weather/search",
 )
 
 
