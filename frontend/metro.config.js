@@ -26,6 +26,32 @@ config.resolver.assetExts = [
 // for its route manifest) but their `THREE` reference is `{}` → they
 // never execute in production (no UI navigation reaches them).
 // In DEV mode (`expo start`, `expo export --dev`) nothing changes.
+//
+// ⚠️  TODO(TWIN_V2_PRODUCTION): TEMPORARY WORKAROUND — REMOVE WHEN DIGITAL
+// TWIN V2 IS PROMOTED FROM DEV TO A PRODUCTION FEATURE.
+//
+// This exclusion exists ONLY because Twin V2 is currently DEV-only and
+// must not ship in the Build 127 public release. It is NOT a permanent
+// architecture decision — do NOT rely on it long-term.
+//
+// Before removing this block (i.e. when Twin V2 goes live), you MUST:
+//   1. Verify Expo/Metro/Babel toolchain compatibility with the current
+//      `three` release (as of iter53: three@0.180.0 uses ES2022 static
+//      class blocks). EAS Cloud Build's `babel-preset-expo` version at
+//      publish time must include `@babel/plugin-transform-class-static-block`
+//      (or three must be downgraded — the former is preferred).
+//   2. Run a full EAS build for iOS AND Android on a staging profile and
+//      confirm no bundling errors. Do NOT ship without this check.
+//   3. Wire `/dev/*` routes (or their production counterparts) to actual
+//      UI navigation surfaces so they are user-reachable.
+//   4. Remove the `app/dev/_layout.tsx` production redirect (or gate it
+//      appropriately if `/dev/*` remains dev-only while other Twin V2
+//      routes go to production).
+//   5. Update `/app/frontend/src/twin3d/HOME_COMPOSITION_POC_iter52.md`
+//      and any related docs to reflect the promotion.
+//
+// Search for `TODO(TWIN_V2_PRODUCTION)` across the repo to find every
+// call-site that needs review at that point.
 const IS_PROD_BUILD =
   process.env.NODE_ENV === 'production' ||
   process.env.EAS_BUILD === 'true' ||
@@ -34,6 +60,10 @@ const IS_PROD_BUILD =
 if (IS_PROD_BUILD) {
   const originalResolveRequest = config.resolver.resolveRequest;
   config.resolver.resolveRequest = (context, moduleName, platform) => {
+    // TODO(TWIN_V2_PRODUCTION): the empty-shim below is the temporary
+    // workaround described above. When Twin V2 is promoted, replace this
+    // resolver with a real production import chain (or delete it) and
+    // re-verify EAS build compatibility as documented in the block above.
     // Match `three`, `three/*`, `@react-three/fiber`, `@react-three/drei`
     // (including deep imports like `three/examples/jsm/...`).
     if (
@@ -57,7 +87,7 @@ if (IS_PROD_BUILD) {
   };
   // Signal chosen path to EAS logs.
   // eslint-disable-next-line no-console
-  console.log('[metro] iter53 · Twin V2 excluded from production bundle');
+  console.log('[metro] iter53 · Twin V2 excluded from production bundle (TODO(TWIN_V2_PRODUCTION))');
 }
 
 // Use a stable on-disk store (shared across web/android)
