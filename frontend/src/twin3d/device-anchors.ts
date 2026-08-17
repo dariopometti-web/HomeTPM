@@ -1,57 +1,37 @@
 /**
- * Device Anchor Registry — Digital Twin V2 (iter 48)
+ * Device Anchor Registry — Digital Twin V2 (iter 50)
  *
  * Coordinate LOCALI (m, Y=0 pavimento) di anchor points per DEVICE MARKER.
- * A differenza degli hotspot volumetrici, l'anchor è solo un punto XYZ dove
- * ancorare il marker 3D floating (billboard che segue la camera).
- *
- * ▸ Per-preset: elenco di anchor per DEVICE TYPE possibili nel modello 3D.
- * ▸ Il preset NON decide cosa possiede l'utente — l'anchor esiste solo per
- *   dire "SE l'utente ha registrato questo device nella stanza, ecco DOVE
- *   metterlo nel modello".
- * ▸ Runtime: interseca `preset.anchors` × `user.registeredDevices` → marker.
- *
- * Anchor semantics:
- *   • lx, ly, lz = punto locale sopra/vicino al device
- *   • yOffset (opzionale) = quanto sollevare il marker sopra il device
- *   • leaderDown (opzionale) = disegna leader line verso il device
  */
 
 export type DeviceType =
-  | 'fridge'
-  | 'oven'
-  | 'cooktop'
-  | 'dishwasher'
-  | 'sink'
-  | 'microwave'
-  | 'coffee_machine'
-  | 'hood'
-  | 'washer'
-  | 'dryer'
-  | 'tv'
-  | 'ac';
+  // Kitchen
+  | 'fridge' | 'oven' | 'cooktop' | 'dishwasher' | 'sink'
+  | 'microwave' | 'coffee_machine' | 'hood'
+  // Living / Bedroom / Dining
+  | 'tv' | 'ac' | 'sofa' | 'bed' | 'wardrobe' | 'dresser'
+  | 'dining_table' | 'chandelier' | 'radiator'
+  // Laundry
+  | 'washer' | 'dryer'
+  // Bathroom
+  | 'shower' | 'toilet' | 'boiler';
 
 export interface DeviceAnchor {
-  /** Device type — deve matchare il registered device dell'utente */
   deviceType: DeviceType;
-  /** Anchor point in local coordinates (m). Punto vicino/sopra il device */
   lx: number;
   ly: number;
   lz: number;
-  /** Confidence dell'anchor (per warning UI/QA) */
   confidence: 'high' | 'medium' | 'low';
-  /** Label italiana per il marker */
   label: string;
 }
 
 export interface PresetAnchors {
   presetId: string;
-  /** Bounding box del preset (utilizzato dal QA harness per ortho projection) */
   bbox: { min: [number, number, number]; max: [number, number, number] };
   anchors: DeviceAnchor[];
 }
 
-// ═══ kitchen_01 (L-shape complesso · POC) ═══
+// ═══ kitchen_01 (L-shape complesso) ═══
 const KITCHEN_01: PresetAnchors = {
   presetId: 'kitchen_01',
   bbox: { min: [-2.03, 0, -1.71], max: [2.03, 2.40, 1.71] },
@@ -59,11 +39,8 @@ const KITCHEN_01: PresetAnchors = {
     { deviceType: 'cooktop',    lx: 0.34,  ly: 1.05, lz: 1.21,  confidence: 'medium', label: 'Piano cottura' },
     { deviceType: 'sink',       lx: -1.77, ly: 1.05, lz: -0.89, confidence: 'medium', label: 'Lavello' },
     { deviceType: 'oven',       lx: 0.15,  ly: 0.90, lz: 1.31,  confidence: 'medium', label: 'Forno' },
-    // Hood assumed above cooktop (typical range hood position)
     { deviceType: 'hood',       lx: 0.34,  ly: 1.80, lz: 1.21,  confidence: 'low', label: 'Cappa' },
-    // Microwave anchor: over-the-range typical position
     { deviceType: 'microwave',  lx: 0.34,  ly: 1.60, lz: 1.21,  confidence: 'low', label: 'Microonde' },
-    // Coffee machine: counter area near sink
     { deviceType: 'coffee_machine', lx: -1.20, ly: 1.10, lz: -1.00, confidence: 'low', label: 'Caffè' },
   ],
 };
@@ -77,15 +54,13 @@ const KITCHEN_02: PresetAnchors = {
     { deviceType: 'fridge',     lx: 1.75,  ly: 1.90, lz: -0.69, confidence: 'medium', label: 'Frigo' },
     { deviceType: 'sink',       lx: 0.34,  ly: 1.05, lz: 0.42,  confidence: 'medium', label: 'Lavello' },
     { deviceType: 'dishwasher', lx: 0.74,  ly: 1.00, lz: -0.26, confidence: 'low',    label: 'Lavastoviglie' },
-    // Hood above cooktop
     { deviceType: 'hood',       lx: -0.50, ly: 1.75, lz: -0.79, confidence: 'medium', label: 'Cappa' },
-    // Microwave over-the-range typical
     { deviceType: 'microwave',  lx: -0.50, ly: 1.55, lz: -0.79, confidence: 'low',    label: 'Microonde' },
     { deviceType: 'coffee_machine', lx: 1.10, ly: 1.05, lz: -0.65, confidence: 'low',  label: 'Caffè' },
   ],
 };
 
-// ═══ kitchen_03 (peninsula design · BEST RESULT) ═══
+// ═══ kitchen_03 (peninsula design) ═══
 const KITCHEN_03: PresetAnchors = {
   presetId: 'kitchen_03',
   bbox: { min: [-1.84, 0, -0.88], max: [1.84, 2.20, 0.87] },
@@ -94,7 +69,6 @@ const KITCHEN_03: PresetAnchors = {
     { deviceType: 'sink',       lx: -0.36, ly: 1.05, lz: -0.53, confidence: 'high',   label: 'Lavello' },
     { deviceType: 'oven',       lx: -0.48, ly: 0.95, lz: 0.76,  confidence: 'high',   label: 'Forno' },
     { deviceType: 'fridge',     lx: 1.69,  ly: 1.85, lz: 0.00,  confidence: 'medium', label: 'Frigo' },
-    // Hood above cooktop
     { deviceType: 'hood',       lx: -0.03, ly: 1.75, lz: 0.34,  confidence: 'medium', label: 'Cappa' },
     { deviceType: 'microwave',  lx: -0.03, ly: 1.55, lz: 0.34,  confidence: 'low',    label: 'Microonde' },
     { deviceType: 'coffee_machine', lx: 0.80, ly: 1.05, lz: -0.55, confidence: 'low',  label: 'Caffè' },
@@ -110,11 +84,77 @@ const KITCHEN_04: PresetAnchors = {
     { deviceType: 'cooktop',    lx: 0.57,  ly: 1.25, lz: -1.24, confidence: 'high',   label: 'Piano cottura' },
     { deviceType: 'sink',       lx: 1.38,  ly: 1.10, lz: -1.03, confidence: 'high',   label: 'Lavello' },
     { deviceType: 'oven',       lx: 0.57,  ly: 0.60, lz: -1.24, confidence: 'medium', label: 'Forno' },
-    // Hood above cooktop
     { deviceType: 'hood',       lx: 0.57,  ly: 1.85, lz: -1.24, confidence: 'medium', label: 'Cappa' },
     { deviceType: 'microwave',  lx: -0.10, ly: 1.55, lz: -1.24, confidence: 'low',    label: 'Microonde' },
     { deviceType: 'coffee_machine', lx: 1.15, ly: 1.15, lz: -1.10, confidence: 'low',  label: 'Caffè' },
     { deviceType: 'dishwasher', lx: 1.05,  ly: 0.55, lz: -1.10, confidence: 'low',    label: 'Lavastoviglie' },
+  ],
+};
+
+// ═══ bedroom_01 (large 7×6m) ═══
+// Layout: king bed centrale, comodini laterali con lampade a muro, panca ai piedi
+const BEDROOM_01: PresetAnchors = {
+  presetId: 'bedroom_01',
+  bbox: { min: [-3.47, 0, -3.07], max: [3.46, 2.50, 3.07] },
+  anchors: [
+    { deviceType: 'bed',       lx: 0.0,  ly: 0.85, lz: -0.80, confidence: 'high',   label: 'Letto' },
+    { deviceType: 'tv',        lx: 0.0,  ly: 1.35, lz: 2.60,  confidence: 'medium', label: 'TV' },
+    { deviceType: 'ac',        lx: 3.20, ly: 2.20, lz: 0.0,   confidence: 'low',    label: 'Condizionatore' },
+    { deviceType: 'radiator',  lx: -3.20, ly: 0.45, lz: 0.0,  confidence: 'low',    label: 'Radiatore' },
+    { deviceType: 'wardrobe',  lx: 3.10, ly: 1.10, lz: -2.60, confidence: 'low',    label: 'Armadio' },
+  ],
+};
+
+// ═══ bedroom_02 (compact 5×4m) ═══
+// Layout: matrimoniale + comodini + dresser destra + panca ai piedi
+const BEDROOM_02: PresetAnchors = {
+  presetId: 'bedroom_02',
+  bbox: { min: [-2.42, 0, -2.06], max: [2.42, 2.20, 2.04] },
+  anchors: [
+    { deviceType: 'bed',       lx: 0.0,  ly: 0.80, lz: -0.20, confidence: 'high',   label: 'Letto' },
+    { deviceType: 'tv',        lx: 0.0,  ly: 1.30, lz: 1.90,  confidence: 'medium', label: 'TV' },
+    { deviceType: 'dresser',   lx: 2.20, ly: 0.90, lz: 0.0,   confidence: 'medium', label: 'Cassettiera' },
+    { deviceType: 'ac',        lx: -2.20, ly: 1.95, lz: 0.0,  confidence: 'low',    label: 'Condizionatore' },
+    { deviceType: 'radiator',  lx: 2.20, ly: 0.45, lz: -1.60, confidence: 'low',    label: 'Radiatore' },
+  ],
+};
+
+// ═══ dining_01 (square 4×4m) ═══
+// Layout: tavolo centrale + 6 sedie + 4 credenze angolari
+const DINING_01: PresetAnchors = {
+  presetId: 'dining_01',
+  bbox: { min: [-2.03, 0, -2.03], max: [2.03, 2.50, 2.03] },
+  anchors: [
+    { deviceType: 'dining_table', lx: 0.0,  ly: 0.75, lz: 0.0,   confidence: 'high',   label: 'Tavolo' },
+    { deviceType: 'chandelier',   lx: 0.0,  ly: 2.15, lz: 0.0,   confidence: 'medium', label: 'Lampadario' },
+    { deviceType: 'ac',           lx: 1.85, ly: 2.20, lz: 0.0,   confidence: 'low',    label: 'Condizionatore' },
+    { deviceType: 'radiator',     lx: -1.85, ly: 0.45, lz: 0.0,  confidence: 'low',    label: 'Radiatore' },
+  ],
+};
+
+// ═══ living_01 (7×7m) ═══
+// Layout: divano + sezionale + tavolino + poltrona
+const LIVING_01: PresetAnchors = {
+  presetId: 'living_01',
+  bbox: { min: [-3.36, 0, -3.33], max: [3.36, 2.50, 3.32] },
+  anchors: [
+    { deviceType: 'sofa',      lx: -2.20, ly: 0.55, lz: -2.20, confidence: 'medium', label: 'Divano' },
+    { deviceType: 'tv',        lx: 2.60,  ly: 1.30, lz: 0.0,   confidence: 'medium', label: 'TV' },
+    { deviceType: 'ac',        lx: 0.0,   ly: 2.20, lz: -3.20, confidence: 'low',    label: 'Condizionatore' },
+    { deviceType: 'radiator',  lx: -3.20, ly: 0.45, lz: 0.0,   confidence: 'low',    label: 'Radiatore' },
+  ],
+};
+
+// ═══ living_02 (6×6m cozy) ═══
+// Layout: 2 divani face-to-face + tavolino centrale + pouf + TV console
+const LIVING_02: PresetAnchors = {
+  presetId: 'living_02',
+  bbox: { min: [-3.19, 0, -3.19], max: [3.19, 2.50, 3.18] },
+  anchors: [
+    { deviceType: 'sofa',      lx: -2.30, ly: 0.55, lz: 0.0,   confidence: 'high',   label: 'Divano sx' },
+    { deviceType: 'tv',        lx: 0.0,   ly: 1.30, lz: -2.90, confidence: 'high',   label: 'TV' },
+    { deviceType: 'ac',        lx: 2.90,  ly: 2.20, lz: 0.0,   confidence: 'low',    label: 'Condizionatore' },
+    { deviceType: 'radiator',  lx: 0.0,   ly: 0.45, lz: 2.90,  confidence: 'low',    label: 'Radiatore' },
   ],
 };
 
@@ -123,6 +163,11 @@ export const DEVICE_ANCHORS: Readonly<Record<string, PresetAnchors>> = {
   kitchen_02: KITCHEN_02,
   kitchen_03: KITCHEN_03,
   kitchen_04: KITCHEN_04,
+  bedroom_01: BEDROOM_01,
+  bedroom_02: BEDROOM_02,
+  dining_01:  DINING_01,
+  living_01:  LIVING_01,
+  living_02:  LIVING_02,
 };
 
 export function getPresetAnchors(presetId: string): DeviceAnchor[] {

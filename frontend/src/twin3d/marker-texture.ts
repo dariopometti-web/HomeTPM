@@ -26,6 +26,16 @@ const DEVICE_GLYPH: Record<DeviceType, string> = {
   dryer:          '⌘',
   tv:             '▭',
   ac:             '❆',
+  sofa:           '⌒',
+  bed:            '⌚',
+  wardrobe:       '▤',
+  dresser:        '▣',
+  dining_table:   '□',
+  chandelier:     '✷',
+  radiator:       '≡',
+  shower:         '⊛',
+  toilet:         '◯',
+  boiler:         '⌬',
 };
 
 const DEVICE_COLOR: Record<DeviceType, string> = {
@@ -41,6 +51,16 @@ const DEVICE_COLOR: Record<DeviceType, string> = {
   dryer:          '#FDCB6E',
   tv:             '#2D3436',
   ac:             '#74B9FF',
+  sofa:           '#A29BFE',
+  bed:            '#FF7675',
+  wardrobe:       '#795548',
+  dresser:        '#8D6E63',
+  dining_table:   '#D4A574',
+  chandelier:     '#F1C40F',
+  radiator:       '#E67E22',
+  shower:         '#3498DB',
+  toilet:         '#95A5A6',
+  boiler:         '#C0392B',
 };
 
 export interface MarkerTextureOpts {

@@ -28,7 +28,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { Asset } from 'expo-asset';
 import { getPresetBbox } from '@/src/twin3d/device-anchors';
 
-type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04';
+type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04' | 'bedroom_01' | 'bedroom_02' | 'dining_01' | 'living_01' | 'living_02';
 type ViewMode = 'top' | 'front';
 
 // Test hotspots to overlay (passed via URL): hs=x,y,z,label|x,y,z,label|...
@@ -67,6 +67,11 @@ const ASSETS: Record<PresetKey, number> = {
   kitchen_02: require('@/assets/3d/presets/kitchen_02.glb'),
   kitchen_03: require('@/assets/3d/presets/kitchen_03.glb'),
   kitchen_04: require('@/assets/3d/presets/kitchen_04.glb'),
+  bedroom_01: require('@/assets/3d/presets/bedroom_01.glb'),
+  bedroom_02: require('@/assets/3d/presets/bedroom_02.glb'),
+  dining_01:  require('@/assets/3d/presets/dining_01.glb'),
+  living_01:  require('@/assets/3d/presets/living_01.glb'),
+  living_02:  require('@/assets/3d/presets/living_02.glb'),
 };
 
 async function preload(mod: number): Promise<string> {

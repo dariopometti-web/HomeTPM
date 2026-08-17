@@ -26,7 +26,8 @@ import { applyRendererQuality, enhanceGLBMaterials } from '@/src/twin3d/renderer
 
 // ── Asset table ────────────────────────────────────────────────────────────
 type LODKey = 'lod0' | 'lod1' | 'lod2';
-type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04';
+type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04'
+  | 'bedroom_01' | 'bedroom_02' | 'dining_01' | 'living_01' | 'living_02';
 type ViewMode = 'room' | 'overview';
 
 const ASSETS: Record<PresetKey, Record<LODKey, number>> = {
@@ -50,9 +51,34 @@ const ASSETS: Record<PresetKey, Record<LODKey, number>> = {
     lod1: require('@/assets/3d/presets/kitchen_04_lod1.glb'),
     lod2: require('@/assets/3d/presets/kitchen_04_lod2.glb'),
   },
+  bedroom_01: {
+    lod0: require('@/assets/3d/presets/bedroom_01.glb'),
+    lod1: require('@/assets/3d/presets/bedroom_01_lod1.glb'),
+    lod2: require('@/assets/3d/presets/bedroom_01_lod2.glb'),
+  },
+  bedroom_02: {
+    lod0: require('@/assets/3d/presets/bedroom_02.glb'),
+    lod1: require('@/assets/3d/presets/bedroom_02_lod1.glb'),
+    lod2: require('@/assets/3d/presets/bedroom_02_lod2.glb'),
+  },
+  dining_01: {
+    lod0: require('@/assets/3d/presets/dining_01.glb'),
+    lod1: require('@/assets/3d/presets/dining_01_lod1.glb'),
+    lod2: require('@/assets/3d/presets/dining_01_lod2.glb'),
+  },
+  living_01: {
+    lod0: require('@/assets/3d/presets/living_01.glb'),
+    lod1: require('@/assets/3d/presets/living_01_lod1.glb'),
+    lod2: require('@/assets/3d/presets/living_01_lod2.glb'),
+  },
+  living_02: {
+    lod0: require('@/assets/3d/presets/living_02.glb'),
+    lod1: require('@/assets/3d/presets/living_02_lod1.glb'),
+    lod2: require('@/assets/3d/presets/living_02_lod2.glb'),
+  },
 };
 
-const PRESETS: PresetKey[] = ['kitchen_01', 'kitchen_02', 'kitchen_03', 'kitchen_04'];
+const PRESETS: PresetKey[] = ['kitchen_01', 'kitchen_02', 'kitchen_03', 'kitchen_04', 'bedroom_01', 'bedroom_02', 'dining_01', 'living_01', 'living_02'];
 const LODS: { key: LODKey; label: string; note: string }[] = [
   { key: 'lod0', label: 'LOD0', note: 'Master' },
   { key: 'lod1', label: 'LOD1', note: 'Room' },
@@ -207,6 +233,11 @@ export default function Twin3DPresetBench() {
       kitchen_02: { min: [-1.82, 0, -1.05], max: [1.82, 2.40, 1.05] },
       kitchen_03: { min: [-1.84, 0, -0.88], max: [1.84, 2.20, 0.87] },
       kitchen_04: { min: [-1.89, 0, -1.37], max: [1.88, 2.20, 1.36] },
+      bedroom_01: { min: [-3.47, 0, -3.07], max: [3.46, 2.50, 3.07] },
+      bedroom_02: { min: [-2.42, 0, -2.06], max: [2.42, 2.20, 2.04] },
+      dining_01:  { min: [-2.03, 0, -2.03], max: [2.03, 2.50, 2.03] },
+      living_01:  { min: [-3.36, 0, -3.33], max: [3.36, 2.50, 3.32] },
+      living_02:  { min: [-3.19, 0, -3.19], max: [3.19, 2.50, 3.18] },
     };
     const b = bboxes[preset];
     return { w: (b.max[0] - b.min[0]) + 0.4, d: (b.max[2] - b.min[2]) + 0.4, h: Math.max(2.4, b.max[1] + 0.1) };
