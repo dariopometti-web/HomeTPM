@@ -4,6 +4,13 @@
  * Coordinate LOCALI (m, Y=0 pavimento) di anchor points per DEVICE MARKER.
  */
 
+/**
+ * Standard architectural height (m). Used by RoomShell to enforce uniform
+ * floor-to-ceiling height across ALL presets in a multi-room composition.
+ * Individual GLB bbox.max.y does NOT modify this — RoomShell is source of truth.
+ */
+export const STANDARD_ROOM_HEIGHT = 2.70;
+
 export type DeviceType =
   // Kitchen
   | 'fridge' | 'oven' | 'cooktop' | 'dishwasher' | 'sink'
@@ -158,13 +165,79 @@ const LIVING_02: PresetAnchors = {
   ],
 };
 
+// ═══ kids_bedroom_01 (boy, con cavallo a dondolo — 3.6×3.7m) ═══
+const KIDS_BEDROOM_01: PresetAnchors = {
+  presetId: 'kids_bedroom_01',
+  bbox: { min: [-1.80, 0, -1.84], max: [1.80, 2.20, 1.84] },
+  anchors: [
+    { deviceType: 'bed',      lx: 1.20,  ly: 0.75, lz: -1.20, confidence: 'high',   label: 'Letto' },
+    { deviceType: 'radiator', lx: -1.75, ly: 0.45, lz: 0.0,   confidence: 'low',    label: 'Radiatore' },
+    { deviceType: 'ac',       lx: 1.75,  ly: 2.00, lz: -1.60, confidence: 'low',    label: 'Condizionatore' },
+  ],
+};
+
+// ═══ kids_bedroom_02 (girl, letto rosa + pouf — 4.4×3.7m) ═══
+const KIDS_BEDROOM_02: PresetAnchors = {
+  presetId: 'kids_bedroom_02',
+  bbox: { min: [-2.22, 0, -1.84], max: [2.22, 2.00, 1.84] },
+  anchors: [
+    { deviceType: 'bed',      lx: 0.0,   ly: 0.75, lz: 0.10,  confidence: 'high',   label: 'Letto' },
+    { deviceType: 'wardrobe', lx: -1.95, ly: 1.00, lz: 0.0,   confidence: 'medium', label: 'Armadio' },
+    { deviceType: 'dresser',  lx: 1.90,  ly: 0.90, lz: 1.20,  confidence: 'medium', label: 'Cassettiera' },
+    { deviceType: 'radiator', lx: 0.0,   ly: 0.45, lz: -1.70, confidence: 'low',    label: 'Radiatore' },
+  ],
+};
+
+// ═══ kids_bedroom_03 (boy, teddy bear + scrivania — 4.4×4.4m) ═══
+const KIDS_BEDROOM_03: PresetAnchors = {
+  presetId: 'kids_bedroom_03',
+  bbox: { min: [-2.20, 0, -2.20], max: [2.20, 2.00, 2.20] },
+  anchors: [
+    { deviceType: 'bed',      lx: 0.0,   ly: 0.75, lz: -1.20, confidence: 'high',   label: 'Letto' },
+    { deviceType: 'dresser',  lx: 1.90,  ly: 0.85, lz: 0.20,  confidence: 'medium', label: 'Scrivania' },
+    { deviceType: 'radiator', lx: -2.05, ly: 0.45, lz: 0.0,   confidence: 'low',    label: 'Radiatore' },
+    { deviceType: 'ac',       lx: 2.05,  ly: 1.95, lz: 1.80,  confidence: 'low',    label: 'Condizionatore' },
+  ],
+};
+
+// ═══ kitchen_05 (galley con dinette — 4.4×2.7m) ═══
+const KITCHEN_05: PresetAnchors = {
+  presetId: 'kitchen_05',
+  bbox: { min: [-2.18, 0, -1.35], max: [2.18, 2.00, 1.35] },
+  anchors: [
+    { deviceType: 'cooktop',        lx: -0.30, ly: 1.05, lz: -1.05, confidence: 'medium', label: 'Piano cottura' },
+    { deviceType: 'sink',           lx: 0.30,  ly: 1.05, lz: -1.05, confidence: 'medium', label: 'Lavello' },
+    { deviceType: 'fridge',         lx: 1.85,  ly: 1.60, lz: -0.95, confidence: 'medium', label: 'Frigo' },
+    { deviceType: 'dining_table',   lx: -1.30, ly: 0.75, lz: 0.50,  confidence: 'medium', label: 'Tavolo' },
+    { deviceType: 'hood',           lx: -0.30, ly: 1.80, lz: -1.20, confidence: 'low',    label: 'Cappa' },
+  ],
+};
+
+// ═══ bedroom_03 (luxury master — 4.2×4.3m) ═══
+const BEDROOM_03: PresetAnchors = {
+  presetId: 'bedroom_03',
+  bbox: { min: [-2.12, 0, -2.15], max: [2.12, 2.50, 2.15] },
+  anchors: [
+    { deviceType: 'bed',      lx: 0.0,   ly: 0.80, lz: -0.30, confidence: 'high',   label: 'Letto' },
+    { deviceType: 'dresser',  lx: -1.90, ly: 0.95, lz: 0.0,   confidence: 'medium', label: 'Cassettiera' },
+    { deviceType: 'ac',       lx: 1.95,  ly: 2.30, lz: -1.60, confidence: 'low',    label: 'Condizionatore' },
+    { deviceType: 'radiator', lx: 0.0,   ly: 0.45, lz: 2.00,  confidence: 'low',    label: 'Radiatore' },
+    { deviceType: 'tv',       lx: 0.0,   ly: 1.30, lz: 2.00,  confidence: 'low',    label: 'TV' },
+  ],
+};
+
 export const DEVICE_ANCHORS: Readonly<Record<string, PresetAnchors>> = {
   kitchen_01: KITCHEN_01,
   kitchen_02: KITCHEN_02,
   kitchen_03: KITCHEN_03,
   kitchen_04: KITCHEN_04,
+  kitchen_05: KITCHEN_05,
   bedroom_01: BEDROOM_01,
   bedroom_02: BEDROOM_02,
+  bedroom_03: BEDROOM_03,
+  kids_bedroom_01: KIDS_BEDROOM_01,
+  kids_bedroom_02: KIDS_BEDROOM_02,
+  kids_bedroom_03: KIDS_BEDROOM_03,
   dining_01:  DINING_01,
   living_01:  LIVING_01,
   living_02:  LIVING_02,

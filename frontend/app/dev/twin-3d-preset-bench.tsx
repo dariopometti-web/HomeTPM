@@ -19,15 +19,17 @@ import { OrbitControls, ContactShadows } from '@react-three/drei/native';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Asset } from 'expo-asset';
-import { getPresetAnchors } from '@/src/twin3d/device-anchors';
+import { getPresetAnchors, STANDARD_ROOM_HEIGHT } from '@/src/twin3d/device-anchors';
 import { getUserDevicesForRoom, type UserDevice } from '@/src/twin3d/user-devices';
 import { DeviceMarker3D } from '@/src/twin3d/DeviceMarker3D';
 import { applyRendererQuality, enhanceGLBMaterials } from '@/src/twin3d/renderer-quality';
 
 // ── Asset table ────────────────────────────────────────────────────────────
 type LODKey = 'lod0' | 'lod1' | 'lod2';
-type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04'
-  | 'bedroom_01' | 'bedroom_02' | 'dining_01' | 'living_01' | 'living_02';
+type PresetKey = 'kitchen_01' | 'kitchen_02' | 'kitchen_03' | 'kitchen_04' | 'kitchen_05'
+  | 'bedroom_01' | 'bedroom_02' | 'bedroom_03'
+  | 'kids_bedroom_01' | 'kids_bedroom_02' | 'kids_bedroom_03'
+  | 'dining_01' | 'living_01' | 'living_02';
 type ViewMode = 'room' | 'overview';
 
 const ASSETS: Record<PresetKey, Record<LODKey, number>> = {
@@ -76,9 +78,34 @@ const ASSETS: Record<PresetKey, Record<LODKey, number>> = {
     lod1: require('@/assets/3d/presets/living_02_lod1.glb'),
     lod2: require('@/assets/3d/presets/living_02_lod2.glb'),
   },
+  kitchen_05: {
+    lod0: require('@/assets/3d/presets/kitchen_05.glb'),
+    lod1: require('@/assets/3d/presets/kitchen_05_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kitchen_05_lod2.glb'),
+  },
+  bedroom_03: {
+    lod0: require('@/assets/3d/presets/bedroom_03.glb'),
+    lod1: require('@/assets/3d/presets/bedroom_03_lod1.glb'),
+    lod2: require('@/assets/3d/presets/bedroom_03_lod2.glb'),
+  },
+  kids_bedroom_01: {
+    lod0: require('@/assets/3d/presets/kids_bedroom_01.glb'),
+    lod1: require('@/assets/3d/presets/kids_bedroom_01_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kids_bedroom_01_lod2.glb'),
+  },
+  kids_bedroom_02: {
+    lod0: require('@/assets/3d/presets/kids_bedroom_02.glb'),
+    lod1: require('@/assets/3d/presets/kids_bedroom_02_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kids_bedroom_02_lod2.glb'),
+  },
+  kids_bedroom_03: {
+    lod0: require('@/assets/3d/presets/kids_bedroom_03.glb'),
+    lod1: require('@/assets/3d/presets/kids_bedroom_03_lod1.glb'),
+    lod2: require('@/assets/3d/presets/kids_bedroom_03_lod2.glb'),
+  },
 };
 
-const PRESETS: PresetKey[] = ['kitchen_01', 'kitchen_02', 'kitchen_03', 'kitchen_04', 'bedroom_01', 'bedroom_02', 'dining_01', 'living_01', 'living_02'];
+const PRESETS: PresetKey[] = ['kitchen_01', 'kitchen_02', 'kitchen_03', 'kitchen_04', 'kitchen_05', 'bedroom_01', 'bedroom_02', 'bedroom_03', 'kids_bedroom_01', 'kids_bedroom_02', 'kids_bedroom_03', 'dining_01', 'living_01', 'living_02'];
 const LODS: { key: LODKey; label: string; note: string }[] = [
   { key: 'lod0', label: 'LOD0', note: 'Master' },
   { key: 'lod1', label: 'LOD1', note: 'Room' },
@@ -240,7 +267,17 @@ export default function Twin3DPresetBench() {
       living_02:  { min: [-3.19, 0, -3.19], max: [3.19, 2.50, 3.18] },
     };
     const b = bboxes[preset];
-    return { w: (b.max[0] - b.min[0]) + 0.4, d: (b.max[2] - b.min[2]) + 0.4, h: Math.max(2.4, b.max[1] + 0.1) };
+    // ⚠️ STANDARD_ROOM_HEIGHT è la source of truth per l'altezza. NON usiamo bbox.max[1]
+    // per determinare l'altezza della stanza — questo garantisce uniformità architettonica
+    // nel multi-room Overview (tutti i muri terminano alla stessa quota).
+    return { w: (b.max[0] - b.min[0]) + 0.4, d: (b.max[2] - b.min[2]) + 0.4, h: STANDARD_ROOM_HEIGHT };
+  }, [preset]);
+
+  // Validator: preset con bbox.y > STANDARD_ROOM_HEIGHT genera warning
+  const heightWarning = useMemo(() => {
+    const b = { kitchen_01: 2.40, kitchen_02: 2.40, kitchen_03: 2.20, kitchen_04: 2.20, kitchen_05: 2.00, bedroom_01: 2.50, bedroom_02: 2.20, bedroom_03: 2.50, kids_bedroom_01: 2.20, kids_bedroom_02: 2.00, kids_bedroom_03: 2.00, dining_01: 2.50, living_01: 2.50, living_02: 2.50 };
+    const maxY = (b as Record<string, number>)[preset] ?? 2.50;
+    return maxY > STANDARD_ROOM_HEIGHT ? `⚠ asset height ${maxY.toFixed(2)}m > shell ${STANDARD_ROOM_HEIGHT}m` : null;
   }, [preset]);
 
   useEffect(() => {

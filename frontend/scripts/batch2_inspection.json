@@ -1,0 +1,327 @@
+{
+  "kids_bedroom_01": {
+    "_lod0": {
+      "tris": 119889,
+      "sizeMB": 2.95,
+      "bbox": {
+        "min": [
+          -1.799,
+          0,
+          -1.832
+        ],
+        "max": [
+          1.795,
+          2.2,
+          1.836
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod1": {
+      "tris": 47941,
+      "sizeMB": 0.9,
+      "bbox": {
+        "min": [
+          -1.799,
+          0,
+          -1.832
+        ],
+        "max": [
+          1.795,
+          2.2,
+          1.836
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod2": {
+      "tris": 17979,
+      "sizeMB": 0.34,
+      "bbox": {
+        "min": [
+          -1.799,
+          0.005,
+          -1.832
+        ],
+        "max": [
+          1.792,
+          2.2,
+          1.836
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    }
+  },
+  "kids_bedroom_02": {
+    "_lod0": {
+      "tris": 120014,
+      "sizeMB": 2.23,
+      "bbox": {
+        "min": [
+          -2.217,
+          0,
+          -1.842
+        ],
+        "max": [
+          2.218,
+          2,
+          1.838
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod1": {
+      "tris": 47989,
+      "sizeMB": 0.78,
+      "bbox": {
+        "min": [
+          -2.217,
+          0,
+          -1.842
+        ],
+        "max": [
+          2.218,
+          2,
+          1.838
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod2": {
+      "tris": 17988,
+      "sizeMB": 0.31,
+      "bbox": {
+        "min": [
+          -2.215,
+          0,
+          -1.842
+        ],
+        "max": [
+          2.217,
+          2,
+          1.838
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    }
+  },
+  "kids_bedroom_03": {
+    "_lod0": {
+      "tris": 120285,
+      "sizeMB": 2.25,
+      "bbox": {
+        "min": [
+          -2.194,
+          0.001,
+          -2.195
+        ],
+        "max": [
+          2.191,
+          2,
+          2.191
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod1": {
+      "tris": 48103,
+      "sizeMB": 0.71,
+      "bbox": {
+        "min": [
+          -2.194,
+          0.001,
+          -2.195
+        ],
+        "max": [
+          2.191,
+          2,
+          2.191
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod2": {
+      "tris": 18041,
+      "sizeMB": 0.3,
+      "bbox": {
+        "min": [
+          -2.194,
+          0.002,
+          -2.195
+        ],
+        "max": [
+          2.191,
+          1.992,
+          2.191
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    }
+  },
+  "kitchen_05": {
+    "_lod0": {
+      "tris": 120293,
+      "sizeMB": 2.11,
+      "bbox": {
+        "min": [
+          -2.179,
+          0.001,
+          -1.348
+        ],
+        "max": [
+          2.177,
+          2,
+          1.341
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod1": {
+      "tris": 48112,
+      "sizeMB": 0.75,
+      "bbox": {
+        "min": [
+          -2.179,
+          0.001,
+          -1.348
+        ],
+        "max": [
+          2.177,
+          2,
+          1.339
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod2": {
+      "tris": 18034,
+      "sizeMB": 0.29,
+      "bbox": {
+        "min": [
+          -2.179,
+          0.001,
+          -1.346
+        ],
+        "max": [
+          2.176,
+          2,
+          1.339
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    }
+  },
+  "bedroom_03": {
+    "_lod0": {
+      "tris": 120361,
+      "sizeMB": 2.32,
+      "bbox": {
+        "min": [
+          -2.122,
+          0,
+          -2.147
+        ],
+        "max": [
+          2.118,
+          2.5,
+          2.153
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod1": {
+      "tris": 48143,
+      "sizeMB": 0.76,
+      "bbox": {
+        "min": [
+          -2.122,
+          0,
+          -2.147
+        ],
+        "max": [
+          2.118,
+          2.5,
+          2.153
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    },
+    "_lod2": {
+      "tris": 18965,
+      "sizeMB": 0.33,
+      "bbox": {
+        "min": [
+          -2.121,
+          0,
+          -2.147
+        ],
+        "max": [
+          2.118,
+          2.5,
+          2.143
+        ]
+      },
+      "pbr": {
+        "base": true,
+        "normal": true,
+        "mr": true
+      }
+    }
+  }
+}
