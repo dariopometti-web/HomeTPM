@@ -1,220 +1,380 @@
 /**
- * Multi-Room Overview — Vertical Alignment Test (Batch 2, iter 51)
+ * Home Composition POC — Digital Twin V2 (iter 52)
  * Route: /dev/twin-3d-multiroom
  *
- * Renders Batch 2 (F..J) preset side-by-side to verify that all walls
- * terminate at the same STANDARD_ROOM_HEIGHT (2.70m) regardless of GLB
- * bbox.y. RoomShell = source of truth. GLBs are NEVER scaled/deformed.
+ * POC completo:
+ *   1. Onboarding: layout compatto auto-generato dai preset selezionati
+ *   2. Overview: casa assemblata con muri condivisi dedup (deterministica)
+ *   3. Edit Mode: drag/rotate/snap-to-grid + validazione overlap live
  *
- * Additional QA:
- *  • Runtime bbox scan → logs any element that overshoots 2.70m
- *  • Green wireframe reference plane at y=2.70m (ceiling reference)
- *  • Red wireframe reference plane at y=0 (floor reference)
+ * Architettura:
+ *   • RoomPlacement = trasformazione mondo (x, z, rotationY, w, l)
+ *   • RoomPreset    = trasformazione locale (defaultYawInShell, offsetXZ)
+ *   • Shared walls  = skipWalls() dedup deterministico → nessun z-fighting
  */
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports, react/no-unknown-property */
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+/* eslint-disable @typescript-eslint/no-explicit-any, react/no-unknown-property */
+import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack } from 'expo-router';
-import { Canvas, useLoader } from '@react-three/fiber/native';
+import { Stack, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Canvas, useThree } from '@react-three/fiber/native';
 import { OrbitControls } from '@react-three/drei/native';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { Asset, useAssets } from 'expo-asset';
 import * as THREE from 'three';
-import { STANDARD_ROOM_HEIGHT, getPresetBbox } from '@/src/twin3d/device-anchors';
-import { enhanceGLBMaterials, applyRendererQuality } from '@/src/twin3d/renderer-quality';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
+import type { RoomPlacement } from '@/src/twin3d/types';
+import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
+import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
+import {
+  generateOnboardingLayout, snap, isValidPlacement,
+  findOverlaps, skipWalls, roomAABB, GRID_STEP,
+} from '@/src/twin3d/editor/layout-utils';
 
-type PresetId =
-  | 'kids_bedroom_01' | 'kids_bedroom_02' | 'kids_bedroom_03'
-  | 'kitchen_05' | 'bedroom_03';
+// ── Onboarding preset selection (default POC set) ──────────────────────
+// 5 stanze rappresentative: living, kitchen, bedroom master, kids, kitchen dinette.
+// Volutamente diverse di dimensioni per stressare l'algoritmo compatto.
+const POC_PRESETS = ['living_02', 'kitchen_03', 'bedroom_03', 'kids_bedroom_01', 'dining_01'] as const;
 
-// Batch 2 uses LOD2 (Overview) for lightweight multi-room composition.
-const ASSETS: Record<PresetId, number> = {
-  kids_bedroom_01: require('@/assets/3d/presets/kids_bedroom_01_lod2.glb'),
-  kids_bedroom_02: require('@/assets/3d/presets/kids_bedroom_02_lod2.glb'),
-  kids_bedroom_03: require('@/assets/3d/presets/kids_bedroom_03_lod2.glb'),
-  kitchen_05:      require('@/assets/3d/presets/kitchen_05_lod2.glb'),
-  bedroom_03:      require('@/assets/3d/presets/bedroom_03_lod2.glb'),
-};
-
-// Layout for Batch 2 — 2 rows, spacing tuned to actual bboxes.
-// Row A (z=-3):  kids_bedroom_01 (3.6×3.67)  ·  kitchen_05 (4.36×2.69)  ·  kids_bedroom_02 (4.44×3.68)
-// Row B (z=+3):  bedroom_03 (4.24×4.30)      ·  kids_bedroom_03 (4.38×4.39)
-const LAYOUT: { id: PresetId; x: number; z: number }[] = [
-  { id: 'kids_bedroom_01', x: -6.0, z: -2.6 },
-  { id: 'kitchen_05',      x:  0.0, z: -2.9 },
-  { id: 'kids_bedroom_02', x:  6.2, z: -2.6 },
-  { id: 'bedroom_03',      x: -3.2, z:  3.2 },
-  { id: 'kids_bedroom_03', x:  3.4, z:  3.2 },
-];
-
-type Overshoot = { id: string; maxY: number };
-
-// RoomShell — architectural source of truth. Height = STANDARD_ROOM_HEIGHT.
-// GLB dimensions are NEVER used to compute height.
-function RoomShellStd({ x, z, w, d }: { x: number; z: number; w: number; d: number }) {
-  const t = 0.06;
-  const h = STANDARD_ROOM_HEIGHT;
-  return (
-    <group position={[x, 0, z]}>
-      {/* Floor (y=0, perfectly complanar across all rooms) */}
-      <mesh receiveShadow rotation={[-Math.PI/2,0,0]} position={[0, 0.001, 0]}>
-        <planeGeometry args={[w, d]} />
-        <meshStandardMaterial color="#B58860" roughness={0.75} />
-      </mesh>
-      {/* Back wall */}
-      <mesh position={[0, h/2, -d/2 - t/2]} castShadow receiveShadow>
-        <boxGeometry args={[w + t*2, h, t]} />
-        <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
-      </mesh>
-      {/* Left wall */}
-      <mesh position={[-w/2 - t/2, h/2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[t, h, d]} />
-        <meshStandardMaterial color="#F1EDE3" roughness={0.9} />
-      </mesh>
-      {/* Wall-height marker cap (verify perfect alignment) */}
-      <mesh position={[0, h + 0.005, 0]} rotation={[-Math.PI/2, 0, 0]}>
-        <planeGeometry args={[w * 0.9, d * 0.9]} />
-        <meshBasicMaterial color="#00FF88" transparent opacity={0.06} />
-      </mesh>
-    </group>
-  );
-}
-
-function PresetGLB({
-  id, x, z, onScan,
-}: { id: PresetId; x: number; z: number; onScan: (r: Overshoot) => void }) {
-  const uri = Asset.fromModule(ASSETS[id]).uri;
-  const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
-    try { loader.setMeshoptDecoder(MeshoptDecoder); } catch { /* ignore */ }
+function buildInitialLayout(): RoomPlacement[] {
+  const inputs = POC_PRESETS.map((id) => {
+    const p = getPreset(id)!;
+    return { presetId: id, roomType: p.roomType, shellWidth: p.shellWidth, shellLength: p.shellLength, label: p.label };
   });
-  useEffect(() => {
-    enhanceGLBMaterials(gltf.scene);
-    // Compute actual world-space bbox of the loaded scene → verify no scaling.
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    onScan({ id, maxY: +box.max.y.toFixed(3) });
-  }, [gltf, id, onScan]);
-  // primitive is placed at (x, 0, z) — NO scale applied to preserve real dims.
-  return <primitive object={gltf.scene} position={[x, 0, z]} />;
+  return generateOnboardingLayout(inputs);
 }
 
-export default function MultiRoomOverview() {
-  const [assets] = useAssets([
-    ASSETS.kids_bedroom_01, ASSETS.kids_bedroom_02, ASSETS.kids_bedroom_03,
-    ASSETS.kitchen_05, ASSETS.bedroom_03,
-  ] as any);
-
-  const [scans, setScans] = useState<Record<string, number>>({});
-  const onScan = React.useCallback((r: Overshoot) => {
-    setScans((s) => ({ ...s, [r.id]: r.maxY }));
-  }, []);
-
-  const overshoots = useMemo(
-    () => Object.entries(scans).filter(([, y]) => y > STANDARD_ROOM_HEIGHT + 0.01),
-    [scans]
+// ── Grid & UI helpers ──────────────────────────────────────────────────
+function Grid({ size = 30 }: { size?: number }) {
+  const divisions = size * 2;
+  return (
+    <gridHelper args={[size, divisions, '#88AA9922', '#88AA9911']} position={[0, 0.001, 0]} />
   );
+}
 
+function HomeScene({
+  rooms, presetIds, selectedId, editMode, hideCeilings,
+}: {
+  rooms: RoomPlacement[];
+  presetIds: Record<string, string>;
+  selectedId: string | null;
+  editMode: boolean;
+  hideCeilings: boolean;
+}) {
+  const skip = useMemo(() => skipWalls(rooms), [rooms]);
+  const { scene } = useThree();
+  React.useEffect(() => {
+    scene.background = new THREE.Color(editMode ? '#EAE6DA' : '#DCD3BF');
+  }, [editMode, scene]);
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView style={styles.root} edges={['top','bottom']}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Batch 2 · Multi-Room Overview — Vertical Alignment</Text>
-          <Text style={styles.subtitle}>
-            RoomShell = source of truth · h={STANDARD_ROOM_HEIGHT}m · 5 preset (kids×3, kitchen, bedroom)
-          </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scanRow}>
-            {LAYOUT.map(({ id }) => {
-              const y = scans[id];
-              const ok = y !== undefined && y <= STANDARD_ROOM_HEIGHT + 0.01;
-              return (
-                <View key={id} style={[styles.scanChip, { borderColor: ok ? '#7AF0AF' : '#FFB347' }]}>
-                  <Text style={styles.scanChipTitle}>{id}</Text>
-                  <Text style={[styles.scanChipVal, { color: ok ? '#7AF0AF' : '#FFB347' }]}>
-                    maxY={y !== undefined ? y.toFixed(2) : '…'} · {ok ? 'FIT' : (y === undefined ? '' : 'OVER')}
-                  </Text>
-                </View>
-              );
-            })}
-          </ScrollView>
-          {overshoots.length > 0 && (
-            <Text style={styles.warn}>
-              ⚠ Overshoot: {overshoots.map(([k,v]) => `${k}=${v.toFixed(2)}m`).join(', ')}
-            </Text>
-          )}
-        </View>
-        {assets && (
-          <Canvas
-            shadows
-            camera={{ position: [11, 9, 12], fov: 45 }}
-            gl={{ antialias: true, alpha: false }}
-            onCreated={(s: any) => {
-              applyRendererQuality(s.gl, s.scene);
-              s.scene.background = new THREE.Color('#DCD3BF');
-            }}
-          >
-            <ambientLight intensity={0.55} color="#FFF6E5" />
-            <hemisphereLight args={['#FFF2D9', '#8A7458', 0.9]} />
-            <directionalLight
-              position={[10, 18, 10]} intensity={1.35} color="#FFF3D8" castShadow
-              shadow-mapSize-width={2048} shadow-mapSize-height={2048}
-              shadow-camera-left={-20} shadow-camera-right={20}
-              shadow-camera-top={20} shadow-camera-bottom={-20}
-              shadow-camera-near={0.5} shadow-camera-far={60}
-            />
-            <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
-            <Suspense fallback={null}>
-              {LAYOUT.map((room) => {
-                const b = getPresetBbox(room.id);
-                const w = b ? (b.max[0]-b.min[0]) + 0.4 : 4.0;
-                const d = b ? (b.max[2]-b.min[2]) + 0.4 : 4.0;
-                return (
-                  <React.Fragment key={room.id}>
-                    <RoomShellStd x={room.x} z={room.z} w={w} d={d} />
-                    <PresetGLB id={room.id} x={room.x} z={room.z} onScan={onScan} />
-                  </React.Fragment>
-                );
-              })}
-            </Suspense>
-            {/* Ceiling reference: continuous wireframe plane at STANDARD_ROOM_HEIGHT */}
-            <mesh position={[0, STANDARD_ROOM_HEIGHT, 0]} rotation={[-Math.PI/2, 0, 0]}>
-              <planeGeometry args={[32, 20, 32, 20]} />
-              <meshBasicMaterial color="#00FF88" transparent opacity={0.28} wireframe />
-            </mesh>
-            {/* Floor reference: perfectly complanar y=0 */}
-            <mesh position={[0, 0.002, 0]} rotation={[-Math.PI/2, 0, 0]}>
-              <planeGeometry args={[32, 20, 32, 20]} />
-              <meshBasicMaterial color="#FF5544" transparent opacity={0.10} wireframe />
-            </mesh>
-            <OrbitControls
-              enablePan enableZoom enableRotate enableDamping
-              minDistance={6} maxDistance={45}
-              maxPolarAngle={Math.PI/2.05}
-              target={[0, 1.35, 0]}
-              makeDefault
-            />
-          </Canvas>
-        )}
-      </SafeAreaView>
+      <ambientLight intensity={0.5} color="#FFF6E5" />
+      <hemisphereLight args={['#FFF2D9', '#8A7458', 0.85]} />
+      <directionalLight
+        position={[10, 18, 10]} intensity={1.3} color="#FFF3D8" castShadow
+        shadow-mapSize-width={2048} shadow-mapSize-height={2048}
+        shadow-camera-left={-20} shadow-camera-right={20}
+        shadow-camera-top={20} shadow-camera-bottom={-20}
+        shadow-camera-near={0.5} shadow-camera-far={60}
+      />
+      <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
+      {editMode && <Grid size={40} />}
+      <Suspense fallback={null}>
+        {rooms.map((r) => (
+          <RoomPresetShell
+            key={r.roomId}
+            room={r}
+            presetId={presetIds[r.roomId]}
+            skipSides={skip.get(r.roomId)}
+            lod="lod2"
+            selected={r.roomId === selectedId}
+            hideCeiling={hideCeilings || editMode}
+          />
+        ))}
+      </Suspense>
     </>
   );
 }
 
+// ── Camera controller: overview vs edit (top-down) ──────────────────────
+function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview'|'edit' }) {
+  const { camera } = useThree();
+  const controls = useRef<any>(null);
+  const target = useMemo(() => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const r of rooms) {
+      const b = roomAABB(r);
+      if (b.minX < minX) minX = b.minX;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.minZ < minZ) minZ = b.minZ;
+      if (b.maxZ > maxZ) maxZ = b.maxZ;
+    }
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const w = maxX - minX, l = maxZ - minZ;
+    const maxDim = Math.max(w, l, 6);
+    return { cx, cz, maxDim };
+  }, [rooms]);
+  React.useEffect(() => {
+    if (mode === 'edit') {
+      // Top-down orthogonal-ish
+      camera.position.set(target.cx, target.maxDim * 1.6, target.cz + 0.01);
+    } else {
+      camera.position.set(target.cx + target.maxDim * 0.7, target.maxDim * 0.9, target.cz + target.maxDim * 1.1);
+    }
+    if (controls.current) {
+      controls.current.target.set(target.cx, 0, target.cz);
+      controls.current.update();
+    }
+  }, [mode, target, camera]);
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      enablePan enableZoom enableRotate={mode === 'overview'} enableDamping
+      minDistance={4} maxDistance={60}
+      maxPolarAngle={mode === 'edit' ? 0.001 : Math.PI/2.05}
+      minPolarAngle={mode === 'edit' ? 0 : 0}
+    />
+  );
+}
+
+// ── Component ─────────────────────────────────────────────────────────
+export default function TwinMultiRoomPOC() {
+  const router = useRouter();
+  const [rooms, setRooms] = useState<RoomPlacement[]>(buildInitialLayout);
+  const initialPresetMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const r of rooms) {
+      // roomId format = `room_<presetId>_<idx>` (see generateOnboardingLayout)
+      const parts = r.roomId.split('_');
+      const idx = parts.length - 1;
+      const presetId = parts.slice(1, idx).join('_');
+      m[r.roomId] = presetId;
+    }
+    return m;
+  }, [rooms]);
+  const [presetIds] = useState<Record<string, string>>(initialPresetMap);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [savedLayout, setSavedLayout] = useState<RoomPlacement[] | null>(null);
+
+  const overlaps = useMemo(() => findOverlaps(rooms), [rooms]);
+  const invalid = overlaps.length > 0;
+
+  const selectedRoom = rooms.find((r) => r.roomId === selectedId);
+
+  const moveSelected = useCallback((dx: number, dz: number) => {
+    if (!selectedRoom) return;
+    const candidate = { ...selectedRoom, x: snap(selectedRoom.x + dx), z: snap(selectedRoom.z + dz) };
+    const others = rooms.filter((r) => r.roomId !== selectedRoom.roomId);
+    if (!isValidPlacement(candidate, others)) return; // block hard overlap
+    setRooms((rs) => rs.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)));
+  }, [rooms, selectedRoom]);
+
+  const rotateSelected = useCallback(() => {
+    if (!selectedRoom) return;
+    const candidate = { ...selectedRoom, rotationY: (selectedRoom.rotationY + Math.PI / 2) % (Math.PI * 2) };
+    const others = rooms.filter((r) => r.roomId !== selectedRoom.roomId);
+    if (!isValidPlacement(candidate, others)) {
+      Alert.alert('Rotazione bloccata', 'La rotazione causerebbe una sovrapposizione con un\'altra stanza.');
+      return;
+    }
+    setRooms((rs) => rs.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)));
+  }, [rooms, selectedRoom]);
+
+  const resetLayout = useCallback(() => {
+    setRooms(buildInitialLayout());
+    setSelectedId(null);
+    setSavedLayout(null);
+  }, []);
+
+  const saveAndExitEdit = useCallback(() => {
+    if (invalid) {
+      Alert.alert('Layout non valido', 'Ci sono sovrapposizioni tra stanze. Correggi prima di salvare.');
+      return;
+    }
+    setSavedLayout(rooms);
+    setEditMode(false);
+    setSelectedId(null);
+  }, [rooms, invalid]);
+
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <SafeAreaView style={styles.root} edges={['top','bottom']}>
+        <View style={styles.canvasWrap}>
+          <Canvas
+            shadows
+            gl={{ antialias: true, alpha: false }}
+            onCreated={(s: any) => applyRendererQuality(s.gl, s.scene)}
+          >
+            <CameraFit rooms={rooms} mode={editMode ? 'edit' : 'overview'} />
+            <HomeScene
+              rooms={rooms}
+              presetIds={presetIds}
+              selectedId={selectedId}
+              editMode={editMode}
+              hideCeilings={editMode}
+            />
+          </Canvas>
+
+          {/* Top-bar */}
+          <View style={styles.topBar}>
+            <Pressable style={styles.iconBtn} onPress={() => router.back()}>
+              <Ionicons name="chevron-back" size={20} color="#FFF" />
+            </Pressable>
+            <View style={styles.titleBox}>
+              <Text style={styles.title}>
+                {editMode ? 'Edit Mode' : 'Home Overview'}
+              </Text>
+              <Text style={styles.subtitle}>
+                {rooms.length} stanze · h=2.70m · grid {GRID_STEP}m {invalid ? `· ⚠ ${overlaps.length} overlap` : '· ✓ valido'}
+              </Text>
+            </View>
+            <Pressable
+              style={[styles.modeBtn, { backgroundColor: editMode ? '#DC5A3E' : '#248A59' }]}
+              onPress={() => (editMode ? saveAndExitEdit() : setEditMode(true))}
+            >
+              <Ionicons name={editMode ? 'checkmark' : 'construct'} size={16} color="#FFF" />
+              <Text style={styles.modeBtnText}>{editMode ? 'Salva' : 'Modifica'}</Text>
+            </Pressable>
+          </View>
+
+          {/* Room chips (selection) — visible only in edit mode */}
+          {editMode && (
+            <View style={styles.chipsWrap}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8 }}>
+                {rooms.map((r) => (
+                  <Pressable
+                    key={r.roomId}
+                    onPress={() => setSelectedId(r.roomId === selectedId ? null : r.roomId)}
+                    style={[styles.chip, r.roomId === selectedId && styles.chipActive]}
+                  >
+                    <View style={[styles.chipDot, { backgroundColor: r.color ?? '#888' }]} />
+                    <Text style={styles.chipText}>{r.label ?? r.roomId}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* Edit controls (D-pad + rotate + reset) */}
+          {editMode && selectedRoom && (
+            <View style={styles.controls}>
+              <View style={styles.dpad}>
+                <View style={styles.dpadRow}>
+                  <View style={styles.dpadSpacer} />
+                  <Pressable style={styles.dpadBtn} onPress={() => moveSelected(0, -GRID_STEP)}>
+                    <Ionicons name="chevron-up" size={22} color="#FFF" />
+                  </Pressable>
+                  <View style={styles.dpadSpacer} />
+                </View>
+                <View style={styles.dpadRow}>
+                  <Pressable style={styles.dpadBtn} onPress={() => moveSelected(-GRID_STEP, 0)}>
+                    <Ionicons name="chevron-back" size={22} color="#FFF" />
+                  </Pressable>
+                  <Pressable style={[styles.dpadBtn, { backgroundColor: '#B67A2E' }]} onPress={rotateSelected}>
+                    <Ionicons name="refresh" size={20} color="#FFF" />
+                  </Pressable>
+                  <Pressable style={styles.dpadBtn} onPress={() => moveSelected(GRID_STEP, 0)}>
+                    <Ionicons name="chevron-forward" size={22} color="#FFF" />
+                  </Pressable>
+                </View>
+                <View style={styles.dpadRow}>
+                  <View style={styles.dpadSpacer} />
+                  <Pressable style={styles.dpadBtn} onPress={() => moveSelected(0, GRID_STEP)}>
+                    <Ionicons name="chevron-down" size={22} color="#FFF" />
+                  </Pressable>
+                  <View style={styles.dpadSpacer} />
+                </View>
+              </View>
+              <View style={styles.selInfo}>
+                <Text style={styles.selInfoTitle}>{selectedRoom.label ?? selectedRoom.roomId}</Text>
+                <Text style={styles.selInfoDetail}>
+                  x={selectedRoom.x.toFixed(1)}  z={selectedRoom.z.toFixed(1)}
+                </Text>
+                <Text style={styles.selInfoDetail}>
+                  yaw={Math.round((selectedRoom.rotationY * 180) / Math.PI)}°  ·  {selectedRoom.width}×{selectedRoom.length}m
+                </Text>
+                <Pressable style={styles.resetBtn} onPress={resetLayout}>
+                  <Ionicons name="refresh-circle-outline" size={14} color="#666" />
+                  <Text style={styles.resetBtnText}>Ripristina layout</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {/* Overlap warning banner */}
+          {invalid && (
+            <View style={styles.warnBar}>
+              <Ionicons name="warning" size={14} color="#FFF" />
+              <Text style={styles.warnText}>
+                {overlaps.map((o) => `${o.roomId} ↔ ${o.otherId} (${o.areaM2}m²)`).join(' · ')}
+              </Text>
+            </View>
+          )}
+
+          {/* Save badge (transient) */}
+          {savedLayout && !editMode && (
+            <View style={styles.savedBadge}>
+              <Ionicons name="checkmark-circle" size={14} color="#FFF" />
+              <Text style={styles.savedText}>Layout salvato</Text>
+            </View>
+          )}
+        </View>
+      </SafeAreaView>
+    </GestureHandlerRootView>
+  );
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EDE7DA' },
-  header: {
-    position: 'absolute', top: 12, left: 12, right: 12, zIndex: 10,
-    backgroundColor: 'rgba(15,22,20,0.88)', padding: 10, borderRadius: 10,
+  root: { flex: 1, backgroundColor: '#DCD3BF' },
+  canvasWrap: { flex: 1 },
+  topBar: {
+    position: 'absolute', top: 8, left: 8, right: 8, zIndex: 20,
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: 'rgba(15,22,20,0.88)', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10,
   },
-  title: { color: '#7AF0AF', fontSize: 12, fontWeight: '700' },
-  subtitle: { color: '#F0EDE3', fontSize: 10, marginTop: 2 },
-  scanRow: { marginTop: 8, flexGrow: 0 },
-  scanChip: {
-    borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4,
-    marginRight: 6, backgroundColor: 'rgba(255,255,255,0.05)',
+  iconBtn: { width: 32, height: 32, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  titleBox: { flex: 1 },
+  title: { color: '#7AF0AF', fontSize: 12, fontWeight: '800' },
+  subtitle: { color: '#F0EDE3', fontSize: 10, marginTop: 1 },
+  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
+  modeBtnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
+  chipsWrap: { position: 'absolute', top: 68, left: 8, right: 8, zIndex: 20 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: 'rgba(15,22,20,0.75)', borderRadius: 999,
+    paddingHorizontal: 12, paddingVertical: 7, marginRight: 6,
+    borderWidth: 1, borderColor: 'transparent',
   },
-  scanChipTitle: { color: '#F0EDE3', fontSize: 9, fontWeight: '600' },
-  scanChipVal: { fontSize: 9, marginTop: 1, fontWeight: '700' },
-  warn: { color: '#FFB347', fontSize: 10, marginTop: 6, fontWeight: '700' },
+  chipActive: { borderColor: '#7AF0AF', backgroundColor: 'rgba(15,22,20,0.92)' },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  chipText: { color: '#F0EDE3', fontSize: 11, fontWeight: '600' },
+  controls: {
+    position: 'absolute', bottom: 16, left: 12, right: 12, zIndex: 20,
+    flexDirection: 'row', gap: 10, alignItems: 'flex-end',
+  },
+  dpad: { gap: 6 },
+  dpadRow: { flexDirection: 'row', gap: 6 },
+  dpadBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#248A59', alignItems: 'center', justifyContent: 'center' },
+  dpadSpacer: { width: 40, height: 40 },
+  selInfo: { flex: 1, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 10, padding: 10 },
+  selInfoTitle: { fontSize: 13, fontWeight: '700', color: '#222' },
+  selInfoDetail: { fontSize: 11, color: '#555', marginTop: 2 },
+  resetBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
+  resetBtnText: { color: '#666', fontSize: 11, fontWeight: '600' },
+  warnBar: {
+    position: 'absolute', top: 110, left: 8, right: 8, zIndex: 15,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#DC5A3E', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  warnText: { color: '#FFF', fontSize: 10, fontWeight: '700', flex: 1 },
+  savedBadge: {
+    position: 'absolute', top: 68, right: 8, zIndex: 15,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: '#248A59', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
+  },
+  savedText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
 });

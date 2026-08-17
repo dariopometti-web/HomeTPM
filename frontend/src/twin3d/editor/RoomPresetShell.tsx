@@ -1,0 +1,204 @@
+/**
+ * RoomPresetShell — Digital Twin V2 (iter 52) — Home-composition renderer.
+ *
+ * Rende una singola stanza componendo:
+ *   • RoomShell parametrico (source of truth per altezza=2.70m e footprint)
+ *   • RoomPreset GLB posizionato NEL LOCALE DELLA SHELL
+ *
+ * TRANSFORM COMPOSITION (letto dal outer al inner):
+ *   1. RoomPlacement (world)    → <group position=[px,0,pz] rotation=[0,ry,0]>
+ *   2. RoomShell (parametric)   → floor + walls + baseboards attorno a origine locale
+ *   3. RoomPreset (local)       → <group rotation=[0,defaultYawInShell,0]
+ *                                       position=[offsetX,0,offsetZ]>
+ *                                    <primitive object={glb.scene}/>
+ *                                  </group>
+ *
+ * Ruotando la stanza (rotationY del RoomPlacement) SHELL + PRESET ruotano
+ * insieme come un blocco rigido: i mobili restano orientati correttamente
+ * rispetto alle proprie pareti (cucina contro back-wall, letto contro back-wall).
+ */
+/* eslint-disable react/no-unknown-property, @typescript-eslint/no-explicit-any */
+import React, { Suspense, useMemo, useEffect } from 'react';
+import { useLoader } from '@react-three/fiber/native';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { Asset } from 'expo-asset';
+import * as THREE from 'three';
+import type { RoomPlacement } from '../types';
+import { STANDARD_ROOM_HEIGHT } from '../device-anchors';
+import { enhanceGLBMaterials } from '../renderer-quality';
+import { getPreset } from './room-preset-registry';
+import type { WallSide } from './layout-utils';
+
+const WALL_COLOR = '#F1EDE3';
+const FLOOR_COLOR = '#B58860';
+const BASEBOARD_COLOR = '#E8E1D1';
+const WALL_THICKNESS = 0.06;
+
+interface Props {
+  room: RoomPlacement;
+  /** presetId to render inside the shell. If undefined → empty shell. */
+  presetId?: string;
+  /** Wall sides to SKIP (deterministic shared-wall dedup). */
+  skipSides?: Set<WallSide>;
+  /** LOD to load: 'lod2' overview / 'lod1' room. Default: 'lod2'. */
+  lod?: 'lod0' | 'lod1' | 'lod2';
+  /** Selection highlight (for editor mode). */
+  selected?: boolean;
+  /** Ghost/preview mode (dashed, translucent). */
+  ghost?: boolean;
+  /** Skip ceiling to keep top-down view readable. */
+  hideCeiling?: boolean;
+}
+
+// ── GLB inner primitive: applies preset-local transform (defaultYawInShell + offset).
+function PresetInner({ presetId, lod = 'lod2' }: { presetId: string; lod?: 'lod0'|'lod1'|'lod2' }) {
+  const p = getPreset(presetId);
+  const modId = p ? (lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2) : 0;
+  const uri = p ? Asset.fromModule(modId).uri : '';
+  const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
+    try { loader.setMeshoptDecoder(MeshoptDecoder); } catch { /* ignore */ }
+  });
+  useEffect(() => { if (gltf?.scene) enhanceGLBMaterials(gltf.scene); }, [gltf]);
+  if (!p || !gltf?.scene) return null;
+  return (
+    <group rotation={[0, p.defaultYawInShell, 0]} position={[p.offsetX, 0, p.offsetZ]}>
+      <primitive object={gltf.scene} />
+    </group>
+  );
+}
+
+// ── Shell walls (parametric) — every wall is drawn only if NOT in skipSides.
+function ShellWalls({ w, d, skip, ghost, selected }: { w: number; d: number; skip: Set<WallSide>; ghost?: boolean; selected?: boolean }) {
+  const h = STANDARD_ROOM_HEIGHT;
+  const t = WALL_THICKNESS;
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({
+    color: selected ? '#FFF5CC' : WALL_COLOR,
+    roughness: 0.9,
+    transparent: !!ghost,
+    opacity: ghost ? 0.35 : 1,
+  }), [ghost, selected]);
+  return (
+    <group>
+      {/* N wall (−Z, back) */}
+      {!skip.has('N') && (
+        <mesh position={[0, h/2, -d/2 - t/2]} castShadow receiveShadow material={mat}>
+          <boxGeometry args={[w + t*2, h, t]} />
+        </mesh>
+      )}
+      {/* S wall (+Z, front) */}
+      {!skip.has('S') && (
+        <mesh position={[0, h/2, d/2 + t/2]} castShadow receiveShadow material={mat}>
+          <boxGeometry args={[w + t*2, h, t]} />
+        </mesh>
+      )}
+      {/* W wall (−X, left) */}
+      {!skip.has('W') && (
+        <mesh position={[-w/2 - t/2, h/2, 0]} castShadow receiveShadow material={mat}>
+          <boxGeometry args={[t, h, d]} />
+        </mesh>
+      )}
+      {/* E wall (+X, right) */}
+      {!skip.has('E') && (
+        <mesh position={[w/2 + t/2, h/2, 0]} castShadow receiveShadow material={mat}>
+          <boxGeometry args={[t, h, d]} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+// ── Floor (always drawn, one per room, complanar y=0).
+function ShellFloor({ w, d, color, ghost }: { w: number; d: number; color?: string; ghost?: boolean }) {
+  return (
+    <mesh receiveShadow rotation={[-Math.PI/2, 0, 0]} position={[0, 0.001, 0]}>
+      <planeGeometry args={[w, d]} />
+      <meshStandardMaterial
+        color={color ?? FLOOR_COLOR}
+        roughness={0.75}
+        transparent={!!ghost}
+        opacity={ghost ? 0.4 : 1}
+      />
+    </mesh>
+  );
+}
+
+// ── Baseboards (only for non-skipped walls) — polish detail.
+function Baseboards({ w, d, skip }: { w: number; d: number; skip: Set<WallSide> }) {
+  const bh = 0.07, t = 0.03;
+  return (
+    <group>
+      {!skip.has('N') && (
+        <mesh position={[0, bh/2, -d/2 + t/2]} receiveShadow>
+          <boxGeometry args={[w, bh, t]} />
+          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+        </mesh>
+      )}
+      {!skip.has('S') && (
+        <mesh position={[0, bh/2, d/2 - t/2]} receiveShadow>
+          <boxGeometry args={[w, bh, t]} />
+          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+        </mesh>
+      )}
+      {!skip.has('W') && (
+        <mesh position={[-w/2 + t/2, bh/2, 0]} receiveShadow>
+          <boxGeometry args={[t, bh, d]} />
+          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+        </mesh>
+      )}
+      {!skip.has('E') && (
+        <mesh position={[w/2 - t/2, bh/2, 0]} receiveShadow>
+          <boxGeometry args={[t, bh, d]} />
+          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+// ── Selection outline (green thin line above walls, for editor mode).
+function SelectionOutline({ w, d }: { w: number; d: number }) {
+  const t = WALL_THICKNESS;
+  const y = STANDARD_ROOM_HEIGHT + 0.03;
+  return (
+    <group position={[0, y, 0]}>
+      <mesh><boxGeometry args={[w + t*2, 0.02, 0.02]} /><meshBasicMaterial color="#00FF88" /></mesh>
+      <mesh position={[0, 0, d/2]}><boxGeometry args={[w + t*2, 0.02, 0.02]} /><meshBasicMaterial color="#00FF88" /></mesh>
+      <mesh position={[0, 0, -d/2]}><boxGeometry args={[w + t*2, 0.02, 0.02]} /><meshBasicMaterial color="#00FF88" /></mesh>
+      <mesh rotation={[0, Math.PI/2, 0]}><boxGeometry args={[d, 0.02, 0.02]} /><meshBasicMaterial color="#00FF88" /></mesh>
+      <mesh rotation={[0, Math.PI/2, 0]} position={[w/2, 0, 0]}><boxGeometry args={[d, 0.02, 0.02]} /><meshBasicMaterial color="#00FF88" /></mesh>
+      <mesh rotation={[0, Math.PI/2, 0]} position={[-w/2, 0, 0]}><boxGeometry args={[d, 0.02, 0.02]} /><meshBasicMaterial color="#00FF88" /></mesh>
+    </group>
+  );
+}
+
+export function RoomPresetShell({
+  room, presetId, skipSides, lod = 'lod2', selected, ghost, hideCeiling,
+}: Props) {
+  const skip = skipSides ?? new Set<WallSide>();
+  // Shell footprint = width × length of the RoomPlacement (WORLD, before rotation).
+  // Rotation is applied at outer <group> so shell+preset spin together as a rigid block.
+  const w = room.width;
+  const d = room.length;
+  return (
+    <group position={[room.x, 0, room.z]} rotation={[0, room.rotationY, 0]}>
+      <ShellFloor w={w} d={d} ghost={ghost} />
+      <ShellWalls w={w} d={d} skip={skip} ghost={ghost} selected={selected} />
+      <Baseboards w={w} d={d} skip={skip} />
+      {selected && !ghost && <SelectionOutline w={w} d={d} />}
+      {presetId && !ghost && (
+        <Suspense fallback={null}>
+          <PresetInner presetId={presetId} lod={lod} />
+        </Suspense>
+      )}
+      {/* optional ceiling suppressed (keeps top-down mode readable) */}
+      {!hideCeiling && !ghost && (
+        // discreet ceiling reference cap – transparent green plane exactly at STANDARD_ROOM_HEIGHT
+        <mesh position={[0, STANDARD_ROOM_HEIGHT, 0]} rotation={[-Math.PI/2, 0, 0]}>
+          <planeGeometry args={[w, d]} />
+          <meshBasicMaterial color="#00FF88" transparent opacity={0.05} />
+        </mesh>
+      )}
+    </group>
+  );
+}

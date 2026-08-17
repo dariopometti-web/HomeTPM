@@ -1,0 +1,186 @@
+/**
+ * Room Preset Registry — Digital Twin V2 (iter 52)
+ *
+ * Contratto STRUTTURALE:
+ *   Home → Floor → RoomPlacement → RoomShell → RoomPreset
+ *
+ *   RoomPlacement (world):  x, z, rotationY, width, length          → in demoHome / editor
+ *   RoomShell (arch.):      shell.width, shell.length, height=2.70m → parametric geometry
+ *   RoomPreset (local):     glb + defaultYawInShell + offsetXZ      → THIS file
+ *
+ * Il preset (mobili all'interno) NON deve mai ruotare autonomamente quando
+ * l'utente ruota la stanza nell'Home Editor: shell + preset ruotano insieme
+ * come un blocco, ma la loro trasformazione RELATIVA è quella definita qui.
+ */
+import type { RoomType } from '../types';
+
+export interface RoomPresetDef {
+  presetId: string;
+  roomType: RoomType;
+  label: string;
+
+  // GLB references (assetIds — number returned by require).
+  glbLod0: number;
+  glbLod1: number;
+  glbLod2: number;
+
+  // Real bounding box of the GLB (measured, not stored heuristically).
+  bboxMin: [number, number, number];
+  bboxMax: [number, number, number];
+
+  // Shell size (typically bbox + margin, floored to standard grid).
+  shellWidth: number;   // world X extent of the RoomShell (m)
+  shellLength: number;  // world Z extent (m)
+
+  // Local transform of the GLB *inside* the shell (shell-local frame,
+  // origin at floor center, Y up, +Z toward front wall).
+  // defaultYawInShell: yaw radiants applied to the preset so its natural
+  // "back-of-room" faces the RoomShell back wall (−Z).
+  defaultYawInShell: number;
+  // offset from shell center; typically {x:0, z:0} but non-square GLBs
+  // may need a small offset to be flush to the back wall.
+  offsetX: number;
+  offsetZ: number;
+}
+
+// Batch 1 + Batch 2 registry (12 preset). Data from
+// scripts/batch2_inspection.json + previously validated Batch 1 anchors.
+export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
+  // ── Batch 1 ────────────────────────────────────────────────────
+  bedroom_01: {
+    presetId: 'bedroom_01', roomType: 'bedroom', label: 'Master Bedroom',
+    glbLod0: require('@/assets/3d/presets/bedroom_01.glb'),
+    glbLod1: require('@/assets/3d/presets/bedroom_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/bedroom_01_lod2.glb'),
+    bboxMin: [-3.47, 0, -3.07], bboxMax: [3.46, 2.50, 3.07],
+    shellWidth: 7.2, shellLength: 6.4,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  bedroom_02: {
+    presetId: 'bedroom_02', roomType: 'bedroom', label: 'Camera Compatta',
+    glbLod0: require('@/assets/3d/presets/bedroom_02.glb'),
+    glbLod1: require('@/assets/3d/presets/bedroom_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/bedroom_02_lod2.glb'),
+    bboxMin: [-2.42, 0, -2.06], bboxMax: [2.42, 2.20, 2.04],
+    shellWidth: 5.2, shellLength: 4.4,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  dining_01: {
+    presetId: 'dining_01', roomType: 'dining_room', label: 'Sala da Pranzo',
+    glbLod0: require('@/assets/3d/presets/dining_01.glb'),
+    glbLod1: require('@/assets/3d/presets/dining_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/dining_01_lod2.glb'),
+    bboxMin: [-2.03, 0, -2.03], bboxMax: [2.03, 2.50, 2.03],
+    shellWidth: 4.4, shellLength: 4.4,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  living_01: {
+    presetId: 'living_01', roomType: 'living_room', label: 'Soggiorno Grande',
+    glbLod0: require('@/assets/3d/presets/living_01.glb'),
+    glbLod1: require('@/assets/3d/presets/living_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/living_01_lod2.glb'),
+    bboxMin: [-3.36, 0, -3.33], bboxMax: [3.36, 2.50, 3.32],
+    shellWidth: 7.0, shellLength: 6.8,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  living_02: {
+    presetId: 'living_02', roomType: 'living_room', label: 'Soggiorno Cozy',
+    glbLod0: require('@/assets/3d/presets/living_02.glb'),
+    glbLod1: require('@/assets/3d/presets/living_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/living_02_lod2.glb'),
+    bboxMin: [-3.19, 0, -3.19], bboxMax: [3.19, 2.50, 3.18],
+    shellWidth: 6.6, shellLength: 6.6,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kitchen_01: {
+    presetId: 'kitchen_01', roomType: 'kitchen', label: 'Cucina L-shape',
+    glbLod0: require('@/assets/3d/presets/kitchen_01.glb'),
+    glbLod1: require('@/assets/3d/presets/kitchen_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kitchen_01_lod2.glb'),
+    bboxMin: [-2.03, 0, -1.71], bboxMax: [2.03, 2.40, 1.71],
+    shellWidth: 4.4, shellLength: 3.8,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kitchen_02: {
+    presetId: 'kitchen_02', roomType: 'kitchen', label: 'Cucina Lineare',
+    glbLod0: require('@/assets/3d/presets/kitchen_02.glb'),
+    glbLod1: require('@/assets/3d/presets/kitchen_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kitchen_02_lod2.glb'),
+    bboxMin: [-1.82, 0, -1.05], bboxMax: [1.82, 2.40, 1.05],
+    shellWidth: 4.0, shellLength: 2.6,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kitchen_03: {
+    presetId: 'kitchen_03', roomType: 'kitchen', label: 'Cucina Penisola',
+    glbLod0: require('@/assets/3d/presets/kitchen_03.glb'),
+    glbLod1: require('@/assets/3d/presets/kitchen_03_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kitchen_03_lod2.glb'),
+    bboxMin: [-1.84, 0, -0.88], bboxMax: [1.84, 2.20, 0.87],
+    shellWidth: 4.0, shellLength: 2.4,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kitchen_04: {
+    presetId: 'kitchen_04', roomType: 'kitchen', label: 'Cucina Breakfast Bar',
+    glbLod0: require('@/assets/3d/presets/kitchen_04.glb'),
+    glbLod1: require('@/assets/3d/presets/kitchen_04_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kitchen_04_lod2.glb'),
+    bboxMin: [-1.89, 0, -1.37], bboxMax: [1.88, 2.20, 1.36],
+    shellWidth: 4.2, shellLength: 3.2,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+
+  // ── Batch 2 (F..J) ─────────────────────────────────────────────
+  kids_bedroom_01: {
+    presetId: 'kids_bedroom_01', roomType: 'kids_room_boy', label: 'Cameretta (cavallo)',
+    glbLod0: require('@/assets/3d/presets/kids_bedroom_01.glb'),
+    glbLod1: require('@/assets/3d/presets/kids_bedroom_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kids_bedroom_01_lod2.glb'),
+    bboxMin: [-1.80, 0, -1.84], bboxMax: [1.80, 2.20, 1.84],
+    shellWidth: 4.0, shellLength: 4.0,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kids_bedroom_02: {
+    presetId: 'kids_bedroom_02', roomType: 'kids_room_girl', label: 'Cameretta (rosa)',
+    glbLod0: require('@/assets/3d/presets/kids_bedroom_02.glb'),
+    glbLod1: require('@/assets/3d/presets/kids_bedroom_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kids_bedroom_02_lod2.glb'),
+    bboxMin: [-2.22, 0, -1.84], bboxMax: [2.22, 2.00, 1.84],
+    shellWidth: 4.8, shellLength: 4.0,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kids_bedroom_03: {
+    presetId: 'kids_bedroom_03', roomType: 'kids_room_boy', label: 'Cameretta (studio)',
+    glbLod0: require('@/assets/3d/presets/kids_bedroom_03.glb'),
+    glbLod1: require('@/assets/3d/presets/kids_bedroom_03_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kids_bedroom_03_lod2.glb'),
+    bboxMin: [-2.20, 0, -2.20], bboxMax: [2.20, 2.00, 2.20],
+    shellWidth: 4.8, shellLength: 4.8,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  kitchen_05: {
+    presetId: 'kitchen_05', roomType: 'kitchen', label: 'Cucina Dinette',
+    glbLod0: require('@/assets/3d/presets/kitchen_05.glb'),
+    glbLod1: require('@/assets/3d/presets/kitchen_05_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/kitchen_05_lod2.glb'),
+    bboxMin: [-2.18, 0, -1.35], bboxMax: [2.18, 2.00, 1.35],
+    shellWidth: 4.8, shellLength: 3.0,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  bedroom_03: {
+    presetId: 'bedroom_03', roomType: 'bedroom', label: 'Master Luxury',
+    glbLod0: require('@/assets/3d/presets/bedroom_03.glb'),
+    glbLod1: require('@/assets/3d/presets/bedroom_03_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/bedroom_03_lod2.glb'),
+    bboxMin: [-2.12, 0, -2.15], bboxMax: [2.12, 2.50, 2.15],
+    shellWidth: 4.6, shellLength: 4.6,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+};
+
+export function getPreset(presetId: string): RoomPresetDef | undefined {
+  return ROOM_PRESETS[presetId];
+}
+
+export function listPresetsByType(roomType: RoomType): RoomPresetDef[] {
+  return Object.values(ROOM_PRESETS).filter((p) => p.roomType === roomType);
+}
