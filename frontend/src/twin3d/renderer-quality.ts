@@ -24,7 +24,7 @@ import * as THREE from 'three';
 export function applyRendererQuality(gl: any, scene: any) {
   // Tone mapping cinematico
   gl.toneMapping = (THREE as any).ACESFilmicToneMapping ?? THREE.NoToneMapping;
-  gl.toneMappingExposure = 1.05;
+  gl.toneMappingExposure = 1.18;
 
   // Color management corretto
   const srgb = (THREE as any).SRGBColorSpace;
@@ -41,11 +41,14 @@ export function applyRendererQuality(gl: any, scene: any) {
   gl.shadowMap.needsUpdate = true;
 
   // Clear color premium warm off-white
-  gl.setClearColor('#EDE7DA', 1);
+  gl.setClearColor('#DCD3BF', 1);
 
-  // Scene background/environment: subtle gradient via fog per depth cue
-  scene.background = new THREE.Color('#EDE7DA');
-  scene.fog = new THREE.Fog('#EDE7DA', 12, 30);
+  // Scene background/environment: fog pushed FAR (was 12-30m, killed Overview contrast)
+  // Overview camera can be ~20m away with a 5-room home. Extend fog to 45-95m so it
+  // provides subtle depth cue in Room View without desaturating the Overview.
+  // Fog color MATCHES background (was #EDE7DA, mismatched with runtime overrides).
+  scene.background = new THREE.Color('#DCD3BF');
+  scene.fog = new THREE.Fog('#DCD3BF', 45, 95);
 }
 
 /**

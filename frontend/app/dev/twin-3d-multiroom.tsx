@@ -86,7 +86,7 @@ function HomeScene({
             room={r}
             presetId={presetIds[r.roomId]}
             skipSides={skip.get(r.roomId)}
-            lod="lod2"
+            lod="lod1"
             selected={r.roomId === selectedId}
             hideCeiling={hideCeilings || editMode}
           />
@@ -206,6 +206,7 @@ export default function TwinMultiRoomPOC() {
         <View style={styles.canvasWrap}>
           <Canvas
             shadows
+            dpr={[1, 2]}
             gl={{ antialias: true, alpha: false }}
             onCreated={(s: any) => applyRendererQuality(s.gl, s.scene)}
           >
