@@ -10,6 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "bundleIdentifier": "com.emergent.homeflowpro.yjsasl",
       "buildNumber": "105",
       "infoPlist": {
