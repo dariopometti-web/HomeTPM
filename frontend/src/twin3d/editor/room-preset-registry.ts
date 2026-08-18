@@ -224,6 +224,35 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     shellWidth: 6.8, shellLength: 6.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
+
+  // ── Batch 4 (P..R) — Bathroom + Dining Family additions ────────
+  bathroom_01: {
+    presetId: 'bathroom_01', roomType: 'bathroom', label: 'Bagno Small',
+    glbLod0: require('@/assets/3d/presets/bathroom_01.glb'),
+    glbLod1: require('@/assets/3d/presets/bathroom_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/bathroom_01_lod2.glb'),
+    bboxMin: [-1.79, 0, -0.80], bboxMax: [1.79, 2.40, 0.80],
+    shellWidth: 3.8, shellLength: 2.0,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  bathroom_02: {
+    presetId: 'bathroom_02', roomType: 'bathroom', label: 'Bagno Luxury',
+    glbLod0: require('@/assets/3d/presets/bathroom_02.glb'),
+    glbLod1: require('@/assets/3d/presets/bathroom_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/bathroom_02_lod2.glb'),
+    bboxMin: [-2.09, 0, -1.71], bboxMax: [2.08, 2.00, 1.71],
+    shellWidth: 4.4, shellLength: 3.8,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  dining_04: {
+    presetId: 'dining_04', roomType: 'dining_room', label: 'Sala Pranzo Family XL',
+    glbLod0: require('@/assets/3d/presets/dining_04.glb'),
+    glbLod1: require('@/assets/3d/presets/dining_04_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/dining_04_lod2.glb'),
+    bboxMin: [-2.90, 0, -2.85], bboxMax: [2.90, 2.20, 2.85],
+    shellWidth: 6.2, shellLength: 6.0,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
 };
 
 export function getPreset(presetId: string): RoomPresetDef | undefined {

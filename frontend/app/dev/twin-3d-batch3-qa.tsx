@@ -15,7 +15,7 @@ import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
 import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
 import type { RoomPlacement } from '@/src/twin3d/types';
 
-const BATCH3 = ['studio_01', 'studio_02', 'dining_02', 'dining_03', 'living_03'];
+const BATCH3 = ['studio_01', 'studio_02', 'dining_02', 'dining_03', 'living_03', 'bathroom_01', 'bathroom_02', 'dining_04'];
 
 function CameraFit({ w, l }: { w: number; l: number }) {
   const { camera } = useThree();
