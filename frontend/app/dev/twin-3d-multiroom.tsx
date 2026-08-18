@@ -206,9 +206,16 @@ export default function TwinMultiRoomPOC() {
         <View style={styles.canvasWrap}>
           <Canvas
             shadows
-            dpr={[1, 2]}
             gl={{ antialias: true, alpha: false }}
-            onCreated={(s: any) => applyRendererQuality(s.gl, s.scene)}
+            onCreated={(s: any) => {
+              // Retina-safe DPR: set via imperative API (native Canvas types don't expose `dpr` prop).
+              try {
+                const w: any = (globalThis as any).window;
+                const target = Math.min(2, (w && w.devicePixelRatio) || 2);
+                s.gl.setPixelRatio(target);
+              } catch { /* ignore */ }
+              applyRendererQuality(s.gl, s.scene);
+            }}
           >
             <CameraFit rooms={rooms} mode={editMode ? 'edit' : 'overview'} />
             <HomeScene
