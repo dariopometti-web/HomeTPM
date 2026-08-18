@@ -175,6 +175,55 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     shellWidth: 4.6, shellLength: 4.6,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
+
+  // ── Batch 3 (K..O) — Studio + Dining + Living additions ────────
+  studio_01: {
+    presetId: 'studio_01', roomType: 'office', label: 'Studio Executive',
+    glbLod0: require('@/assets/3d/presets/studio_01.glb'),
+    glbLod1: require('@/assets/3d/presets/studio_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/studio_01_lod2.glb'),
+    bboxMin: [-2.34, 0, -1.90], bboxMax: [2.33, 2.20, 1.90],
+    shellWidth: 5.0, shellLength: 4.2,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  studio_02: {
+    presetId: 'studio_02', roomType: 'office', label: 'Studio Creative',
+    glbLod0: require('@/assets/3d/presets/studio_02.glb'),
+    glbLod1: require('@/assets/3d/presets/studio_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/studio_02_lod2.glb'),
+    bboxMin: [-1.97, 0, -1.25], bboxMax: [1.97, 2.20, 1.25],
+    shellWidth: 4.2, shellLength: 2.8,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  dining_02: {
+    presetId: 'dining_02', roomType: 'dining_room', label: 'Sala Pranzo Luxury',
+    glbLod0: require('@/assets/3d/presets/dining_02.glb'),
+    glbLod1: require('@/assets/3d/presets/dining_02_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/dining_02_lod2.glb'),
+    bboxMin: [-1.85, 0, -1.98], bboxMax: [1.84, 2.20, 1.99],
+    shellWidth: 4.0, shellLength: 4.2,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  dining_03: {
+    presetId: 'dining_03', roomType: 'dining_room', label: 'Sala Pranzo Bistrò',
+    glbLod0: require('@/assets/3d/presets/dining_03.glb'),
+    glbLod1: require('@/assets/3d/presets/dining_03_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/dining_03_lod2.glb'),
+    bboxMin: [-1.40, 0, -1.50], bboxMax: [1.40, 2.20, 1.49],
+    shellWidth: 3.2, shellLength: 3.2,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  living_03: {
+    // Batch 3 XL — real footprint 6.47m preserved (no downscale). Shell parametric
+    // supports arbitrary width/length; no renderer refactor required.
+    presetId: 'living_03', roomType: 'living_room', label: 'Soggiorno Open-Space',
+    glbLod0: require('@/assets/3d/presets/living_03.glb'),
+    glbLod1: require('@/assets/3d/presets/living_03_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/living_03_lod2.glb'),
+    bboxMin: [-3.24, 0, -3.24], bboxMax: [3.24, 2.50, 3.24],
+    shellWidth: 6.8, shellLength: 6.8,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
 };
 
 export function getPreset(presetId: string): RoomPresetDef | undefined {
