@@ -237,3 +237,61 @@ Backend: subscription/status, dev-toggle enable+disable, AI endpoints return 402
 ### Explicitly still to do (S4, next)
 - Editor full capabilities: Add/Replace/Delete/Rotate/Snap/Collision + preset library modal with thumbnails.
 - External environment (grass, driveway, lighting, shadows) around the Home Overview.
+
+
+## Digital Twin V2 — Session 4 (Editor completo + Overview + Room View, June 2026)
+
+### Delivered
+- **Floor selector**: singolo piano visibile alla volta (Overview + Edit). Pills orizzontalmente scorrevoli in cima al canvas. Etichette custom via `HomeConfig.floorLabels` con default "Piano terra"/"Piano 1"/… La modalità Casa Completa esplosa è preparata architetturalmente (non implementata in S4).
+- **Editor completo**:
+  - Add da tutto il catalogo (33 preset) via `RoomBrowserModal` con categorie + ricerca + anteprima icona/nome/dimensioni; il picker sceglie automaticamente una posizione non-collidente sul piano attivo.
+  - Rename via modal.
+  - Delete con conferma nativa Alert.
+  - Replace preset preservando piano/posizione/rotazione/label; nuovo footprint validato, warning se overlap.
+  - Drag via D-pad con `snap-to-grid` e collision-block deterministico.
+  - Rotate ±90° con collision-block.
+  - Move-to-floor: modal con lista piani; tenta la stessa (x,z) sul piano target, altrimenti nudge fino a trovare posto libero. Se nessuno spazio → alert.
+  - Undo/Redo su TUTTE le operazioni via `useHistory` esistente (add/delete/rename/replace/move/rotate/move-to-floor).
+  - Autosave debounced 700ms + Manual Save via "Salva" (uscita edit mode). Badge sync in top bar ("Salvato · sync in corso…", "Offline", ecc).
+  - Al riavvio dell'app il piano attivo e la configurazione vengono correttamente ripristinati da AsyncStorage + backend.
+- **Home Overview**:
+  - Ambiente esterno leggero: disco d'erba (48 segmenti) + ring di terra attorno al perimetro + striscia vialetto/gravel su lato sud + point-light di fill.
+  - Adattato al bbox del piano attivo (dinamico).
+  - `HomeEnvironment` render SOLO in Overview (Edit resta grid-only per chiarezza).
+  - Chip in basso "Salotto Rosso >" per aprire la Room View.
+- **Room View** (`/dev/twin-room-view?roomId=…&returnFloor=…`):
+  - Mostra una sola stanza, camera auto-fit sul bbox della room.
+  - Device marker (`DeviceMarker3D`) solo per i device realmente registrati (`getUserDevicesForRoom`) E il cui anchor esiste nel preset.
+  - Nessun marker in Overview.
+  - Tap sul marker → Alert con info manutenzione.
+  - Back → torna a `/dev/twin-3d-multiroom?floor=<returnFloor>` così l'overview riapre sullo stesso piano.
+- **Backend**: `HomeConfigPayload` accetta `floorLabels: Optional[List[str]]`; test manuale conferma round-trip PUT→GET.
+
+### Files
+- NEW `/app/frontend/src/twin3d/editor/HomeEnvironment.tsx`
+- NEW `/app/frontend/src/twin3d/editor/RoomBrowserModal.tsx`
+- NEW `/app/frontend/app/dev/twin-room-view.tsx`
+- REWRITE `/app/frontend/app/dev/twin-3d-multiroom.tsx`
+- REWRITE `/app/frontend/src/twin3d/auto-layout.ts` (no più Z-stride; `floor` field su ogni placement)
+- EDIT `/app/frontend/src/twin3d/types.ts` (RoomPlacement.floor?)
+- EDIT `/app/frontend/src/twin3d/home-config-storage.ts` (floorLabels + helpers)
+- EDIT `/app/backend/twin_module.py` (floorLabels in payload + persistence)
+
+### Screenshots (validation)
+- `/tmp/s4_pt_overview.png` — Piano terra con 3 stanze + ambiente esterno
+- `/tmp/s4_p1_overview.png` — Piano 1 (camera+kids+bagno) isolati
+- `/tmp/s4_mans_ok.png` — Mansarda con Studio Executive
+- `/tmp/s4_edit_mode.png` — Edit Mode con selettore piani + Add + Salva
+- `/tmp/s4_browser.png` — Preset browser modal con categorie e 5 cucine
+- `/tmp/s4_room_view.png` — Room View isolata dello studio
+
+### Locked (rimangono intatti fino a S5)
+- Metro shim (`three` mock in produzione).
+- Rotte di produzione `(tabs)/*`.
+
+### Backlog post-S6 (non implementato per evitare scope creep)
+- Statistiche Casa (mq totali, stanze per categoria, ecc.)
+- Condivisione layout come immagine.
+- Modalità "Casa Completa" esplosa multi-piano animata (Overview).
+- Rinomina custom dei piani via UI (persistenza già pronta lato dato).
+- GLB thumbnails offscreen renderer.

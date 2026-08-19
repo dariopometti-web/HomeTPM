@@ -1,22 +1,28 @@
 /**
- * Home Composition POC — Digital Twin V2 (iter 52)
+ * Digital Twin V2 — Editor & Overview (S4 rewrite).
  * Route: /dev/twin-3d-multiroom
  *
- * POC completo:
- *   1. Onboarding: layout compatto auto-generato dai preset selezionati
- *   2. Overview: casa assemblata con muri condivisi dedup (deterministica)
- *   3. Edit Mode: drag/rotate/snap-to-grid + validazione overlap live
+ * Design brief (S4, June 2026):
+ *   • ONE floor visible at a time (Overview + Edit). No more Z-stride stacking.
+ *   • Compact floor selector at the top; supports many floors via horizontal scroll.
+ *   • Full editor toolbox: Add / Delete / Rename / Replace preset / Move to floor
+ *     / Rotate / Drag (D-pad) with snap-to-grid + collision + Undo/Redo for ALL ops.
+ *   • Autosave (debounced) + explicit "Salva" in edit mode. Sync badge from _meta.
+ *   • Overview: external environment (grass, driveway, soft lighting). Tap a
+ *     room → open Room View, preserving the active floor on return.
  *
- * Architettura:
- *   • RoomPlacement = trasformazione mondo (x, z, rotationY, w, l)
- *   • RoomPreset    = trasformazione locale (defaultYawInShell, offsetXZ)
- *   • Shared walls  = skipWalls() dedup deterministico → nessun z-fighting
+ * Data flow:
+ *   HomeConfig  ←→  syncHomeConfig()  ←→  backend
+ *        │
+ *   editorState = { rooms: RoomPlacement[]; presetIdByRoom: Record<string,string> }
+ *   history<editorState> — all mutations go through history.set(). Autosave
+ *   watches the same state and writes back into HomeConfig (via saveHomeConfigAndSync).
  */
-/* eslint-disable @typescript-eslint/no-explicit-any, react/no-unknown-property */
+/* eslint-disable react/no-unknown-property */
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, useThree } from '@react-three/fiber/native';
 import { OrbitControls } from '@react-three/drei/native';
@@ -24,81 +30,93 @@ import * as THREE from 'three';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
 import type { RoomPlacement } from '@/src/twin3d/types';
-import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
+import { ROOM_PRESETS } from '@/src/twin3d/editor/room-preset-registry';
 import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
 import { useHistory } from '@/src/twin3d/editor/use-history';
 import { PresetErrorBoundary } from '@/src/twin3d/editor/PresetErrorBoundary';
-import {
-  generateOnboardingLayout, snap, isValidPlacement,
-  findOverlaps, skipWalls, roomAABB, GRID_STEP,
-} from '@/src/twin3d/editor/layout-utils';
-import { loadHomeConfig, syncHomeConfig, type HomeConfig, type UserRoom } from '@/src/twin3d/home-config-storage';
+import { snap, isValidPlacement, findOverlaps, skipWalls, roomAABB, GRID_STEP } from '@/src/twin3d/editor/layout-utils';
+import { RoomBrowserModal } from '@/src/twin3d/editor/RoomBrowserModal';
+import { HomeEnvironment } from '@/src/twin3d/editor/HomeEnvironment';
 import { autoLayout } from '@/src/twin3d/auto-layout';
+import {
+  loadHomeConfig, syncHomeConfig, saveHomeConfigAndSync,
+  floorLabelFor, defaultFloorLabel,
+  type HomeConfig, type UserRoom,
+} from '@/src/twin3d/home-config-storage';
 
-// ── DEV fallback layout (only used when NO onboarding has been saved) ──
-// Explicitly labelled as DEV so we can spot it if it ever leaks in prod.
-const POC_PRESETS = ['living_02', 'kitchen_03', 'bedroom_03', 'kids_bedroom_01', 'dining_01'] as const;
+// ── Types ──────────────────────────────────────────────────────────────
+type EditorState = {
+  rooms: RoomPlacement[];              // ALL floors (single source of truth)
+  presetIdByRoom: Record<string, string>;
+};
 
-function buildDevFallbackLayout(): { placements: RoomPlacement[]; presetIds: Record<string, string>; homeName: string; source: 'dev_fallback' } {
-  const inputs = POC_PRESETS.map((id) => {
-    const p = getPreset(id)!;
-    return { presetId: id, roomType: p.roomType, shellWidth: p.shellWidth, shellLength: p.shellLength, label: p.label };
-  });
-  const placements = generateOnboardingLayout(inputs);
-  const presetIds: Record<string, string> = {};
-  for (const r of placements) {
-    // roomId format: room_<presetId>_<idx>
-    const parts = r.roomId.split('_');
-    const idx = parts.length - 1;
-    const presetId = parts.slice(1, idx).join('_');
-    presetIds[r.roomId] = presetId;
-  }
-  return { placements, presetIds, homeName: 'DEV Fallback', source: 'dev_fallback' };
+// ── DEV fallback (only when NO onboarding is saved) ────────────────────
+const DEV_PRESETS = ['living_02', 'kitchen_03', 'bedroom_03', 'kids_bedroom_01', 'dining_01'] as const;
+
+function buildDevFallback(): { rooms: UserRoom[]; homeName: string; floorLabels: string[]; floorCount: number } {
+  return {
+    homeName: 'DEV Fallback',
+    floorCount: 1,
+    floorLabels: [defaultFloorLabel(0)],
+    rooms: DEV_PRESETS.map((presetId, i) => ({
+      roomId: `dev_${presetId}_${i}`,
+      presetId,
+      displayName: ROOM_PRESETS[presetId]?.label ?? presetId,
+      floor: 0,
+    })),
+  };
 }
 
-/**
- * Bridge from HomeConfig (onboarding shape) → editor shape.
- * Guarantees the presetIds map is populated by userRoom.presetId (NOT parsed
- * from roomId), so custom `displayName` and stable roomIds survive.
- */
-function homeConfigToEditor(cfg: HomeConfig): { placements: RoomPlacement[]; presetIds: Record<string, string>; homeName: string; source: 'onboarding' } {
-  // Prefer server-cached placements if present (avoid re-running autoLayout).
+function homeConfigToState(cfg: HomeConfig): EditorState {
   const base = (cfg.placements && cfg.placements.length === cfg.rooms.length)
     ? cfg.placements
     : autoLayout(cfg.rooms);
-  // Map: overlay displayName + color onto placement (autoLayout may miss them).
   const byId = new Map<string, UserRoom>();
   for (const r of cfg.rooms) byId.set(r.roomId, r);
-  const placements: RoomPlacement[] = base.map((p) => ({
-    ...p,
-    label: byId.get(p.roomId)?.displayName ?? p.label ?? p.roomId,
+  const rooms: RoomPlacement[] = base.map((p) => {
+    const ur = byId.get(p.roomId);
+    return {
+      ...p,
+      floor: ur?.floor ?? p.floor ?? 0,
+      label: ur?.displayName ?? p.label ?? p.roomId,
+    };
+  });
+  const presetIdByRoom: Record<string, string> = {};
+  for (const r of cfg.rooms) presetIdByRoom[r.roomId] = r.presetId;
+  return { rooms, presetIdByRoom };
+}
+
+function stateToHomeConfig(prev: HomeConfig, st: EditorState): HomeConfig {
+  const rooms: UserRoom[] = st.rooms.map((r) => ({
+    roomId: r.roomId,
+    presetId: st.presetIdByRoom[r.roomId] ?? '',
+    displayName: r.label || r.roomId,
+    floor: r.floor ?? 0,
   }));
-  const presetIds: Record<string, string> = {};
-  for (const r of cfg.rooms) presetIds[r.roomId] = r.presetId;
-  return { placements, presetIds, homeName: cfg.homeName, source: 'onboarding' };
+  const floorCount = Math.max(1, prev.floorCount, ...rooms.map((r) => r.floor + 1));
+  return {
+    ...prev,
+    rooms,
+    placements: st.rooms,
+    floorCount,
+  };
 }
 
-// ── Grid & UI helpers ──────────────────────────────────────────────────
-function Grid({ size = 30 }: { size?: number }) {
-  const divisions = size * 2;
-  return (
-    <gridHelper args={[size, divisions, '#88AA9922', '#88AA9911']} position={[0, 0.001, 0]} />
-  );
-}
+function uid() { return 'r_' + Math.random().toString(36).slice(2, 10); }
 
-function HomeScene({
-  rooms, presetIds, selectedId, editMode, hideCeilings,
+// ── 3D scene (single floor) ────────────────────────────────────────────
+function FloorScene({
+  rooms, presetIds, selectedId, editMode,
 }: {
   rooms: RoomPlacement[];
   presetIds: Record<string, string>;
   selectedId: string | null;
   editMode: boolean;
-  hideCeilings: boolean;
 }) {
   const skip = useMemo(() => skipWalls(rooms), [rooms]);
   const { scene } = useThree();
   React.useEffect(() => {
-    scene.background = new THREE.Color(editMode ? '#EAE6DA' : '#DCD3BF');
+    scene.background = new THREE.Color(editMode ? '#EAE6DA' : '#DCE6D6');
   }, [editMode, scene]);
   return (
     <>
@@ -107,12 +125,12 @@ function HomeScene({
       <directionalLight
         position={[10, 18, 10]} intensity={1.3} color="#FFF3D8" castShadow
         shadow-mapSize-width={2048} shadow-mapSize-height={2048}
-        shadow-camera-left={-20} shadow-camera-right={20}
-        shadow-camera-top={20} shadow-camera-bottom={-20}
-        shadow-camera-near={0.5} shadow-camera-far={60}
+        shadow-camera-left={-25} shadow-camera-right={25}
+        shadow-camera-top={25} shadow-camera-bottom={-25}
+        shadow-camera-near={0.5} shadow-camera-far={70}
       />
       <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
-      {editMode && <Grid size={40} />}
+      {editMode && <gridHelper args={[40, 80, '#88AA9922', '#88AA9911']} position={[0, 0.001, 0]} />}
       <Suspense fallback={null}>
         {rooms.map((r) => (
           <PresetErrorBoundary key={r.roomId} roomId={r.roomId}>
@@ -122,7 +140,7 @@ function HomeScene({
               skipSides={skip.get(r.roomId)}
               lod="lod1"
               selected={r.roomId === selectedId}
-              hideCeiling={hideCeilings || editMode}
+              hideCeiling={editMode}
             />
           </PresetErrorBoundary>
         ))}
@@ -131,11 +149,12 @@ function HomeScene({
   );
 }
 
-// ── Camera controller: overview vs edit (top-down) ──────────────────────
-function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview'|'edit' }) {
+// ── Camera controller ─────────────────────────────────────────────────
+function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview' | 'edit' }) {
   const { camera } = useThree();
   const controls = useRef<any>(null);
   const target = useMemo(() => {
+    if (rooms.length === 0) return { cx: 0, cz: 0, maxDim: 8 };
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const r of rooms) {
       const b = roomAABB(r);
@@ -144,18 +163,21 @@ function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview'|'
       if (b.minZ < minZ) minZ = b.minZ;
       if (b.maxZ > maxZ) maxZ = b.maxZ;
     }
-    const cx = (minX + maxX) / 2;
-    const cz = (minZ + maxZ) / 2;
-    const w = maxX - minX, l = maxZ - minZ;
-    const maxDim = Math.max(w, l, 6);
-    return { cx, cz, maxDim };
+    return {
+      cx: (minX + maxX) / 2,
+      cz: (minZ + maxZ) / 2,
+      maxDim: Math.max(maxX - minX, maxZ - minZ, 6),
+    };
   }, [rooms]);
-  React.useEffect(() => {
+  useEffect(() => {
     if (mode === 'edit') {
-      // Top-down orthogonal-ish
       camera.position.set(target.cx, target.maxDim * 1.6, target.cz + 0.01);
     } else {
-      camera.position.set(target.cx + target.maxDim * 0.7, target.maxDim * 0.9, target.cz + target.maxDim * 1.1);
+      camera.position.set(
+        target.cx + target.maxDim * 0.7,
+        target.maxDim * 0.9,
+        target.cz + target.maxDim * 1.1,
+      );
     }
     if (controls.current) {
       controls.current.target.set(target.cx, 0, target.cz);
@@ -167,121 +189,356 @@ function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview'|'
       ref={controls}
       makeDefault
       enablePan enableZoom enableRotate={mode === 'overview'} enableDamping
-      minDistance={4} maxDistance={60}
-      maxPolarAngle={mode === 'edit' ? 0.001 : Math.PI/2.05}
-      minPolarAngle={mode === 'edit' ? 0 : 0}
+      minDistance={4} maxDistance={80}
+      maxPolarAngle={mode === 'edit' ? 0.001 : Math.PI / 2.05}
+      minPolarAngle={0}
     />
   );
 }
 
 // ── Component ─────────────────────────────────────────────────────────
-export default function TwinMultiRoomPOC() {
+export default function TwinEditor() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ floor?: string }>();
   const [loading, setLoading] = useState(true);
+  const [cfg, setCfg] = useState<HomeConfig | null>(null);
   const [homeName, setHomeName] = useState<string>('Home Overview');
   const [source, setSource] = useState<'onboarding' | 'dev_fallback'>('dev_fallback');
-  const [initialPresetIds, setInitialPresetIds] = useState<Record<string, string>>({});
-  const [rooms, setRooms, history] = useHistory<RoomPlacement[]>([]);
   const [syncBadge, setSyncBadge] = useState<string | null>(null);
 
-  // Load real HomeConfig on mount (backend sync → local fallback → DEV fallback)
+  const [state, setState, history] = useHistory<EditorState>({ rooms: [], presetIdByRoom: {} });
+  const [activeFloor, setActiveFloor] = useState<number>(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState(false);
+
+  // Modal states
+  const [browserVisible, setBrowserVisible] = useState(false);
+  const [browserMode, setBrowserMode] = useState<'add' | 'replace'>('add');
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [moveFloorOpen, setMoveFloorOpen] = useState(false);
+
+  // ── Load HomeConfig ─────────────────────────────────────────────────
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // 1) Try backend sync (populates AsyncStorage if server has newer data)
-      let cfg: HomeConfig | null = null;
+      let loaded: HomeConfig | null = null;
       try {
         const outcome = await syncHomeConfig();
         if (outcome.status === 'ok' || outcome.status === 'conflict_resolved' || outcome.status === 'offline') {
-          cfg = outcome.config;
+          loaded = outcome.config;
           if (outcome.status === 'offline') setSyncBadge('Offline');
           if (outcome.status === 'conflict_resolved') setSyncBadge('Conflitto risolto');
         }
-      } catch { /* ignore, we'll fall back to local */ }
-
-      // 2) If still nothing, try local
-      if (!cfg) cfg = await loadHomeConfig();
-
+      } catch { /* ignore */ }
+      if (!loaded) loaded = await loadHomeConfig();
       if (cancelled) return;
 
-      if (cfg && cfg.rooms.length > 0) {
-        const editor = homeConfigToEditor(cfg);
-        setInitialPresetIds(editor.presetIds);
-        setHomeName(editor.homeName);
-        setSource(editor.source);
-        setRooms(editor.placements);
+      if (loaded && loaded.rooms.length > 0) {
+        setCfg(loaded);
+        setHomeName(loaded.homeName);
+        setSource('onboarding');
+        setState(homeConfigToState(loaded));
       } else {
-        const dev = buildDevFallbackLayout();
-        setInitialPresetIds(dev.presetIds);
-        setHomeName(dev.homeName);
-        setSource(dev.source);
-        setRooms(dev.placements);
+        // DEV fallback — synthesize a HomeConfig-shaped object in memory so
+        // saves during DEV don't accidentally push over a real home.
+        const fb = buildDevFallback();
+        const fbCfg: HomeConfig = {
+          homeName: fb.homeName,
+          floorCount: fb.floorCount,
+          floorLabels: fb.floorLabels,
+          rooms: fb.rooms,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          schemaVersion: 1,
+        };
+        setCfg(fbCfg);
+        setHomeName(fb.homeName);
+        setSource('dev_fallback');
+        setState(homeConfigToState(fbCfg));
       }
+      // Honor incoming ?floor= param (from Room View back-nav)
+      const initialFloor = params.floor ? parseInt(String(params.floor), 10) : 0;
+      setActiveFloor(Number.isFinite(initialFloor) ? initialFloor : 0);
+      history.clear();
       setLoading(false);
     })();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [presetIds, setPresetIds] = useState<Record<string, string>>({});
-  useEffect(() => { setPresetIds(initialPresetIds); }, [initialPresetIds]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editMode, setEditMode] = useState(false);
-  const [savedLayout, setSavedLayout] = useState<RoomPlacement[] | null>(null);
+  // ── Autosave (debounced) — only when not DEV fallback ───────────────
+  const autosaveTimer = useRef<any>(null);
+  const skipNextAutosave = useRef<boolean>(true);   // don't autosave the initial load
+  useEffect(() => {
+    if (loading || !cfg || source === 'dev_fallback') return;
+    if (skipNextAutosave.current) { skipNextAutosave.current = false; return; }
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = setTimeout(async () => {
+      const next = stateToHomeConfig(cfg, state);
+      const local = await saveHomeConfigAndSync(next);
+      setCfg(local);
+      setSyncBadge(local._meta?.pendingSync ? 'Salvato · sync in corso…' : 'Salvato');
+      // Auto-clear the badge after 2s
+      setTimeout(() => setSyncBadge((b) => (b && b.startsWith('Salvato') ? null : b)), 2000);
+    }, 700);
+    return () => { if (autosaveTimer.current) clearTimeout(autosaveTimer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
-  const overlaps = useMemo(() => findOverlaps(rooms), [rooms]);
+  // ── Derived views ───────────────────────────────────────────────────
+  const floorCount = useMemo(() => {
+    if (!cfg) return 1;
+    return Math.max(cfg.floorCount, ...state.rooms.map((r) => (r.floor ?? 0) + 1), 1);
+  }, [cfg, state.rooms]);
+
+  const floorLabels = useMemo(
+    () => Array.from({ length: floorCount }, (_, i) => cfg ? floorLabelFor(cfg, i) : defaultFloorLabel(i)),
+    [floorCount, cfg],
+  );
+
+  const roomsOnActiveFloor = useMemo(
+    () => state.rooms.filter((r) => (r.floor ?? 0) === activeFloor),
+    [state.rooms, activeFloor],
+  );
+
+  const overlaps = useMemo(() => findOverlaps(roomsOnActiveFloor), [roomsOnActiveFloor]);
   const invalid = overlaps.length > 0;
+  const selectedRoom = roomsOnActiveFloor.find((r) => r.roomId === selectedId);
+  const selectedPresetId = selectedRoom ? state.presetIdByRoom[selectedRoom.roomId] : undefined;
 
-  const selectedRoom = rooms.find((r) => r.roomId === selectedId);
+  // Clear selection when switching floor
+  const switchFloor = useCallback((idx: number) => {
+    setActiveFloor(idx);
+    setSelectedId(null);
+  }, []);
+
+  // ── Mutations ───────────────────────────────────────────────────────
+  const addRoom = useCallback((presetId: string) => {
+    const preset = ROOM_PRESETS[presetId];
+    if (!preset) return;
+    // Compute a non-overlapping insertion point on the active floor
+    const same = state.rooms.filter((r) => (r.floor ?? 0) === activeFloor);
+    let baseX = 0, baseZ = 0;
+    if (same.length > 0) {
+      let maxX = -Infinity;
+      for (const r of same) {
+        const b = roomAABB(r);
+        if (b.maxX > maxX) maxX = b.maxX;
+      }
+      baseX = maxX + preset.shellWidth / 2 + 0.5;
+    }
+    // Try 8 positions if the first collides
+    const tryPositions = [
+      [baseX, baseZ], [baseX, baseZ + preset.shellLength + 0.5],
+      [baseX, baseZ - preset.shellLength - 0.5],
+      [baseX + preset.shellWidth + 0.5, baseZ], [baseX - preset.shellWidth - 0.5, baseZ],
+      [0, baseZ + preset.shellLength + 0.5], [0, baseZ - preset.shellLength - 0.5],
+      [preset.shellWidth * 2, 0],
+    ];
+    const roomId = uid();
+    let placed: RoomPlacement | null = null;
+    for (const [x, z] of tryPositions) {
+      const candidate: RoomPlacement = {
+        roomId,
+        type: preset.roomType,
+        floor: activeFloor,
+        x: snap(x), z: snap(z),
+        rotationY: 0,
+        width: preset.shellWidth,
+        length: preset.shellLength,
+        height: 2.70,
+        label: preset.label,
+      };
+      if (isValidPlacement(candidate, same)) { placed = candidate; break; }
+    }
+    if (!placed) {
+      // Fallback: put it far right — will show overlap warning to user
+      placed = {
+        roomId,
+        type: preset.roomType,
+        floor: activeFloor,
+        x: snap(baseX + preset.shellWidth * 2),
+        z: 0, rotationY: 0,
+        width: preset.shellWidth,
+        length: preset.shellLength,
+        height: 2.70,
+        label: preset.label,
+      };
+    }
+    setState((prev) => ({
+      rooms: [...prev.rooms, placed!],
+      presetIdByRoom: { ...prev.presetIdByRoom, [roomId]: presetId },
+    }));
+    setSelectedId(roomId);
+  }, [state.rooms, activeFloor, setState]);
+
+  const deleteSelected = useCallback(() => {
+    if (!selectedRoom) return;
+    Alert.alert(
+      'Elimina stanza',
+      `Vuoi eliminare "${selectedRoom.label ?? selectedRoom.roomId}"? Questa azione può essere annullata con Undo.`,
+      [
+        { text: 'Annulla', style: 'cancel' },
+        {
+          text: 'Elimina', style: 'destructive',
+          onPress: () => {
+            const rid = selectedRoom.roomId;
+            setState((prev) => {
+              const rooms = prev.rooms.filter((r) => r.roomId !== rid);
+              const presetIdByRoom = { ...prev.presetIdByRoom };
+              delete presetIdByRoom[rid];
+              return { rooms, presetIdByRoom };
+            });
+            setSelectedId(null);
+          },
+        },
+      ],
+    );
+  }, [selectedRoom, setState]);
+
+  const renameSelected = useCallback(() => {
+    if (!selectedRoom) return;
+    setRenameDraft(selectedRoom.label || '');
+    setRenameOpen(true);
+  }, [selectedRoom]);
+
+  const commitRename = useCallback(() => {
+    if (!selectedRoom) { setRenameOpen(false); return; }
+    const newLabel = renameDraft.trim();
+    if (!newLabel) { setRenameOpen(false); return; }
+    setState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) => (r.roomId === selectedRoom.roomId ? { ...r, label: newLabel } : r)),
+    }));
+    setRenameOpen(false);
+  }, [selectedRoom, renameDraft, setState]);
+
+  const openBrowserForAdd = useCallback(() => { setBrowserMode('add'); setBrowserVisible(true); }, []);
+  const openBrowserForReplace = useCallback(() => { if (selectedRoom) { setBrowserMode('replace'); setBrowserVisible(true); } }, [selectedRoom]);
+
+  const onBrowserPick = useCallback((presetId: string) => {
+    if (browserMode === 'add') {
+      addRoom(presetId);
+    } else if (browserMode === 'replace' && selectedRoom) {
+      const preset = ROOM_PRESETS[presetId];
+      if (!preset) { setBrowserVisible(false); return; }
+      // Preserve floor + position + rotation + label. Adopt new footprint.
+      const candidate: RoomPlacement = {
+        ...selectedRoom,
+        type: preset.roomType,
+        width: preset.shellWidth,
+        length: preset.shellLength,
+      };
+      const others = state.rooms.filter((r) => r.roomId !== selectedRoom.roomId && (r.floor ?? 0) === (selectedRoom.floor ?? 0));
+      if (!isValidPlacement(candidate, others)) {
+        Alert.alert(
+          'Nuovo footprint in collisione',
+          'Il preset scelto ha un ingombro diverso e crea una sovrapposizione. Verifica manualmente dopo la sostituzione.',
+        );
+      }
+      setState((prev) => ({
+        rooms: prev.rooms.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)),
+        presetIdByRoom: { ...prev.presetIdByRoom, [selectedRoom.roomId]: presetId },
+      }));
+    }
+    setBrowserVisible(false);
+  }, [browserMode, selectedRoom, state.rooms, setState, addRoom]);
 
   const moveSelected = useCallback((dx: number, dz: number) => {
     if (!selectedRoom) return;
-    const candidate = { ...selectedRoom, x: snap(selectedRoom.x + dx), z: snap(selectedRoom.z + dz) };
-    const others = rooms.filter((r) => r.roomId !== selectedRoom.roomId);
+    const candidate: RoomPlacement = {
+      ...selectedRoom,
+      x: snap(selectedRoom.x + dx),
+      z: snap(selectedRoom.z + dz),
+    };
+    const others = state.rooms.filter((r) => r.roomId !== selectedRoom.roomId && (r.floor ?? 0) === (selectedRoom.floor ?? 0));
     if (!isValidPlacement(candidate, others)) return;
-    setRooms((rs) => rs.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)));
-  }, [rooms, selectedRoom]);
+    setState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)),
+    }));
+  }, [selectedRoom, state.rooms, setState]);
 
   const rotateSelected = useCallback(() => {
     if (!selectedRoom) return;
-    const candidate = { ...selectedRoom, rotationY: (selectedRoom.rotationY + Math.PI / 2) % (Math.PI * 2) };
-    const others = rooms.filter((r) => r.roomId !== selectedRoom.roomId);
+    const candidate: RoomPlacement = {
+      ...selectedRoom,
+      rotationY: (selectedRoom.rotationY + Math.PI / 2) % (Math.PI * 2),
+    };
+    const others = state.rooms.filter((r) => r.roomId !== selectedRoom.roomId && (r.floor ?? 0) === (selectedRoom.floor ?? 0));
     if (!isValidPlacement(candidate, others)) {
-      Alert.alert('Rotazione bloccata', 'La rotazione causerebbe una sovrapposizione con un\'altra stanza.');
+      Alert.alert('Rotazione bloccata', 'La rotazione causerebbe una sovrapposizione con un\'altra stanza sullo stesso piano.');
       return;
     }
-    setRooms((rs) => rs.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)));
-  }, [rooms, selectedRoom]);
+    setState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)),
+    }));
+  }, [selectedRoom, state.rooms, setState]);
 
-  const resetLayout = useCallback(async () => {
-    // Reload from persistent storage (backend or local)
-    const cfg = await loadHomeConfig();
-    if (cfg && cfg.rooms.length > 0) {
-      const editor = homeConfigToEditor(cfg);
-      setInitialPresetIds(editor.presetIds);
-      setRooms(editor.placements);
+  const moveToFloor = useCallback((targetFloor: number) => {
+    if (!selectedRoom) return;
+    setMoveFloorOpen(false);
+    if (targetFloor === selectedRoom.floor) return;
+    // Same position — check collision on target floor
+    const candidate: RoomPlacement = { ...selectedRoom, floor: targetFloor };
+    const others = state.rooms.filter((r) => r.roomId !== selectedRoom.roomId && (r.floor ?? 0) === targetFloor);
+    if (!isValidPlacement(candidate, others)) {
+      // Try nudging: search a free spot
+      let ok = false;
+      for (let step = 1; step <= 8 && !ok; step++) {
+        for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step], [step, step], [-step, -step]]) {
+          const cc = { ...candidate, x: snap(candidate.x + dx * GRID_STEP * 2), z: snap(candidate.z + dz * GRID_STEP * 2) };
+          if (isValidPlacement(cc, others)) {
+            setState((prev) => ({
+              ...prev,
+              rooms: prev.rooms.map((r) => (r.roomId === selectedRoom.roomId ? cc : r)),
+            }));
+            ok = true;
+            break;
+          }
+        }
+      }
+      if (!ok) {
+        Alert.alert('Impossibile spostare', 'Nessuna posizione libera trovata sul piano di destinazione. Sposta prima le altre stanze.');
+        return;
+      }
     } else {
-      const dev = buildDevFallbackLayout();
-      setInitialPresetIds(dev.presetIds);
-      setRooms(dev.placements);
+      setState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)),
+      }));
     }
-    setSelectedId(null);
-    setSavedLayout(null);
-  }, []);
+    setActiveFloor(targetFloor);
+    setSyncBadge(`Spostata in ${floorLabels[targetFloor]}`);
+    setTimeout(() => setSyncBadge(null), 1500);
+  }, [selectedRoom, state.rooms, floorLabels, setState]);
 
-  const saveAndExitEdit = useCallback(() => {
+  const manualSave = useCallback(async () => {
     if (invalid) {
-      Alert.alert('Layout non valido', 'Ci sono sovrapposizioni tra stanze. Correggi prima di salvare.');
+      Alert.alert('Layout non valido', 'Ci sono sovrapposizioni. Correggi prima di salvare.');
       return;
     }
-    setSavedLayout(rooms);
+    if (!cfg) return;
+    const next = stateToHomeConfig(cfg, state);
+    const local = await saveHomeConfigAndSync(next);
+    setCfg(local);
+    setSyncBadge(local._meta?.pendingSync ? 'Salvato · sync in corso…' : 'Salvato ✓');
     setEditMode(false);
     setSelectedId(null);
-  }, [rooms, invalid]);
+    setTimeout(() => setSyncBadge((b) => (b && b.startsWith('Salvato') ? null : b)), 2000);
+  }, [cfg, state, invalid]);
 
+  const openRoomView = useCallback((roomId: string) => {
+    router.push({ pathname: '/dev/twin-room-view', params: { roomId, returnFloor: String(activeFloor) } });
+  }, [router, activeFloor]);
+
+  // ── Render ──────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <SafeAreaView style={styles.root} edges={['top','bottom']}>
-        <View style={styles.loadingWrap}>
+      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+        <View style={styles.loading}>
           <ActivityIndicator size="large" color="#248A59" />
           <Text style={styles.loadingText}>Carico la tua casa…</Text>
         </View>
@@ -289,16 +546,28 @@ export default function TwinMultiRoomPOC() {
     );
   }
 
+  const bbox = (() => {
+    if (roomsOnActiveFloor.length === 0) return { minX: -6, maxX: 6, minZ: -6, maxZ: 6 };
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const r of roomsOnActiveFloor) {
+      const b = roomAABB(r);
+      if (b.minX < minX) minX = b.minX;
+      if (b.maxX > maxX) maxX = b.maxX;
+      if (b.minZ < minZ) minZ = b.minZ;
+      if (b.maxZ > maxZ) maxZ = b.maxZ;
+    }
+    return { minX, maxX, minZ, maxZ };
+  })();
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView style={styles.root} edges={['top','bottom']}>
+      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <View style={styles.canvasWrap}>
           <Canvas
             shadows
             gl={{ antialias: true, alpha: false }}
             onCreated={(s: any) => {
-              // Retina-safe DPR: set via imperative API (native Canvas types don't expose `dpr` prop).
               try {
                 const w: any = (globalThis as any).window;
                 const target = Math.min(2, (w && w.devicePixelRatio) || 2);
@@ -307,63 +576,64 @@ export default function TwinMultiRoomPOC() {
               applyRendererQuality(s.gl, s.scene);
             }}
           >
-            <CameraFit rooms={rooms} mode={editMode ? 'edit' : 'overview'} />
-            <HomeScene
-              rooms={rooms}
-              presetIds={presetIds}
+            <CameraFit rooms={roomsOnActiveFloor} mode={editMode ? 'edit' : 'overview'} />
+            {/* External environment ONLY in Overview */}
+            <HomeEnvironment bbox={bbox} enabled={!editMode && roomsOnActiveFloor.length > 0} />
+            <FloorScene
+              rooms={roomsOnActiveFloor}
+              presetIds={state.presetIdByRoom}
               selectedId={selectedId}
               editMode={editMode}
-              hideCeilings={editMode}
             />
           </Canvas>
 
-          {/* Top-bar */}
+          {/* ── Top bar ── */}
           <View style={styles.topBar}>
             <Pressable style={styles.iconBtn} onPress={() => router.back()}>
               <Ionicons name="chevron-back" size={20} color="#FFF" />
             </Pressable>
             <View style={styles.titleBox}>
-              <Text style={styles.title}>
-                {editMode ? 'Edit Mode' : homeName}
-              </Text>
+              <Text style={styles.title}>{editMode ? 'Edit Mode' : homeName}</Text>
               <Text style={styles.subtitle}>
-                {rooms.length} stanze · h=2.70m · grid {GRID_STEP}m {invalid ? `· ⚠ ${overlaps.length} overlap` : '· ✓ valido'}{source === 'dev_fallback' ? ' · DEV FALLBACK' : ''}{syncBadge ? ` · ${syncBadge}` : ''}
+                {roomsOnActiveFloor.length} stanz{roomsOnActiveFloor.length === 1 ? 'a' : 'e'} · grid {GRID_STEP}m
+                {invalid ? ` · ⚠ ${overlaps.length} overlap` : ' · ✓ valido'}
+                {source === 'dev_fallback' ? ' · DEV FALLBACK' : ''}
               </Text>
             </View>
+            {syncBadge && (
+              <View style={styles.syncBadge}>
+                <Text style={styles.syncBadgeText}>{syncBadge}</Text>
+              </View>
+            )}
             <Pressable
               style={[styles.modeBtn, { backgroundColor: editMode ? '#DC5A3E' : '#248A59' }]}
-              onPress={() => (editMode ? saveAndExitEdit() : setEditMode(true))}
+              onPress={() => (editMode ? manualSave() : setEditMode(true))}
             >
               <Ionicons name={editMode ? 'checkmark' : 'construct'} size={16} color="#FFF" />
               <Text style={styles.modeBtnText}>{editMode ? 'Salva' : 'Modifica'}</Text>
             </Pressable>
           </View>
 
-          {/* Undo / Redo — visible only in edit mode */}
-          {editMode && (
-            <View style={styles.undoBar}>
-              <Pressable
-                style={[styles.undoBtn, !history.canUndo && styles.undoBtnDisabled]}
-                onPress={() => history.canUndo && history.undo()}
-                accessibilityLabel="Undo"
-              >
-                <Ionicons name="arrow-undo" size={16} color={history.canUndo ? '#FFF' : '#888'} />
-              </Pressable>
-              <Pressable
-                style={[styles.undoBtn, !history.canRedo && styles.undoBtnDisabled]}
-                onPress={() => history.canRedo && history.redo()}
-                accessibilityLabel="Redo"
-              >
-                <Ionicons name="arrow-redo" size={16} color={history.canRedo ? '#FFF' : '#888'} />
-              </Pressable>
-            </View>
-          )}
+          {/* ── Floor selector (always visible) ── */}
+          <View style={styles.floorBar}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 6 }}>
+              {floorLabels.map((label, idx) => (
+                <Pressable
+                  key={idx}
+                  onPress={() => switchFloor(idx)}
+                  style={[styles.floorPill, activeFloor === idx && styles.floorPillActive]}
+                >
+                  <Text style={[styles.floorPillText, activeFloor === idx && { color: '#FFF' }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
 
-          {/* Room chips (selection) — visible only in edit mode */}
-          {editMode && (
+          {/* ── Room chips (edit mode only) ── */}
+          {editMode && roomsOnActiveFloor.length > 0 && (
             <View style={styles.chipsWrap}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8 }}>
-                {rooms.map((r) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 6 }}>
+                {roomsOnActiveFloor.map((r) => (
                   <Pressable
                     key={r.roomId}
                     onPress={() => setSelectedId(r.roomId === selectedId ? null : r.roomId)}
@@ -377,7 +647,66 @@ export default function TwinMultiRoomPOC() {
             </View>
           )}
 
-          {/* Edit controls (D-pad + rotate + reset) */}
+          {/* ── Undo/Redo (edit mode only) ── */}
+          {editMode && (
+            <View style={styles.undoBar}>
+              <Pressable style={[styles.undoBtn, !history.canUndo && styles.undoBtnDisabled]}
+                onPress={() => history.canUndo && history.undo()}>
+                <Ionicons name="arrow-undo" size={16} color={history.canUndo ? '#FFF' : '#888'} />
+              </Pressable>
+              <Pressable style={[styles.undoBtn, !history.canRedo && styles.undoBtnDisabled]}
+                onPress={() => history.canRedo && history.redo()}>
+                <Ionicons name="arrow-redo" size={16} color={history.canRedo ? '#FFF' : '#888'} />
+              </Pressable>
+            </View>
+          )}
+
+          {/* ── Tap-to-open Room View (overview mode) ── */}
+          {!editMode && roomsOnActiveFloor.length > 0 && (
+            <View style={styles.overviewList}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 6 }}>
+                {roomsOnActiveFloor.map((r) => (
+                  <Pressable key={r.roomId} style={styles.overviewChip} onPress={() => openRoomView(r.roomId)}>
+                    <Ionicons name="home" size={12} color="#7AF0AF" />
+                    <Text style={styles.overviewChipText}>{r.label ?? r.roomId}</Text>
+                    <Ionicons name="chevron-forward" size={12} color="#F0EDE3" />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          {/* ── Edit tools ── */}
+          {editMode && (
+            <View style={styles.editTools}>
+              <Pressable style={styles.editToolBtn} onPress={openBrowserForAdd}>
+                <Ionicons name="add-circle" size={18} color="#FFF" />
+                <Text style={styles.editToolText}>Aggiungi</Text>
+              </Pressable>
+              {selectedRoom && (
+                <>
+                  <Pressable style={styles.editToolBtn} onPress={renameSelected}>
+                    <Ionicons name="pencil" size={16} color="#FFF" />
+                    <Text style={styles.editToolText}>Rinomina</Text>
+                  </Pressable>
+                  <Pressable style={styles.editToolBtn} onPress={openBrowserForReplace}>
+                    <Ionicons name="swap-horizontal" size={16} color="#FFF" />
+                    <Text style={styles.editToolText}>Sostituisci</Text>
+                  </Pressable>
+                  <Pressable style={styles.editToolBtn} onPress={() => setMoveFloorOpen(true)}>
+                    <Ionicons name="layers" size={16} color="#FFF" />
+                    <Text style={styles.editToolText}>Piano…</Text>
+                  </Pressable>
+                  <Pressable style={[styles.editToolBtn, { backgroundColor: '#8B2E28' }]} onPress={deleteSelected}>
+                    <Ionicons name="trash" size={16} color="#FFF" />
+                    <Text style={styles.editToolText}>Elimina</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          )}
+
+          {/* ── D-pad + rotate (edit mode + selection) ── */}
           {editMode && selectedRoom && (
             <View style={styles.controls}>
               <View style={styles.dpad}>
@@ -410,47 +739,95 @@ export default function TwinMultiRoomPOC() {
               <View style={styles.selInfo}>
                 <Text style={styles.selInfoTitle}>{selectedRoom.label ?? selectedRoom.roomId}</Text>
                 <Text style={styles.selInfoDetail}>
-                  x={selectedRoom.x.toFixed(1)}  z={selectedRoom.z.toFixed(1)}
+                  {selectedPresetId ? `${selectedPresetId}` : ''} · {selectedRoom.width}×{selectedRoom.length}m
                 </Text>
                 <Text style={styles.selInfoDetail}>
-                  yaw={Math.round((selectedRoom.rotationY * 180) / Math.PI)}°  ·  {selectedRoom.width}×{selectedRoom.length}m
+                  x={selectedRoom.x.toFixed(1)}  z={selectedRoom.z.toFixed(1)}  yaw={Math.round((selectedRoom.rotationY * 180) / Math.PI)}°
                 </Text>
-                <Pressable style={styles.resetBtn} onPress={resetLayout}>
-                  <Ionicons name="refresh-circle-outline" size={14} color="#666" />
-                  <Text style={styles.resetBtnText}>Ripristina layout</Text>
-                </Pressable>
               </View>
             </View>
           )}
 
-          {/* Overlap warning banner */}
+          {/* ── Overlap warning ── */}
           {invalid && (
             <View style={styles.warnBar}>
               <Ionicons name="warning" size={14} color="#FFF" />
               <Text style={styles.warnText}>
-                {overlaps.map((o) => `${o.roomId} ↔ ${o.otherId} (${o.areaM2}m²)`).join(' · ')}
+                {overlaps.map((o) => `${o.roomId} ↔ ${o.otherId}`).join(' · ')}
               </Text>
             </View>
           )}
-
-          {/* Save badge (transient) */}
-          {savedLayout && !editMode && (
-            <View style={styles.savedBadge}>
-              <Ionicons name="checkmark-circle" size={14} color="#FFF" />
-              <Text style={styles.savedText}>Layout salvato</Text>
-            </View>
-          )}
         </View>
+
+        {/* ── Room Browser ── */}
+        <RoomBrowserModal
+          visible={browserVisible}
+          mode={browserMode}
+          currentPresetId={selectedPresetId}
+          onClose={() => setBrowserVisible(false)}
+          onPick={onBrowserPick}
+        />
+
+        {/* ── Rename modal ── */}
+        <Modal transparent animationType="fade" visible={renameOpen} onRequestClose={() => setRenameOpen(false)}>
+          <View style={styles.modalWrap}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Rinomina stanza</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={renameDraft}
+                onChangeText={setRenameDraft}
+                placeholder="Es. Camera Alice"
+                autoFocus
+              />
+              <View style={styles.modalRow}>
+                <Pressable style={styles.modalSecondary} onPress={() => setRenameOpen(false)}>
+                  <Text style={styles.modalSecondaryText}>Annulla</Text>
+                </Pressable>
+                <Pressable style={styles.modalPrimary} onPress={commitRename}>
+                  <Text style={styles.modalPrimaryText}>Conferma</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* ── Move-to-floor modal ── */}
+        <Modal transparent animationType="fade" visible={moveFloorOpen} onRequestClose={() => setMoveFloorOpen(false)}>
+          <View style={styles.modalWrap}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Sposta su un altro piano</Text>
+              <ScrollView style={{ maxHeight: 260 }}>
+                {floorLabels.map((label, idx) => (
+                  <Pressable
+                    key={idx}
+                    style={[styles.moveRow, activeFloor === idx && styles.moveRowCurrent]}
+                    onPress={() => moveToFloor(idx)}
+                    disabled={selectedRoom?.floor === idx}
+                  >
+                    <Ionicons name={selectedRoom?.floor === idx ? 'checkmark-circle' : 'chevron-forward-circle-outline'} size={20} color={selectedRoom?.floor === idx ? '#248A59' : '#333'} />
+                    <Text style={[styles.moveRowText, selectedRoom?.floor === idx && { color: '#248A59', fontWeight: '700' }]}>{label}{selectedRoom?.floor === idx ? ' · attuale' : ''}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <Pressable style={styles.modalSecondary} onPress={() => setMoveFloorOpen(false)}>
+                <Text style={styles.modalSecondaryText}>Chiudi</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#DCD3BF' },
+  root: { flex: 1, backgroundColor: '#DCE6D6' },
   canvasWrap: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingText: { color: '#4A5A50', fontSize: 13, fontWeight: '600' },
   topBar: {
-    position: 'absolute', top: 8, left: 8, right: 8, zIndex: 20,
+    position: 'absolute', top: 8, left: 8, right: 8, zIndex: 30,
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(15,22,20,0.88)', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10,
   },
@@ -458,31 +835,38 @@ const styles = StyleSheet.create({
   titleBox: { flex: 1 },
   title: { color: '#7AF0AF', fontSize: 12, fontWeight: '800' },
   subtitle: { color: '#F0EDE3', fontSize: 10, marginTop: 1 },
+  syncBadge: { backgroundColor: '#248A59', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  syncBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '700' },
   modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
   modeBtnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
-  undoBar: {
-    position: 'absolute', top: 60, right: 8, zIndex: 20,
-    flexDirection: 'row', gap: 6,
+
+  floorBar: { position: 'absolute', top: 62, left: 0, right: 0, zIndex: 20 },
+  floorPill: {
+    backgroundColor: 'rgba(15,22,20,0.75)', paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 999, borderWidth: 1, borderColor: 'transparent',
   },
-  undoBtn: {
-    width: 34, height: 34, borderRadius: 8, backgroundColor: 'rgba(15,22,20,0.88)',
-    alignItems: 'center', justifyContent: 'center',
-  },
+  floorPillActive: { backgroundColor: '#248A59', borderColor: '#7AF0AF' },
+  floorPillText: { color: '#F0EDE3', fontSize: 12, fontWeight: '700' },
+
+  undoBar: { position: 'absolute', top: 110, right: 8, zIndex: 20, flexDirection: 'row', gap: 6 },
+  undoBtn: { width: 34, height: 34, borderRadius: 8, backgroundColor: 'rgba(15,22,20,0.88)', alignItems: 'center', justifyContent: 'center' },
   undoBtnDisabled: { backgroundColor: 'rgba(15,22,20,0.4)' },
-  chipsWrap: { position: 'absolute', top: 68, left: 8, right: 8, zIndex: 20 },
-  chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(15,22,20,0.75)', borderRadius: 999,
-    paddingHorizontal: 12, paddingVertical: 7, marginRight: 6,
-    borderWidth: 1, borderColor: 'transparent',
-  },
+
+  chipsWrap: { position: 'absolute', top: 108, left: 0, right: 60, zIndex: 15 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(15,22,20,0.75)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: 'transparent' },
   chipActive: { borderColor: '#7AF0AF', backgroundColor: 'rgba(15,22,20,0.92)' },
   chipDot: { width: 8, height: 8, borderRadius: 4 },
   chipText: { color: '#F0EDE3', fontSize: 11, fontWeight: '600' },
-  controls: {
-    position: 'absolute', bottom: 16, left: 12, right: 12, zIndex: 20,
-    flexDirection: 'row', gap: 10, alignItems: 'flex-end',
-  },
+
+  overviewList: { position: 'absolute', bottom: 20, left: 0, right: 0, zIndex: 15 },
+  overviewChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(15,22,20,0.85)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  overviewChipText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+
+  editTools: { position: 'absolute', top: 150, left: 0, right: 0, zIndex: 15, flexDirection: 'row', paddingHorizontal: 8, gap: 6, flexWrap: 'wrap' },
+  editToolBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#248A59', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  editToolText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
+
+  controls: { position: 'absolute', bottom: 16, left: 12, right: 12, zIndex: 20, flexDirection: 'row', gap: 10, alignItems: 'flex-end' },
   dpad: { gap: 6 },
   dpadRow: { flexDirection: 'row', gap: 6 },
   dpadBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#248A59', alignItems: 'center', justifyContent: 'center' },
@@ -490,20 +874,20 @@ const styles = StyleSheet.create({
   selInfo: { flex: 1, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 10, padding: 10 },
   selInfoTitle: { fontSize: 13, fontWeight: '700', color: '#222' },
   selInfoDetail: { fontSize: 11, color: '#555', marginTop: 2 },
-  resetBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-  resetBtnText: { color: '#666', fontSize: 11, fontWeight: '600' },
-  warnBar: {
-    position: 'absolute', top: 110, left: 8, right: 8, zIndex: 15,
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#DC5A3E', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
-  },
+
+  warnBar: { position: 'absolute', top: 190, left: 8, right: 8, zIndex: 15, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DC5A3E', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   warnText: { color: '#FFF', fontSize: 10, fontWeight: '700', flex: 1 },
-  savedBadge: {
-    position: 'absolute', top: 68, right: 8, zIndex: 15,
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#248A59', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
-  },
-  savedText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: '#4A5A50', fontSize: 13, fontWeight: '600' },
+
+  modalWrap: { flex: 1, backgroundColor: '#00000080', justifyContent: 'center', paddingHorizontal: 24 },
+  modalCard: { backgroundColor: '#F7F4EC', borderRadius: 14, padding: 18 },
+  modalTitle: { fontSize: 16, fontWeight: '700', color: '#25332B', marginBottom: 12 },
+  modalInput: { backgroundColor: '#FFF', borderWidth: 1, borderColor: '#DED4BC', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, color: '#25332B', marginBottom: 12 },
+  modalRow: { flexDirection: 'row', gap: 10 },
+  modalPrimary: { flex: 1, backgroundColor: '#248A59', paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  modalPrimaryText: { color: '#FFF', fontWeight: '700' },
+  modalSecondary: { flex: 1, backgroundColor: '#EEE7D5', paddingVertical: 12, borderRadius: 10, alignItems: 'center', marginTop: 10 },
+  modalSecondaryText: { color: '#3A463D', fontWeight: '700' },
+  moveRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0EAD6' },
+  moveRowCurrent: { opacity: 0.9 },
+  moveRowText: { fontSize: 14, color: '#25332B' },
 });

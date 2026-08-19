@@ -1,13 +1,64 @@
 /**
  * Auto-layout: pack UserRoom[] into a valid grid disposition floor by floor.
- * Simple row-packing algorithm (no complex bin-packing needed for MVP).
- * Uses each preset's shellWidth/shellLength so rooms don't overlap.
+ *
+ * S4 update: each floor is laid out around its OWN origin (0,0). The
+ * `floor` field on RoomPlacement carries the vertical index; the editor
+ * shows one floor at a time so no Z-stride offset is required.
  */
 import type { UserRoom } from './home-config-storage';
 import { ROOM_PRESETS } from './editor/room-preset-registry';
 import type { RoomPlacement } from './types';
 
-const FLOOR_STRIDE_Z = 20; // meters of Z offset per floor (visual separation)
+function layoutOneFloor(list: UserRoom[], floorIdx: number): RoomPlacement[] {
+  // Row packing around origin (0, 0)
+  const items = list
+    .map((ur) => ({ ur, preset: ROOM_PRESETS[ur.presetId] }))
+    .filter((x) => x.preset);
+  if (items.length === 0) return [];
+
+  const ROW_WIDTH_MAX = 20;
+  // First pass: build rows so we can then center them.
+  const rows: { items: { ur: UserRoom; preset: any }[]; width: number; depth: number }[] = [];
+  let cur = { items: [] as any[], width: 0, depth: 0 };
+  for (const it of items) {
+    const w = it.preset.shellWidth;
+    if (cur.width + w > ROW_WIDTH_MAX && cur.width > 0) {
+      rows.push(cur);
+      cur = { items: [], width: 0, depth: 0 };
+    }
+    cur.items.push(it);
+    cur.width += w + 0.5;
+    if (it.preset.shellLength > cur.depth) cur.depth = it.preset.shellLength;
+  }
+  if (cur.items.length > 0) rows.push(cur);
+
+  // Compute total footprint to center around origin.
+  const totalDepth = rows.reduce((a, r) => a + r.depth + 0.5, -0.5);
+  let rowZ = -totalDepth / 2;
+  const out: RoomPlacement[] = [];
+  for (const row of rows) {
+    let cursorX = -row.width / 2;
+    for (const { ur, preset } of row.items) {
+      const w = preset.shellWidth;
+      const d = preset.shellLength;
+      out.push({
+        roomId: ur.roomId,
+        label: ur.displayName,
+        type: preset.roomType,
+        floor: floorIdx,
+        x: cursorX + w / 2,
+        z: rowZ + d / 2,
+        rotationY: 0,
+        width: w,
+        length: d,
+        height: 2.70,
+      });
+      cursorX += w + 0.5;
+    }
+    rowZ += row.depth + 0.5;
+  }
+  return out;
+}
 
 export function autoLayout(rooms: UserRoom[]): RoomPlacement[] {
   const byFloor = new Map<number, UserRoom[]>();
@@ -19,34 +70,7 @@ export function autoLayout(rooms: UserRoom[]): RoomPlacement[] {
   const out: RoomPlacement[] = [];
   const floors = [...byFloor.keys()].sort((a, b) => a - b);
   for (const f of floors) {
-    const list = byFloor.get(f)!;
-    let cursorX = 0, rowZ = 0, rowMaxDepth = 0;
-    const ROW_WIDTH_MAX = 20;
-    for (const ur of list) {
-      const p = ROOM_PRESETS[ur.presetId];
-      if (!p) continue;
-      const w = p.shellWidth;
-      const d = p.shellLength;
-      if (cursorX + w > ROW_WIDTH_MAX && cursorX > 0) {
-        // wrap to next row
-        rowZ += rowMaxDepth + 0.5;
-        cursorX = 0;
-        rowMaxDepth = 0;
-      }
-      out.push({
-        roomId: ur.roomId,
-        label: ur.displayName,
-        type: p.roomType as any,
-        x: cursorX + w / 2,
-        z: (f * FLOOR_STRIDE_Z) + rowZ + d / 2,
-        rotationY: 0,
-        width: w,
-        length: d,
-        height: 2.70,
-      } as RoomPlacement);
-      cursorX += w + 0.5;
-      if (d > rowMaxDepth) rowMaxDepth = d;
-    }
+    out.push(...layoutOneFloor(byFloor.get(f)!, f));
   }
   return out;
 }

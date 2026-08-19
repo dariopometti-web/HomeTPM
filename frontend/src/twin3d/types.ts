@@ -77,6 +77,12 @@ export interface RoomPlacement {
   roofAssetId?: string;           // Hook per GLB tetto dedicato (fallback: cone/plane geometrico)
   floorMaterial?: FloorMaterial;
   floorId?: string;
+  /**
+   * Floor index (0 = piano terra, 1 = primo piano, ...). Added in S4 so the
+   * editor can filter/render a single floor at a time. Optional for backward
+   * compatibility — legacy callers default to 0.
+   */
+  floor?: number;
   x: number; z: number; rotationY: number;
   width: number; length: number; height: number;
   label?: string; color?: string;

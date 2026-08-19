@@ -54,6 +54,7 @@ class UserRoomPayload(BaseModel):
 class RoomPlacementPayload(BaseModel):
     roomId: str
     type: Optional[str] = None
+    floor: Optional[int] = 0
     x: float
     z: float
     rotationY: float = 0.0
@@ -70,6 +71,7 @@ class HomeConfigPayload(BaseModel):
     are managed server-side; anything the client sends there is IGNORED."""
     homeName: str = Field(min_length=1, max_length=120)
     floorCount: int = Field(ge=1, le=10)
+    floorLabels: Optional[List[str]] = None
     rooms: List[UserRoomPayload] = Field(default_factory=list)
     placements: Optional[List[RoomPlacementPayload]] = None
     schemaVersion: int = 1
@@ -143,6 +145,7 @@ async def upsert_home_configuration(body: PutHomeBody, request: Request):
             "id": existing.get("id") or str(uuid.uuid4()),
             "homeName": body.config.homeName.strip(),
             "floorCount": body.config.floorCount,
+            "floorLabels": body.config.floorLabels or [],
             "rooms": [r.model_dump() for r in body.config.rooms],
             "placements": (
                 [p.model_dump() for p in body.config.placements]
@@ -163,6 +166,7 @@ async def upsert_home_configuration(body: PutHomeBody, request: Request):
         "id": str(uuid.uuid4()),
         "homeName": body.config.homeName.strip(),
         "floorCount": body.config.floorCount,
+        "floorLabels": body.config.floorLabels or [],
         "rooms": [r.model_dump() for r in body.config.rooms],
         "placements": (
             [p.model_dump() for p in body.config.placements]

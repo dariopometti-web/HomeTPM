@@ -46,6 +46,12 @@ export interface SyncMeta {
 export interface HomeConfig {
   homeName: string;
   floorCount: number;
+  /**
+   * Custom labels per floor index (0..floorCount-1). If empty/missing, the
+   * UI falls back to defaults ("Piano terra", "Piano 1", …). Kept in the
+   * server payload so labels sync across devices.
+   */
+  floorLabels?: string[];
   rooms: UserRoom[];
   placements?: RoomPlacement[];
   createdAt: string;
@@ -88,10 +94,22 @@ function stripMeta(cfg: HomeConfig) {
   return {
     homeName: rest.homeName,
     floorCount: rest.floorCount,
+    floorLabels: rest.floorLabels || [],
     rooms: rest.rooms || [],
     placements: rest.placements ?? null,
     schemaVersion: rest.schemaVersion || 1,
   };
+}
+
+/** Default label for a floor index (Italian). Used when floorLabels[idx] is empty. */
+export function defaultFloorLabel(idx: number): string {
+  if (idx === 0) return 'Piano terra';
+  return `Piano ${idx}`;
+}
+
+export function floorLabelFor(cfg: HomeConfig, idx: number): string {
+  const custom = cfg.floorLabels?.[idx]?.trim();
+  return custom && custom.length > 0 ? custom : defaultFloorLabel(idx);
 }
 
 /**
@@ -102,6 +120,7 @@ function fromServer(serverCfg: any): HomeConfig {
   return {
     homeName: serverCfg.homeName,
     floorCount: serverCfg.floorCount,
+    floorLabels: serverCfg.floorLabels || [],
     rooms: serverCfg.rooms || [],
     placements: serverCfg.placements || undefined,
     createdAt: serverCfg.createdAt,
