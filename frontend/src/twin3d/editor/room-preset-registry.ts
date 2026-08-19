@@ -339,13 +339,14 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   garage_01: {
-    // NB: preset includes its own inner ceiling & walls → use hideCeiling in shell.
+    // Batch 6b — regenerated Meshy open-top (no ceiling). Real garage/workshop
+    // with workbench, shelves, bikes, wheels, tools. Top-down fully readable.
     presetId: 'garage_01', roomType: 'garage', label: 'Garage / Officina',
     glbLod0: require('@/assets/3d/presets/garage_01.glb'),
     glbLod1: require('@/assets/3d/presets/garage_01_lod1.glb'),
     glbLod2: require('@/assets/3d/presets/garage_01_lod2.glb'),
-    bboxMin: [-2.79, 0, -2.29], bboxMax: [2.79, 2.50, 2.29],
-    shellWidth: 5.8, shellLength: 4.8,
+    bboxMin: [-4.07, 0, -3.29], bboxMax: [4.07, 2.40, 3.28],
+    shellWidth: 8.5, shellLength: 7.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   bathroom_03: {
