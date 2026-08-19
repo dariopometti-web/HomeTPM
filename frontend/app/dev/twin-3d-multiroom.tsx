@@ -26,6 +26,8 @@ import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
 import type { RoomPlacement } from '@/src/twin3d/types';
 import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
 import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
+import { useHistory } from '@/src/twin3d/editor/use-history';
+import { PresetErrorBoundary } from '@/src/twin3d/editor/PresetErrorBoundary';
 import {
   generateOnboardingLayout, snap, isValidPlacement,
   findOverlaps, skipWalls, roomAABB, GRID_STEP,
@@ -81,15 +83,16 @@ function HomeScene({
       {editMode && <Grid size={40} />}
       <Suspense fallback={null}>
         {rooms.map((r) => (
-          <RoomPresetShell
-            key={r.roomId}
-            room={r}
-            presetId={presetIds[r.roomId]}
-            skipSides={skip.get(r.roomId)}
-            lod="lod1"
-            selected={r.roomId === selectedId}
-            hideCeiling={hideCeilings || editMode}
-          />
+          <PresetErrorBoundary key={r.roomId} roomId={r.roomId}>
+            <RoomPresetShell
+              room={r}
+              presetId={presetIds[r.roomId]}
+              skipSides={skip.get(r.roomId)}
+              lod="lod1"
+              selected={r.roomId === selectedId}
+              hideCeiling={hideCeilings || editMode}
+            />
+          </PresetErrorBoundary>
         ))}
       </Suspense>
     </>
@@ -142,7 +145,7 @@ function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview'|'
 // ── Component ─────────────────────────────────────────────────────────
 export default function TwinMultiRoomPOC() {
   const router = useRouter();
-  const [rooms, setRooms] = useState<RoomPlacement[]>(buildInitialLayout);
+  const [rooms, setRooms, history] = useHistory<RoomPlacement[]>(buildInitialLayout);
   const initialPresetMap = useMemo(() => {
     const m: Record<string, string> = {};
     for (const r of rooms) {
@@ -249,6 +252,26 @@ export default function TwinMultiRoomPOC() {
             </Pressable>
           </View>
 
+          {/* Undo / Redo — visible only in edit mode */}
+          {editMode && (
+            <View style={styles.undoBar}>
+              <Pressable
+                style={[styles.undoBtn, !history.canUndo && styles.undoBtnDisabled]}
+                onPress={() => history.canUndo && history.undo()}
+                accessibilityLabel="Undo"
+              >
+                <Ionicons name="arrow-undo" size={16} color={history.canUndo ? '#FFF' : '#888'} />
+              </Pressable>
+              <Pressable
+                style={[styles.undoBtn, !history.canRedo && styles.undoBtnDisabled]}
+                onPress={() => history.canRedo && history.redo()}
+                accessibilityLabel="Redo"
+              >
+                <Ionicons name="arrow-redo" size={16} color={history.canRedo ? '#FFF' : '#888'} />
+              </Pressable>
+            </View>
+          )}
+
           {/* Room chips (selection) — visible only in edit mode */}
           {editMode && (
             <View style={styles.chipsWrap}>
@@ -350,6 +373,15 @@ const styles = StyleSheet.create({
   subtitle: { color: '#F0EDE3', fontSize: 10, marginTop: 1 },
   modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
   modeBtnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
+  undoBar: {
+    position: 'absolute', top: 60, right: 8, zIndex: 20,
+    flexDirection: 'row', gap: 6,
+  },
+  undoBtn: {
+    width: 34, height: 34, borderRadius: 8, backgroundColor: 'rgba(15,22,20,0.88)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  undoBtnDisabled: { backgroundColor: 'rgba(15,22,20,0.4)' },
   chipsWrap: { position: 'absolute', top: 68, left: 8, right: 8, zIndex: 20 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
