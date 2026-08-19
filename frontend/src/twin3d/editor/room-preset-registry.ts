@@ -283,21 +283,34 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   terrace_01: {
-    presetId: 'terrace_01', roomType: 'terrace', label: 'Terrazza Pergola BBQ',
+    // Batch 5 — rinamed from terrace_02_luxury (Mediterranean archs = real terrace)
+    presetId: 'terrace_01', roomType: 'terrace', label: 'Terrazza Luxury Archi',
     glbLod0: require('@/assets/3d/presets/terrace_01.glb'),
     glbLod1: require('@/assets/3d/presets/terrace_01_lod1.glb'),
     glbLod2: require('@/assets/3d/presets/terrace_01_lod2.glb'),
-    bboxMin: [-3.03, 0, -3.03], bboxMax: [3.04, 2.50, 3.03],
-    shellWidth: 6.4, shellLength: 6.4,
+    bboxMin: [-2.29, 0, -1.99], bboxMax: [2.30, 2.70, 1.99],
+    shellWidth: 4.8, shellLength: 4.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   terrace_02_luxury: {
+    // Deprecated alias — kept temporarily to avoid breaking any external references.
+    // TODO(cleanup): remove once no consumer uses this id.
     presetId: 'terrace_02_luxury', roomType: 'terrace', label: 'Terrazza Luxury Archi',
-    glbLod0: require('@/assets/3d/presets/terrace_02_luxury.glb'),
-    glbLod1: require('@/assets/3d/presets/terrace_02_luxury_lod1.glb'),
-    glbLod2: require('@/assets/3d/presets/terrace_02_luxury_lod2.glb'),
+    glbLod0: require('@/assets/3d/presets/terrace_01.glb'),
+    glbLod1: require('@/assets/3d/presets/terrace_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/terrace_01_lod2.glb'),
     bboxMin: [-2.29, 0, -1.99], bboxMax: [2.30, 2.70, 1.99],
     shellWidth: 4.8, shellLength: 4.2,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  garden_01: {
+    // Batch 5 — renamed from terrace_01 (pergola + BBQ = real garden)
+    presetId: 'garden_01', roomType: 'garden', label: 'Giardino Pergola BBQ',
+    glbLod0: require('@/assets/3d/presets/garden_01.glb'),
+    glbLod1: require('@/assets/3d/presets/garden_01_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/garden_01_lod2.glb'),
+    bboxMin: [-3.03, 0, -3.03], bboxMax: [3.04, 2.50, 3.03],
+    shellWidth: 6.4, shellLength: 6.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   garden_02_pool: {
@@ -335,6 +348,26 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/laundry_01_lod2.glb'),
     bboxMin: [-1.69, 0, -0.79], bboxMax: [1.69, 2.10, 0.78],
     shellWidth: 3.6, shellLength: 2.0,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+
+  // ── Batch 6 — Living replacements (2 new after Batch 5 REJECT) ─
+  living_04: {
+    presetId: 'living_04', roomType: 'living_room', label: 'Soggiorno L-Shape Family',
+    glbLod0: require('@/assets/3d/presets/living_04.glb'),
+    glbLod1: require('@/assets/3d/presets/living_04_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/living_04_lod2.glb'),
+    bboxMin: [-2.34, 0, -2.40], bboxMax: [2.34, 2.20, 2.40],
+    shellWidth: 5.0, shellLength: 5.2,
+    defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
+  },
+  living_05: {
+    presetId: 'living_05', roomType: 'living_room', label: 'Soggiorno Minimal Modern',
+    glbLod0: require('@/assets/3d/presets/living_05.glb'),
+    glbLod1: require('@/assets/3d/presets/living_05_lod1.glb'),
+    glbLod2: require('@/assets/3d/presets/living_05_lod2.glb'),
+    bboxMin: [-2.31, 0, -2.25], bboxMax: [2.31, 2.20, 2.25],
+    shellWidth: 5.0, shellLength: 4.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 };
