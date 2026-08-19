@@ -202,3 +202,38 @@ Backend: subscription/status, dev-toggle enable+disable, AI endpoints return 402
 - `roomIsoAssets.ts` geometry, floor anchors, `contentScale` map, WebP room assets — untouched.
 - Isometric projection math in `HouseTwin` (`cellCenterPx`, `renderRectForCell`) — untouched.
 - Home FAB position — untouched (user asked to keep it where it is).
+
+
+## Digital Twin V2 — Session 3 (Backend Persistence + Editor Binding, June 2026)
+### Delivered
+- **NEW backend module** `/app/backend/twin_module.py` exposing `GET/PUT/DELETE /api/twin/home`:
+  - GET returns 404 `home_configuration_not_found` if no doc yet, else `{config}` (revision, updatedAt, createdAt).
+  - PUT accepts `{config, baseRevision?}`. On mismatch → `409 revision_conflict` with `current` server doc so client can preserve a backup. No baseRevision → last-write-wins.
+  - Server-authoritative `updatedAt` (ISO-8601 UTC) + monotonic `revision` (integer, +1 per write). Client clock is never trusted.
+  - Response omits `home_id` (already known to the client via JWT).
+- **Scoped isolation**: added `home_configurations` to `SCOPED_COLLECTIONS`; every read/write is auto-filtered by `home_id` via the existing `_ScopedCollection` proxy. **User A can NEVER read/modify User B's HomeConfiguration** — verified 21/21 pytest cases (`/app/backend/tests/test_twin_home.py`) incl. cross-user leak, DELETE, and payload validation (empty homeName → 422, floorCount 0/99 → 422).
+- **Unique index** `home_id_unique_1` on `home_configurations.home_id` (partial expression: type=string) to enforce singleton per home.
+- **Frontend sync layer** `/app/frontend/src/twin3d/home-config-storage.ts` rewritten:
+  - Added `SyncMeta { pendingSync, revision, serverUpdatedAt, lastSyncedAt, lastSyncError }`.
+  - `syncHomeConfig()` = idempotent 3-branch resolver:
+    1. Nothing local → try pull; adopt if server has it; else `no_local`.
+    2. Local `pendingSync=true` → push first (never overwrite silently). On 409, backup local, adopt server if newer, force-push if local newer.
+    3. Local clean → pull; adopt if serverRevision > localRevision.
+  - `saveHomeConfigAndSync()` writes local immediately (fast UI) and fires background sync.
+  - Backup key `twin_v2_home_config_bkp` preserved on any conflict.
+- **Onboarding** (`twin-onboarding.tsx`) uses `syncHomeConfig` on mount + `saveHomeConfigAndSync` on submit. Alert now shows whether sync succeeded or is queued for retry.
+- **Editor** (`twin-3d-multiroom.tsx`) — CRITICAL BINDING:
+  - On mount: syncHomeConfig() → renders REAL user config (homeName + rooms + placements + custom displayNames + multi-floor Z stride).
+  - Old hardcoded `buildInitialLayout` renamed to `buildDevFallbackLayout` — used ONLY when no config exists. When active, the top-bar shows a `DEV FALLBACK` badge so it can be spotted in QA.
+  - Bridge fn `homeConfigToEditor(cfg)` builds placements via cached `cfg.placements` (if consistent) else calls `autoLayout()`; overlays `displayName` onto RoomPlacement.label.
+  - Loading spinner shown while the async sync/load resolves.
+- **End-to-end proof**: seeded `{homeName: "Casa di Prova", 4 rooms across 2 floors, custom names "Salotto Rosso / Cucina Nonna / Camera Padroni / Camera Alice"}` → Editor top-bar shows "Casa di Prova · 4 stanze"; Edit-Mode chip strip lists exactly the 4 custom names in order; no DEV FALLBACK badge; Piano 0 and Piano 1 correctly separated via Z offset. Screenshots captured.
+- **Git checkpoints**: `checkpoint-s3-start` (pre-work) and `checkpoint-s3-complete` (post-work) tags in place.
+
+### Locked (must remain, do NOT change until S5)
+- `metro.config.js` shim mocking `three` in the production bundle — Session 5 removes it, not before.
+- The `/app/frontend/app/(tabs)/*` production surface is untouched; Twin V2 lives entirely under `/app/frontend/app/dev/*`.
+
+### Explicitly still to do (S4, next)
+- Editor full capabilities: Add/Replace/Delete/Rotate/Snap/Collision + preset library modal with thumbnails.
+- External environment (grass, driveway, lighting, shadows) around the Home Overview.
