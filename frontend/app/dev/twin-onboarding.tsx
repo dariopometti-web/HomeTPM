@@ -16,7 +16,7 @@ import { View, Text, TextInput, StyleSheet, ScrollView, Pressable, Modal, Alert 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { emptyConfig, loadHomeConfig, saveHomeConfig, type HomeConfig, type UserRoom } from '@/src/twin3d/home-config-storage';
+import { emptyConfig, loadHomeConfig, saveHomeConfigAndSync, syncHomeConfig, type HomeConfig, type UserRoom } from '@/src/twin3d/home-config-storage';
 import { CATEGORIES, presetsForCategory, type PresetCategory } from '@/src/twin3d/preset-catalog';
 import { autoLayout } from '@/src/twin3d/auto-layout';
 import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
@@ -35,8 +35,16 @@ export default function OnboardingWizard() {
   const [renameDraft, setRenameDraft] = useState<string>('');
 
   useEffect(() => {
-    // Preload existing config if any
-    loadHomeConfig().then((existing) => { if (existing) setCfg(existing); });
+    // Preload existing config: try backend sync first, fall back to local
+    (async () => {
+      const outcome = await syncHomeConfig();
+      if (outcome.status === 'ok' || outcome.status === 'offline' || outcome.status === 'conflict_resolved') {
+        if (outcome.config) setCfg(outcome.config);
+        return;
+      }
+      const existing = await loadHomeConfig();
+      if (existing) setCfg(existing);
+    })();
   }, []);
 
   const roomsByFloor = useMemo(() => {
@@ -73,11 +81,19 @@ export default function OnboardingWizard() {
   const goSaveAndEnterEditor = async () => {
     const placements = autoLayout(cfg.rooms);
     const saved = { ...cfg, placements };
-    await saveHomeConfig(saved);
-    Alert.alert('Casa salvata', `${cfg.rooms.length} stanze salvate localmente. Apri l'editor?`, [
-      { text: 'Rimani', style: 'cancel' },
-      { text: 'Apri editor', onPress: () => router.replace('/dev/twin-3d-multiroom') },
-    ]);
+    const localSaved = await saveHomeConfigAndSync(saved);
+    const meta = localSaved._meta;
+    const syncNote = meta?.pendingSync
+      ? '\n\n⚠️ Sincronizzazione backend in corso (o offline). I dati sono salvati sul dispositivo.'
+      : '\n\n✓ Sincronizzata con il cloud.';
+    Alert.alert(
+      'Casa salvata',
+      `${cfg.rooms.length} stanz${cfg.rooms.length === 1 ? 'a' : 'e'} salvat${cfg.rooms.length === 1 ? 'a' : 'e'}.${syncNote}\n\nApri l'editor?`,
+      [
+        { text: 'Rimani', style: 'cancel' },
+        { text: 'Apri editor', onPress: () => router.replace('/dev/twin-3d-multiroom') },
+      ],
+    );
   };
 
   return (

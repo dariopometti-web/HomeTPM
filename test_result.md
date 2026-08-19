@@ -1196,15 +1196,27 @@ frontend:
         comment: "Fix (minimal): promoted refreshSession() to a module-scoped single-flight promise. Every caller (NativeGate, axios interceptor, any future code path) coalesces onto the same `_refreshInFlight` reference. Backend receives EXACTLY ONE /api/auth/refresh call per token expiry, regardless of how many concurrent 401s arrive on the client. Also hardened the catch block: only 401/410 responses call clearSession() — network errors, 5xx, timeouts now leave the session intact (user can recover on next attempt instead of being forced into re-SIWA). Removed the now-redundant local `refreshingPromise` in api.ts interceptor. Backend-side validation: /app/backend/tests/diag_siwa_flow.py includes new checks — 10 concurrent /auth/refresh with same RT → exactly 1 OK + 9 rejected (atomicity confirmed); 3 consecutive refresh cycles preserve account_id + home_id; /auth/me after 3 cycles returns 200 (chain intact). Total 39/39 checks green."
 
 metadata:
-  test_sequence: 35
+  test_sequence: 36
 
 test_plan:
   current_focus:
-    - "Module-level single-flight refresh (auth/store.ts)"
+    - "Digital Twin V2 Session 3 — Backend persistence /api/twin/home"
+    - "Digital Twin V2 Session 3 — Frontend sync layer + Editor binding"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 agent_communication:
   - agent: "main"
-    message: "Iteration 35 — Refresh race condition fix. Only ONE code change: refreshSession() in /app/frontend/src/auth/store.ts is now module-level single-flight. NativeGate + axios interceptor + any future caller all coalesce onto the same promise. clearSession() is only called on backend 401/410 (never on network errors/timeouts/5xx). Backend already provides atomic rotation — validated via new diag tests: 10 concurrent /auth/refresh with same RT → exactly 1/10 succeed + 9/10 rejected; 3 consecutive rotation cycles preserve account/home identity. If testing agent wants deeper coverage, focus on: (a) simulate NativeGate cold-boot + concurrent API calls at same instant → backend must see 1 refresh only (need to check server logs); (b) verify no clearSession() is triggered by a race even under high concurrency; (c) 30-test regression suite still 30/30. DO NOT touch backend logic, RevenueCat, StoreKit, migration. Diagnostic logging remains OFF. Frontend logo/animations from iter 34.b (icon.png etc) untouched."
+    message: "Iteration 36 — Digital Twin V2 Session 3 (Backend Persistence + Editor Binding). Implemented: (1) NEW module /app/backend/twin_module.py exposing GET/PUT/DELETE /api/twin/home with server-owned updatedAt + monotonic revision; 409 conflict returns current server config so client can save a backup before adoption. (2) SCOPED_COLLECTIONS extended with 'home_configurations' so every read/write is auto-filtered by home_id via the existing ScopedCollection proxy → strict user isolation with ZERO refactor to the router. (3) Unique index on home_id (name=home_id_unique_1) to enforce singleton per home. (4) Frontend /app/frontend/src/twin3d/home-config-storage.ts rewritten: added SyncMeta (pendingSync, revision, serverUpdatedAt, lastSyncedAt, lastSyncError), fetchServerConfig/pushToServer/syncHomeConfig with backup-on-conflict + last-write-wins by server-authoritative updatedAt. Never overwrites pendingSync=true without pushing first. (5) Onboarding wizard (twin-onboarding.tsx) now calls saveHomeConfigAndSync + syncs on mount. (6) Editor (twin-3d-multiroom.tsx) loads REAL HomeConfig on mount via syncHomeConfig() → renders user rooms with correct labels; the old hardcoded buildInitialLayout is now buildDevFallbackLayout and is only used when NO onboarding data exists (source badge shown as 'DEV FALLBACK' when active). PLEASE test BACKEND ONLY for now: (a) anonymous GET/PUT /api/twin/home → 401; (b) invalid token → 401; (c) valid token + valid home → GET 404 initially, PUT creates with revision=1, subsequent GET returns config with revision=1, second PUT with baseRevision=1 bumps to 2, third PUT with baseRevision=999 → 409 conflict with body.detail.current populated; (d) STRICT isolation: user A cannot read/modify user B's config (create 2 accounts+homes, PUT for A, GET as B must return 404 — NOT A's data); (e) DELETE /api/twin/home wipes the caller's config only. Ready-to-run auth simulation script: /app/backend/tests/diag_siwa_flow.py."
+  - task: "Digital Twin V2 Session 3 — GET/PUT /api/twin/home backend persistence"
+    implemented: true
+    working: "NA"
+    file: "/app/backend/twin_module.py + /app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Fresh implementation. NEW file twin_module.py with router mounted at /api/twin. GET /home → 200 with config or 404 not_found. PUT /home → creates on first call (revision=1) or updates (bumps revision). baseRevision optional; when provided and stale → 409 with current server doc so client can backup. Server-authoritative updatedAt (ISO-8601 UTC). Uses the scoped-DB proxy for strict per-home isolation. SCOPED_COLLECTIONS updated. Unique index home_id_unique_1 added. Startup ok, health 200, anonymous 401, bad-token 401 all verified via curl. NEEDS_TESTING for: valid-token happy path, PUT create/update, revision conflict 409, cross-user isolation (User A ≠ User B), and DELETE."

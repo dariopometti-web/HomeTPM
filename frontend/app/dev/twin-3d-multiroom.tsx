@@ -13,8 +13,8 @@
  *   • Shared walls  = skipWalls() dedup deterministico → nessun z-fighting
  */
 /* eslint-disable @typescript-eslint/no-explicit-any, react/no-unknown-property */
-import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from 'react-native';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,18 +32,50 @@ import {
   generateOnboardingLayout, snap, isValidPlacement,
   findOverlaps, skipWalls, roomAABB, GRID_STEP,
 } from '@/src/twin3d/editor/layout-utils';
+import { loadHomeConfig, syncHomeConfig, type HomeConfig, type UserRoom } from '@/src/twin3d/home-config-storage';
+import { autoLayout } from '@/src/twin3d/auto-layout';
 
-// ── Onboarding preset selection (default POC set) ──────────────────────
-// 5 stanze rappresentative: living, kitchen, bedroom master, kids, kitchen dinette.
-// Volutamente diverse di dimensioni per stressare l'algoritmo compatto.
+// ── DEV fallback layout (only used when NO onboarding has been saved) ──
+// Explicitly labelled as DEV so we can spot it if it ever leaks in prod.
 const POC_PRESETS = ['living_02', 'kitchen_03', 'bedroom_03', 'kids_bedroom_01', 'dining_01'] as const;
 
-function buildInitialLayout(): RoomPlacement[] {
+function buildDevFallbackLayout(): { placements: RoomPlacement[]; presetIds: Record<string, string>; homeName: string; source: 'dev_fallback' } {
   const inputs = POC_PRESETS.map((id) => {
     const p = getPreset(id)!;
     return { presetId: id, roomType: p.roomType, shellWidth: p.shellWidth, shellLength: p.shellLength, label: p.label };
   });
-  return generateOnboardingLayout(inputs);
+  const placements = generateOnboardingLayout(inputs);
+  const presetIds: Record<string, string> = {};
+  for (const r of placements) {
+    // roomId format: room_<presetId>_<idx>
+    const parts = r.roomId.split('_');
+    const idx = parts.length - 1;
+    const presetId = parts.slice(1, idx).join('_');
+    presetIds[r.roomId] = presetId;
+  }
+  return { placements, presetIds, homeName: 'DEV Fallback', source: 'dev_fallback' };
+}
+
+/**
+ * Bridge from HomeConfig (onboarding shape) → editor shape.
+ * Guarantees the presetIds map is populated by userRoom.presetId (NOT parsed
+ * from roomId), so custom `displayName` and stable roomIds survive.
+ */
+function homeConfigToEditor(cfg: HomeConfig): { placements: RoomPlacement[]; presetIds: Record<string, string>; homeName: string; source: 'onboarding' } {
+  // Prefer server-cached placements if present (avoid re-running autoLayout).
+  const base = (cfg.placements && cfg.placements.length === cfg.rooms.length)
+    ? cfg.placements
+    : autoLayout(cfg.rooms);
+  // Map: overlay displayName + color onto placement (autoLayout may miss them).
+  const byId = new Map<string, UserRoom>();
+  for (const r of cfg.rooms) byId.set(r.roomId, r);
+  const placements: RoomPlacement[] = base.map((p) => ({
+    ...p,
+    label: byId.get(p.roomId)?.displayName ?? p.label ?? p.roomId,
+  }));
+  const presetIds: Record<string, string> = {};
+  for (const r of cfg.rooms) presetIds[r.roomId] = r.presetId;
+  return { placements, presetIds, homeName: cfg.homeName, source: 'onboarding' };
 }
 
 // ── Grid & UI helpers ──────────────────────────────────────────────────
@@ -145,19 +177,53 @@ function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview'|'
 // ── Component ─────────────────────────────────────────────────────────
 export default function TwinMultiRoomPOC() {
   const router = useRouter();
-  const [rooms, setRooms, history] = useHistory<RoomPlacement[]>(buildInitialLayout);
-  const initialPresetMap = useMemo(() => {
-    const m: Record<string, string> = {};
-    for (const r of rooms) {
-      // roomId format = `room_<presetId>_<idx>` (see generateOnboardingLayout)
-      const parts = r.roomId.split('_');
-      const idx = parts.length - 1;
-      const presetId = parts.slice(1, idx).join('_');
-      m[r.roomId] = presetId;
-    }
-    return m;
-  }, [rooms]);
-  const [presetIds] = useState<Record<string, string>>(initialPresetMap);
+  const [loading, setLoading] = useState(true);
+  const [homeName, setHomeName] = useState<string>('Home Overview');
+  const [source, setSource] = useState<'onboarding' | 'dev_fallback'>('dev_fallback');
+  const [initialPresetIds, setInitialPresetIds] = useState<Record<string, string>>({});
+  const [rooms, setRooms, history] = useHistory<RoomPlacement[]>([]);
+  const [syncBadge, setSyncBadge] = useState<string | null>(null);
+
+  // Load real HomeConfig on mount (backend sync → local fallback → DEV fallback)
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      // 1) Try backend sync (populates AsyncStorage if server has newer data)
+      let cfg: HomeConfig | null = null;
+      try {
+        const outcome = await syncHomeConfig();
+        if (outcome.status === 'ok' || outcome.status === 'conflict_resolved' || outcome.status === 'offline') {
+          cfg = outcome.config;
+          if (outcome.status === 'offline') setSyncBadge('Offline');
+          if (outcome.status === 'conflict_resolved') setSyncBadge('Conflitto risolto');
+        }
+      } catch { /* ignore, we'll fall back to local */ }
+
+      // 2) If still nothing, try local
+      if (!cfg) cfg = await loadHomeConfig();
+
+      if (cancelled) return;
+
+      if (cfg && cfg.rooms.length > 0) {
+        const editor = homeConfigToEditor(cfg);
+        setInitialPresetIds(editor.presetIds);
+        setHomeName(editor.homeName);
+        setSource(editor.source);
+        setRooms(editor.placements);
+      } else {
+        const dev = buildDevFallbackLayout();
+        setInitialPresetIds(dev.presetIds);
+        setHomeName(dev.homeName);
+        setSource(dev.source);
+        setRooms(dev.placements);
+      }
+      setLoading(false);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const [presetIds, setPresetIds] = useState<Record<string, string>>({});
+  useEffect(() => { setPresetIds(initialPresetIds); }, [initialPresetIds]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [savedLayout, setSavedLayout] = useState<RoomPlacement[] | null>(null);
@@ -171,7 +237,7 @@ export default function TwinMultiRoomPOC() {
     if (!selectedRoom) return;
     const candidate = { ...selectedRoom, x: snap(selectedRoom.x + dx), z: snap(selectedRoom.z + dz) };
     const others = rooms.filter((r) => r.roomId !== selectedRoom.roomId);
-    if (!isValidPlacement(candidate, others)) return; // block hard overlap
+    if (!isValidPlacement(candidate, others)) return;
     setRooms((rs) => rs.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)));
   }, [rooms, selectedRoom]);
 
@@ -186,8 +252,18 @@ export default function TwinMultiRoomPOC() {
     setRooms((rs) => rs.map((r) => (r.roomId === selectedRoom.roomId ? candidate : r)));
   }, [rooms, selectedRoom]);
 
-  const resetLayout = useCallback(() => {
-    setRooms(buildInitialLayout());
+  const resetLayout = useCallback(async () => {
+    // Reload from persistent storage (backend or local)
+    const cfg = await loadHomeConfig();
+    if (cfg && cfg.rooms.length > 0) {
+      const editor = homeConfigToEditor(cfg);
+      setInitialPresetIds(editor.presetIds);
+      setRooms(editor.placements);
+    } else {
+      const dev = buildDevFallbackLayout();
+      setInitialPresetIds(dev.presetIds);
+      setRooms(dev.placements);
+    }
     setSelectedId(null);
     setSavedLayout(null);
   }, []);
@@ -201,6 +277,17 @@ export default function TwinMultiRoomPOC() {
     setEditMode(false);
     setSelectedId(null);
   }, [rooms, invalid]);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.root} edges={['top','bottom']}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color="#248A59" />
+          <Text style={styles.loadingText}>Carico la tua casa…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <GestureHandlerRootView style={styles.root}>
@@ -237,10 +324,10 @@ export default function TwinMultiRoomPOC() {
             </Pressable>
             <View style={styles.titleBox}>
               <Text style={styles.title}>
-                {editMode ? 'Edit Mode' : 'Home Overview'}
+                {editMode ? 'Edit Mode' : homeName}
               </Text>
               <Text style={styles.subtitle}>
-                {rooms.length} stanze · h=2.70m · grid {GRID_STEP}m {invalid ? `· ⚠ ${overlaps.length} overlap` : '· ✓ valido'}
+                {rooms.length} stanze · h=2.70m · grid {GRID_STEP}m {invalid ? `· ⚠ ${overlaps.length} overlap` : '· ✓ valido'}{source === 'dev_fallback' ? ' · DEV FALLBACK' : ''}{syncBadge ? ` · ${syncBadge}` : ''}
               </Text>
             </View>
             <Pressable
@@ -417,4 +504,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#248A59', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999,
   },
   savedText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingText: { color: '#4A5A50', fontSize: 13, fontWeight: '600' },
 });

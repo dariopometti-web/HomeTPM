@@ -5122,6 +5122,9 @@ _current_account_id: _ctxvars.ContextVar = _ctxvars.ContextVar("hometpm_account_
 SCOPED_COLLECTIONS = {
     "tasks", "rooms", "appliances", "completions", "ai_chats",
     "consumables", "ai_tip_states", "preferences", "subscriptions",
+    # Digital Twin V2 (Session 3) — singleton per home, still scoped by home_id
+    # so each home sees ONLY its own HomeConfiguration.
+    "home_configurations",
 }
 
 
@@ -5220,6 +5223,12 @@ _raw_db = db  # type: ignore[has-type]
 db = _ScopedDB(_raw_db)  # type: ignore[assignment]
 app.state.db = _raw_db  # auth_module uses the raw DB (accounts/sessions live outside scoping)
 app.include_router(auth_router, prefix="/api")
+
+# ── Digital Twin V2 (Session 3, June 2026) ─────────────────────────────────
+# HomeConfiguration persistence. Mounted UNDER /api so it inherits the auth
+# middleware (bearer + home membership) and the scoped-DB proxy above.
+from twin_module import router as twin_router  # noqa: E402
+app.include_router(twin_router, prefix="/api")
 
 # Public HTML legal pages served at the root of the production domain
 # (homepm-pro.emergent.host). These bypass /api/* and the auth middleware
@@ -5320,6 +5329,17 @@ async def on_startup():
         await _raw_db.home_memberships.create_index("home_id")
         for c in SCOPED_COLLECTIONS:
             await _raw_db[c].create_index("home_id")
+        # Twin V2: unique index on home_id for home_configurations
+        # (singleton per home). We name it explicitly to avoid conflicting
+        # with the plain `home_id_1` index created by the SCOPED_COLLECTIONS
+        # loop above.
+        try:
+            await _raw_db.home_configurations.create_index(
+                "home_id", unique=True, name="home_id_unique_1",
+                partialFilterExpression={"home_id": {"$type": "string"}},
+            )
+        except Exception as _e2:
+            logger.warning("home_configurations unique index failed: %s", _e2)
     except Exception as _e:
         logger.warning("index setup failed: %s", _e)
 
