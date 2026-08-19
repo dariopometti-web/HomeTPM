@@ -30,10 +30,24 @@ import { enhanceGLBMaterials } from '../renderer-quality';
 import { getPreset } from './room-preset-registry';
 import type { WallSide } from './layout-utils';
 
-const WALL_COLOR = '#F1EDE3';
-const FLOOR_COLOR = '#B58860';
+const WALL_COLOR_INDOOR = '#F1EDE3';
+const FLOOR_COLOR_INDOOR = '#B58860';
+const FLOOR_COLOR_OUTDOOR = '#C7B58F'; // paved/ground tone, slightly warmer
 const BASEBOARD_COLOR = '#E8E1D1';
 const WALL_THICKNESS = 0.06;
+
+/**
+ * Optional shell theme override. HomeTPM will pass this per-house to let
+ * end-users customize wall color, floor color, baseboards etc. WITHOUT
+ * modifying the Meshy GLB. Keeping the override at shell level guarantees
+ * the same envelope can be re-styled without touching preset content.
+ */
+export interface ShellTheme {
+  wallColor?: string;
+  floorColor?: string;
+  baseboardColor?: string;
+  hideBaseboards?: boolean;
+}
 
 interface Props {
   room: RoomPlacement;
@@ -49,6 +63,17 @@ interface Props {
   ghost?: boolean;
   /** Skip ceiling to keep top-down view readable. */
   hideCeiling?: boolean;
+  /**
+   * Override environmentType inferred from the preset registry. Useful for
+   * ghost previews or when the preset is not yet resolved.
+   */
+  environmentTypeOverride?: 'indoor' | 'outdoor';
+  /**
+   * Per-house/per-room theming (colors/materials). Currently affects indoor
+   * shells only. Outdoor shells (balcony/terrace/garden) ignore wall theming
+   * because they don't render walls.
+   */
+  theme?: ShellTheme;
 }
 
 // ── GLB inner primitive: applies preset-local transform (defaultYawInShell + offset).
@@ -69,15 +94,15 @@ function PresetInner({ presetId, lod = 'lod2' }: { presetId: string; lod?: 'lod0
 }
 
 // ── Shell walls (parametric) — every wall is drawn only if NOT in skipSides.
-function ShellWalls({ w, d, skip, ghost, selected }: { w: number; d: number; skip: Set<WallSide>; ghost?: boolean; selected?: boolean }) {
+function ShellWalls({ w, d, skip, ghost, selected, wallColor }: { w: number; d: number; skip: Set<WallSide>; ghost?: boolean; selected?: boolean; wallColor: string }) {
   const h = STANDARD_ROOM_HEIGHT;
   const t = WALL_THICKNESS;
   const mat = useMemo(() => new THREE.MeshStandardMaterial({
-    color: selected ? '#FFF5CC' : WALL_COLOR,
+    color: selected ? '#FFF5CC' : wallColor,
     roughness: 0.9,
     transparent: !!ghost,
     opacity: ghost ? 0.35 : 1,
-  }), [ghost, selected]);
+  }), [ghost, selected, wallColor]);
   return (
     <group>
       {/* N wall (−Z, back) */}
@@ -114,7 +139,7 @@ function ShellFloor({ w, d, color, ghost }: { w: number; d: number; color?: stri
     <mesh receiveShadow rotation={[-Math.PI/2, 0, 0]} position={[0, 0.001, 0]}>
       <planeGeometry args={[w, d]} />
       <meshStandardMaterial
-        color={color ?? FLOOR_COLOR}
+        color={color ?? FLOOR_COLOR_INDOOR}
         roughness={0.75}
         transparent={!!ghost}
         opacity={ghost ? 0.4 : 1}
@@ -124,32 +149,32 @@ function ShellFloor({ w, d, color, ghost }: { w: number; d: number; color?: stri
 }
 
 // ── Baseboards (only for non-skipped walls) — polish detail.
-function Baseboards({ w, d, skip }: { w: number; d: number; skip: Set<WallSide> }) {
+function Baseboards({ w, d, skip, color }: { w: number; d: number; skip: Set<WallSide>; color: string }) {
   const bh = 0.07, t = 0.03;
   return (
     <group>
       {!skip.has('N') && (
         <mesh position={[0, bh/2, -d/2 + t/2]} receiveShadow>
           <boxGeometry args={[w, bh, t]} />
-          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          <meshStandardMaterial color={color} roughness={0.7} />
         </mesh>
       )}
       {!skip.has('S') && (
         <mesh position={[0, bh/2, d/2 - t/2]} receiveShadow>
           <boxGeometry args={[w, bh, t]} />
-          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          <meshStandardMaterial color={color} roughness={0.7} />
         </mesh>
       )}
       {!skip.has('W') && (
         <mesh position={[-w/2 + t/2, bh/2, 0]} receiveShadow>
           <boxGeometry args={[t, bh, d]} />
-          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          <meshStandardMaterial color={color} roughness={0.7} />
         </mesh>
       )}
       {!skip.has('E') && (
         <mesh position={[w/2 - t/2, bh/2, 0]} receiveShadow>
           <boxGeometry args={[t, bh, d]} />
-          <meshStandardMaterial color={BASEBOARD_COLOR} roughness={0.7} />
+          <meshStandardMaterial color={color} roughness={0.7} />
         </mesh>
       )}
     </group>
@@ -174,25 +199,53 @@ function SelectionOutline({ w, d }: { w: number; d: number }) {
 
 export function RoomPresetShell({
   room, presetId, skipSides, lod = 'lod2', selected, ghost, hideCeiling,
+  environmentTypeOverride, theme,
 }: Props) {
   const skip = skipSides ?? new Set<WallSide>();
   // Shell footprint = width × length of the RoomPlacement (WORLD, before rotation).
   // Rotation is applied at outer <group> so shell+preset spin together as a rigid block.
   const w = room.width;
   const d = room.length;
+
+  // Resolve environmentType from override → preset registry → default 'indoor'.
+  // This is the deterministic decision point: NO scattered `presetId === X` checks.
+  const preset = presetId ? getPreset(presetId) : undefined;
+  const envType: 'indoor' | 'outdoor' =
+    environmentTypeOverride ?? preset?.environmentType ?? 'indoor';
+  const isOutdoor = envType === 'outdoor';
+
+  // Theming (fall back to defaults, indoor palette).
+  const wallColor      = theme?.wallColor      ?? WALL_COLOR_INDOOR;
+  const baseboardColor = theme?.baseboardColor ?? BASEBOARD_COLOR;
+  const floorColor     = theme?.floorColor     ?? (isOutdoor ? FLOOR_COLOR_OUTDOOR : FLOOR_COLOR_INDOOR);
+  const showBaseboards = !isOutdoor && !theme?.hideBaseboards;
+
   return (
     <group position={[room.x, 0, room.z]} rotation={[0, room.rotationY, 0]}>
-      <ShellFloor w={w} d={d} ghost={ghost} />
-      <ShellWalls w={w} d={d} skip={skip} ghost={ghost} selected={selected} />
-      <Baseboards w={w} d={d} skip={skip} />
+      {/* Floor is ALWAYS rendered (grounding reference for both indoor & outdoor). */}
+      <ShellFloor w={w} d={d} color={floorColor} ghost={ghost} />
+
+      {/* Walls + baseboards + ceiling: INDOOR ONLY.
+       *  Outdoor envelopes (balcony/terrace/garden/pool) rely on the GLB's own
+       *  perimeter elements (railings, arches, pergolas). HomeTPM does NOT
+       *  add fake indoor walls around them. */}
+      {!isOutdoor && (
+        <ShellWalls w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor} />
+      )}
+      {showBaseboards && (
+        <Baseboards w={w} d={d} skip={skip} color={baseboardColor} />
+      )}
+
       {selected && !ghost && <SelectionOutline w={w} d={d} />}
+
       {presetId && !ghost && (
         <Suspense fallback={null}>
           <PresetInner presetId={presetId} lod={lod} />
         </Suspense>
       )}
-      {/* optional ceiling suppressed (keeps top-down mode readable) */}
-      {!hideCeiling && !ghost && (
+
+      {/* Ceiling cap: indoor only, and only when not explicitly hidden. */}
+      {!isOutdoor && !hideCeiling && !ghost && (
         // discreet ceiling reference cap – transparent green plane exactly at STANDARD_ROOM_HEIGHT
         <mesh position={[0, STANDARD_ROOM_HEIGHT, 0]} rotation={[-Math.PI/2, 0, 0]}>
           <planeGeometry args={[w, d]} />
