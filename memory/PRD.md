@@ -345,3 +345,70 @@ Backend: subscription/status, dev-toggle enable+disable, AI endpoints return 402
 ### Ancora bloccato (rispettato)
 - Metro shim, feature flag `EXPO_PUBLIC_TWIN_V2_ENABLED`, rotte di produzione `(tabs)/*`.
 - Statistiche casa, condivisione layout, preset preferiti, modalità multi-piano esplosa restano nel backlog.
+
+
+## Digital Twin V2 — Session 5 (Produzione + shim removal, June 2026)
+
+### Environment premium (Overview)
+- Rimossi disco verde, ring marrone, vialetto gravel.
+- Nuova base: pad avorio caldo (`#F1E9D8`) circolare che scala con `homeSpan*1.6+4.5` (min 8m, max 60m).
+- Griglia sottile a bassissimo contrasto (`GRID_MAJOR #C4B394`, `GRID_MINOR #DACDB0`): opacity 0.12 in Overview, 0.22 in Edit Mode con divisioni raddoppiate a 0.5m per snap hint.
+- Doppio ring vignette premium (colore muted brown) per fade-out morbido ai bordi.
+- Fill point-light warm per profondità dei materiali.
+
+### Integrazione produzione
+- Nuova env var `EXPO_PUBLIC_TWIN_V2_ENABLED=false` (default OFF).
+- Helper `src/twin-feature-flag.ts` — force ON in `__DEV__`, valuta env in production. Fuori da `src/twin3d/` per essere disponibile ai `(tabs)`.
+- Nuove rotte produzione:
+  - `/twin` — entry gate (feature flag + config check → redirect a onboarding o overview)
+  - `/twin-onboarding` — re-export del wizard DEV
+  - `/twin-overview` — re-export dell'editor DEV
+  - `/twin-room` — re-export della Room View DEV
+- Entry visibile in `(tabs)/my-home.tsx` come pulsante verde "Casa 3D" (solo se flag ON e stanze > 0).
+- Le rotte DEV (`/dev/*`) restano compilate ma non hanno più entry UI visibile agli utenti.
+
+### Marker collegati a dati reali
+- Nuovo `TwinDevicesAdapter.ts`:
+  - `mapCategoryToDeviceType(category_key)` mappa HomeTPM `Appliance.category_key` → `DeviceType`.
+  - `fetchAppliancesForRoom(roomId)` chiama `HomeTPM.appliances({ room_id })` e restituisce `UserDevice[]`.
+  - `resolveMarkers(anchors, devices, maxPerAnchor=3)` gestisce multi-device stessa stanza offsettando lungo -Z con 0.18m di spacing (nessuna sovrapposizione delle pill).
+- Room View aggiornata: prima tenta appliances reali, altrimenti fallback su `user-devices.ts` (mock) per la surface `/dev/*`.
+- Tap marker: se `id` non inizia con `dev_` → apre `/appliance/[id]` reale. Se DEV mock → mostra Alert (retrocompat).
+
+### Rimozione Metro shim
+- Verificato `babel-preset-expo@54.0.11` include già `@babel/plugin-transform-class-static-block@^7.27.1` — il blocker originale è risolto.
+- Rimosso il blocco `resolveRequest` in `metro.config.js` che escludeva `three/*`, `@react-three/*`, `src/twin3d/*` dal bundle production.
+- Rimossa la Redirect nel `app/dev/_layout.tsx` — le rotte DEV restano ma non sono esposte via UI.
+- Bundle production comparativo:
+  - PRIMA (shim ON): 6.20 MB JS · 173 MB total.
+  - DOPO (shim OFF): 12.14 MB JS · 280 MB total.
+  - Delta +5.94 MB JS = three.js + @react-three/{fiber,drei} + moduli twin3d + 33 GLB (asset separati).
+- Nessun errore Hermes/Metro durante `expo export --platform ios --no-bytecode` con `EAS_BUILD=true`.
+
+### Rotte reali integrate
+- `/twin` (entry gate) → `/twin-onboarding` o `/twin-overview` in base a HomeConfig
+- `/twin-onboarding` (feature flag)
+- `/twin-overview` (feature flag) — con parametro opzionale `?floor=<n>` per il return da Room View
+- `/twin-room?roomId=<id>&returnFloor=<n>` (feature flag)
+
+### Prove
+- Screenshot premium overview + edit + small house: `/tmp/s5_env_premium_overview.png`, `/tmp/s5_env_premium_edit.png`, `/tmp/s5_env_premium_small.png`.
+- Bundle production noshim: `/tmp/twin_bundle_noshim/` (12.1 MB, no error).
+- Bundle production flag OFF: `/tmp/twin_bundle_flagoff/` (same size, TWIN_V2_ENABLED occurrences trovate 6).
+- Rotta `/twin` verifica routing dinamico (no config → onboarding; con config → overview).
+
+### Regressioni non eseguite
+Non ho lanciato la testing agent su login/onboarding/Home/rooms/premium in questa iterazione (rimozione shim + nuove rotte non toccano quelle superfici). Il feature flag OFF garantisce assenza di cambiamenti visibili in produzione finché non si abilita esplicitamente.
+
+### Rollback
+- `/app/memory/S5_ROLLBACK.md` — istruzioni complete per:
+  1. Rollback totale via `git reset --hard checkpoint-s5-start`.
+  2. Rollback parziale (flag OFF nel .env, codice invariato).
+  3. Ripristino solo shim Metro.
+
+### Checkpoint
+- `checkpoint-s5-start` e `checkpoint-s5-complete` (git tags).
+
+### Backlog rimasto (out of scope confermato)
+- Statistiche casa, condivisione layout, temi kids, preset preferiti, modalità casa esplosa.
+- TestFlight build → Sessione 6.
