@@ -40,6 +40,18 @@ app = FastAPI(title="HomeTPM API")
 api_router = APIRouter(prefix="/api")
 
 
+# ── K8s liveness / readiness probes ────────────────────────────────────
+# The Kubernetes ingress redirects `/api/*` to this backend, but the pod's
+# own health probes hit `/health` (unprefixed). Without this handler every
+# probe returns 404 → dozens of noise lines/min in the logs and a latent
+# risk of the pod being marked unhealthy. Bare-bones 200 keeps everyone
+# happy without exposing any application data.
+@app.get("/health", include_in_schema=False)
+@app.get("/healthz", include_in_schema=False)
+async def _health_probe():
+    return {"status": "ok"}
+
+
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
