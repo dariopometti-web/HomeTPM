@@ -81,19 +81,27 @@ export default function TwinRoomView() {
       const placements = (c.placements && c.placements.length === c.rooms.length) ? c.placements : autoLayout(c.rooms);
       const p = placements.find((pp) => pp.roomId === roomId) ?? null;
       if (p) setPlacement({ ...p, x: 0, z: 0, rotationY: 0 });
-      // Real appliances first — fall back to DEV mock if the API returns []
-      // (typical in DEV surface without HomeTPM room-id mapping yet).
+
+      // Real appliances first. Use the HomeTPM linkedRoomId if the user
+      // wired one in via /twin-onboarding; otherwise try the twin roomId as
+      // a legacy fallback (some early accounts were seeded with matching IDs).
+      // In production the DEV mock is HARD-DISABLED — we NEVER show made-up
+      // devices to real users. See __DEV__ guard below.
       let real: UserDevice[] = [];
+      const homeTpmRoomId = userRoom.linkedRoomId ?? roomId;
       try {
-        real = await fetchAppliancesForRoom(roomId);
+        real = await fetchAppliancesForRoom(homeTpmRoomId);
       } catch { real = []; }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const isDev = typeof (globalThis as any).__DEV__ !== 'undefined' && (globalThis as any).__DEV__;
       if (real.length > 0) {
         setUserDevices(real);
-      } else {
-        // DEV fallback: show the seeded mock so the /dev entry keeps working.
-        // In production (real HomeTPM), room IDs are stable and the API call
-        // will return the actual list; this branch is inert once wired.
+      } else if (isDev) {
+        // DEV surface only — the /dev/* routes still use the seeded mock so
+        // the QA harness works even without HomeTPM room-id mapping.
         setUserDevices(getUserDevicesForRoom(roomId));
+      } else {
+        setUserDevices([]);
       }
       setLoading(false);
     })();
@@ -114,10 +122,12 @@ export default function TwinRoomView() {
   }, [router, returnFloor]);
 
   const onMarkerPress = useCallback((device: UserDevice) => {
-    // Real appliance → open the app's canonical Appliance Detail screen.
-    // For DEV mock (which has synthetic ids like dev_k01_oven) fall back
-    // to a lightweight Alert so we don't 404 on the appliance route.
-    if (device.id.startsWith('dev_')) {
+    // Production: navigate to the canonical Appliance Detail (`/appliance/[id]`).
+    // DEV: some seeded mocks use synthetic ids (dev_*) — show a fallback Alert
+    // so QA doesn't 404 on the appliance route.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const isDev = typeof (globalThis as any).__DEV__ !== 'undefined' && (globalThis as any).__DEV__;
+    if (isDev && device.id.startsWith('dev_')) {
       const nextMaint = device.upcomingMaintenances?.[0];
       Alert.alert(
         `${device.brand ?? ''} ${device.model ?? ''}`.trim() || device.deviceType,

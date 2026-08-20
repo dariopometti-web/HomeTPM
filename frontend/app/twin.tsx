@@ -24,7 +24,11 @@ export default function TwinEntryProd() {
     if (!TWIN_V2_ENABLED) return;
     (async () => {
       const cfg: HomeConfig | null = await loadHomeConfig();
-      setState(cfg && cfg.rooms.length > 0 ? 'has-config' : 'no-config');
+      // "No config" also covers the edge case of an empty config
+      // (e.g. after account deletion + partial restore) so new users are
+      // never stranded on an empty Overview.
+      const hasValidConfig = !!(cfg && Array.isArray(cfg.rooms) && cfg.rooms.length > 0);
+      setState(hasValidConfig ? 'has-config' : 'no-config');
     })();
   }, []);
 

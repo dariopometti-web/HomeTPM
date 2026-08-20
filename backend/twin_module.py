@@ -49,6 +49,7 @@ class UserRoomPayload(BaseModel):
     presetId: str
     displayName: str
     floor: int = Field(ge=0, le=10)
+    linkedRoomId: Optional[str] = None
 
 
 class RoomPlacementPayload(BaseModel):

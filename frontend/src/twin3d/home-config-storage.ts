@@ -28,6 +28,13 @@ export interface UserRoom {
   presetId: string;
   displayName: string;
   floor: number;
+  /**
+   * OPTIONAL link to a HomeTPM `Room.id` (from the production /api/rooms).
+   * When set, `fetchAppliancesForRoom` uses this instead of `roomId` so the
+   * Twin's synthetic UUIDs never leak into the appliances query.
+   * (S6, June 2026.)
+   */
+  linkedRoomId?: string;
 }
 
 /** Local-only meta. Never sent to the backend. */

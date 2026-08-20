@@ -21,6 +21,7 @@ import { CATEGORIES, presetsForCategory, type PresetCategory } from '@/src/twin3
 import { autoLayout } from '@/src/twin3d/auto-layout';
 import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
 import { PresetThumbnail, ThumbnailWorker } from '@/src/twin3d/editor/PresetThumbnail';
+import { HomeTPM } from '@/src/api';
 
 type Step = 'basics' | 'compose' | 'review';
 
@@ -80,16 +81,40 @@ export default function OnboardingWizard() {
     setCfg(prev => ({ ...prev, rooms: prev.rooms.map(r => r.roomId === roomId ? { ...r, displayName: name } : r) }));
 
   const goSaveAndEnterEditor = async () => {
-    const placements = autoLayout(cfg.rooms);
-    const saved = { ...cfg, placements };
+    // Auto-link Twin rooms to HomeTPM rooms by name (case-insensitive, trimmed).
+    // If no HomeTPM room matches, the Twin room stays unlinked and Room View
+    // simply shows no appliance markers (safe default).
+    let linkedRooms = cfg.rooms;
+    try {
+      const hRooms = await HomeTPM.rooms();
+      const byName = new Map<string, string>();
+      for (const r of hRooms) {
+        const key = String(r.name || '').trim().toLowerCase();
+        if (key) byName.set(key, r.id);
+      }
+      linkedRooms = cfg.rooms.map((ur) => {
+        if (ur.linkedRoomId) return ur;
+        const match = byName.get(ur.displayName.trim().toLowerCase());
+        return match ? { ...ur, linkedRoomId: match } : ur;
+      });
+    } catch {
+      // No HomeTPM available (or user offline). Keep the Twin unlinked;
+      // the user can still complete onboarding and see the 3D overview.
+    }
+    const placements = autoLayout(linkedRooms);
+    const saved: HomeConfig = { ...cfg, rooms: linkedRooms, placements };
     const localSaved = await saveHomeConfigAndSync(saved);
     const meta = localSaved._meta;
+    const linkedCount = linkedRooms.filter((r) => r.linkedRoomId).length;
     const syncNote = meta?.pendingSync
       ? '\n\n⚠️ Sincronizzazione backend in corso (o offline). I dati sono salvati sul dispositivo.'
       : '\n\n✓ Sincronizzata con il cloud.';
+    const linkNote = linkedCount > 0
+      ? `\n\n🔗 ${linkedCount}/${linkedRooms.length} stanze collegate ai tuoi elettrodomestici HomeTPM.`
+      : '';
     Alert.alert(
       'Casa salvata',
-      `${cfg.rooms.length} stanz${cfg.rooms.length === 1 ? 'a' : 'e'} salvat${cfg.rooms.length === 1 ? 'a' : 'e'}.${syncNote}\n\nApri l'editor?`,
+      `${cfg.rooms.length} stanz${cfg.rooms.length === 1 ? 'a' : 'e'} salvat${cfg.rooms.length === 1 ? 'a' : 'e'}.${syncNote}${linkNote}\n\nApri l'editor?`,
       [
         { text: 'Rimani', style: 'cancel' },
         { text: 'Apri editor', onPress: () => router.replace('/twin-overview') },

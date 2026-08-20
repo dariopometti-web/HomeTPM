@@ -239,8 +239,12 @@ export default function MyHomeScreen() {
           <>
             {/* Twin Editor entry — a discreet pill row. The full 3D
                 overview lives on the Home tab and Twin Editor already;
-                repeating it here would be redundant. */}
-            {rooms.length > 0 && (
+                repeating it here would be redundant.
+                Casa 3D entry (Twin V2, S5+S6) is rendered here EVEN WHEN
+                rooms.length === 0 so first-time users can bootstrap their
+                Digital Twin via /twin (which routes to onboarding when no
+                HomeConfig exists yet). */}
+            {(TWIN_V2_ENABLED || rooms.length > 0) && (
               <View style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
                 marginBottom: spacing.md,
@@ -268,23 +272,25 @@ export default function MyHomeScreen() {
                       </Text>
                     </Pressable>
                   )}
-                  <Pressable
-                    testID="my-home-twin-editor"
-                    onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
-                    hitSlop={12}
-                    style={({ pressed }) => ({
-                      opacity: pressed ? 0.55 : 1,
-                      flexDirection: 'row', alignItems: 'center', gap: 6,
-                      paddingHorizontal: 10, paddingVertical: 5,
-                      borderRadius: 999,
-                      backgroundColor: colors.brandPrimary + '14',
-                    })}
-                  >
-                    <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
-                    <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
-                      {t('twin.edit', { defaultValue: 'Edit' })}
-                    </Text>
-                  </Pressable>
+                  {rooms.length > 0 && (
+                    <Pressable
+                      testID="my-home-twin-editor"
+                      onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+                      hitSlop={12}
+                      style={({ pressed }) => ({
+                        opacity: pressed ? 0.55 : 1,
+                        flexDirection: 'row', alignItems: 'center', gap: 6,
+                        paddingHorizontal: 10, paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: colors.brandPrimary + '14',
+                      })}
+                    >
+                      <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
+                      <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
+                        {t('twin.edit', { defaultValue: 'Edit' })}
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               </View>
             )}
