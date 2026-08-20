@@ -106,12 +106,19 @@ function uid() { return 'r_' + Math.random().toString(36).slice(2, 10); }
 
 // ── 3D scene (single floor) ────────────────────────────────────────────
 function FloorScene({
-  rooms, presetIds, selectedId, editMode,
+  rooms, presetIds, selectedId, editMode, dragOverride,
+  onRoomPointerDown, onRoomPointerMove, onRoomPointerUp,
+  onRoomTap,
 }: {
   rooms: RoomPlacement[];
   presetIds: Record<string, string>;
   selectedId: string | null;
   editMode: boolean;
+  dragOverride: { roomId: string; x: number; z: number } | null;
+  onRoomPointerDown?: (roomId: string, wx: number, wz: number) => void;
+  onRoomPointerMove?: (roomId: string, wx: number, wz: number) => void;
+  onRoomPointerUp?: (roomId: string) => void;
+  onRoomTap?: (roomId: string) => void;
 }) {
   const skip = useMemo(() => skipWalls(rooms), [rooms]);
   const { scene } = useThree();
@@ -132,25 +139,34 @@ function FloorScene({
       <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
       {editMode && <gridHelper args={[40, 80, '#88AA9922', '#88AA9911']} position={[0, 0.001, 0]} />}
       <Suspense fallback={null}>
-        {rooms.map((r) => (
-          <PresetErrorBoundary key={r.roomId} roomId={r.roomId}>
-            <RoomPresetShell
-              room={r}
-              presetId={presetIds[r.roomId]}
-              skipSides={skip.get(r.roomId)}
-              lod="lod1"
-              selected={r.roomId === selectedId}
-              hideCeiling={editMode}
-            />
-          </PresetErrorBoundary>
-        ))}
+        {rooms.map((r) => {
+          const override = dragOverride && dragOverride.roomId === r.roomId
+            ? { x: dragOverride.x, z: dragOverride.z }
+            : undefined;
+          return (
+            <PresetErrorBoundary key={r.roomId} roomId={r.roomId}>
+              <RoomPresetShell
+                room={r}
+                presetId={presetIds[r.roomId]}
+                skipSides={skip.get(r.roomId)}
+                lod="lod1"
+                selected={r.roomId === selectedId}
+                hideCeiling={editMode}
+                positionOverride={override}
+                onPointerDown={editMode ? onRoomPointerDown : (rid) => onRoomTap?.(rid)}
+                onPointerMove={editMode ? onRoomPointerMove : undefined}
+                onPointerUp={editMode ? onRoomPointerUp : undefined}
+              />
+            </PresetErrorBoundary>
+          );
+        })}
       </Suspense>
     </>
   );
 }
 
 // ── Camera controller ─────────────────────────────────────────────────
-function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview' | 'edit' }) {
+function CameraFit({ rooms, mode, orbitEnabled = true }: { rooms: RoomPlacement[]; mode: 'overview' | 'edit'; orbitEnabled?: boolean }) {
   const { camera } = useThree();
   const controls = useRef<any>(null);
   const target = useMemo(() => {
@@ -188,6 +204,7 @@ function CameraFit({ rooms, mode }: { rooms: RoomPlacement[]; mode: 'overview' |
     <OrbitControls
       ref={controls}
       makeDefault
+      enabled={orbitEnabled}
       enablePan enableZoom enableRotate={mode === 'overview'} enableDamping
       minDistance={4} maxDistance={80}
       maxPolarAngle={mode === 'edit' ? 0.001 : Math.PI / 2.05}
@@ -217,6 +234,20 @@ export default function TwinEditor() {
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
   const [moveFloorOpen, setMoveFloorOpen] = useState(false);
+  const [floorRenameOpen, setFloorRenameOpen] = useState(false);
+  const [floorRenameIdx, setFloorRenameIdx] = useState(0);
+  const [floorRenameDraft, setFloorRenameDraft] = useState('');
+
+  // Drag state (NOT part of history — the history commit happens on pointer-up)
+  const dragRef = useRef<{
+    roomId: string;
+    startX: number; startZ: number;    // room's original position
+    grabX: number; grabZ: number;      // world point where the finger touched
+    downTime: number;                  // for tap-vs-drag discrimination
+    moved: boolean;
+  } | null>(null);
+  const [dragOverride, setDragOverride] = useState<{ roomId: string; x: number; z: number } | null>(null);
+  const [orbitEnabled, setOrbitEnabled] = useState(true);
 
   // ── Load HomeConfig ─────────────────────────────────────────────────
   useEffect(() => {
@@ -534,6 +565,98 @@ export default function TwinEditor() {
     router.push({ pathname: '/dev/twin-room-view', params: { roomId, returnFloor: String(activeFloor) } });
   }, [router, activeFloor]);
 
+  // ── Touch drag on the shell (edit mode only) ────────────────────────
+  const TAP_MAX_MS = 350;
+
+  const onRoomPointerDown = useCallback((roomId: string, wx: number, wz: number) => {
+    const r = state.rooms.find((rr) => rr.roomId === roomId);
+    if (!r || (r.floor ?? 0) !== activeFloor) return;
+    setSelectedId(roomId);
+    dragRef.current = {
+      roomId,
+      startX: r.x, startZ: r.z,
+      grabX: wx, grabZ: wz,
+      downTime: Date.now(),
+      moved: false,
+    };
+    setOrbitEnabled(false);
+  }, [state.rooms, activeFloor]);
+
+  const onRoomPointerMove = useCallback((_roomId: string, wx: number, wz: number) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = wx - d.grabX;
+    const dz = wz - d.grabZ;
+    if (!d.moved) {
+      if (Math.hypot(dx, dz) < 0.05) return;   // ignore jitter
+      d.moved = true;
+    }
+    setDragOverride({ roomId: d.roomId, x: d.startX + dx, z: d.startZ + dz });
+  }, []);
+
+  const onRoomPointerUp = useCallback((roomId: string) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setOrbitEnabled(true);
+    if (!d) return;
+    const held = Date.now() - d.downTime;
+    const drag = dragOverride;
+    setDragOverride(null);
+    if (!d.moved || !drag) {
+      // Tap gesture — in edit mode a tap just keeps the selection.
+      if (held < TAP_MAX_MS) {
+        // Already selected on pointerDown; no further action.
+        return;
+      }
+      return;
+    }
+    // Snap the drop to grid, then validate collision. If invalid → revert.
+    const finalX = snap(drag.x);
+    const finalZ = snap(drag.z);
+    const room = state.rooms.find((r) => r.roomId === d.roomId);
+    if (!room) return;
+    const candidate: RoomPlacement = { ...room, x: finalX, z: finalZ };
+    const others = state.rooms.filter(
+      (r) => r.roomId !== d.roomId && (r.floor ?? 0) === (room.floor ?? 0),
+    );
+    if (!isValidPlacement(candidate, others)) {
+      // Revert — don't touch history.
+      return;
+    }
+    // Commit as ONE history step.
+    setState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) => (r.roomId === d.roomId ? candidate : r)),
+    }));
+  }, [dragOverride, state.rooms, setState]);
+
+  // Tap in Overview mode → open Room View (no drag in overview)
+  const onRoomTapOverview = useCallback((roomId: string) => {
+    const r = state.rooms.find((rr) => rr.roomId === roomId);
+    if (!r || (r.floor ?? 0) !== activeFloor) return;
+    openRoomView(roomId);
+  }, [state.rooms, activeFloor, openRoomView]);
+
+  // ── Floor rename ────────────────────────────────────────────────────
+  const openFloorRename = useCallback((idx: number) => {
+    setFloorRenameIdx(idx);
+    setFloorRenameDraft(cfg ? floorLabelFor(cfg, idx) : defaultFloorLabel(idx));
+    setFloorRenameOpen(true);
+  }, [cfg]);
+
+  const commitFloorRename = useCallback(() => {
+    if (!cfg) { setFloorRenameOpen(false); return; }
+    const name = floorRenameDraft.trim();
+    const labels = [...(cfg.floorLabels || [])];
+    while (labels.length < floorCount) labels.push('');
+    labels[floorRenameIdx] = name;   // empty string → falls back to default
+    const next: HomeConfig = { ...cfg, floorLabels: labels };
+    setCfg(next);
+    setFloorRenameOpen(false);
+    // Trigger autosave path: force a state re-tick so the debounced saver runs.
+    setState((prev) => ({ ...prev }));
+  }, [cfg, floorCount, floorRenameDraft, floorRenameIdx, setState]);
+
   // ── Render ──────────────────────────────────────────────────────────
   if (loading) {
     return (
@@ -576,7 +699,7 @@ export default function TwinEditor() {
               applyRendererQuality(s.gl, s.scene);
             }}
           >
-            <CameraFit rooms={roomsOnActiveFloor} mode={editMode ? 'edit' : 'overview'} />
+            <CameraFit rooms={roomsOnActiveFloor} mode={editMode ? 'edit' : 'overview'} orbitEnabled={orbitEnabled} />
             {/* External environment ONLY in Overview */}
             <HomeEnvironment bbox={bbox} enabled={!editMode && roomsOnActiveFloor.length > 0} />
             <FloorScene
@@ -584,6 +707,11 @@ export default function TwinEditor() {
               presetIds={state.presetIdByRoom}
               selectedId={selectedId}
               editMode={editMode}
+              dragOverride={dragOverride}
+              onRoomPointerDown={onRoomPointerDown}
+              onRoomPointerMove={onRoomPointerMove}
+              onRoomPointerUp={onRoomPointerUp}
+              onRoomTap={onRoomTapOverview}
             />
           </Canvas>
 
@@ -616,15 +744,23 @@ export default function TwinEditor() {
 
           {/* ── Floor selector (always visible) ── */}
           <View style={styles.floorBar}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 6 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, gap: 6, alignItems: 'center' }}>
               {floorLabels.map((label, idx) => (
-                <Pressable
-                  key={idx}
-                  onPress={() => switchFloor(idx)}
-                  style={[styles.floorPill, activeFloor === idx && styles.floorPillActive]}
-                >
-                  <Text style={[styles.floorPillText, activeFloor === idx && { color: '#FFF' }]}>{label}</Text>
-                </Pressable>
+                <View key={idx} style={styles.floorPillWrap}>
+                  <Pressable
+                    onPress={() => switchFloor(idx)}
+                    onLongPress={() => openFloorRename(idx)}
+                    delayLongPress={500}
+                    style={[styles.floorPill, activeFloor === idx && styles.floorPillActive]}
+                  >
+                    <Text style={[styles.floorPillText, activeFloor === idx && { color: '#FFF' }]}>{label}</Text>
+                  </Pressable>
+                  {activeFloor === idx && (
+                    <Pressable onPress={() => openFloorRename(idx)} style={styles.floorEditBtn} hitSlop={8}>
+                      <Ionicons name="create-outline" size={12} color="#FFF" />
+                    </Pressable>
+                  )}
+                </View>
               ))}
             </ScrollView>
           </View>
@@ -792,6 +928,33 @@ export default function TwinEditor() {
           </View>
         </Modal>
 
+        {/* ── Floor rename modal ── */}
+        <Modal transparent animationType="fade" visible={floorRenameOpen} onRequestClose={() => setFloorRenameOpen(false)}>
+          <View style={styles.modalWrap}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Rinomina piano</Text>
+              <Text style={styles.modalHint}>
+                Lascia vuoto per usare il valore di default ({defaultFloorLabel(floorRenameIdx)}).
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                value={floorRenameDraft}
+                onChangeText={setFloorRenameDraft}
+                placeholder={defaultFloorLabel(floorRenameIdx)}
+                autoFocus
+              />
+              <View style={styles.modalRow}>
+                <Pressable style={styles.modalSecondary} onPress={() => setFloorRenameOpen(false)}>
+                  <Text style={styles.modalSecondaryText}>Annulla</Text>
+                </Pressable>
+                <Pressable style={styles.modalPrimary} onPress={commitFloorRename}>
+                  <Text style={styles.modalPrimaryText}>Salva</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
         {/* ── Move-to-floor modal ── */}
         <Modal transparent animationType="fade" visible={moveFloorOpen} onRequestClose={() => setMoveFloorOpen(false)}>
           <View style={styles.modalWrap}>
@@ -841,12 +1004,18 @@ const styles = StyleSheet.create({
   modeBtnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
 
   floorBar: { position: 'absolute', top: 62, left: 0, right: 0, zIndex: 20 },
+  floorPillWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   floorPill: {
     backgroundColor: 'rgba(15,22,20,0.75)', paddingHorizontal: 14, paddingVertical: 8,
     borderRadius: 999, borderWidth: 1, borderColor: 'transparent',
   },
   floorPillActive: { backgroundColor: '#248A59', borderColor: '#7AF0AF' },
   floorPillText: { color: '#F0EDE3', fontSize: 12, fontWeight: '700' },
+  floorEditBtn: {
+    width: 24, height: 24, borderRadius: 12,
+    backgroundColor: 'rgba(15,22,20,0.85)', alignItems: 'center', justifyContent: 'center',
+  },
+  modalHint: { fontSize: 11, color: '#7A8378', marginBottom: 10, marginTop: -6 },
 
   undoBar: { position: 'absolute', top: 110, right: 8, zIndex: 20, flexDirection: 'row', gap: 6 },
   undoBtn: { width: 34, height: 34, borderRadius: 8, backgroundColor: 'rgba(15,22,20,0.88)', alignItems: 'center', justifyContent: 'center' },

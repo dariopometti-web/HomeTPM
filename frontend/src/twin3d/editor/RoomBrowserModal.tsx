@@ -12,6 +12,7 @@ import { View, Text, StyleSheet, Modal, Pressable, ScrollView, TextInput } from 
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, presetsForCategory, findCategoryByPresetId, type PresetCategory } from '@/src/twin3d/preset-catalog';
 import type { RoomPresetDef } from '@/src/twin3d/editor/room-preset-registry';
+import { PresetThumbnail, ThumbnailWorker } from '@/src/twin3d/editor/PresetThumbnail';
 
 interface Props {
   visible: boolean;
@@ -42,6 +43,8 @@ export function RoomBrowserModal({ visible, mode, currentPresetId, onClose, onPi
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
       <View style={styles.wrap}>
+        {/* Off-screen worker that bakes ONE preset thumbnail at a time. */}
+        <ThumbnailWorker />
         <View style={styles.card}>
           <View style={styles.head}>
             <Text style={styles.title}>
@@ -88,9 +91,7 @@ export function RoomBrowserModal({ visible, mode, currentPresetId, onClose, onPi
                   style={[styles.row, isCurrent && styles.rowActive]}
                   onPress={() => onPick(p.presetId)}
                 >
-                  <View style={styles.thumb}>
-                    <Ionicons name={(activeCat.icon) as any} size={22} color="#248A59" />
-                  </View>
+                  <PresetThumbnail presetId={p.presetId} size={56} fallbackIcon={activeCat.icon} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{p.label}</Text>
                     <Text style={styles.rowMeta}>

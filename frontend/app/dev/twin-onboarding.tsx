@@ -20,6 +20,7 @@ import { emptyConfig, loadHomeConfig, saveHomeConfigAndSync, syncHomeConfig, typ
 import { CATEGORIES, presetsForCategory, type PresetCategory } from '@/src/twin3d/preset-catalog';
 import { autoLayout } from '@/src/twin3d/auto-layout';
 import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
+import { PresetThumbnail, ThumbnailWorker } from '@/src/twin3d/editor/PresetThumbnail';
 
 type Step = 'basics' | 'compose' | 'review';
 
@@ -198,6 +199,7 @@ export default function OnboardingWizard() {
       {/* PRESET PICKER MODAL */}
       <Modal transparent animationType="slide" visible={!!pickerCat} onRequestClose={() => setPickerCat(null)}>
         <View style={styles.modalWrap}>
+          <ThumbnailWorker />
           <View style={styles.modalCard}>
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>Aggiungi stanza — Piano {pickerFloor + 1}</Text>
@@ -220,7 +222,7 @@ export default function OnboardingWizard() {
               )}
               {pickerCat && presetsForCategory(pickerCat).map(p => (
                 <Pressable key={p.presetId} style={styles.presetRow} onPress={() => { addRoom(p.presetId, pickerFloor); setPickerCat(null); }}>
-                  <View style={styles.presetThumb}><Ionicons name={(pickerCat.icon) as any} size={22} color="#248A59" /></View>
+                  <PresetThumbnail presetId={p.presetId} size={48} fallbackIcon={pickerCat.icon} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.presetLabel}>{p.label}</Text>
                     <Text style={styles.presetMeta}>{p.presetId} · {p.shellWidth}×{p.shellLength}m{p.environmentType === 'outdoor' ? ' · outdoor' : ''}</Text>

@@ -295,3 +295,53 @@ Backend: subscription/status, dev-toggle enable+disable, AI endpoints return 402
 - Modalità "Casa Completa" esplosa multi-piano animata (Overview).
 - Rinomina custom dei piani via UI (persistenza già pronta lato dato).
 - GLB thumbnails offscreen renderer.
+
+
+## Digital Twin V2 — Session 4B (Rifinitura pre-S5, June 2026)
+
+### Delivered
+1. **Vero touch drag** in Edit Mode:
+   - Hitbox invisibile (boxGeometry semi-trasparente h=0.7m sopra il pavimento) applicata alla `RoomPresetShell` con `onPointerDown/Move/Up`.
+   - Durante il drag la posizione è calcolata rispetto al mondo (via `event.point`), tenuta in un `dragOverride` locale (fuori dallo history) e riflessa in tempo reale via `positionOverride` sulla shell.
+   - Al rilascio: snap-to-grid + collision check; se invalido → REVERT (nessuna modifica dello history). Se valido → un solo `history.set` (un unico step di undo).
+   - Orbit controls disabilitati durante il drag (`enabled={orbitEnabled}`) → nessuna rotazione camera involontaria.
+   - Discriminazione tap vs drag via soglia (`moved` boolean quando distanza > 0.05m).
+   - D-pad conservato come controllo di precisione.
+2. **Tap diretto sulla stanza in Overview** → Room View:
+   - Stesso hitbox usato per raycast del tap. In Overview mode `onPointerDown` invoca `onRoomTapOverview → router.push(/dev/twin-room-view?roomId=...&returnFloor=<current>)`.
+   - Verificato via Playwright: click sul canvas nell'area della stanza cambia URL correttamente e apre la Room View.
+   - Il back preserva il piano attivo tramite `?floor=<returnFloor>` (già in S4).
+3. **Anteprime visive dei preset**:
+   - Nuovo componente `PresetThumbnail.tsx` — mini `Canvas` R3F per riga con `RoomPresetShell` a LOD2, pixelRatio=1, no shadows.
+   - Fallback icon (Ionicons) visibile subito come placeholder; se il GLB fallisce si mostra un `alert-circle-outline`.
+   - Modal si smonta alla chiusura → tutti i contesti WebGL vengono liberati. In pratica solo 5-8 canvas attivi contemporaneamente (una per riga visibile nella categoria).
+   - Adottato sia in `RoomBrowserModal` (editor) sia nel wizard `twin-onboarding.tsx` per consistenza.
+4. **Rinomina piani via UI**:
+   - Icona "edit" (create-outline) accanto al pill del piano ATTIVO + long-press su qualunque pill → apre modal "Rinomina piano" con hint del default.
+   - Persistenza in `HomeConfig.floorLabels` (backend + AsyncStorage). Lasciare vuoto → falls back al default (es. "Piano 1").
+5. **Marker dispositivi reali — documentazione**:
+   - Aggiunto `/app/frontend/src/twin3d/DEVICE_MARKERS.md` che dichiara esplicitamente lo status: **`user-devices.ts` è MOCK LOCAL** usato SOLO nel sandbox `/dev/*`. Wiring a `HomeTPM.appliances({ room_id })` è pianificato in S5 quando il twin viene esposto dietro feature flag.
+   - Regole attuali di posizionamento marker:
+     • Posizione 3D = `device-anchors.ts` per preset (hand-calibrato dai bbox Meshy, confidence high/medium/low).
+     • Filtro: `activeAnchors = anchor ∩ device del preset` (un marker appare se e solo se l'utente ha registrato quel deviceType E il preset espone un anchor).
+     • Overview mode NON mostra mai marker (enforced strutturalmente — nessun `DeviceMarker3D` nel file editor).
+     • Se 2 device stesso `deviceType` nella stessa stanza → solo il primo anchor viene usato (limitazione documentata).
+6. **Environment esterno adattivo**:
+   - Nuova formula radius: `max(12, min(90, homeSpan * 2.5 + 6))` così case piccole hanno un cortile generoso ma non enorme; case grandi hanno un prato in proporzione senza tagliare le stanze.
+   - Ring di terra dimensionato dinamicamente: `inner = span*0.6 + 1.5`, `outer = span*0.75 + 2.2`.
+   - Driveway con lunghezza `min(radius*0.85, max(homeL, 8))`.
+   - Verifiche visive: casa monolocale (1 stanza) e casa 3 stanze — entrambe hanno prato proporzionato, ombre morbide e vialetto sud (screenshots `/tmp/s4b_env_small.png` e `/tmp/s4b_env_big.png`).
+
+### Prove visive
+- `/tmp/s4b_thumbs_v2.png` — Browser preset con 5 miniature 3D reali (Cucina L-shape, Lineare, Penisola, Breakfast Bar, Dinette).
+- `/tmp/s4b_floor_rename_modal.png` — Modal "Rinomina piano" con hint default.
+- `/tmp/s4b_after_tap_room.png` — Room View aperta via tap 3D (URL `?roomId=r_gf_living&returnFloor=0`).
+- `/tmp/s4b_after_drag.png` — Room selezionata dopo drag, posizione aggiornata (x=-2.7, z=3.3).
+- `/tmp/s4b_env_big.png` + `/tmp/s4b_env_small.png` — Environment adattivo per case grandi/piccole.
+
+### Checkpoint
+- `checkpoint-s4b-start` e `checkpoint-s4b-complete` (git tags).
+
+### Ancora bloccato (rispettato)
+- Metro shim, feature flag `EXPO_PUBLIC_TWIN_V2_ENABLED`, rotte di produzione `(tabs)/*`.
+- Statistiche casa, condivisione layout, preset preferiti, modalità multi-piano esplosa restano nel backlog.

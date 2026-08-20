@@ -74,6 +74,19 @@ interface Props {
    * because they don't render walls.
    */
   theme?: ShellTheme;
+  /**
+   * Position override applied to the shell wrapper. When defined, we ignore
+   * `room.x`/`room.z` and use these instead — used by the editor for silent
+   * drag updates (position tracked outside history state).
+   */
+  positionOverride?: { x: number; z: number };
+  /**
+   * Pointer event forwards. Invoked by the invisible hit-box plane that
+   * overlays each room. The parent handles tap/drag disambiguation.
+   */
+  onPointerDown?: (roomId: string, worldX: number, worldZ: number) => void;
+  onPointerMove?: (roomId: string, worldX: number, worldZ: number) => void;
+  onPointerUp?: (roomId: string) => void;
 }
 
 // ── GLB inner primitive: applies preset-local transform (defaultYawInShell + offset).
@@ -200,6 +213,8 @@ function SelectionOutline({ w, d }: { w: number; d: number }) {
 export function RoomPresetShell({
   room, presetId, skipSides, lod = 'lod2', selected, ghost, hideCeiling,
   environmentTypeOverride, theme,
+  positionOverride,
+  onPointerDown, onPointerMove, onPointerUp,
 }: Props) {
   const skip = skipSides ?? new Set<WallSide>();
   // Shell footprint = width × length of the RoomPlacement (WORLD, before rotation).
@@ -220,10 +235,43 @@ export function RoomPresetShell({
   const floorColor     = theme?.floorColor     ?? (isOutdoor ? FLOOR_COLOR_OUTDOOR : FLOOR_COLOR_INDOOR);
   const showBaseboards = !isOutdoor && !theme?.hideBaseboards;
 
+  const posX = positionOverride?.x ?? room.x;
+  const posZ = positionOverride?.z ?? room.z;
+
   return (
-    <group position={[room.x, 0, room.z]} rotation={[0, room.rotationY, 0]}>
+    <group position={[posX, 0, posZ]} rotation={[0, room.rotationY, 0]}>
       {/* Floor is ALWAYS rendered (grounding reference for both indoor & outdoor). */}
       <ShellFloor w={w} d={d} color={floorColor} ghost={ghost} />
+
+      {/* Invisible hit-box for touch drag & tap picking. Placed slightly ABOVE
+       *  the floor so pointer events are captured even when other geometry
+       *  (rug/thin baseboards) is at y≈0. Height 0.35m so the ray hits it
+       *  reliably at any camera angle including top-down. */}
+      {(onPointerDown || onPointerMove || onPointerUp) && !ghost && (
+        <mesh
+          position={[0, 0.35, 0]}
+          onPointerDown={(e: any) => {
+            if (onPointerDown) {
+              e.stopPropagation();
+              onPointerDown(room.roomId, e.point?.x ?? posX, e.point?.z ?? posZ);
+            }
+          }}
+          onPointerMove={(e: any) => {
+            if (onPointerMove && e.buttons) {
+              onPointerMove(room.roomId, e.point?.x ?? posX, e.point?.z ?? posZ);
+            }
+          }}
+          onPointerUp={(e: any) => {
+            if (onPointerUp) {
+              e.stopPropagation();
+              onPointerUp(room.roomId);
+            }
+          }}
+        >
+          <boxGeometry args={[w * 0.92, 0.7, d * 0.92]} />
+          <meshBasicMaterial color="#000" transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
 
       {/* Walls + baseboards + ceiling: INDOOR ONLY.
        *  Outdoor envelopes (balcony/terrace/garden/pool) rely on the GLB's own
