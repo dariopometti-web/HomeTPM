@@ -14,6 +14,7 @@ import { confirm } from '@/src/utils/confirm';
 import HouseTwin from '@/src/components/premium/HouseTwin'; // eslint-disable-line @typescript-eslint/no-unused-vars
 import { isoAsset } from '@/src/assets/roomIsoAssets';
 import { canonicalRoom } from '@/src/assets/roomAssets';
+import { TWIN_V2_ENABLED } from '@/src/twin-feature-flag';
 
 type Segment = 'rooms' | 'appliances';
 
@@ -247,23 +248,44 @@ export default function MyHomeScreen() {
                 <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
                   {t('my_home.segment_rooms', { defaultValue: 'ROOMS' }).toUpperCase()}
                 </Text>
-                <Pressable
-                  testID="my-home-twin-editor"
-                  onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
-                  hitSlop={12}
-                  style={({ pressed }) => ({
-                    opacity: pressed ? 0.55 : 1,
-                    flexDirection: 'row', alignItems: 'center', gap: 6,
-                    paddingHorizontal: 10, paddingVertical: 5,
-                    borderRadius: 999,
-                    backgroundColor: colors.brandPrimary + '14',
-                  })}
-                >
-                  <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
-                  <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
-                    {t('twin.edit', { defaultValue: 'Edit' })}
-                  </Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {TWIN_V2_ENABLED && (
+                    <Pressable
+                      testID="my-home-twin-v2"
+                      onPress={() => { Haptics.selectionAsync(); router.push('/twin'); }}
+                      hitSlop={12}
+                      style={({ pressed }) => ({
+                        opacity: pressed ? 0.55 : 1,
+                        flexDirection: 'row', alignItems: 'center', gap: 6,
+                        paddingHorizontal: 10, paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor: colors.brandPrimary,
+                      })}
+                    >
+                      <Ionicons name="cube-outline" size={12} color="#FFF" />
+                      <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>
+                        {t('twin.v2_open', { defaultValue: 'Casa 3D' })}
+                      </Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    testID="my-home-twin-editor"
+                    onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+                    hitSlop={12}
+                    style={({ pressed }) => ({
+                      opacity: pressed ? 0.55 : 1,
+                      flexDirection: 'row', alignItems: 'center', gap: 6,
+                      paddingHorizontal: 10, paddingVertical: 5,
+                      borderRadius: 999,
+                      backgroundColor: colors.brandPrimary + '14',
+                    })}
+                  >
+                    <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
+                    <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
+                      {t('twin.edit', { defaultValue: 'Edit' })}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
             )}
 

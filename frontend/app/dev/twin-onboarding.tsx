@@ -92,7 +92,7 @@ export default function OnboardingWizard() {
       `${cfg.rooms.length} stanz${cfg.rooms.length === 1 ? 'a' : 'e'} salvat${cfg.rooms.length === 1 ? 'a' : 'e'}.${syncNote}\n\nApri l'editor?`,
       [
         { text: 'Rimani', style: 'cancel' },
-        { text: 'Apri editor', onPress: () => router.replace('/dev/twin-3d-multiroom') },
+        { text: 'Apri editor', onPress: () => router.replace('/twin-overview') },
       ],
     );
   };

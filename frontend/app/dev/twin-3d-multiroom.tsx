@@ -137,7 +137,7 @@ function FloorScene({
         shadow-camera-near={0.5} shadow-camera-far={70}
       />
       <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
-      {editMode && <gridHelper args={[40, 80, '#88AA9922', '#88AA9911']} position={[0, 0.001, 0]} />}
+      {editMode && <gridHelper args={[40, 80, '#00000000', '#00000000']} position={[0, 0.001, 0]} visible={false} />}
       <Suspense fallback={null}>
         {rooms.map((r) => {
           const override = dragOverride && dragOverride.roomId === r.roomId
@@ -562,7 +562,9 @@ export default function TwinEditor() {
   }, [cfg, state, invalid]);
 
   const openRoomView = useCallback((roomId: string) => {
-    router.push({ pathname: '/dev/twin-room-view', params: { roomId, returnFloor: String(activeFloor) } });
+    // Route via the production surface (/twin-room). The DEV route still
+    // works but users always enter through the production hierarchy.
+    router.push({ pathname: '/twin-room', params: { roomId, returnFloor: String(activeFloor) } });
   }, [router, activeFloor]);
 
   // ── Touch drag on the shell (edit mode only) ────────────────────────
@@ -700,8 +702,10 @@ export default function TwinEditor() {
             }}
           >
             <CameraFit rooms={roomsOnActiveFloor} mode={editMode ? 'edit' : 'overview'} orbitEnabled={orbitEnabled} />
-            {/* External environment ONLY in Overview */}
-            <HomeEnvironment bbox={bbox} enabled={!editMode && roomsOnActiveFloor.length > 0} />
+            {/* External environment (premium neutral base + subtle grid).
+             *  Rendered in BOTH Overview and Edit mode; editMode makes the
+             *  grid slightly more visible to communicate the 0.5m snap step. */}
+            <HomeEnvironment bbox={bbox} enabled={roomsOnActiveFloor.length > 0} editMode={editMode} />
             <FloorScene
               rooms={roomsOnActiveFloor}
               presetIds={state.presetIdByRoom}

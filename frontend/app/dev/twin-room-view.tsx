@@ -30,6 +30,7 @@ import type { RoomPlacement } from '@/src/twin3d/types';
 import { DeviceMarker3D } from '@/src/twin3d/DeviceMarker3D';
 import { getPresetAnchors } from '@/src/twin3d/device-anchors';
 import { getUserDevicesForRoom, type UserDevice } from '@/src/twin3d/user-devices';
+import { fetchAppliancesForRoom, resolveMarkers, type ResolvedMarker } from '@/src/twin3d/TwinDevicesAdapter';
 
 function CameraFit({ span }: { span: number }) {
   const { camera } = useThree();
@@ -67,6 +68,7 @@ export default function TwinRoomView() {
   const [cfg, setCfg] = useState<HomeConfig | null>(null);
   const [placement, setPlacement] = useState<RoomPlacement | null>(null);
   const [presetId, setPresetId] = useState<string | null>(null);
+  const [userDevices, setUserDevices] = useState<UserDevice[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -78,39 +80,56 @@ export default function TwinRoomView() {
       setPresetId(userRoom.presetId);
       const placements = (c.placements && c.placements.length === c.rooms.length) ? c.placements : autoLayout(c.rooms);
       const p = placements.find((pp) => pp.roomId === roomId) ?? null;
-      // Recenter the room so its own bbox is at world origin (room-view convention)
-      if (p) {
-        setPlacement({ ...p, x: 0, z: 0, rotationY: 0 });
+      if (p) setPlacement({ ...p, x: 0, z: 0, rotationY: 0 });
+      // Real appliances first — fall back to DEV mock if the API returns []
+      // (typical in DEV surface without HomeTPM room-id mapping yet).
+      let real: UserDevice[] = [];
+      try {
+        real = await fetchAppliancesForRoom(roomId);
+      } catch { real = []; }
+      if (real.length > 0) {
+        setUserDevices(real);
+      } else {
+        // DEV fallback: show the seeded mock so the /dev entry keeps working.
+        // In production (real HomeTPM), room IDs are stable and the API call
+        // will return the actual list; this branch is inert once wired.
+        setUserDevices(getUserDevicesForRoom(roomId));
       }
       setLoading(false);
     })();
   }, [roomId]);
 
   const anchors = useMemo(() => (presetId ? getPresetAnchors(presetId) : []), [presetId]);
-  const userDevices = useMemo<UserDevice[]>(() => getUserDevicesForRoom(roomId), [roomId]);
-  const activeAnchors = useMemo(() => {
-    // Show only anchors that MATCH a user device (both by type, per preset).
-    return anchors.filter((a) => userDevices.some((d) => d.deviceType === a.deviceType));
-  }, [anchors, userDevices]);
+  const resolved = useMemo<ResolvedMarker[]>(
+    () => resolveMarkers(anchors, userDevices),
+    [anchors, userDevices],
+  );
 
   const handleBack = useCallback(() => {
     if (returnFloor) {
-      router.replace({ pathname: '/dev/twin-3d-multiroom', params: { floor: returnFloor } });
+      router.replace({ pathname: '/twin-overview', params: { floor: returnFloor } });
     } else {
-      router.replace('/dev/twin-3d-multiroom');
+      router.replace('/twin-overview');
     }
   }, [router, returnFloor]);
 
   const onMarkerPress = useCallback((device: UserDevice) => {
-    const nextMaint = device.upcomingMaintenances?.[0];
-    Alert.alert(
-      `${device.brand ?? ''} ${device.model ?? ''}`.trim() || device.deviceType,
-      nextMaint
-        ? `${nextMaint.title}\nProssima manutenzione: ${nextMaint.dueDate}${nextMaint.daysLeft !== undefined ? ` (${nextMaint.daysLeft} giorni)` : ''}`
-        : 'Nessuna manutenzione pianificata',
-      [{ text: 'Ok' }],
-    );
-  }, []);
+    // Real appliance → open the app's canonical Appliance Detail screen.
+    // For DEV mock (which has synthetic ids like dev_k01_oven) fall back
+    // to a lightweight Alert so we don't 404 on the appliance route.
+    if (device.id.startsWith('dev_')) {
+      const nextMaint = device.upcomingMaintenances?.[0];
+      Alert.alert(
+        `${device.brand ?? ''} ${device.model ?? ''}`.trim() || device.deviceType,
+        nextMaint
+          ? `${nextMaint.title}\nProssima manutenzione: ${nextMaint.dueDate}${nextMaint.daysLeft !== undefined ? ` (${nextMaint.daysLeft} giorni)` : ''}`
+          : 'Nessuna manutenzione pianificata',
+        [{ text: 'Ok' }],
+      );
+      return;
+    }
+    router.push({ pathname: '/appliance/[id]', params: { id: device.id } } as any);
+  }, [router]);
 
   if (loading) {
     return (
@@ -180,18 +199,17 @@ export default function TwinRoomView() {
                   hideCeiling={true}
                 />
               </PresetErrorBoundary>
-              {/* Device markers — only for user's registered devices */}
-              {activeAnchors.map((a) => {
-                const device = userDevices.find((d) => d.deviceType === a.deviceType)!;
-                return (
-                  <DeviceMarker3D
-                    key={device.id}
-                    anchor={a}
-                    device={device}
-                    onPress={onMarkerPress}
-                  />
-                );
-              })}
+              {/* Device markers — resolved from HomeTPM appliances via the
+               *  TwinDevicesAdapter. Multi-device support: same-type devices
+               *  are laid out along -Z with 0.18m spacing to avoid overlap. */}
+              {resolved.map(({ anchor, device }) => (
+                <DeviceMarker3D
+                  key={device.id}
+                  anchor={anchor}
+                  device={device}
+                  onPress={onMarkerPress}
+                />
+              ))}
             </Suspense>
           </Canvas>
 
@@ -202,7 +220,7 @@ export default function TwinRoomView() {
             <View style={styles.titleBox}>
               <Text style={styles.title}>{displayName}</Text>
               <Text style={styles.subtitle}>
-                {preset?.label}{floorLabel ? ` · ${floorLabel}` : ''}{activeAnchors.length ? ` · ${activeAnchors.length} dispositiv${activeAnchors.length === 1 ? 'o' : 'i'}` : ' · nessun dispositivo'}
+                {preset?.label}{floorLabel ? ` · ${floorLabel}` : ''}{resolved.length ? ` · ${resolved.length} dispositiv${resolved.length === 1 ? 'o' : 'i'}` : ' · nessun dispositivo'}
               </Text>
             </View>
           </View>
