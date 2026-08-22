@@ -16,6 +16,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Platform } from 'react-native';
 import { CameraControls, OrbitControls } from '@react-three/drei/native';
 import { useThree } from '@react-three/fiber/native';
+import { ck } from '../twin-checkpoints';
 
 export type TwinCameraMode = 'overview' | 'edit' | 'room';
 
@@ -42,7 +43,18 @@ function TwinCameraControlsNative({ bbox, mode, enabled = true, skipInitialFit =
   const fittedForBBoxRef = useRef<string>('');
 
   useEffect(() => {
-    if (!controls.current) return;
+    ck('camera:native-mount', { mode });
+    return () => {
+      ck('camera:native-unmount');
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!controls.current) {
+      // eslint-disable-next-line no-console
+      ck('camera:fit-skipped (controls.current null)');
+      return;
+    }
     const cx = (bbox.minX + bbox.maxX) / 2;
     const cz = (bbox.minZ + bbox.maxZ) / 2;
     const w = Math.max(bbox.maxX - bbox.minX, 3);
@@ -56,57 +68,86 @@ function TwinCameraControlsNative({ bbox, mode, enabled = true, skipInitialFit =
     }
     if (fittedForBBoxRef.current === key) return;
     fittedForBBoxRef.current = key;
+    // eslint-disable-next-line no-console
+    ck('camera:fit-apply', { mode, cx, cz, maxDim });
 
     const cc: any = controls.current;
-    cc.minDistance = Math.max(1.2, maxDim * 0.35);
-    cc.maxDistance = Math.max(20, maxDim * 3.5);
+    try {
+      cc.minDistance = Math.max(1.2, maxDim * 0.35);
+      cc.maxDistance = Math.max(20, maxDim * 3.5);
 
-    if (mode === 'edit') {
-      cc.polarAngle = 0.001;
-      cc.minPolarAngle = 0;
-      cc.maxPolarAngle = 0.001;
-      cc.setLookAt(cx, maxDim * 1.6, cz + 0.01, cx, 0, cz, true);
-    } else if (mode === 'room') {
-      cc.minPolarAngle = Math.PI * 0.12;
-      cc.maxPolarAngle = Math.PI * 0.48;
-      const dist = Math.max(maxDim * 1.35, 3.2);
-      cc.setLookAt(dist * 0.85, dist * 0.75, dist * 1.05, 0, 0.8, 0, true);
-    } else {
-      cc.minPolarAngle = Math.PI * 0.08;
-      cc.maxPolarAngle = Math.PI * 0.48;
-      cc.setLookAt(
-        cx + maxDim * 0.75,
-        Math.max(maxDim * 0.95, 6),
-        cz + maxDim * 1.15,
-        cx,
-        0.4,
-        cz,
-        true,
-      );
+      if (mode === 'edit') {
+        cc.polarAngle = 0.001;
+        cc.minPolarAngle = 0;
+        cc.maxPolarAngle = 0.001;
+        cc.setLookAt(cx, maxDim * 1.6, cz + 0.01, cx, 0, cz, true);
+      } else if (mode === 'room') {
+        cc.minPolarAngle = Math.PI * 0.12;
+        cc.maxPolarAngle = Math.PI * 0.48;
+        const dist = Math.max(maxDim * 1.35, 3.2);
+        cc.setLookAt(dist * 0.85, dist * 0.75, dist * 1.05, 0, 0.8, 0, true);
+      } else {
+        cc.minPolarAngle = Math.PI * 0.08;
+        cc.maxPolarAngle = Math.PI * 0.48;
+        cc.setLookAt(
+          cx + maxDim * 0.75,
+          Math.max(maxDim * 0.95, 6),
+          cz + maxDim * 1.15,
+          cx,
+          0.4,
+          cz,
+          true,
+        );
+      }
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[TwinV2/ck] camera:fit-fail', (e as Error).message);
     }
   }, [bbox, mode, skipInitialFit]);
 
   useEffect(() => {
     const cc: any = controls.current;
-    if (!cc) return;
-    cc.smoothTime = 0.25;
-    cc.draggingSmoothTime = 0.10;
-    cc.azimuthRotateSpeed = 0.6;
-    cc.polarRotateSpeed = 0.6;
-    cc.dollySpeed = 0.85;
-    cc.truckSpeed = 1.4;
-    if (cc.touches) {
-      cc.touches.one = 1;  // ROTATE
-      cc.touches.two = 8;  // DOLLY_TRUCK
-      cc.touches.three = 2; // TRUCK
+    if (!cc) {
+      // eslint-disable-next-line no-console
+      ck('camera:setup-skipped (controls null)');
+      return;
     }
-    if (cc.mouseButtons) {
-      cc.mouseButtons.left = 1;
-      cc.mouseButtons.middle = 4;
-      cc.mouseButtons.right = 2;
-      cc.mouseButtons.wheel = 8;
+    // eslint-disable-next-line no-console
+    ck('camera:setup-start');
+    // Difese: setup può fallire se il ref è pronto ma alcune proprietà sono
+    // ancora undefined. NON crashare la scene per il feel touch premium.
+    try {
+      cc.smoothTime = 0.25;
+      cc.draggingSmoothTime = 0.10;
+      cc.azimuthRotateSpeed = 0.6;
+      cc.polarRotateSpeed = 0.6;
+      cc.dollySpeed = 0.85;
+      cc.truckSpeed = 1.4;
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[TwinV2/ck] camera:setup-speeds-fail', (e as Error).message);
     }
-    cc.boundaryEnclosesCamera = false;
+    try {
+      if (cc.touches) {
+        cc.touches.one = 1;  // ROTATE
+        cc.touches.two = 8;  // DOLLY_TRUCK
+        cc.touches.three = 2; // TRUCK
+      }
+      if (cc.mouseButtons) {
+        cc.mouseButtons.left = 1;
+        cc.mouseButtons.middle = 4;
+        cc.mouseButtons.right = 2;
+        cc.mouseButtons.wheel = 8;
+      }
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[TwinV2/ck] camera:setup-input-fail', (e as Error).message);
+    }
+    try {
+      cc.boundaryEnclosesCamera = false;
+    } catch { /* ignore */ }
+    // eslint-disable-next-line no-console
+    ck('camera:setup-done');
   }, []);
 
   return (

@@ -30,6 +30,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
 import { useTheme } from '@/src/theme-context';
 import { TwinCameraControls } from '@/src/twin3d/editor/TwinCameraControls';
+import { ck } from '@/src/twin3d/twin-checkpoints';
+import { TwinV2DebugOverlay } from '@/src/twin3d/twin-checkpoints';
 import type { RoomPlacement } from '@/src/twin3d/types';
 import { ROOM_PRESETS } from '@/src/twin3d/editor/room-preset-registry';
 import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
@@ -135,13 +137,47 @@ function FloorScene({
   const skip = useMemo(() => skipWalls(rooms), [rooms]);
   // Il background è ora gestito da <HomeEnvironment> (theme-aware, coerente
   // dark/light HomeTPM). Non forziamo più il colore qui.
+
+  // ── STAGGERED MOUNT (POST-CRASH-AUDIT) ────────────────────────────
+  // Su iOS Expo Go montare 9+ Suspense in parallelo può causare picchi
+  // memoria/GPU che portano al crash durante la fase di caricamento.
+  // Introduciamo un cursore che aumenta di 1 ogni 220ms fino a coprire
+  // tutte le rooms → il mount è naturalmente distribuito nel tempo.
+  const [visibleCount, setVisibleCount] = useState<number>(0);
+  useEffect(() => {
+    setVisibleCount(0);
+    let cur = 0;
+    // eslint-disable-next-line no-console
+    ck(`FloorScene:staggered-start count=${rooms.length}`);
+    const tick = () => {
+      cur += 1;
+      // eslint-disable-next-line no-console
+      ck(`FloorScene:room-mount idx=${cur}/${rooms.length}`);
+      setVisibleCount(cur);
+      if (cur < rooms.length) {
+        timer = setTimeout(tick, 220);
+      } else {
+        // eslint-disable-next-line no-console
+        ck(`FloorScene:staggered-done total=${rooms.length}`);
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> = setTimeout(tick, 120);
+    return () => { clearTimeout(timer); };
+  }, [rooms.length]);
+
+  const visibleRooms = useMemo(() => rooms.slice(0, visibleCount), [rooms, visibleCount]);
+  // LOD scelto in base al mode: Overview → lod2 (leggero, ~750KB avg),
+  // Edit → lod1 (medio, ~1.5MB avg). Prima era lod1 anche in Overview:
+  // con 9 preset era ~13MB di GLB in parallelo → OOM su iOS.
+  const roomLod: 'lod1' | 'lod2' = editMode ? 'lod1' : 'lod2';
+
   return (
     <>
       <ambientLight intensity={0.5} color="#FFF6E5" />
       <hemisphereLight args={['#FFF2D9', '#8A7458', 0.85]} />
       <directionalLight
         position={[10, 18, 10]} intensity={1.3} color="#FFF3D8" castShadow
-        shadow-mapSize-width={2048} shadow-mapSize-height={2048}
+        shadow-mapSize-width={1024} shadow-mapSize-height={1024}
         shadow-camera-left={-25} shadow-camera-right={25}
         shadow-camera-top={25} shadow-camera-bottom={-25}
         shadow-camera-near={0.5} shadow-camera-far={70}
@@ -149,17 +185,17 @@ function FloorScene({
       <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
       {editMode && <gridHelper args={[40, 80, '#00000000', '#00000000']} position={[0, 0.001, 0]} visible={false} />}
       <Suspense fallback={null}>
-        {rooms.map((r) => {
+        {visibleRooms.map((r) => {
           const override = dragOverride && dragOverride.roomId === r.roomId
             ? { x: dragOverride.x, z: dragOverride.z }
             : undefined;
           return (
-            <PresetErrorBoundary key={r.roomId} roomId={r.roomId}>
+            <PresetErrorBoundary key={r.roomId} roomId={r.roomId} presetId={presetIds[r.roomId]}>
               <RoomPresetShell
                 room={r}
                 presetId={presetIds[r.roomId]}
                 skipSides={skip.get(r.roomId)}
-                lod="lod1"
+                lod={roomLod}
                 selected={r.roomId === selectedId}
                 hideCeiling={editMode}
                 positionOverride={override}
@@ -183,8 +219,21 @@ function FloorScene({
 // ── Component ─────────────────────────────────────────────────────────
 export default function TwinEditor() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ floor?: string }>();
+  const params = useLocalSearchParams<{ floor?: string; debug?: string }>();
   const { dark } = useTheme();
+  // Debug overlay: attivo se __DEV__ oppure query ?debug=1 oppure env var.
+  const debugOverlayVisible = !!(
+    (globalThis as any).__DEV__ === true ||
+    params.debug === '1' ||
+    process.env.EXPO_PUBLIC_TWIN_V2_DEBUG === '1'
+  );
+  // ── ROUTE MOUNT CHECKPOINT ──────────────────────────────────────────
+  useEffect(() => {
+    ck('route:twin-overview mounted');
+    return () => {
+      ck('route:twin-overview unmounted');
+    };
+  }, []);
   const [loading, setLoading] = useState(true);
   const [cfg, setCfg] = useState<HomeConfig | null>(null);
   const [homeName, setHomeName] = useState<string>('Home Overview');
@@ -661,12 +710,19 @@ export default function TwinEditor() {
             shadows
             gl={{ antialias: true, alpha: false }}
             onCreated={(s: any) => {
+              // eslint-disable-next-line no-console
+              ck('Canvas:onCreated');
               try {
                 const w: any = (globalThis as any).window;
                 const target = Math.min(2, (w && w.devicePixelRatio) || 2);
                 s.gl.setPixelRatio(target);
-              } catch { /* ignore */ }
+                // eslint-disable-next-line no-console
+                ck('Canvas:pixelRatio-set', { target });
+              } catch (e) {
+                ck('Canvas:pixelRatio-fail', { message: (e as Error).message });
+              }
               applyRendererQuality(s.gl, s.scene);
+              ck('Canvas:renderer-ready', { roomCount: roomsOnActiveFloor.length });
             }}
           >
             <TwinCameraControls bbox={bbox} mode={editMode ? 'edit' : 'overview'} enabled={orbitEnabled} />
@@ -686,6 +742,11 @@ export default function TwinEditor() {
               onRoomTap={onRoomTapOverview}
             />
           </Canvas>
+
+          {/* Debug overlay (visibile SOLO in dev / con ?debug=1 / con env).
+           *  Mostra gli ultimi checkpoint TwinV2/ck sullo schermo — utile per
+           *  identificare l'ultimo step raggiunto prima di un crash on-device. */}
+          {debugOverlayVisible && <TwinV2DebugOverlay visible />}
 
           {/* ── Top bar ── */}
           <View style={styles.topBar}>

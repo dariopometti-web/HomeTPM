@@ -29,6 +29,7 @@ import { STANDARD_ROOM_HEIGHT } from '../device-anchors';
 import { enhanceGLBMaterials } from '../renderer-quality';
 import { getPreset } from './room-preset-registry';
 import type { WallSide } from './layout-utils';
+import { ck } from '../twin-checkpoints';
 
 const WALL_COLOR_INDOOR = '#F1EDE3';
 const FLOOR_COLOR_INDOOR = '#B58860';
@@ -108,21 +109,24 @@ function useAssetLocalUri(modId: number, presetId: string): { uri: string | null
   const [state, setState] = React.useState<{ uri: string | null; error: Error | null }>({ uri: null, error: null });
   React.useEffect(() => {
     let cancelled = false;
+    const t0 = Date.now();
+    // eslint-disable-next-line no-console
+    ck(`asset:start presetId=${presetId} modId=${modId}`);
     (async () => {
       try {
         const asset = Asset.fromModule(modId);
         if (!asset.localUri) {
           await asset.downloadAsync();
         }
-        // In dev Metro, localUri può restare null ma asset.uri è un http:// valido.
         const resolved = asset.localUri ?? asset.uri;
         if (!resolved) {
           throw new Error(`Asset URI unresolved after downloadAsync (localUri=null, uri=null)`);
         }
         if (cancelled) return;
+        // eslint-disable-next-line no-console
+        ck(`asset:ready presetId=${presetId} ms=${Date.now() - t0} uri=${resolved.slice(0, 60)}…`);
         setState({ uri: resolved, error: null });
       } catch (e) {
-        // Log strutturato immediato + esposizione all'ErrorBoundary
         // eslint-disable-next-line no-console
         console.error(`[TwinV2] Asset download failed for presetId=${presetId}:`, (e as Error).message);
         if (cancelled) return;
@@ -151,18 +155,10 @@ function PresetInner({ presetId, lod = 'lod2' }: { presetId: string; lod?: 'lod0
 
 function PresetInnerLoaded({ uri, preset }: { uri: string; preset: ReturnType<typeof getPreset> & object }) {
   const presetId = (preset as any).presetId ?? 'unknown';
+  const parseT0 = React.useRef(Date.now());
   const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
-    // MeshoptDecoder inject — NESSUN catch silenzioso.
-    // Nota: `MeshoptDecoder.ready` è una Promise che risolve quando il decoder
-    // è utilizzabile. GLTFLoader chiama la funzione decode al primo primitivo
-    // meshopt-compresso: se `ready` non è settled, decodifica fallisce con
-    // messaggio poco leggibile. Chiamiamo `ready.then(...)` prima di usare il
-    // decoder in produzione — qui su GLTFLoader.setMeshoptDecoder è OK
-    // impostarlo comunque perché il decoder espone la Promise internamente
-    // e GLTFLoader la awaita durante il parse.
-    if (typeof MeshoptDecoder?.ready?.then === 'function') {
-      // no-op: MeshoptDecoder.ready sarà consumato da GLTFLoader durante parse.
-    }
+    // eslint-disable-next-line no-console
+    ck(`gltf:parse-start presetId=${presetId}`);
     if (MeshoptDecoder?.supported === false) {
       // eslint-disable-next-line no-console
       console.warn(`[TwinV2] MeshoptDecoder.supported=false for presetId=${presetId} — runtime may lack WASM/typed-array support.`);
@@ -170,8 +166,14 @@ function PresetInnerLoaded({ uri, preset }: { uri: string; preset: ReturnType<ty
     loader.setMeshoptDecoder(MeshoptDecoder);
   });
   useEffect(() => {
-    if (gltf?.scene) enhanceGLBMaterials(gltf.scene);
-  }, [gltf]);
+    if (gltf?.scene) {
+      // eslint-disable-next-line no-console
+      ck(`gltf:loaded presetId=${presetId} ms=${Date.now() - parseT0.current}`);
+      enhanceGLBMaterials(gltf.scene);
+      // eslint-disable-next-line no-console
+      ck(`gltf:enhanced presetId=${presetId}`);
+    }
+  }, [gltf, presetId]);
   if (!gltf?.scene) return null;
   return (
     <group rotation={[0, (preset as any).defaultYawInShell, 0]} position={[(preset as any).offsetX, 0, (preset as any).offsetZ]}>
