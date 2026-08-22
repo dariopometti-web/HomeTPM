@@ -15,7 +15,10 @@ import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
-import HouseTwin, { RoomStatus } from '@/src/components/premium/HouseTwin';
+// NOTE(Twin V2 integration): `HouseTwin` (legacy 2.5D isometric) NON è più
+// montato nella Home. Import mantenuto commentato come rollback tecnico —
+// non rimuovere il file /src/components/premium/HouseTwin.tsx.
+// import HouseTwin, { RoomStatus } from '@/src/components/premium/HouseTwin';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // -----------------------------------------------------------------------
@@ -86,30 +89,9 @@ export default function HomeScreen() {
     return undefined;
   }, [data]);
 
-  // Room-level status derived from tasks — HouseTwin needs a map roomId→status.
-  const statusById: Record<string, RoomStatus> = useMemo(() => {
-    if (!data) return {};
-    const map: Record<string, RoomStatus> = {};
-    const now = Date.now();
-    const in24h = now + 24 * 3600 * 1000;
-    for (const r of rooms) {
-      let hasOverdue = false;
-      let hasUpcoming = false;
-      let hasAny = false;
-      for (const t of [...data.overdue, ...data.today, ...data.upcoming]) {
-        if (t.room_id !== r.id) continue;
-        hasAny = true;
-        const due = new Date(t.next_due).getTime();
-        if (due < now) hasOverdue = true;
-        else if (due < in24h) hasUpcoming = true;
-      }
-      if (!hasAny) map[r.id] = 'muted';
-      else if (hasOverdue) map[r.id] = 'overdue';
-      else if (hasUpcoming) map[r.id] = 'upcoming';
-      else map[r.id] = 'good';
-    }
-    return map;
-  }, [data, rooms]);
+  // Room-level status: `statusById` era usato solo dal legacy HouseTwin che
+  // non è più montato nella Home. Lasciato commentato come rollback tecnico.
+  // const statusById: Record<string, RoomStatus> = useMemo(() => { ... }, [data, rooms]);
 
   const greeting = useMemo(() => {
     const h = new Date().getHours();
@@ -181,7 +163,7 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* ② DIGITAL TWIN — mini planimetria 2.5D compatta */}
+        {/* ② CASA 3D — Twin V2 entry point (sostituisce il legacy HouseTwin) */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs }}>
             <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
@@ -189,7 +171,7 @@ export default function HomeScreen() {
             </Text>
             <Pressable
               testID="edit-twin-btn"
-              onPress={() => { Haptics.selectionAsync(); router.push('/twin-editor'); }}
+              onPress={() => { Haptics.selectionAsync(); router.push('/twin-overview'); }}
               hitSlop={12}
               style={({ pressed }) => ({
                 opacity: pressed ? 0.55 : 1,
@@ -199,56 +181,56 @@ export default function HomeScreen() {
                 backgroundColor: colors.brandPrimary + '14',
               })}
             >
-              <Ionicons name="pencil-outline" size={12} color={colors.brandPrimary} />
+              <Ionicons name="cube-outline" size={12} color={colors.brandPrimary} />
               <Text style={[typography.caption, { color: colors.brandPrimary, fontWeight: '700' }]}>
-                {t('twin.edit', { defaultValue: 'Modifica' })}
+                {t('twin.edit', { defaultValue: 'Apri Twin' })}
               </Text>
             </Pressable>
           </View>
-          {/* Premium backdrop for the Digital Twin: subtle radial glow +
-              elliptical floor shadow + a very light vignette, so the 2.5D
-              house doesn't look like it's floating on flat paint. Purely
-              layout/gradient/shadow — the house asset itself is untouched. */}
-          <View style={styles.twinStage}>
-            {/* Radial-like ambient glow (LinearGradient stack — RN has no
-                native radialGradient). The two layered gradients approximate
-                a soft green halo without needing SVG. */}
+          <Pressable
+            testID="twin-v2-entry"
+            onPress={() => { Haptics.selectionAsync(); router.push('/twin-overview'); }}
+            style={({ pressed }) => [
+              styles.twinV2Card,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.divider,
+                opacity: pressed ? 0.85 : 1,
+                transform: [{ scale: pressed ? 0.985 : 1 }],
+              },
+            ]}
+          >
+            {/* Premium gradient overlay */}
             <LinearGradient
               pointerEvents="none"
-              colors={[colors.brandPrimary + '22', colors.brandPrimary + '10', 'transparent']}
+              colors={[colors.brandPrimary + '18', colors.brandPrimary + '08', 'transparent']}
               style={StyleSheet.absoluteFill}
-              start={{ x: 0.5, y: 0.35 }}
-              end={{ x: 0.5, y: 1 }}
+              start={{ x: 0.2, y: 0.2 }}
+              end={{ x: 1, y: 1 }}
             />
-            <LinearGradient
-              pointerEvents="none"
-              colors={['transparent', 'rgba(0,0,0,0.18)']}
-              style={[StyleSheet.absoluteFill, { borderRadius: radius.lg }]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-            />
-            {/* Vignette (side falloff) */}
-            <LinearGradient
-              pointerEvents="none"
-              colors={['rgba(0,0,0,0.20)', 'transparent', 'transparent', 'rgba(0,0,0,0.20)']}
-              locations={[0, 0.22, 0.78, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={[StyleSheet.absoluteFill, { borderRadius: radius.lg }]}
-            />
-            {/* Soft elliptical floor shadow — pure View + shadow, so the
-                house appears to sit on a surface rather than float. */}
-            <View pointerEvents="none" style={styles.twinFloorShadow} />
-
-            <HouseTwin
-              rooms={rooms}
-              layout={houseLayout}
-              statusById={statusById}
-              variant="airy"
-              onPressRoom={(id) => router.push(`/room/${id}`)}
-              testID="house-twin"
-            />
-          </View>
+            <View style={styles.twinV2Left}>
+              <View style={[styles.twinV2IconWrap, { backgroundColor: colors.brandPrimary + '22' }]}>
+                <Ionicons name="cube-outline" size={30} color={colors.brandPrimary} />
+              </View>
+            </View>
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={[typography.body, { color: colors.onSurface, fontWeight: '800', fontSize: 16 }]}>
+                {t('twin.entry_title', { defaultValue: 'Casa 3D' })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.onSurfaceSecondary, marginTop: 2 }]}>
+                {rooms.length > 0
+                  ? t('twin.entry_subtitle', {
+                      defaultValue: '{{count}} stanze · pianta interattiva',
+                      count: rooms.length,
+                    })
+                  : t('twin.entry_subtitle_empty', { defaultValue: 'Configura le stanze per iniziare' })}
+              </Text>
+              <Text style={[typography.caption, { color: colors.brandPrimary, marginTop: 6, fontWeight: '700' }]}>
+                {t('twin.entry_cta', { defaultValue: 'Tocca per esplorare in 3D →' })}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={22} color={colors.onSurfaceSecondary} />
+          </Pressable>
         </View>
 
         {/* ③ FOCUS DI OGGI */}
@@ -386,20 +368,35 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   timelineIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  // ---- Digital Twin premium backdrop (Aug 2026) ----
-  // The container is `relative` (default) with `overflow: hidden` so the
-  // rounded corners clip the ambient gradients. The house itself sits
-  // inside and stays untouched.
+  // ---- Twin V2 entry card (Aug 2026) ----
+  twinV2Card: {
+    marginTop: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    overflow: 'hidden',
+    ...shadows.floating,
+  },
+  twinV2Left: {
+    width: 56, height: 56,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  twinV2IconWrap: {
+    width: 56, height: 56,
+    borderRadius: 16,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  // Legacy Digital Twin backdrop (non più usato, mantenuto come rollback).
   twinStage: {
     position: 'relative',
     marginTop: spacing.xs,
     borderRadius: radius.lg,
     overflow: 'hidden',
     paddingVertical: spacing.md,
-    // Bake a very subtle base shadow so the whole stage lifts off the page
-    // on iOS. On Android we rely on the gradients — elevation would clip
-    // the overflow: hidden radius.
-    ...shadows.card,
+    ...shadows.floating,
   },
   twinFloorShadow: {
     position: 'absolute',
@@ -409,8 +406,6 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 999,
     backgroundColor: 'rgba(0,0,0,0.28)',
-    // Blur-ish look via shadow (RN doesn't have CSS blur). Combined with
-    // the semi-transparent bg above we get a diffused ellipse.
     shadowColor: '#000',
     shadowOpacity: 0.35,
     shadowRadius: 22,

@@ -1,32 +1,40 @@
 /**
- * Renderer Quality Config — Digital Twin V2 (iter 49)
+ * Renderer Quality Config — Digital Twin V2 (POST-AUDIT rewrite).
  *
- * Applica setup rendering premium a low-cost per il POC Room Preset:
+ * Responsabilità di QUESTO file dopo il refactor:
+ *   • Impostare tone mapping (ACES Filmic), esposizione neutra (1.0),
+ *     output color space sRGB, physically-correct lights.
+ *   • Shadow map basic per performance mobile.
+ *   • NON toccare più: background/fog (gestiti da HomeEnvironment),
+ *     envMapIntensity/roughness/metalness dei materiali (regola PBR
+ *     uniforme via `scene.environment` in applyRendererQuality/IBL —
+ *     vedi enableSceneEnvironment sotto).
  *
- *   • Tone mapping: ACES Filmic (colori cinematici, no clipping)
- *   • Exposure: 1.05 (leggero over per compensare tone mapping)
- *   • Output color space: sRGB
- *   • Physically correct lights: true (falloff realistico)
- *   • Anisotropy 8x su tutte le texture del preset (sharpness a distanza)
- *   • Shadow map size ridotto a 1024 (perf boost mobile, qualità ottima)
+ * enhanceGLBMaterials NON MUTA PIÙ i materiali dei GLB validati.
+ * Applica solo:
+ *   • castShadow/receiveShadow
+ *   • anisotropy 8× sulle texture (nitidezza in obliquo, non altera colore)
  *
- * NON aggiungiamo:
- *   • SSAO/bloom postprocessing → costo elevato, guadagno marginale
- *   • Environment map HDR grande → asset extra, poco valore per interior room
- *   • Multiple area lights → costo shading, low benefit
- *
- * Se il limite grafico è dentro il GLB (texture Meshy) migliorare alla fonte.
+ * L'illuminazione IBL uniforme è fornita da scene.environment (RoomEnvironment):
+ *   costo ~0.5 MB, un bake una tantum, applicato a TUTTE le stanze
+ *   allo stesso modo → nessuna compensazione per singolo preset.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { PMREMGenerator } from 'three';
 
 /** Applica setup gl+scene una-tantum al canvas onCreated. */
 export function applyRendererQuality(gl: any, scene: any) {
   // Tone mapping cinematico
   gl.toneMapping = (THREE as any).ACESFilmicToneMapping ?? THREE.NoToneMapping;
-  gl.toneMappingExposure = 1.18;
+  // Esposizione neutra: NIENTE compensazione. Se la pipeline PBR è corretta
+  // (IBL + sRGB + tone mapping) 1.0 è il valore giusto. Se serve più/meno
+  // luce indoor va aggiunto un fill light coerente alla shell, NON un fudge
+  // sull'esposizione.
+  gl.toneMappingExposure = 1.0;
 
-  // Color management corretto
+  // Color management corretto (sRGB output).
   const srgb = (THREE as any).SRGBColorSpace;
   if (srgb) gl.outputColorSpace = srgb;
 
@@ -36,24 +44,31 @@ export function applyRendererQuality(gl: any, scene: any) {
   // Shadow map basic per performance mobile
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = THREE.PCFShadowMap; // Cheaper than PCFSoft
-  // Auto-update disabled per animation-free scene → shadows updated only on change
   gl.shadowMap.autoUpdate = true;
   gl.shadowMap.needsUpdate = true;
 
-  // Clear color premium warm off-white
-  gl.setClearColor('#DCD3BF', 1);
-
-  // Scene background/environment: fog pushed FAR (was 12-30m, killed Overview contrast)
-  // Overview camera can be ~20m away with a 5-room home. Extend fog to 45-95m so it
-  // provides subtle depth cue in Room View without desaturating the Overview.
-  // Fog color MATCHES background (was #EDE7DA, mismatched with runtime overrides).
-  scene.background = new THREE.Color('#DCD3BF');
-  scene.fog = new THREE.Fog('#DCD3BF', 45, 95);
+  // Environment IBL uniforme: PMREM di RoomEnvironment. Fornisce
+  // illuminazione ambientale coerente per tutti i materiali PBR dei preset
+  // Meshy, SENZA modificarne le proprietà. Bake una-tantum.
+  try {
+    if (!scene.environment) {
+      const pmrem = new PMREMGenerator(gl);
+      pmrem.compileEquirectangularShader();
+      const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = env.texture;
+      pmrem.dispose();
+    }
+  } catch (err) {
+    // Ambiente PMREM non disponibile su questa release Three → i PBR
+    // useranno solo le luci di scena. Loggato per diagnostica.
+    // eslint-disable-next-line no-console
+    console.warn('[applyRendererQuality] PMREM env unavailable:', (err as Error)?.message);
+  }
 }
 
 /**
- * Applica ottimizzazioni texture al modello GLB caricato.
- * Chiamare dopo gltf load, prima di aggiungere alla scena.
+ * Ottimizzazioni non invasive sui GLB caricati.
+ * NON MUTA le proprietà PBR (color/roughness/metalness/envMapIntensity).
  */
 export function enhanceGLBMaterials(scene: any, opts: { anisotropy?: number } = {}) {
   const aniso = opts.anisotropy ?? 8;
@@ -65,21 +80,13 @@ export function enhanceGLBMaterials(scene: any, opts: { anisotropy?: number } = 
       if (!mat) return;
       const mats = Array.isArray(mat) ? mat : [mat];
       for (const m of mats) {
-        // Anisotropic filtering: sharper textures at grazing angles
+        // Solo anisotropy: nitidezza a distanza, non altera il colore.
         for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
           const tex = (m as any)[key];
           if (tex && tex.anisotropy !== undefined) {
             tex.anisotropy = aniso;
             tex.needsUpdate = true;
           }
-        }
-        // Slight roughness bump for less "plastic" look on Meshy materials
-        if (m.roughness !== undefined && m.roughness < 0.15) {
-          m.roughness = 0.20; // avoid ultra-shiny fake plastic
-        }
-        // Env intensity: keep default (1.0)
-        if (m.envMapIntensity !== undefined) {
-          m.envMapIntensity = 0.65;
         }
       }
     }

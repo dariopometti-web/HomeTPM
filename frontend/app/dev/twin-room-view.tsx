@@ -11,16 +11,17 @@
  *     that was active in the Overview (via ?returnFloor=<n>).
  */
 /* eslint-disable react/no-unknown-property */
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Canvas, useThree } from '@react-three/fiber/native';
-import { OrbitControls } from '@react-three/drei/native';
-import * as THREE from 'three';
+import { Canvas } from '@react-three/fiber/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
+import { HomeEnvironment } from '@/src/twin3d/editor/HomeEnvironment';
+import { TwinCameraControls } from '@/src/twin3d/editor/TwinCameraControls';
+import { useTheme } from '@/src/theme-context';
 import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
 import { PresetErrorBoundary } from '@/src/twin3d/editor/PresetErrorBoundary';
 import { getPreset } from '@/src/twin3d/editor/room-preset-registry';
@@ -32,37 +33,14 @@ import { getPresetAnchors } from '@/src/twin3d/device-anchors';
 import { getUserDevicesForRoom, type UserDevice } from '@/src/twin3d/user-devices';
 import { fetchAppliancesForRoom, resolveMarkers, type ResolvedMarker } from '@/src/twin3d/TwinDevicesAdapter';
 
-function CameraFit({ span }: { span: number }) {
-  const { camera } = useThree();
-  const ctrl = useRef<any>(null);
-  useEffect(() => {
-    const dist = Math.max(span * 1.4, 3.5);
-    camera.position.set(dist * 0.8, dist * 0.9, dist * 1.0);
-    if (ctrl.current) {
-      ctrl.current.target.set(0, 0.6, 0);
-      ctrl.current.update();
-    }
-  }, [span, camera]);
-  return (
-    <OrbitControls
-      ref={ctrl}
-      makeDefault
-      enablePan
-      enableZoom
-      enableRotate
-      enableDamping
-      minDistance={2}
-      maxDistance={Math.max(span * 4, 12)}
-      maxPolarAngle={Math.PI / 2.05}
-    />
-  );
-}
+// Camera controller unificato → TwinCameraControls (camera-controls@3.1.0)
 
 export default function TwinRoomView() {
   const router = useRouter();
   const params = useLocalSearchParams<{ roomId?: string; returnFloor?: string }>();
   const roomId = String(params.roomId || '');
   const returnFloor = params.returnFloor ? String(params.returnFloor) : '';
+  const { dark } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [cfg, setCfg] = useState<HomeConfig | null>(null);
@@ -189,10 +167,19 @@ export default function TwinRoomView() {
                 s.gl.setPixelRatio(target);
               } catch { /* ignore */ }
               applyRendererQuality(s.gl, s.scene);
-              s.scene.background = new THREE.Color('#F0EAD6');
+              // background è gestito da HomeEnvironment (theme-aware).
             }}
           >
-            <CameraFit span={span} />
+            <HomeEnvironment enabled dark={dark} />
+            <TwinCameraControls
+              bbox={{
+                minX: -placement.width / 2,
+                maxX: placement.width / 2,
+                minZ: -placement.length / 2,
+                maxZ: placement.length / 2,
+              }}
+              mode="room"
+            />
             <ambientLight intensity={0.6} color="#FFF6E5" />
             <hemisphereLight args={['#FFF2D9', '#8A7458', 0.9]} />
             <directionalLight

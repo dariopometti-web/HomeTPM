@@ -1,0 +1,175 @@
+/**
+ * TwinCameraControls — Twin V2 premium camera (POST-AUDIT).
+ *
+ * Su iOS/Android nativo → usa `CameraControls` (drei/native, wrapping di
+ * camera-controls@3.1.0). Fluidità premium: damping, smoothTime, touch mapping.
+ * Su web (React Native Web preview) → fallback `OrbitControls` (evita bug noto
+ * `domElement.setAttribute is not a function` di camera-controls@3.x su
+ * fiber-native web-canvas).
+ *
+ * L'API è identica per il chiamante: `<TwinCameraControls bbox mode enabled />`.
+ * NON modificare la dipendenza camera-controls@3.1.0 (pinnata da resolutions
+ * per compatibilità EAS build — vedi handoff note).
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any, react/no-unknown-property */
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Platform } from 'react-native';
+import { CameraControls, OrbitControls } from '@react-three/drei/native';
+import { useThree } from '@react-three/fiber/native';
+
+export type TwinCameraMode = 'overview' | 'edit' | 'room';
+
+interface Props {
+  bbox: { minX: number; maxX: number; minZ: number; maxZ: number };
+  mode: TwinCameraMode;
+  enabled?: boolean;
+  skipInitialFit?: boolean;
+}
+
+export function TwinCameraControls(props: Props) {
+  // Web (React Native Web) → OrbitControls fallback (camera-controls@3.x
+  // ha un bug noto su fiber-native su web: chiama setAttribute su un
+  // domElement che non esiste).
+  if (Platform.OS === 'web') {
+    return <TwinCameraControlsWeb {...props} />;
+  }
+  return <TwinCameraControlsNative {...props} />;
+}
+
+// ── NATIVE (iOS/Android) → camera-controls@3.1.0 via drei ──────────────
+function TwinCameraControlsNative({ bbox, mode, enabled = true, skipInitialFit = false }: Props) {
+  const controls = useRef<any>(null);
+  const fittedForBBoxRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!controls.current) return;
+    const cx = (bbox.minX + bbox.maxX) / 2;
+    const cz = (bbox.minZ + bbox.maxZ) / 2;
+    const w = Math.max(bbox.maxX - bbox.minX, 3);
+    const d = Math.max(bbox.maxZ - bbox.minZ, 3);
+    const maxDim = Math.max(w, d);
+
+    const key = `${mode}:${cx.toFixed(2)}:${cz.toFixed(2)}:${maxDim.toFixed(2)}`;
+    if (skipInitialFit && fittedForBBoxRef.current === '') {
+      fittedForBBoxRef.current = key;
+      return;
+    }
+    if (fittedForBBoxRef.current === key) return;
+    fittedForBBoxRef.current = key;
+
+    const cc: any = controls.current;
+    cc.minDistance = Math.max(1.2, maxDim * 0.35);
+    cc.maxDistance = Math.max(20, maxDim * 3.5);
+
+    if (mode === 'edit') {
+      cc.polarAngle = 0.001;
+      cc.minPolarAngle = 0;
+      cc.maxPolarAngle = 0.001;
+      cc.setLookAt(cx, maxDim * 1.6, cz + 0.01, cx, 0, cz, true);
+    } else if (mode === 'room') {
+      cc.minPolarAngle = Math.PI * 0.12;
+      cc.maxPolarAngle = Math.PI * 0.48;
+      const dist = Math.max(maxDim * 1.35, 3.2);
+      cc.setLookAt(dist * 0.85, dist * 0.75, dist * 1.05, 0, 0.8, 0, true);
+    } else {
+      cc.minPolarAngle = Math.PI * 0.08;
+      cc.maxPolarAngle = Math.PI * 0.48;
+      cc.setLookAt(
+        cx + maxDim * 0.75,
+        Math.max(maxDim * 0.95, 6),
+        cz + maxDim * 1.15,
+        cx,
+        0.4,
+        cz,
+        true,
+      );
+    }
+  }, [bbox, mode, skipInitialFit]);
+
+  useEffect(() => {
+    const cc: any = controls.current;
+    if (!cc) return;
+    cc.smoothTime = 0.25;
+    cc.draggingSmoothTime = 0.10;
+    cc.azimuthRotateSpeed = 0.6;
+    cc.polarRotateSpeed = 0.6;
+    cc.dollySpeed = 0.85;
+    cc.truckSpeed = 1.4;
+    if (cc.touches) {
+      cc.touches.one = 1;  // ROTATE
+      cc.touches.two = 8;  // DOLLY_TRUCK
+      cc.touches.three = 2; // TRUCK
+    }
+    if (cc.mouseButtons) {
+      cc.mouseButtons.left = 1;
+      cc.mouseButtons.middle = 4;
+      cc.mouseButtons.right = 2;
+      cc.mouseButtons.wheel = 8;
+    }
+    cc.boundaryEnclosesCamera = false;
+  }, []);
+
+  return (
+    <CameraControls
+      ref={controls}
+      makeDefault
+      enabled={enabled}
+    />
+  );
+}
+
+// ── WEB → OrbitControls fallback (feature-parity essenziale) ───────────
+function TwinCameraControlsWeb({ bbox, mode, enabled = true }: Props) {
+  const { camera } = useThree();
+  const controls = useRef<any>(null);
+
+  const target = useMemo(() => {
+    const cx = (bbox.minX + bbox.maxX) / 2;
+    const cz = (bbox.minZ + bbox.maxZ) / 2;
+    const w = Math.max(bbox.maxX - bbox.minX, 3);
+    const d = Math.max(bbox.maxZ - bbox.minZ, 3);
+    const maxDim = Math.max(w, d);
+    return { cx, cz, maxDim };
+  }, [bbox]);
+
+  useEffect(() => {
+    if (!camera) return;
+    if (mode === 'edit') {
+      camera.position.set(target.cx, target.maxDim * 1.6, target.cz + 0.01);
+    } else if (mode === 'room') {
+      const dist = Math.max(target.maxDim * 1.35, 3.2);
+      camera.position.set(dist * 0.85, dist * 0.75, dist * 1.05);
+    } else {
+      camera.position.set(
+        target.cx + target.maxDim * 0.75,
+        Math.max(target.maxDim * 0.95, 6),
+        target.cz + target.maxDim * 1.15,
+      );
+    }
+    if (controls.current) {
+      const targetY = mode === 'room' ? 0.8 : mode === 'overview' ? 0.4 : 0;
+      controls.current.target.set(target.cx, targetY, target.cz);
+      controls.current.update();
+    }
+  }, [target, mode, camera]);
+
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      enabled={enabled}
+      enablePan
+      enableZoom
+      enableRotate={mode !== 'edit'}
+      enableDamping
+      dampingFactor={0.12}
+      rotateSpeed={0.6}
+      zoomSpeed={0.85}
+      panSpeed={0.9}
+      minDistance={Math.max(1.2, target.maxDim * 0.35)}
+      maxDistance={Math.max(20, target.maxDim * 3.5)}
+      minPolarAngle={mode === 'edit' ? 0 : Math.PI * 0.08}
+      maxPolarAngle={mode === 'edit' ? 0.001 : mode === 'room' ? Math.PI * 0.48 : Math.PI * 0.48}
+    />
+  );
+}

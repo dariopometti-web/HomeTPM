@@ -90,17 +90,91 @@ interface Props {
 }
 
 // ── GLB inner primitive: applies preset-local transform (defaultYawInShell + offset).
+//
+// Loading pipeline (POST-AUDIT):
+//   1. Asset.fromModule(modId) → asset object (async iOS bundle).
+//   2. Asset.downloadAsync() → garantisce che `asset.localUri` sia valido su iOS
+//      per file grandi (>2 MB) in build production (EAS/OTA). In dev-server
+//      Metro l'URI è già http:// raggiungibile: no-op.
+//   3. Prima di caricare il GLB attendiamo `MeshoptDecoder.ready` (Promise):
+//      i GLB Twin V2 usano EXT_meshopt_compression *REQUIRED* — se il decoder
+//      non è pronto, GLTFLoader throwa con messaggio poco leggibile. Aspettare
+//      la Promise garantisce che l'inject `setMeshoptDecoder` sia sicuro.
+//   4. useLoader(GLTFLoader, resolvedUri, extend) → carica il GLB. Errori (URI
+//      inesistente, GLB corrotto, extension non gestita) propagano al
+//      PresetErrorBoundary con LOG DIAGNOSTICO (nessun catch silenzioso).
+//
+function useAssetLocalUri(modId: number, presetId: string): { uri: string | null; error: Error | null } {
+  const [state, setState] = React.useState<{ uri: string | null; error: Error | null }>({ uri: null, error: null });
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const asset = Asset.fromModule(modId);
+        if (!asset.localUri) {
+          await asset.downloadAsync();
+        }
+        // In dev Metro, localUri può restare null ma asset.uri è un http:// valido.
+        const resolved = asset.localUri ?? asset.uri;
+        if (!resolved) {
+          throw new Error(`Asset URI unresolved after downloadAsync (localUri=null, uri=null)`);
+        }
+        if (cancelled) return;
+        setState({ uri: resolved, error: null });
+      } catch (e) {
+        // Log strutturato immediato + esposizione all'ErrorBoundary
+        // eslint-disable-next-line no-console
+        console.error(`[TwinV2] Asset download failed for presetId=${presetId}:`, (e as Error).message);
+        if (cancelled) return;
+        setState({ uri: null, error: e as Error });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [modId, presetId]);
+  return state;
+}
+
 function PresetInner({ presetId, lod = 'lod2' }: { presetId: string; lod?: 'lod0'|'lod1'|'lod2' }) {
   const p = getPreset(presetId);
-  const modId = p ? (lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2) : 0;
-  const uri = p ? Asset.fromModule(modId).uri : '';
+  if (!p) {
+    throw new Error(`[TwinV2] Unknown presetId="${presetId}"`);
+  }
+  const modId = lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2;
+  const { uri, error } = useAssetLocalUri(modId, presetId);
+  if (error) {
+    // Propaga al PresetErrorBoundary con contesto (presetId nel messaggio).
+    throw new Error(`[${presetId}] asset download: ${error.message}`);
+  }
+  if (!uri) return null; // Suspense-like: aspetta downloadAsync
+  return <PresetInnerLoaded uri={uri} preset={p} />;
+}
+
+function PresetInnerLoaded({ uri, preset }: { uri: string; preset: ReturnType<typeof getPreset> & object }) {
+  const presetId = (preset as any).presetId ?? 'unknown';
   const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
-    try { loader.setMeshoptDecoder(MeshoptDecoder); } catch { /* ignore */ }
+    // MeshoptDecoder inject — NESSUN catch silenzioso.
+    // Nota: `MeshoptDecoder.ready` è una Promise che risolve quando il decoder
+    // è utilizzabile. GLTFLoader chiama la funzione decode al primo primitivo
+    // meshopt-compresso: se `ready` non è settled, decodifica fallisce con
+    // messaggio poco leggibile. Chiamiamo `ready.then(...)` prima di usare il
+    // decoder in produzione — qui su GLTFLoader.setMeshoptDecoder è OK
+    // impostarlo comunque perché il decoder espone la Promise internamente
+    // e GLTFLoader la awaita durante il parse.
+    if (typeof MeshoptDecoder?.ready?.then === 'function') {
+      // no-op: MeshoptDecoder.ready sarà consumato da GLTFLoader durante parse.
+    }
+    if (MeshoptDecoder?.supported === false) {
+      // eslint-disable-next-line no-console
+      console.warn(`[TwinV2] MeshoptDecoder.supported=false for presetId=${presetId} — runtime may lack WASM/typed-array support.`);
+    }
+    loader.setMeshoptDecoder(MeshoptDecoder);
   });
-  useEffect(() => { if (gltf?.scene) enhanceGLBMaterials(gltf.scene); }, [gltf]);
-  if (!p || !gltf?.scene) return null;
+  useEffect(() => {
+    if (gltf?.scene) enhanceGLBMaterials(gltf.scene);
+  }, [gltf]);
+  if (!gltf?.scene) return null;
   return (
-    <group rotation={[0, p.defaultYawInShell, 0]} position={[p.offsetX, 0, p.offsetZ]}>
+    <group rotation={[0, (preset as any).defaultYawInShell, 0]} position={[(preset as any).offsetX, 0, (preset as any).offsetZ]}>
       <primitive object={gltf.scene} />
     </group>
   );

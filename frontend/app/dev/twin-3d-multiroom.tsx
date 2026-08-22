@@ -25,10 +25,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, useThree } from '@react-three/fiber/native';
-import { OrbitControls } from '@react-three/drei/native';
 import * as THREE from 'three';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
+import { useTheme } from '@/src/theme-context';
+import { TwinCameraControls } from '@/src/twin3d/editor/TwinCameraControls';
 import type { RoomPlacement } from '@/src/twin3d/types';
 import { ROOM_PRESETS } from '@/src/twin3d/editor/room-preset-registry';
 import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
@@ -51,7 +52,18 @@ type EditorState = {
 };
 
 // ── DEV fallback (only when NO onboarding is saved) ────────────────────
-const DEV_PRESETS = ['living_02', 'kitchen_03', 'bedroom_03', 'kids_bedroom_01', 'dining_01'] as const;
+// Set esteso a 9 preset per validare l'Overview multi-stanza in preview.
+const DEV_PRESETS = [
+  'living_01',        // Soggiorno Grande
+  'kitchen_01',       // Cucina L-shape
+  'dining_02',        // Sala Pranzo Luxury
+  'bedroom_03',       // Master Luxury
+  'kids_bedroom_01',  // Cameretta
+  'bathroom_02',      // Bagno Luxury
+  'studio_01',        // Studio Executive
+  'foyer_01',         // Ingresso
+  'terrace_01',       // Terrazza (outdoor)
+] as const;
 
 function buildDevFallback(): { rooms: UserRoom[]; homeName: string; floorLabels: string[]; floorCount: number } {
   return {
@@ -121,10 +133,8 @@ function FloorScene({
   onRoomTap?: (roomId: string) => void;
 }) {
   const skip = useMemo(() => skipWalls(rooms), [rooms]);
-  const { scene } = useThree();
-  React.useEffect(() => {
-    scene.background = new THREE.Color(editMode ? '#EAE6DA' : '#DCE6D6');
-  }, [editMode, scene]);
+  // Il background è ora gestito da <HomeEnvironment> (theme-aware, coerente
+  // dark/light HomeTPM). Non forziamo più il colore qui.
   return (
     <>
       <ambientLight intensity={0.5} color="#FFF6E5" />
@@ -165,58 +175,16 @@ function FloorScene({
   );
 }
 
-// ── Camera controller ─────────────────────────────────────────────────
-function CameraFit({ rooms, mode, orbitEnabled = true }: { rooms: RoomPlacement[]; mode: 'overview' | 'edit'; orbitEnabled?: boolean }) {
-  const { camera } = useThree();
-  const controls = useRef<any>(null);
-  const target = useMemo(() => {
-    if (rooms.length === 0) return { cx: 0, cz: 0, maxDim: 8 };
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const r of rooms) {
-      const b = roomAABB(r);
-      if (b.minX < minX) minX = b.minX;
-      if (b.maxX > maxX) maxX = b.maxX;
-      if (b.minZ < minZ) minZ = b.minZ;
-      if (b.maxZ > maxZ) maxZ = b.maxZ;
-    }
-    return {
-      cx: (minX + maxX) / 2,
-      cz: (minZ + maxZ) / 2,
-      maxDim: Math.max(maxX - minX, maxZ - minZ, 6),
-    };
-  }, [rooms]);
-  useEffect(() => {
-    if (mode === 'edit') {
-      camera.position.set(target.cx, target.maxDim * 1.6, target.cz + 0.01);
-    } else {
-      camera.position.set(
-        target.cx + target.maxDim * 0.7,
-        target.maxDim * 0.9,
-        target.cz + target.maxDim * 1.1,
-      );
-    }
-    if (controls.current) {
-      controls.current.target.set(target.cx, 0, target.cz);
-      controls.current.update();
-    }
-  }, [mode, target, camera]);
-  return (
-    <OrbitControls
-      ref={controls}
-      makeDefault
-      enabled={orbitEnabled}
-      enablePan enableZoom enableRotate={mode === 'overview'} enableDamping
-      minDistance={4} maxDistance={80}
-      maxPolarAngle={mode === 'edit' ? 0.001 : Math.PI / 2.05}
-      minPolarAngle={0}
-    />
-  );
-}
+// ── Camera controller MOVED to src/twin3d/editor/TwinCameraControls.tsx ───
+// Il vecchio CameraFit + OrbitControls è stato sostituito da TwinCameraControls
+// (basato su camera-controls@3.1.0 via drei/native) — feel touch premium,
+// auto-fit bbox, damping. Vedi TwinCameraControls per il tuning completo.
 
 // ── Component ─────────────────────────────────────────────────────────
 export default function TwinEditor() {
   const router = useRouter();
   const params = useLocalSearchParams<{ floor?: string }>();
+  const { dark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [cfg, setCfg] = useState<HomeConfig | null>(null);
   const [homeName, setHomeName] = useState<string>('Home Overview');
@@ -701,11 +669,11 @@ export default function TwinEditor() {
               applyRendererQuality(s.gl, s.scene);
             }}
           >
-            <CameraFit rooms={roomsOnActiveFloor} mode={editMode ? 'edit' : 'overview'} orbitEnabled={orbitEnabled} />
-            {/* External environment (premium neutral base + subtle grid).
-             *  Rendered in BOTH Overview and Edit mode; editMode makes the
-             *  grid slightly more visible to communicate the 0.5m snap step. */}
-            <HomeEnvironment bbox={bbox} enabled={roomsOnActiveFloor.length > 0} editMode={editMode} />
+            <TwinCameraControls bbox={bbox} mode={editMode ? 'edit' : 'overview'} enabled={orbitEnabled} />
+            {/* Twin V2 environment: theme-aware background (dark/light HomeTPM).
+             *  Nessun disco, nessuna vignette, nessun gridHelper decorativo.
+             *  editMode è mantenuto nell'API ma non modifica lo sfondo. */}
+            <HomeEnvironment bbox={bbox} enabled={roomsOnActiveFloor.length > 0} editMode={editMode} dark={dark} />
             <FloorScene
               rooms={roomsOnActiveFloor}
               presetIds={state.presetIdByRoom}
