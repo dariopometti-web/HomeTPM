@@ -155,13 +155,13 @@ function FloorScene({
       ck(`FloorScene:room-mount idx=${cur}/${rooms.length}`);
       setVisibleCount(cur);
       if (cur < rooms.length) {
-        timer = setTimeout(tick, 500);
+        timer = setTimeout(tick, 300);
       } else {
         // eslint-disable-next-line no-console
         ck(`FloorScene:staggered-done total=${rooms.length}`);
       }
     };
-    let timer: ReturnType<typeof setTimeout> = setTimeout(tick, 300);
+    let timer: ReturnType<typeof setTimeout> = setTimeout(tick, 200);
     return () => { clearTimeout(timer); };
   }, [rooms.length]);
 
@@ -706,29 +706,28 @@ export default function TwinEditor() {
     <GestureHandlerRootView style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        <View style={styles.canvasWrap}>
-          {/* ── SAFE MODE (POST-NATIVE-CRASH-AUDIT) ──────────────────
-           *  - shadows OFF sul Canvas per default (elimina il draw call
-           *    più pesante — la shadow map con 9 room × ~5 mesh era un
-           *    candidato #1 per GPU/OOM crash iOS).
-           *  - antialias OFF su native (retina è già alta densità, MSAA
-           *    aggiunge memoria GPU).
-           *  - pixel ratio capato a 1.5 su native (invece di 2/3) →
-           *    dimezza il fill rate senza perdite visibili.
-           *  - alpha:false già presente (framebuffer opaco = meno memoria).
-           *  Le luci nella scene funzionano lo stesso; solo le ombre
-           *  proiettate scompaiono. Meglio senza ombra che con crash. */}
+        {/* collapsable={false} è CRITICO per iOS New Architecture:
+         *  senza questo, il GLView interno al Canvas viene smontato/rimontato
+         *  a ogni re-render del parent → crash nativo iOS documentato
+         *  (upstream: expo/expo#37725, react-three-fiber#3557). */}
+        <View style={styles.canvasWrap} collapsable={false}>
+          {/* ── SAFE MODE (POST-NATIVE-CRASH-AUDIT — root cause: View
+           *  flattening iOS New Architecture) ─────────────────────────
+           *  Fix primario: `collapsable={false}` sul parent View (sopra).
+           *  Fix secondari (mantenuti per stabilità mobile):
+           *   - `shadows` prop OFF: shadow map con 9 rooms era candidato
+           *     GPU pressure #1 su iOS.
+           *   - antialias OFF su native: retina è già alta densità.
+           *   - pixel ratio native = 2 (default retina). */}
           <Canvas
             gl={{ antialias: Platform.OS === 'web', alpha: false }}
             onCreated={(s: any) => {
               ck('Canvas:onCreated');
               try {
                 const w: any = (globalThis as any).window;
-                const isNative = Platform.OS !== 'web';
-                const cap = isNative ? 1.5 : 2;
-                const target = Math.min(cap, (w && w.devicePixelRatio) || cap);
+                const target = Math.min(2, (w && w.devicePixelRatio) || 2);
                 s.gl.setPixelRatio(target);
-                ck('Canvas:pixelRatio-set', { target, cap });
+                ck('Canvas:pixelRatio-set', { target });
               } catch (e) {
                 ck('Canvas:pixelRatio-fail', { message: (e as Error).message });
               }

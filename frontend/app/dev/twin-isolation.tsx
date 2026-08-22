@@ -208,6 +208,8 @@ function ScenarioCanvas({ scenario }: { scenario: Scenario }) {
   }, [scenario, rooms.length, lod]);
 
   return (
+    // collapsable={false} → previene crash iOS New Architecture
+    <View style={{ flex: 1 }} collapsable={false}>
     <Canvas
       shadows
       gl={{ antialias: true, alpha: false }}
@@ -269,6 +271,7 @@ function ScenarioCanvas({ scenario }: { scenario: Scenario }) {
       {/* Staggered room mount con 300ms tra una e l'altra */}
       {rooms.length > 0 && <RoomsStaggered rooms={rooms} lod={lod} />}
     </Canvas>
+    </View>
   );
 }
 

@@ -156,7 +156,9 @@ export default function TwinRoomView() {
     <GestureHandlerRootView style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        <View style={styles.canvasWrap}>
+        {/* collapsable={false} → previene crash iOS New Architecture
+         *  (GLView smontato/rimontato da View flattening). */}
+        <View style={styles.canvasWrap} collapsable={false}>
           <Canvas
             shadows
             gl={{ antialias: true, alpha: false }}

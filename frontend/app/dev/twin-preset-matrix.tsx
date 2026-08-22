@@ -236,7 +236,8 @@ export default function TwinPresetMatrix() {
           </ScrollView>
         ) : (
           <View style={{ flex: 1 }}>
-            <View style={{ flex: 1 }}>
+            {/* collapsable={false} → previene crash iOS New Architecture */}
+            <View style={{ flex: 1 }} collapsable={false}>
               <Canvas
                 key={currentPid}
                 shadows
