@@ -35,13 +35,18 @@ export function applyRendererQuality(gl: any, scene: any) {
   // Physically correct lights (falloff realistico r²)
   gl.physicallyCorrectLights = true;
 
-  // Shadow map basic per performance mobile
-  gl.shadowMap.enabled = true;
-  gl.shadowMap.type = THREE.PCFShadowMap;
-  gl.shadowMap.autoUpdate = true;
-  gl.shadowMap.needsUpdate = true;
+  // Shadow map: DISABILITATO su native (POST-CRASH-AUDIT).
+  // Su iOS Expo Go la generazione shadow map per 9 rooms × ~5 mesh
+  // è un candidato #1 per OOM/GPU crash. Su web resta abilitata
+  // (browser gestisce meglio la memoria GPU).
+  const nativeSafeMode = Platform.OS !== 'web';
+  gl.shadowMap.enabled = !nativeSafeMode;
+  if (!nativeSafeMode) {
+    gl.shadowMap.type = THREE.PCFShadowMap;
+    gl.shadowMap.autoUpdate = true;
+  }
 
-  ck('applyRendererQuality:gl-tuning-done');
+  ck('applyRendererQuality:gl-tuning-done', { shadows: gl.shadowMap.enabled });
 
   // Environment IBL — OPT-IN. Su native (iOS/Android) è OFF di default
   // perché PMREM può crashare l'app in Expo Go/expo-gl bridge.
@@ -80,11 +85,17 @@ export function applyRendererQuality(gl: any, scene: any) {
 export function enhanceGLBMaterials(scene: any, opts: { anisotropy?: number } = {}) {
   const aniso = opts.anisotropy ?? 8;
   let meshCount = 0;
+  const nativeSafeMode = Platform.OS !== 'web';
   scene.traverse((o: any) => {
     if (o.isMesh) {
       meshCount++;
-      o.castShadow = true;
-      o.receiveShadow = true;
+      // Shadow flags: solo su web. Su native (Safe Mode) lo shadow map è
+      // disabilitato in applyRendererQuality → castShadow/receiveShadow
+      // sono no-op ma consumano comunque cicli di traverse. Skip.
+      if (!nativeSafeMode) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
       const mat = o.material;
       if (!mat) return;
       const mats = Array.isArray(mat) ? mat : [mat];
@@ -99,5 +110,5 @@ export function enhanceGLBMaterials(scene: any, opts: { anisotropy?: number } = 
       }
     }
   });
-  ck('enhanceGLBMaterials:done', { meshCount });
+  ck('enhanceGLBMaterials:done', { meshCount, safeMode: nativeSafeMode });
 }

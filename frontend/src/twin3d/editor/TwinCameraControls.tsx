@@ -28,16 +28,18 @@ interface Props {
 }
 
 export function TwinCameraControls(props: Props) {
-  // Web (React Native Web) → OrbitControls fallback (camera-controls@3.x
-  // ha un bug noto su fiber-native su web: chiama setAttribute su un
-  // domElement che non esiste).
+  // POST-NATIVE-CRASH-AUDIT decision:
+  //   OrbitControls è ora il DEFAULT anche su native. Motivo: crash nativo
+  //   iOS su Build 138 durante mount Twin V2. `camera-controls@3.1.0` è un
+  //   sospetto (pinnato da resolutions, non modificato). Fino a evidenza
+  //   contraria dal `/dev/twin-crash-log` diagnostico persistito,
+  //   OrbitControls (nativo three.js/drei) è la scelta sicura.
   //
-  // Native (iOS/Android): default → CameraControls (camera-controls@3.1.0).
-  // FLAG DIAGNOSTICO: `EXPO_PUBLIC_TWIN_V2_FORCE_ORBIT=1` forza
-  // OrbitControls anche su native — utile per isolare eventuali crash
-  // di camera-controls sul runtime nativo senza toccare la dipendenza.
-  const forceOrbit = process.env.EXPO_PUBLIC_TWIN_V2_FORCE_ORBIT === '1';
-  if (Platform.OS === 'web' || forceOrbit) {
+  //   Per ri-abilitare camera-controls su native (dopo che il crash è
+  //   stato risolto), settare EXPO_PUBLIC_TWIN_V2_USE_CAMERA_CONTROLS=1.
+  const useNativeCameraCtrl = process.env.EXPO_PUBLIC_TWIN_V2_USE_CAMERA_CONTROLS === '1';
+  const forceOrbitViaFlag = process.env.EXPO_PUBLIC_TWIN_V2_FORCE_ORBIT === '1';
+  if (Platform.OS === 'web' || forceOrbitViaFlag || !useNativeCameraCtrl) {
     return <TwinCameraControlsWeb {...props} />;
   }
   return <TwinCameraControlsNative {...props} />;

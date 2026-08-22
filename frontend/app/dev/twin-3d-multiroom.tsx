@@ -20,7 +20,7 @@
  */
 /* eslint-disable react/no-unknown-property */
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator, TextInput, Modal } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -155,13 +155,13 @@ function FloorScene({
       ck(`FloorScene:room-mount idx=${cur}/${rooms.length}`);
       setVisibleCount(cur);
       if (cur < rooms.length) {
-        timer = setTimeout(tick, 220);
+        timer = setTimeout(tick, 500);
       } else {
         // eslint-disable-next-line no-console
         ck(`FloorScene:staggered-done total=${rooms.length}`);
       }
     };
-    let timer: ReturnType<typeof setTimeout> = setTimeout(tick, 120);
+    let timer: ReturnType<typeof setTimeout> = setTimeout(tick, 300);
     return () => { clearTimeout(timer); };
   }, [rooms.length]);
 
@@ -173,16 +173,12 @@ function FloorScene({
 
   return (
     <>
-      <ambientLight intensity={0.5} color="#FFF6E5" />
-      <hemisphereLight args={['#FFF2D9', '#8A7458', 0.85]} />
+      <ambientLight intensity={0.55} color="#FFF6E5" />
+      <hemisphereLight args={['#FFF2D9', '#8A7458', 0.95]} />
       <directionalLight
-        position={[10, 18, 10]} intensity={1.3} color="#FFF3D8" castShadow
-        shadow-mapSize-width={1024} shadow-mapSize-height={1024}
-        shadow-camera-left={-25} shadow-camera-right={25}
-        shadow-camera-top={25} shadow-camera-bottom={-25}
-        shadow-camera-near={0.5} shadow-camera-far={70}
+        position={[10, 18, 10]} intensity={1.35} color="#FFF3D8"
       />
-      <directionalLight position={[-8, 12, -6]} intensity={0.3} color="#D4E0F0" />
+      <directionalLight position={[-8, 12, -6]} intensity={0.35} color="#D4E0F0" />
       {editMode && <gridHelper args={[40, 80, '#00000000', '#00000000']} position={[0, 0.001, 0]} visible={false} />}
       <Suspense fallback={null}>
         {visibleRooms.map((r) => {
@@ -711,18 +707,28 @@ export default function TwinEditor() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <View style={styles.canvasWrap}>
+          {/* ── SAFE MODE (POST-NATIVE-CRASH-AUDIT) ──────────────────
+           *  - shadows OFF sul Canvas per default (elimina il draw call
+           *    più pesante — la shadow map con 9 room × ~5 mesh era un
+           *    candidato #1 per GPU/OOM crash iOS).
+           *  - antialias OFF su native (retina è già alta densità, MSAA
+           *    aggiunge memoria GPU).
+           *  - pixel ratio capato a 1.5 su native (invece di 2/3) →
+           *    dimezza il fill rate senza perdite visibili.
+           *  - alpha:false già presente (framebuffer opaco = meno memoria).
+           *  Le luci nella scene funzionano lo stesso; solo le ombre
+           *  proiettate scompaiono. Meglio senza ombra che con crash. */}
           <Canvas
-            shadows
-            gl={{ antialias: true, alpha: false }}
+            gl={{ antialias: Platform.OS === 'web', alpha: false }}
             onCreated={(s: any) => {
-              // eslint-disable-next-line no-console
               ck('Canvas:onCreated');
               try {
                 const w: any = (globalThis as any).window;
-                const target = Math.min(2, (w && w.devicePixelRatio) || 2);
+                const isNative = Platform.OS !== 'web';
+                const cap = isNative ? 1.5 : 2;
+                const target = Math.min(cap, (w && w.devicePixelRatio) || cap);
                 s.gl.setPixelRatio(target);
-                // eslint-disable-next-line no-console
-                ck('Canvas:pixelRatio-set', { target });
+                ck('Canvas:pixelRatio-set', { target, cap });
               } catch (e) {
                 ck('Canvas:pixelRatio-fail', { message: (e as Error).message });
               }
