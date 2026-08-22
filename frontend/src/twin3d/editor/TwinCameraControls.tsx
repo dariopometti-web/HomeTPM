@@ -31,7 +31,13 @@ export function TwinCameraControls(props: Props) {
   // Web (React Native Web) → OrbitControls fallback (camera-controls@3.x
   // ha un bug noto su fiber-native su web: chiama setAttribute su un
   // domElement che non esiste).
-  if (Platform.OS === 'web') {
+  //
+  // Native (iOS/Android): default → CameraControls (camera-controls@3.1.0).
+  // FLAG DIAGNOSTICO: `EXPO_PUBLIC_TWIN_V2_FORCE_ORBIT=1` forza
+  // OrbitControls anche su native — utile per isolare eventuali crash
+  // di camera-controls sul runtime nativo senza toccare la dipendenza.
+  const forceOrbit = process.env.EXPO_PUBLIC_TWIN_V2_FORCE_ORBIT === '1';
+  if (Platform.OS === 'web' || forceOrbit) {
     return <TwinCameraControlsWeb {...props} />;
   }
   return <TwinCameraControlsNative {...props} />;

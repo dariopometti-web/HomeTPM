@@ -229,6 +229,11 @@ export default function TwinEditor() {
   );
   // ── ROUTE MOUNT CHECKPOINT ──────────────────────────────────────────
   useEffect(() => {
+    // Marker persistito: delimita l'inizio di un run Twin V2. Se l'app
+    // crasha DOPO questo marker, sappiamo che il problema è nel mount.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
+    const cp = require('@/src/twin3d/twin-checkpoints');
+    if (cp.ckMarker) cp.ckMarker('TWIN V2 MOUNT START');
     ck('route:twin-overview mounted');
     return () => {
       ck('route:twin-overview unmounted');

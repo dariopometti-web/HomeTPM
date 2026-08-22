@@ -19,6 +19,7 @@ import HeroHome from '@/src/components/premium/HeroHome';
 // montato nella Home. Import mantenuto commentato come rollback tecnico —
 // non rimuovere il file /src/components/premium/HouseTwin.tsx.
 // import HouseTwin, { RoomStatus } from '@/src/components/premium/HouseTwin';
+import TwinV2CrashBanner from '@/src/components/premium/TwinV2CrashBanner';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // -----------------------------------------------------------------------
@@ -162,6 +163,10 @@ export default function HomeScreen() {
           onPress={() => router.push('/health-detail')}
           testID="hero-home"
         />
+
+        {/* Banner diagnostico Twin V2 crash (visibile SOLO se esiste log
+         *  persistito da un crash precedente). Al tap → /dev/twin-crash-log. */}
+        <TwinV2CrashBanner colors={colors} spacing={spacing} />
 
         {/* ② CASA 3D — Twin V2 entry point (sostituisce il legacy HouseTwin) */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>

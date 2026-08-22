@@ -15,6 +15,7 @@
  */
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type Entry = { t: number; name: string; extra?: string };
 
@@ -22,13 +23,47 @@ const BUFFER_SIZE = 40;
 const buffer: Entry[] = [];
 const listeners = new Set<() => void>();
 
-/** Registra un checkpoint. Loggato sia in console che nel buffer overlay. */
+// ── PERSISTENT LOG (survives native crashes/OOM/Jetsam) ────────────────
+// Ogni checkpoint viene scritto anche su AsyncStorage in un buffer
+// circolare. Se l'app viene killed da iOS, al restart possiamo leggere
+// l'ultima entry per capire dove si è fermata.
+const STORAGE_KEY = '@twin-v2-crash-log';
+const PERSIST_LIMIT = 60;
+let persistBuffer: Entry[] = [];
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function flushPersist() {
+  persistTimer = null;
+  try {
+    // Recupera esistente + append + tail
+    const existing = await AsyncStorage.getItem(STORAGE_KEY);
+    let arr: Entry[] = existing ? JSON.parse(existing) : [];
+    arr = arr.concat(persistBuffer);
+    if (arr.length > PERSIST_LIMIT) arr = arr.slice(-PERSIST_LIMIT);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
+    persistBuffer = [];
+  } catch {
+    // storage failure non è critico per diagnostica
+  }
+}
+
+function schedulePersist() {
+  if (persistTimer) return;
+  // Flush ogni 300ms (compromesso: no I/O troppo frequente ma non perdi
+  // molto se crasha).
+  persistTimer = setTimeout(flushPersist, 300);
+}
+
+/** Registra un checkpoint. Loggato in console, buffer overlay E AsyncStorage. */
 export function ck(name: string, extra?: Record<string, unknown> | string) {
   const t = Date.now();
   const extraStr = extra == null ? undefined : typeof extra === 'string' ? extra : JSON.stringify(extra);
-  buffer.push({ t, name, extra: extraStr });
+  const entry = { t, name, extra: extraStr };
+  buffer.push(entry);
   if (buffer.length > BUFFER_SIZE) buffer.shift();
-  // Log anche in console per Metro/Flipper (quando raggiungibile).
+  persistBuffer.push(entry);
+  if (persistBuffer.length > PERSIST_LIMIT) persistBuffer.shift();
+  schedulePersist();
   // eslint-disable-next-line no-console
   console.log(`[TwinV2/ck] ${name}`, extraStr ?? '');
   listeners.forEach((fn) => {
@@ -36,7 +71,28 @@ export function ck(name: string, extra?: Record<string, unknown> | string) {
   });
 }
 
-/** Hook per leggere il buffer + re-render on new entry. */
+/** Legge il log persistito (utile dopo restart post-crash). */
+export async function readPersistentLog(): Promise<Entry[]> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as Entry[];
+  } catch {
+    return [];
+  }
+}
+
+/** Cancella il log persistente. */
+export async function clearPersistentLog(): Promise<void> {
+  try { await AsyncStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+}
+
+/** Marker esplicito: "Sto per iniziare Twin V2" — utile per delimitare run. */
+export function ckMarker(text: string) {
+  ck(`════════ ${text} ════════`);
+}
+
+/** Hook per leggere il buffer in-memory + re-render on new entry. */
 export function useCheckpoints(): Entry[] {
   const [snapshot, setSnapshot] = React.useState<Entry[]>(() => [...buffer]);
   React.useEffect(() => {
