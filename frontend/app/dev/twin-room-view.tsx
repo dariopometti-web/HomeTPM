@@ -182,12 +182,10 @@ export default function TwinRoomView() {
               }}
               mode="room"
             />
-            <ambientLight intensity={0.6} color="#FFF6E5" />
-            <hemisphereLight args={['#FFF2D9', '#8A7458', 0.9]} />
-            <directionalLight
-              position={[6, 12, 6]} intensity={1.2} color="#FFF3D8" castShadow
-              shadow-mapSize-width={1024} shadow-mapSize-height={1024}
-            />
+            <ambientLight intensity={0.75} color="#FFF8EC" />
+            <hemisphereLight args={['#FFF4DE', '#5A4C36', 1.15]} />
+            <directionalLight position={[6, 12, 6]} intensity={1.4} color="#FFF3D8" />
+            <directionalLight position={[-6, 10, -4]} intensity={0.55} color="#D4E0F0" />
             <Suspense fallback={null}>
               <PresetErrorBoundary roomId={placement.roomId}>
                 <RoomPresetShell
@@ -196,6 +194,7 @@ export default function TwinRoomView() {
                   lod="lod0"
                   selected={false}
                   hideCeiling={true}
+                  cutawayEnabled={true}
                 />
               </PresetErrorBoundary>
               {/* Device markers — resolved from HomeTPM appliances via the

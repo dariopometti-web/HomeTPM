@@ -173,17 +173,17 @@ function FloorScene({
 
   return (
     <>
-      <ambientLight intensity={0.55} color="#FFF6E5" />
-      <hemisphereLight args={['#FFF2D9', '#8A7458', 0.95]} />
-      <directionalLight
-        position={[10, 18, 10]} intensity={1.35} color="#FFF3D8"
-      />
-      <directionalLight position={[-8, 12, -6]} intensity={0.35} color="#D4E0F0" />
+      {/* Fallback multi-light rig: garantisce leggibilità materiali PBR Meshy
+       *  anche se PMREM/IBL fallisce. Se IBL è attiva, queste luci aggiungono
+       *  direzionalità coerente al bake environment. */}
+      <ambientLight intensity={0.7} color="#FFF8EC" />
+      <hemisphereLight args={['#FFF4DE', '#5A4C36', 1.1]} />
+      <directionalLight position={[10, 18, 10]} intensity={1.5} color="#FFF3D8" />
+      <directionalLight position={[-8, 12, -6]} intensity={0.6} color="#D4E0F0" />
+      <directionalLight position={[0, 20, -12]} intensity={0.35} color="#FFEED8" />
       {editMode && <gridHelper args={[40, 80, '#00000000', '#00000000']} position={[0, 0.001, 0]} visible={false} />}
-      {/* CRITICO: Suspense boundary PER-ROOM (non condiviso). Con Suspense
-       *  condiviso, il throw di una singola room durante useLoader forzerebbe
-       *  l'unmount di TUTTI i fratelli, causando cascade re-mount → OOM iOS.
-       *  Con boundary isolati, ogni room fa il suo waiting indipendente. */}
+      {/* Suspense per-room isolato + hideCeiling sempre true + cutaway
+       *  dinamico in overview/room (front wall nascosto per non ostruire). */}
       {visibleRooms.map((r) => {
         const override = dragOverride && dragOverride.roomId === r.roomId
           ? { x: dragOverride.x, z: dragOverride.z }
@@ -197,7 +197,8 @@ function FloorScene({
                 skipSides={skip.get(r.roomId)}
                 lod={roomLod}
                 selected={r.roomId === selectedId}
-                hideCeiling={editMode}
+                hideCeiling={true}
+                cutawayEnabled={!editMode}
                 positionOverride={override}
                 onPointerDown={editMode ? onRoomPointerDown : (rid) => onRoomTap?.(rid)}
                 onPointerMove={editMode ? onRoomPointerMove : undefined}

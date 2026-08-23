@@ -19,7 +19,7 @@
  */
 /* eslint-disable react/no-unknown-property, @typescript-eslint/no-explicit-any */
 import React, { Suspense, useMemo, useEffect } from 'react';
-import { useLoader } from '@react-three/fiber/native';
+import { useLoader, useFrame } from '@react-three/fiber/native';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Asset } from 'expo-asset';
@@ -107,27 +107,24 @@ interface Props {
 // Per gli asset bundled in EAS/Metro `.uri` è già valido come `file://`
 // istantaneamente (no async), quindi useLoader viene chiamato UNA sola volta
 // per stanza, con un solo Suspense throw per stanza, senza cascading remount.
-function PresetInner({ presetId, lod = 'lod2' }: { presetId: string; lod?: 'lod0'|'lod1'|'lod2' }) {
+function PresetInner({ presetId, lod = 'lod2', onReady }: { presetId: string; lod?: 'lod0'|'lod1'|'lod2'; onReady?: () => void }) {
   const p = getPreset(presetId);
   const modId = p ? (lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2) : 0;
   const uri = p ? Asset.fromModule(modId).uri : '';
-  // Log strutturato (senza re-render / setState) — utile per crash log.
   React.useEffect(() => {
     if (p) ck('preset:mount', { presetId, uri: uri.slice(0, 60) });
     return () => { if (p) ck('preset:unmount', { presetId }); };
   }, [presetId, uri, p]);
   const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
-    // catch silenzioso: se MeshoptDecoder non riesce a inject (Hermes quirk),
-    // GLTFLoader userà fallback default. Il throw qui propagherebbe al
-    // Suspense boundary condiviso → cascade unmount di TUTTI i fratelli.
     try { loader.setMeshoptDecoder(MeshoptDecoder); } catch { /* ignore */ }
   });
   useEffect(() => {
     if (gltf?.scene) {
       enhanceGLBMaterials(gltf.scene);
       ck('preset:gltf-ready', { presetId });
+      onReady?.();
     }
-  }, [gltf, presetId]);
+  }, [gltf, presetId, onReady]);
   if (!p || !gltf?.scene) return null;
   return (
     <group rotation={[0, p.defaultYawInShell, 0]} position={[p.offsetX, 0, p.offsetZ]}>
@@ -240,43 +237,82 @@ function SelectionOutline({ w, d }: { w: number; d: number }) {
   );
 }
 
+// ── Adaptive shell walls: dinamicamente nasconde il muro davanti alla camera.
+// Riceve un ref al gruppo padre e usa useFrame throttled (5 Hz) per calcolare
+// quale lato è "front-facing" rispetto alla camera in world space, tenendo
+// conto della rotationY della stanza. Nasconde SOLO in overview/room, NON in edit.
+function AdaptiveShellWalls({ w, d, skip, ghost, selected, wallColor, groupRef, enableCutaway, roomRotationY }: {
+  w: number; d: number; skip: Set<WallSide>; ghost?: boolean; selected?: boolean; wallColor: string;
+  groupRef: React.MutableRefObject<any>; enableCutaway: boolean; roomRotationY: number;
+}) {
+  const [frontSide, setFrontSide] = React.useState<WallSide | null>(null);
+  const lastCheckRef = React.useRef(0);
+  useFrame(({ camera, clock }) => {
+    if (!enableCutaway) { if (frontSide) setFrontSide(null); return; }
+    const now = clock.elapsedTime * 1000;
+    if (now - lastCheckRef.current < 200) return;
+    lastCheckRef.current = now;
+    const g = groupRef.current;
+    if (!g) return;
+    // world pos del group
+    const gp = new THREE.Vector3(); g.getWorldPosition(gp);
+    const cp = camera.position;
+    const dx = cp.x - gp.x;
+    const dz = cp.z - gp.z;
+    // compenso rotazione locale della stanza
+    const cosR = Math.cos(-roomRotationY);
+    const sinR = Math.sin(-roomRotationY);
+    const lx = dx * cosR - dz * sinR;
+    const lz = dx * sinR + dz * cosR;
+    // lato front = quello nella direzione della camera in local space
+    // Convention shell: N=+z, S=-z, E=+x, W=-x
+    const absLx = Math.abs(lx), absLz = Math.abs(lz);
+    let side: WallSide;
+    if (absLx > absLz) side = lx > 0 ? 'E' : 'W';
+    else side = lz > 0 ? 'N' : 'S';
+    if (side !== frontSide) setFrontSide(side);
+  });
+  const effectiveSkip = React.useMemo(() => {
+    if (!frontSide) return skip;
+    const s = new Set(skip);
+    s.add(frontSide);
+    return s;
+  }, [skip, frontSide]);
+  return <ShellWalls w={w} d={d} skip={effectiveSkip} ghost={ghost} selected={selected} wallColor={wallColor} />;
+}
+
 export function RoomPresetShell({
   room, presetId, skipSides, lod = 'lod2', selected, ghost, hideCeiling,
   environmentTypeOverride, theme,
   positionOverride,
   onPointerDown, onPointerMove, onPointerUp,
-}: Props) {
+  cutawayEnabled = false,
+}: Props & { cutawayEnabled?: boolean }) {
   const skip = skipSides ?? new Set<WallSide>();
-  // Shell footprint = width × length of the RoomPlacement (WORLD, before rotation).
-  // Rotation is applied at outer <group> so shell+preset spin together as a rigid block.
   const w = room.width;
   const d = room.length;
-
-  // Resolve environmentType from override → preset registry → default 'indoor'.
-  // This is the deterministic decision point: NO scattered `presetId === X` checks.
   const preset = presetId ? getPreset(presetId) : undefined;
   const envType: 'indoor' | 'outdoor' =
     environmentTypeOverride ?? preset?.environmentType ?? 'indoor';
   const isOutdoor = envType === 'outdoor';
-
-  // Theming (fall back to defaults, indoor palette).
   const wallColor      = theme?.wallColor      ?? WALL_COLOR_INDOOR;
   const baseboardColor = theme?.baseboardColor ?? BASEBOARD_COLOR;
   const floorColor     = theme?.floorColor     ?? (isOutdoor ? FLOOR_COLOR_OUTDOOR : FLOOR_COLOR_INDOOR);
   const showBaseboards = !isOutdoor && !theme?.hideBaseboards;
-
   const posX = positionOverride?.x ?? room.x;
   const posZ = positionOverride?.z ?? room.z;
 
+  // LOADING GATE: se c'è un preset, ShellWalls+baseboards+ceiling NON vengono
+  // renderizzati finché il GLB non è pronto. Evita il flash "muri vuoti prima
+  // del preset" osservato su iOS. Se non c'è preset (edge case), ready subito.
+  const [presetReady, setPresetReady] = React.useState<boolean>(!presetId || !!ghost);
+  const groupRef = React.useRef<any>(null);
+
   return (
-    <group position={[posX, 0, posZ]} rotation={[0, room.rotationY, 0]}>
-      {/* Floor is ALWAYS rendered (grounding reference for both indoor & outdoor). */}
+    <group ref={groupRef} position={[posX, 0, posZ]} rotation={[0, room.rotationY, 0]}>
+      {/* Floor SEMPRE visibile (grounding reference, anche durante loading). */}
       <ShellFloor w={w} d={d} color={floorColor} ghost={ghost} />
 
-      {/* Invisible hit-box for touch drag & tap picking. Placed slightly ABOVE
-       *  the floor so pointer events are captured even when other geometry
-       *  (rug/thin baseboards) is at y≈0. Height 0.35m so the ray hits it
-       *  reliably at any camera angle including top-down. */}
       {(onPointerDown || onPointerMove || onPointerUp) && !ghost && (
         <mesh
           position={[0, 0.35, 0]}
@@ -303,14 +339,19 @@ export function RoomPresetShell({
         </mesh>
       )}
 
-      {/* Walls + baseboards + ceiling: INDOOR ONLY.
-       *  Outdoor envelopes (balcony/terrace/garden/pool) rely on the GLB's own
-       *  perimeter elements (railings, arches, pergolas). HomeTPM does NOT
-       *  add fake indoor walls around them. */}
-      {!isOutdoor && (
-        <ShellWalls w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor} />
+      {/* Walls + baseboards: gated su presetReady per evitare flash vuoto.
+       *  Con cutaway attivo, il muro front-facing viene nascosto dinamicamente. */}
+      {!isOutdoor && presetReady && (
+        cutawayEnabled ? (
+          <AdaptiveShellWalls
+            w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor}
+            groupRef={groupRef} enableCutaway roomRotationY={room.rotationY}
+          />
+        ) : (
+          <ShellWalls w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor} />
+        )
       )}
-      {showBaseboards && (
+      {showBaseboards && presetReady && (
         <Baseboards w={w} d={d} skip={skip} color={baseboardColor} />
       )}
 
@@ -318,12 +359,11 @@ export function RoomPresetShell({
 
       {presetId && !ghost && (
         <Suspense fallback={null}>
-          <PresetInner presetId={presetId} lod={lod} />
+          <PresetInner presetId={presetId} lod={lod} onReady={() => setPresetReady(true)} />
         </Suspense>
       )}
 
-      {/* Ceiling cap: indoor only, and only when not explicitly hidden. */}
-      {!isOutdoor && !hideCeiling && !ghost && (
+      {!isOutdoor && !hideCeiling && !ghost && presetReady && (
         // discreet ceiling reference cap – transparent green plane exactly at STANDARD_ROOM_HEIGHT
         <mesh position={[0, STANDARD_ROOM_HEIGHT, 0]} rotation={[-Math.PI/2, 0, 0]}>
           <planeGeometry args={[w, d]} />

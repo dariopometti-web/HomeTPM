@@ -184,19 +184,23 @@ function TwinCameraControlsWeb({ bbox, mode, enabled = true }: Props) {
   useEffect(() => {
     if (!camera) return;
     if (mode === 'edit') {
-      camera.position.set(target.cx, target.maxDim * 1.6, target.cz + 0.01);
+      // Top-down più vicino: 1.1× maxDim (era 1.6×) → casa riempie viewport
+      camera.position.set(target.cx, target.maxDim * 1.1, target.cz + 0.01);
     } else if (mode === 'room') {
-      const dist = Math.max(target.maxDim * 1.35, 3.2);
-      camera.position.set(dist * 0.85, dist * 0.75, dist * 1.05);
+      // Room ravvicinato: distanza ≈ maxDim * 0.85, altezza confortevole
+      const dist = Math.max(target.maxDim * 0.85, 2.6);
+      camera.position.set(dist * 0.85, dist * 0.7, dist * 1.0);
     } else {
+      // Overview ravvicinato: distanza ≈ maxDim * 0.9 (era 1.5×) → casa
+      // occupa ~75-80% viewport a FOV 50°.
       camera.position.set(
-        target.cx + target.maxDim * 0.75,
-        Math.max(target.maxDim * 0.95, 6),
-        target.cz + target.maxDim * 1.15,
+        target.cx + target.maxDim * 0.6,
+        Math.max(target.maxDim * 0.7, 5),
+        target.cz + target.maxDim * 0.85,
       );
     }
     if (controls.current) {
-      const targetY = mode === 'room' ? 0.8 : mode === 'overview' ? 0.4 : 0;
+      const targetY = mode === 'room' ? 0.9 : mode === 'overview' ? 0.7 : 0;
       controls.current.target.set(target.cx, targetY, target.cz);
       controls.current.update();
     }
@@ -211,11 +215,11 @@ function TwinCameraControlsWeb({ bbox, mode, enabled = true }: Props) {
       enableZoom
       enableRotate={mode !== 'edit'}
       enableDamping
-      dampingFactor={0.12}
-      rotateSpeed={0.6}
-      zoomSpeed={0.85}
-      panSpeed={0.9}
-      minDistance={Math.max(1.2, target.maxDim * 0.35)}
+      dampingFactor={0.05}
+      rotateSpeed={1.4}
+      zoomSpeed={1.2}
+      panSpeed={1.0}
+      minDistance={Math.max(1.2, target.maxDim * 0.25)}
       maxDistance={Math.max(20, target.maxDim * 3.5)}
       minPolarAngle={mode === 'edit' ? 0 : Math.PI * 0.08}
       maxPolarAngle={mode === 'edit' ? 0.001 : mode === 'room' ? Math.PI * 0.48 : Math.PI * 0.48}
