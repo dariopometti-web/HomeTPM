@@ -215,11 +215,7 @@ function ScenarioCanvas({ scenario }: { scenario: Scenario }) {
       gl={{ antialias: true, alpha: false }}
       onCreated={(s: any) => {
         ck('iso:Canvas:onCreated', { scenario });
-        try {
-          const w: any = (globalThis as any).window;
-          const target = Math.min(2, (w && w.devicePixelRatio) || 2);
-          s.gl.setPixelRatio(target);
-        } catch { /* ignore */ }
+        try { if (require('react-native').Platform.OS === 'web') { const w:any=(globalThis as any).window; s.gl.setPixelRatio(Math.min(2,(w&&w.devicePixelRatio)||2)); } } catch { /* ignore */ }
         applyRendererQualityForced(s.gl, s.scene, forceIBL);
         ck('iso:Canvas:renderer-ready');
       }}

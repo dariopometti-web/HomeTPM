@@ -237,49 +237,109 @@ function SelectionOutline({ w, d }: { w: number; d: number }) {
   );
 }
 
-// ── Adaptive shell walls: dinamicamente nasconde il muro davanti alla camera.
-// Riceve un ref al gruppo padre e usa useFrame throttled (5 Hz) per calcolare
-// quale lato è "front-facing" rispetto alla camera in world space, tenendo
-// conto della rotationY della stanza. Nasconde SOLO in overview/room, NON in edit.
-function AdaptiveShellWalls({ w, d, skip, ghost, selected, wallColor, groupRef, enableCutaway, roomRotationY }: {
+// ── FadingShellWalls: 4 muri con opacity progressiva basata su angolo camera
+//    + distanza. UN SOLO useFrame per stanza (throttled a 8 Hz) aggiorna
+//    le opacity target di tutti e 4 i muri. Lerp smooth verso target ogni tick
+//    → transizione naturale, niente ON/OFF.
+//
+//    Regola:
+//    • Muro "front-facing" (camera lo guarda) → opacity fade verso 0
+//    • Muro "back-facing" (camera dall'altra parte) → opacity 1
+//    • Camera vicina (distance < roomSize) → più trasparenza sul front
+//    • Camera lontana → tutti visibili (ma slight fade sul front)
+function FadingShellWalls({ w, d, skip, ghost, selected, wallColor, groupRef, enableFade, roomRotationY }: {
   w: number; d: number; skip: Set<WallSide>; ghost?: boolean; selected?: boolean; wallColor: string;
-  groupRef: React.MutableRefObject<any>; enableCutaway: boolean; roomRotationY: number;
+  groupRef: React.MutableRefObject<any>; enableFade: boolean; roomRotationY: number;
 }) {
-  const [frontSide, setFrontSide] = React.useState<WallSide | null>(null);
+  const h = STANDARD_ROOM_HEIGHT, t = WALL_THICKNESS;
+  const emissive = selected ? new THREE.Color('#5CE3A0') : new THREE.Color('#000000');
+  // Uno MeshStandardMaterial per lato (opacity indipendente)
+  const matN = React.useMemo(() => new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85, metalness: 0.0, emissive, transparent: true, opacity: ghost ? 0.35 : 1 }), [wallColor, emissive, ghost]);
+  const matS = React.useMemo(() => new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85, metalness: 0.0, emissive, transparent: true, opacity: ghost ? 0.35 : 1 }), [wallColor, emissive, ghost]);
+  const matE = React.useMemo(() => new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85, metalness: 0.0, emissive, transparent: true, opacity: ghost ? 0.35 : 1 }), [wallColor, emissive, ghost]);
+  const matW = React.useMemo(() => new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85, metalness: 0.0, emissive, transparent: true, opacity: ghost ? 0.35 : 1 }), [wallColor, emissive, ghost]);
+  const targetsRef = React.useRef({ N: 1, S: 1, E: 1, W: 1 });
   const lastCheckRef = React.useRef(0);
+  React.useEffect(() => () => { matN.dispose(); matS.dispose(); matE.dispose(); matW.dispose(); }, [matN, matS, matE, matW]);
   useFrame(({ camera, clock }) => {
-    if (!enableCutaway) { if (frontSide) setFrontSide(null); return; }
+    if (!enableFade) {
+      // Nessun fade: opacity 1 fissa (o ghost). Skip lerp.
+      const op = ghost ? 0.35 : 1;
+      matN.opacity = matS.opacity = matE.opacity = matW.opacity = op;
+      return;
+    }
     const now = clock.elapsedTime * 1000;
-    if (now - lastCheckRef.current < 200) return;
-    lastCheckRef.current = now;
-    const g = groupRef.current;
-    if (!g) return;
-    // world pos del group
-    const gp = new THREE.Vector3(); g.getWorldPosition(gp);
-    const cp = camera.position;
-    const dx = cp.x - gp.x;
-    const dz = cp.z - gp.z;
-    // compenso rotazione locale della stanza
-    const cosR = Math.cos(-roomRotationY);
-    const sinR = Math.sin(-roomRotationY);
-    const lx = dx * cosR - dz * sinR;
-    const lz = dx * sinR + dz * cosR;
-    // lato front = quello nella direzione della camera in local space
-    // Convention shell: N=+z, S=-z, E=+x, W=-x
-    const absLx = Math.abs(lx), absLz = Math.abs(lz);
-    let side: WallSide;
-    if (absLx > absLz) side = lx > 0 ? 'E' : 'W';
-    else side = lz > 0 ? 'N' : 'S';
-    if (side !== frontSide) setFrontSide(side);
+    // Ricalcolo target opacity ogni 125ms (8 Hz). Interpolazione lerp ogni frame.
+    if (now - lastCheckRef.current > 125) {
+      lastCheckRef.current = now;
+      const g = groupRef.current;
+      if (g) {
+        const gp = new THREE.Vector3(); g.getWorldPosition(gp);
+        const cp = camera.position;
+        const dx = cp.x - gp.x, dz = cp.z - gp.z;
+        // compenso rotazione locale della stanza
+        const cosR = Math.cos(-roomRotationY), sinR = Math.sin(-roomRotationY);
+        const lx = dx * cosR - dz * sinR;
+        const lz = dx * sinR + dz * cosR;
+        const roomDiag = Math.hypot(w, d);
+        const distance = Math.hypot(lx, lz);
+        // Distance factor: 0 se dentro/vicino, 1 se lontano
+        const distF = Math.min(1, Math.max(0, (distance - roomDiag * 0.5) / (roomDiag * 1.5)));
+        // Front-facing coefficient per ogni lato: dot product camera direction vs wall outward normal.
+        // Normalize camera dir in local space:
+        const dirLen = Math.max(0.001, Math.hypot(lx, lz));
+        const nx = lx / dirLen, nz = lz / dirLen;
+        // Normali outward: E=(+1,0), W=(-1,0), N=(0,-1) (verso -Z), S=(0,+1)
+        // frontness = clamp(dot(cameraDir, outward), 0, 1) → 1 = camera sta guardando quel muro
+        const frontE = Math.max(0, nx);
+        const frontW = Math.max(0, -nx);
+        const frontN = Math.max(0, -nz);
+        const frontS = Math.max(0, nz);
+        // Opacity target: opaco quando back o lontano, trasparente quando front+vicino
+        // opacity = 1 - front * (1 - distF)^2   → curva morbida
+        const fadeStrength = (1 - distF) * (1 - distF);
+        const baseOpacity = ghost ? 0.35 : 1;
+        targetsRef.current.N = baseOpacity * (1 - frontN * fadeStrength * 0.92);
+        targetsRef.current.S = baseOpacity * (1 - frontS * fadeStrength * 0.92);
+        targetsRef.current.E = baseOpacity * (1 - frontE * fadeStrength * 0.92);
+        targetsRef.current.W = baseOpacity * (1 - frontW * fadeStrength * 0.92);
+      }
+    }
+    // Lerp smooth ogni frame (delta ~16ms) verso target
+    const lerp = 0.12;
+    matN.opacity += (targetsRef.current.N - matN.opacity) * lerp;
+    matS.opacity += (targetsRef.current.S - matS.opacity) * lerp;
+    matE.opacity += (targetsRef.current.E - matE.opacity) * lerp;
+    matW.opacity += (targetsRef.current.W - matW.opacity) * lerp;
   });
-  const effectiveSkip = React.useMemo(() => {
-    if (!frontSide) return skip;
-    const s = new Set(skip);
-    s.add(frontSide);
-    return s;
-  }, [skip, frontSide]);
-  return <ShellWalls w={w} d={d} skip={effectiveSkip} ghost={ghost} selected={selected} wallColor={wallColor} />;
+  return (
+    <group>
+      {!skip.has('N') && (
+        <mesh position={[0, h/2, -d/2 - t/2]} material={matN}>
+          <boxGeometry args={[w + t*2, h, t]} />
+        </mesh>
+      )}
+      {!skip.has('S') && (
+        <mesh position={[0, h/2, d/2 + t/2]} material={matS}>
+          <boxGeometry args={[w + t*2, h, t]} />
+        </mesh>
+      )}
+      {!skip.has('W') && (
+        <mesh position={[-w/2 - t/2, h/2, 0]} material={matW}>
+          <boxGeometry args={[t, h, d]} />
+        </mesh>
+      )}
+      {!skip.has('E') && (
+        <mesh position={[w/2 + t/2, h/2, 0]} material={matE}>
+          <boxGeometry args={[t, h, d]} />
+        </mesh>
+      )}
+    </group>
+  );
 }
+
+// LEGACY: AdaptiveShellWalls sostituito da FadingShellWalls (progressive fade).
+function AdaptiveShellWalls(props: any) { return <FadingShellWalls {...props} enableFade={props.enableCutaway} />; }
 
 export function RoomPresetShell({
   room, presetId, skipSides, lod = 'lod2', selected, ghost, hideCeiling,
@@ -342,14 +402,10 @@ export function RoomPresetShell({
       {/* Walls + baseboards: gated su presetReady per evitare flash vuoto.
        *  Con cutaway attivo, il muro front-facing viene nascosto dinamicamente. */}
       {!isOutdoor && presetReady && (
-        cutawayEnabled ? (
-          <AdaptiveShellWalls
-            w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor}
-            groupRef={groupRef} enableCutaway roomRotationY={room.rotationY}
-          />
-        ) : (
-          <ShellWalls w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor} />
-        )
+        <FadingShellWalls
+          w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor}
+          groupRef={groupRef} enableFade={cutawayEnabled} roomRotationY={room.rotationY}
+        />
       )}
       {showBaseboards && presetReady && (
         <Baseboards w={w} d={d} skip={skip} color={baseboardColor} />

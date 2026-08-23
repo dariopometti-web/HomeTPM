@@ -12,7 +12,7 @@
  */
 /* eslint-disable react/no-unknown-property */
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ActivityIndicator, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -164,12 +164,13 @@ export default function TwinRoomView() {
             gl={{ antialias: true, alpha: false }}
             onCreated={(s: any) => {
               try {
-                const w: any = (globalThis as any).window;
-                const target = Math.min(2, (w && w.devicePixelRatio) || 2);
-                s.gl.setPixelRatio(target);
+                if (Platform.OS === 'web') {
+                  const w: any = (globalThis as any).window;
+                  const target = Math.min(2, (w && w.devicePixelRatio) || 2);
+                  s.gl.setPixelRatio(target);
+                }
               } catch { /* ignore */ }
               applyRendererQuality(s.gl, s.scene);
-              // background è gestito da HomeEnvironment (theme-aware).
             }}
           >
             <HomeEnvironment enabled dark={dark} />

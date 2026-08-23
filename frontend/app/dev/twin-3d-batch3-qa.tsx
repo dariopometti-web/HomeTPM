@@ -51,11 +51,7 @@ export default function Batch3QA() {
           shadows
           gl={{ antialias: true, alpha: false }}
           onCreated={(s: any) => {
-            try {
-              const w: any = (globalThis as any).window;
-              const target = Math.min(2, (w && w.devicePixelRatio) || 2);
-              s.gl.setPixelRatio(target);
-            } catch { /* ignore */ }
+            try { if (require('react-native').Platform.OS === 'web') { const w:any=(globalThis as any).window; s.gl.setPixelRatio(Math.min(2,(w&&w.devicePixelRatio)||2)); } } catch { /* ignore */ }
             applyRendererQuality(s.gl, s.scene);
             (s.scene as any).background = new THREE.Color('#DCD3BF');
           }}

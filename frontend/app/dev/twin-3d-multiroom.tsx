@@ -729,10 +729,19 @@ export default function TwinEditor() {
             onCreated={(s: any) => {
               ck('Canvas:onCreated');
               try {
-                const w: any = (globalThis as any).window;
-                const target = Math.min(2, (w && w.devicePixelRatio) || 2);
-                s.gl.setPixelRatio(target);
-                ck('Canvas:pixelRatio-set', { target });
+                // DPR: setPixelRatio SOLO su web. Su native R3F fiber-native
+                // imposta automaticamente il PR corretto della GLView.
+                if (Platform.OS === 'web') {
+                  const w: any = (globalThis as any).window;
+                  const target = Math.min(2, (w && w.devicePixelRatio) || 2);
+                  s.gl.setPixelRatio(target);
+                  ck('Canvas:pixelRatio-set', { target });
+                }
+                const rawGl = s.gl?.getContext?.();
+                ck('Canvas:viewport', {
+                  drawingBufferW: rawGl?.drawingBufferWidth,
+                  drawingBufferH: rawGl?.drawingBufferHeight,
+                });
               } catch (e) {
                 ck('Canvas:pixelRatio-fail', { message: (e as Error).message });
               }
