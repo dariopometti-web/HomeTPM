@@ -180,13 +180,17 @@ function FloorScene({
       />
       <directionalLight position={[-8, 12, -6]} intensity={0.35} color="#D4E0F0" />
       {editMode && <gridHelper args={[40, 80, '#00000000', '#00000000']} position={[0, 0.001, 0]} visible={false} />}
-      <Suspense fallback={null}>
-        {visibleRooms.map((r) => {
-          const override = dragOverride && dragOverride.roomId === r.roomId
-            ? { x: dragOverride.x, z: dragOverride.z }
-            : undefined;
-          return (
-            <PresetErrorBoundary key={r.roomId} roomId={r.roomId} presetId={presetIds[r.roomId]}>
+      {/* CRITICO: Suspense boundary PER-ROOM (non condiviso). Con Suspense
+       *  condiviso, il throw di una singola room durante useLoader forzerebbe
+       *  l'unmount di TUTTI i fratelli, causando cascade re-mount → OOM iOS.
+       *  Con boundary isolati, ogni room fa il suo waiting indipendente. */}
+      {visibleRooms.map((r) => {
+        const override = dragOverride && dragOverride.roomId === r.roomId
+          ? { x: dragOverride.x, z: dragOverride.z }
+          : undefined;
+        return (
+          <Suspense key={r.roomId} fallback={null}>
+            <PresetErrorBoundary roomId={r.roomId} presetId={presetIds[r.roomId]}>
               <RoomPresetShell
                 room={r}
                 presetId={presetIds[r.roomId]}
@@ -200,9 +204,9 @@ function FloorScene({
                 onPointerUp={editMode ? onRoomPointerUp : undefined}
               />
             </PresetErrorBoundary>
-          );
-        })}
-      </Suspense>
+          </Suspense>
+        );
+      })}
     </>
   );
 }

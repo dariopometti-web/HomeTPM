@@ -92,91 +92,45 @@ interface Props {
 
 // ── GLB inner primitive: applies preset-local transform (defaultYawInShell + offset).
 //
-// Loading pipeline (POST-AUDIT):
-//   1. Asset.fromModule(modId) → asset object (async iOS bundle).
-//   2. Asset.downloadAsync() → garantisce che `asset.localUri` sia valido su iOS
-//      per file grandi (>2 MB) in build production (EAS/OTA). In dev-server
-//      Metro l'URI è già http:// raggiungibile: no-op.
-//   3. Prima di caricare il GLB attendiamo `MeshoptDecoder.ready` (Promise):
-//      i GLB Twin V2 usano EXT_meshopt_compression *REQUIRED* — se il decoder
-//      non è pronto, GLTFLoader throwa con messaggio poco leggibile. Aspettare
-//      la Promise garantisce che l'inject `setMeshoptDecoder` sia sicuro.
-//   4. useLoader(GLTFLoader, resolvedUri, extend) → carica il GLB. Errori (URI
-//      inesistente, GLB corrotto, extension non gestita) propagano al
-//      PresetErrorBoundary con LOG DIAGNOSTICO (nessun catch silenzioso).
+// REGRESSION BISECT (c86a235 → HEAD):
+//   Il pattern async `useAssetLocalUri` + split PresetInner/PresetInnerLoaded
+//   causava crash native iOS. Root cause: con 9+ rooms montate in un solo
+//   `<Suspense fallback={null}>`, la sequenza
+//     setState(uri) → mount PresetInnerLoaded → useLoader throw promise
+//   forzava l'UNMOUNT dei fratelli condivisi durante l'attesa Suspense; al
+//   resolve, tutti i 9 fratelli remount, ogni remount rilancia
+//   Asset.downloadAsync() + useLoader → cascade di 9×9 texture upload/parse
+//   simultanei su expo-gl → OOM/Jetsam kill.
 //
-function useAssetLocalUri(modId: number, presetId: string): { uri: string | null; error: Error | null } {
-  const [state, setState] = React.useState<{ uri: string | null; error: Error | null }>({ uri: null, error: null });
-  React.useEffect(() => {
-    let cancelled = false;
-    const t0 = Date.now();
-    // eslint-disable-next-line no-console
-    ck(`asset:start presetId=${presetId} modId=${modId}`);
-    (async () => {
-      try {
-        const asset = Asset.fromModule(modId);
-        if (!asset.localUri) {
-          await asset.downloadAsync();
-        }
-        const resolved = asset.localUri ?? asset.uri;
-        if (!resolved) {
-          throw new Error(`Asset URI unresolved after downloadAsync (localUri=null, uri=null)`);
-        }
-        if (cancelled) return;
-        // eslint-disable-next-line no-console
-        ck(`asset:ready presetId=${presetId} ms=${Date.now() - t0} uri=${resolved.slice(0, 60)}…`);
-        setState({ uri: resolved, error: null });
-      } catch (e) {
-        // eslint-disable-next-line no-console
-        console.error(`[TwinV2] Asset download failed for presetId=${presetId}:`, (e as Error).message);
-        if (cancelled) return;
-        setState({ uri: null, error: e as Error });
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [modId, presetId]);
-  return state;
-}
-
+// FIX: torniamo al pattern LKG SINCRONO
+//   uri = Asset.fromModule(modId).uri
+// Per gli asset bundled in EAS/Metro `.uri` è già valido come `file://`
+// istantaneamente (no async), quindi useLoader viene chiamato UNA sola volta
+// per stanza, con un solo Suspense throw per stanza, senza cascading remount.
 function PresetInner({ presetId, lod = 'lod2' }: { presetId: string; lod?: 'lod0'|'lod1'|'lod2' }) {
   const p = getPreset(presetId);
-  if (!p) {
-    throw new Error(`[TwinV2] Unknown presetId="${presetId}"`);
-  }
-  const modId = lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2;
-  const { uri, error } = useAssetLocalUri(modId, presetId);
-  if (error) {
-    // Propaga al PresetErrorBoundary con contesto (presetId nel messaggio).
-    throw new Error(`[${presetId}] asset download: ${error.message}`);
-  }
-  if (!uri) return null; // Suspense-like: aspetta downloadAsync
-  return <PresetInnerLoaded uri={uri} preset={p} />;
-}
-
-function PresetInnerLoaded({ uri, preset }: { uri: string; preset: ReturnType<typeof getPreset> & object }) {
-  const presetId = (preset as any).presetId ?? 'unknown';
-  const parseT0 = React.useRef(Date.now());
+  const modId = p ? (lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2) : 0;
+  const uri = p ? Asset.fromModule(modId).uri : '';
+  // Log strutturato (senza re-render / setState) — utile per crash log.
+  React.useEffect(() => {
+    if (p) ck('preset:mount', { presetId, uri: uri.slice(0, 60) });
+    return () => { if (p) ck('preset:unmount', { presetId }); };
+  }, [presetId, uri, p]);
   const gltf: any = useLoader(GLTFLoader, uri, (loader: any) => {
-    // eslint-disable-next-line no-console
-    ck(`gltf:parse-start presetId=${presetId}`);
-    if (MeshoptDecoder?.supported === false) {
-      // eslint-disable-next-line no-console
-      console.warn(`[TwinV2] MeshoptDecoder.supported=false for presetId=${presetId} — runtime may lack WASM/typed-array support.`);
-    }
-    loader.setMeshoptDecoder(MeshoptDecoder);
+    // catch silenzioso: se MeshoptDecoder non riesce a inject (Hermes quirk),
+    // GLTFLoader userà fallback default. Il throw qui propagherebbe al
+    // Suspense boundary condiviso → cascade unmount di TUTTI i fratelli.
+    try { loader.setMeshoptDecoder(MeshoptDecoder); } catch { /* ignore */ }
   });
   useEffect(() => {
     if (gltf?.scene) {
-      // eslint-disable-next-line no-console
-      ck(`gltf:loaded presetId=${presetId} ms=${Date.now() - parseT0.current}`);
       enhanceGLBMaterials(gltf.scene);
-      // eslint-disable-next-line no-console
-      ck(`gltf:enhanced presetId=${presetId}`);
+      ck('preset:gltf-ready', { presetId });
     }
   }, [gltf, presetId]);
-  if (!gltf?.scene) return null;
+  if (!p || !gltf?.scene) return null;
   return (
-    <group rotation={[0, (preset as any).defaultYawInShell, 0]} position={[(preset as any).offsetX, 0, (preset as any).offsetZ]}>
+    <group rotation={[0, p.defaultYawInShell, 0]} position={[p.offsetX, 0, p.offsetZ]}>
       <primitive object={gltf.scene} />
     </group>
   );

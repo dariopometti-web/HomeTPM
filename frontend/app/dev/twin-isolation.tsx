@@ -296,18 +296,20 @@ function RoomsStaggered({ rooms, lod }: { rooms: { room: RoomPlacement; presetId
   }, [rooms.length, lod]);
   const visibleRooms = rooms.slice(0, visible);
   return (
-    <Suspense fallback={null}>
+    <>
       {visibleRooms.map(({ room, presetId }) => (
-        <PresetErrorBoundary key={room.roomId} roomId={room.roomId} presetId={presetId}>
-          <RoomPresetShell
-            room={room}
-            presetId={presetId}
-            lod={lod}
-            hideCeiling
-          />
-        </PresetErrorBoundary>
+        <Suspense key={room.roomId} fallback={null}>
+          <PresetErrorBoundary roomId={room.roomId} presetId={presetId}>
+            <RoomPresetShell
+              room={room}
+              presetId={presetId}
+              lod={lod}
+              hideCeiling
+            />
+          </PresetErrorBoundary>
+        </Suspense>
       ))}
-    </Suspense>
+    </>
   );
 }
 
