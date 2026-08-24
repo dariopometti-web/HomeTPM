@@ -9,8 +9,11 @@ const config = getDefaultConfig(__dirname);
 // static assets so `require('@/assets/3d/kitchen/xxx.glb')` returns a valid
 // URI usable by three.js GLTFLoader via expo-asset.
 config.resolver.assetExts = [
-  ...config.resolver.assetExts.filter((e) => e !== 'glb' && e !== 'gltf' && e !== 'bin'),
+  ...config.resolver.assetExts.filter((e) => e !== 'glb' && e !== 'gltf' && e !== 'bin' && e !== 'hdr'),
   'glb', 'gltf', 'bin',
+  // Twin V2 (Block B): bundled HDR for PBR/IBL. Poly Haven studio_neutral_512.hdr
+  // (~403 KB) is loaded via THREE.RGBELoader → PMREM → cached envMap.
+  'hdr',
 ];
 
 // ─── Twin V2 — Production bundle (S5, June 2026) ─────────────────────

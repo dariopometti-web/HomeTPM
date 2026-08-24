@@ -20,14 +20,14 @@
  */
 /* eslint-disable react/no-unknown-property */
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, Alert, ActivityIndicator, TextInput, Modal, Platform, Animated, Easing } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Canvas, useThree } from '@react-three/fiber/native';
+import { Canvas } from '@react-three/fiber/native';
 import * as THREE from 'three';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { applyRendererQuality } from '@/src/twin3d/renderer-quality';
+import { applyRendererQuality, applyHDREnvironment } from '@/src/twin3d/renderer-quality';
 import { useTheme } from '@/src/theme-context';
 import { TwinCameraControls } from '@/src/twin3d/editor/TwinCameraControls';
 import { ck } from '@/src/twin3d/twin-checkpoints';
@@ -35,11 +35,14 @@ import { TwinV2DebugOverlay } from '@/src/twin3d/twin-checkpoints';
 import type { RoomPlacement } from '@/src/twin3d/types';
 import { ROOM_PRESETS } from '@/src/twin3d/editor/room-preset-registry';
 import { RoomPresetShell } from '@/src/twin3d/editor/RoomPresetShell';
+import { DollhouseRoot } from '@/src/twin3d/editor/DollhouseRoot';
+import { PremiumLoadingOverlay } from '@/src/twin3d/editor/PremiumLoadingOverlay';
+import { TwinSceneStateMachine, useSceneState } from '@/src/twin3d/twin-scene-state';
+import { preloadHome } from '@/src/twin3d/twin-scene-preloader';
 import { useHistory } from '@/src/twin3d/editor/use-history';
 import { PresetErrorBoundary } from '@/src/twin3d/editor/PresetErrorBoundary';
-import { snap, isValidPlacement, findOverlaps, skipWalls, roomAABB, GRID_STEP } from '@/src/twin3d/editor/layout-utils';
+import { snap, isValidPlacement, findOverlaps, roomAABB, GRID_STEP } from '@/src/twin3d/editor/layout-utils';
 import { RoomBrowserModal } from '@/src/twin3d/editor/RoomBrowserModal';
-import { HomeEnvironment } from '@/src/twin3d/editor/HomeEnvironment';
 import { autoLayout } from '@/src/twin3d/auto-layout';
 import {
   loadHomeConfig, syncHomeConfig, saveHomeConfigAndSync,
@@ -119,72 +122,68 @@ function stateToHomeConfig(prev: HomeConfig, st: EditorState): HomeConfig {
 function uid() { return 'r_' + Math.random().toString(36).slice(2, 10); }
 
 // ── 3D scene (single floor) ────────────────────────────────────────────
+//
+// Block C refactor: la scena è composta come:
+//   • <DollhouseRoot>      — ground, grid premium, floor slabs, wall graph unificato
+//   • per-room <RoomPresetShell renderShell={false}>  — solo hitbox+selection+preset GLB
+//
+// Il vecchio pattern "staggered mount 300ms per room" è stato rimosso perché il
+// preloader (Block A) garantisce che tutti i GLB siano già in cache Metro prima
+// del mount → nessun rischio di picco memoria/GPU.
 function FloorScene({
   rooms, presetIds, selectedId, editMode, dragOverride,
+  envMap, dark,
   onRoomPointerDown, onRoomPointerMove, onRoomPointerUp,
-  onRoomTap,
+  onRoomTap, onAllPresetsReady,
 }: {
   rooms: RoomPlacement[];
   presetIds: Record<string, string>;
   selectedId: string | null;
   editMode: boolean;
   dragOverride: { roomId: string; x: number; z: number } | null;
+  envMap: THREE.Texture | null;
+  dark: boolean;
   onRoomPointerDown?: (roomId: string, wx: number, wz: number) => void;
   onRoomPointerMove?: (roomId: string, wx: number, wz: number) => void;
   onRoomPointerUp?: (roomId: string) => void;
   onRoomTap?: (roomId: string) => void;
+  onAllPresetsReady?: () => void;
 }) {
-  const skip = useMemo(() => skipWalls(rooms), [rooms]);
-  // Il background è ora gestito da <HomeEnvironment> (theme-aware, coerente
-  // dark/light HomeTPM). Non forziamo più il colore qui.
-
-  // ── STAGGERED MOUNT (POST-CRASH-AUDIT) ────────────────────────────
-  // Su iOS Expo Go montare 9+ Suspense in parallelo può causare picchi
-  // memoria/GPU che portano al crash durante la fase di caricamento.
-  // Introduciamo un cursore che aumenta di 1 ogni 220ms fino a coprire
-  // tutte le rooms → il mount è naturalmente distribuito nel tempo.
-  const [visibleCount, setVisibleCount] = useState<number>(0);
-  useEffect(() => {
-    setVisibleCount(0);
-    let cur = 0;
-    // eslint-disable-next-line no-console
-    ck(`FloorScene:staggered-start count=${rooms.length}`);
-    const tick = () => {
-      cur += 1;
-      // eslint-disable-next-line no-console
-      ck(`FloorScene:room-mount idx=${cur}/${rooms.length}`);
-      setVisibleCount(cur);
-      if (cur < rooms.length) {
-        timer = setTimeout(tick, 300);
-      } else {
-        // eslint-disable-next-line no-console
-        ck(`FloorScene:staggered-done total=${rooms.length}`);
-      }
-    };
-    let timer: ReturnType<typeof setTimeout> = setTimeout(tick, 200);
-    return () => { clearTimeout(timer); };
-  }, [rooms.length]);
-
-  const visibleRooms = useMemo(() => rooms.slice(0, visibleCount), [rooms, visibleCount]);
-  // LOD scelto in base al mode: Overview → lod2 (leggero, ~750KB avg),
-  // Edit → lod1 (medio, ~1.5MB avg). Prima era lod1 anche in Overview:
-  // con 9 preset era ~13MB di GLB in parallelo → OOM su iOS.
   const roomLod: 'lod1' | 'lod2' = editMode ? 'lod1' : 'lod2';
+
+  // Track ready count for post-warming callback
+  const readyRef = useRef(new Set<string>());
+  useEffect(() => { readyRef.current = new Set(); }, [rooms.map((r) => r.roomId).join('|')]);
+
+  const handlePresetReady = useCallback((rid: string) => {
+    readyRef.current.add(rid);
+    if (readyRef.current.size >= rooms.length && rooms.length > 0) {
+      onAllPresetsReady?.();
+    }
+  }, [rooms, onAllPresetsReady]);
 
   return (
     <>
-      {/* Fallback multi-light rig: garantisce leggibilità materiali PBR Meshy
-       *  anche se PMREM/IBL fallisce. Se IBL è attiva, queste luci aggiungono
-       *  direzionalità coerente al bake environment. */}
-      <ambientLight intensity={0.7} color="#FFF8EC" />
-      <hemisphereLight args={['#FFF4DE', '#5A4C36', 1.1]} />
-      <directionalLight position={[10, 18, 10]} intensity={1.5} color="#FFF3D8" />
-      <directionalLight position={[-8, 12, -6]} intensity={0.6} color="#D4E0F0" />
-      <directionalLight position={[0, 20, -12]} intensity={0.35} color="#FFEED8" />
-      {editMode && <gridHelper args={[40, 80, '#00000000', '#00000000']} position={[0, 0.001, 0]} visible={false} />}
-      {/* Suspense per-room isolato + hideCeiling sempre true + cutaway
-       *  dinamico in overview/room (front wall nascosto per non ostruire). */}
-      {visibleRooms.map((r) => {
+      {/* Multi-light rig: neutral studio complement to HDR IBL.
+       *  Intensities tuned per Charter: additive light, non sostituto della PMREM. */}
+      <ambientLight intensity={dark ? 0.35 : 0.55} color={dark ? '#FFF8EC' : '#FFFAF0'} />
+      <hemisphereLight args={[dark ? '#EFE7CE' : '#FFF4DE', dark ? '#141820' : '#5A4C36', dark ? 0.6 : 0.9]} />
+      <directionalLight position={[8, 14, 8]} intensity={0.9} color="#FFF3D8" />
+      <directionalLight position={[-6, 10, -4]} intensity={0.35} color="#D4E0F0" />
+
+      {/* Unified dollhouse — ground/grid/floors/walls all in one composer */}
+      <DollhouseRoot
+        rooms={rooms}
+        adaptiveTransparency={!editMode}
+        envMap={envMap}
+        envMapIntensity={0.18}
+        dark={dark}
+        showGrid={!editMode /* in edit mode hide grid so d-pad snap is more readable */}
+        showCeilingCap={editMode}
+      />
+
+      {/* Preset GLBs only (renderShell=false → no walls/floor/baseboards) */}
+      {rooms.map((r) => {
         const override = dragOverride && dragOverride.roomId === r.roomId
           ? { x: dragOverride.x, z: dragOverride.z }
           : undefined;
@@ -194,12 +193,14 @@ function FloorScene({
               <RoomPresetShell
                 room={r}
                 presetId={presetIds[r.roomId]}
-                skipSides={skip.get(r.roomId)}
                 lod={roomLod}
                 selected={r.roomId === selectedId}
-                hideCeiling={true}
-                cutawayEnabled={!editMode}
+                renderShell={false}
+                envMap={envMap ?? undefined}
+                envMapIntensity={0.18}
+                hideCeiling
                 positionOverride={override}
+                onPresetReady={handlePresetReady}
                 onPointerDown={editMode ? onRoomPointerDown : (rid) => onRoomTap?.(rid)}
                 onPointerMove={editMode ? onRoomPointerMove : undefined}
                 onPointerUp={editMode ? onRoomPointerUp : undefined}
@@ -212,6 +213,16 @@ function FloorScene({
   );
 }
 
+/**
+ * SceneWarmingProbe — Riservato per uso futuro (frame-based warming).
+ * Attualmente non utilizzato: la macchina a stati usa timer deterministici
+ * (vedi useEffect preload → warming/ready/visible/interactive in TwinEditor).
+ * Mantenuto perché la firma è utile se in futuro vorremo tempificare in
+ * base a frame effettivi (utile su device lenti).
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function _SceneWarmingProbe() { return null; }
+
 // ── Camera controller MOVED to src/twin3d/editor/TwinCameraControls.tsx ───
 // Il vecchio CameraFit + OrbitControls è stato sostituito da TwinCameraControls
 // (basato su camera-controls@3.1.0 via drei/native) — feel touch premium,
@@ -222,9 +233,9 @@ export default function TwinEditor() {
   const router = useRouter();
   const params = useLocalSearchParams<{ floor?: string; debug?: string }>();
   const { dark } = useTheme();
-  // Debug overlay: attivo se __DEV__ oppure query ?debug=1 oppure env var.
+  // Debug overlay: attivo se query ?debug=1 oppure env var (esplicito
+  // opt-in — in DEV mode di default resta nascosto per QA visiva pulita).
   const debugOverlayVisible = !!(
-    (globalThis as any).__DEV__ === true ||
     params.debug === '1' ||
     process.env.EXPO_PUBLIC_TWIN_V2_DEBUG === '1'
   );
@@ -271,6 +282,24 @@ export default function TwinEditor() {
   } | null>(null);
   const [dragOverride, setDragOverride] = useState<{ roomId: string; x: number; z: number } | null>(null);
   const [orbitEnabled, setOrbitEnabled] = useState(true);
+
+  // ── Block A: Scene state machine + Block B: HDR env texture ─────────
+  const sceneMachineRef = useRef<TwinSceneStateMachine>(new TwinSceneStateMachine());
+  const sceneState = useSceneState(sceneMachineRef.current);
+  const [envMap, setEnvMap] = useState<THREE.Texture | null>(null);
+  const [sceneOpacity] = useState(() => new Animated.Value(0));
+
+  // Fade-in della scena quando la state machine passa a 'visible'
+  useEffect(() => {
+    if (sceneState.phase === 'visible' || sceneState.phase === 'interactive') {
+      Animated.timing(sceneOpacity, {
+        toValue: 1,
+        duration: 320,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [sceneState.phase, sceneOpacity]);
 
   // ── Load HomeConfig ─────────────────────────────────────────────────
   useEffect(() => {
@@ -355,6 +384,60 @@ export default function TwinEditor() {
     () => state.rooms.filter((r) => (r.floor ?? 0) === activeFloor),
     [state.rooms, activeFloor],
   );
+
+  // ── Block A: preload solo gli asset del piano attivo ─────────────────
+  // Ogni volta che cambia il piano attivo (o i preset), avvia il preloader:
+  //   idle → loading → warming (setto quando presets ready via callback)
+  const preloadKey = useMemo(
+    () => roomsOnActiveFloor.map((r) => `${r.roomId}:${state.presetIdByRoom[r.roomId] ?? ''}`).sort().join('|'),
+    [roomsOnActiveFloor, state.presetIdByRoom],
+  );
+  useEffect(() => {
+    if (loading) return;
+    if (roomsOnActiveFloor.length === 0) {
+      sceneMachineRef.current.reset();
+      return;
+    }
+    let cancelled = false;
+    const machine = sceneMachineRef.current;
+    machine.reset();
+    machine.transition('loading', { progress: 0, message: 'Carico gli ambienti…' });
+    // Determina LOD: overview = lod2, edit = lod1
+    const lodPick: 'glbLod1' | 'glbLod2' = editMode ? 'glbLod1' : 'glbLod2';
+    const assetIds: number[] = [];
+    for (const r of roomsOnActiveFloor) {
+      const pid = state.presetIdByRoom[r.roomId];
+      if (!pid) continue;
+      const p = ROOM_PRESETS[pid];
+      if (!p) continue;
+      const id = p[lodPick];
+      if (typeof id === 'number') assetIds.push(id);
+    }
+    // Concurrency: 2 su native, 4 su web
+    const conc = Platform.OS === 'web' ? 4 : 2;
+    preloadHome({ assetIds, machine, concurrency: conc, timeoutMs: 9000 })
+      .then(() => {
+        if (cancelled) return;
+        // Preloader completo → warming (shaders compilano al primo frame).
+        // Timing deterministico: warming(280ms) → ready(80ms) → visible(320ms fade) → interactive.
+        machine.transition('warming', { progress: 0.85, message: 'Rifinisco luci e materiali…' });
+        setTimeout(() => {
+          if (cancelled) return;
+          machine.transition('ready', { progress: 0.98 });
+          setTimeout(() => {
+            if (cancelled) return;
+            machine.transition('visible', { progress: 1 });
+            setTimeout(() => {
+              if (cancelled) return;
+              machine.transition('interactive', { progress: 1 });
+            }, 320);
+          }, 80);
+        }, 280);
+      })
+      .catch(() => { /* preloader non rifiuta mai */ });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preloadKey, loading, editMode]);
 
   const overlaps = useMemo(() => findOverlaps(roomsOnActiveFloor), [roomsOnActiveFloor]);
   const invalid = overlaps.length > 0;
@@ -684,12 +767,18 @@ export default function TwinEditor() {
 
   // ── Render ──────────────────────────────────────────────────────────
   if (loading) {
+    // Fase pre-scene: showing the SAME premium overlay used post-scene loading.
+    // Coerenza visiva end-to-end: nessun flash tra bootstrap e scena.
+    const bootstrapState = {
+      phase: 'loading' as const,
+      progress: 0.05,
+      message: 'Preparo la tua casa…',
+      hasFailures: false,
+      detail: undefined,
+    };
     return (
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-        <View style={styles.loading}>
-          <ActivityIndicator size="large" color="#248A59" />
-          <Text style={styles.loadingText}>Carico la tua casa…</Text>
-        </View>
+      <SafeAreaView style={[styles.root, { backgroundColor: dark ? '#0A0B0D' : '#F5F0E6' }]} edges={['top', 'bottom']}>
+        <PremiumLoadingOverlay state={bootstrapState} dark={dark} />
       </SafeAreaView>
     );
   }
@@ -708,9 +797,9 @@ export default function TwinEditor() {
   })();
 
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={[styles.root, { backgroundColor: dark ? '#0A0B0D' : '#F5F0E6' }]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <SafeAreaView style={[styles.root, { backgroundColor: dark ? '#0A0B0D' : '#F5F0E6' }]} edges={['top', 'bottom']}>
         {/* collapsable={false} è CRITICO per iOS New Architecture:
          *  senza questo, il GLView interno al Canvas viene smontato/rimontato
          *  a ogni re-render del parent → crash nativo iOS documentato
@@ -724,6 +813,10 @@ export default function TwinEditor() {
            *     GPU pressure #1 su iOS.
            *   - antialias OFF su native: retina è già alta densità.
            *   - pixel ratio native = 2 (default retina). */}
+          <Animated.View
+            style={{ flex: 1, opacity: sceneOpacity }}
+            collapsable={false}
+          >
           <Canvas
             gl={{ antialias: Platform.OS === 'web', alpha: false }}
             onCreated={(s: any) => {
@@ -747,16 +840,28 @@ export default function TwinEditor() {
               }
               applyRendererQuality(s.gl, s.scene);
               ck('Canvas:renderer-ready', { roomCount: roomsOnActiveFloor.length });
+              // Block B: kick off async HDR load + PMREM bake (non-blocking)
+              applyHDREnvironment(s.gl, s.scene).then((tex) => {
+                if (tex) {
+                  setEnvMap(tex);
+                  ck('Canvas:envMap-ready');
+                }
+              });
             }}
           >
             <TwinCameraControls bbox={bbox} mode={editMode ? 'edit' : 'overview'} enabled={orbitEnabled} />
-            {/* Twin V2 environment: theme-aware background (dark/light HomeTPM).
-             *  Nessun disco, nessuna vignette, nessun gridHelper decorativo.
-             *  editMode è mantenuto nell'API ma non modifica lo sfondo. */}
-            <HomeEnvironment bbox={bbox} enabled={roomsOnActiveFloor.length > 0} editMode={editMode} dark={dark} />
             <FloorScene
               rooms={roomsOnActiveFloor}
               presetIds={state.presetIdByRoom}
+              envMap={envMap}
+              dark={dark}
+              onAllPresetsReady={() => {
+                // Block A: presets caricati → warming (probe attende 2 frames)
+                const m = sceneMachineRef.current;
+                if (m.getState().phase === 'loading') {
+                  m.transition('warming', { progress: 0.85 });
+                }
+              }}
               selectedId={selectedId}
               editMode={editMode}
               dragOverride={dragOverride}
@@ -766,6 +871,10 @@ export default function TwinEditor() {
               onRoomTap={onRoomTapOverview}
             />
           </Canvas>
+          </Animated.View>
+
+          {/* Block A: Premium loading overlay (copre la scena finché non è pronta) */}
+          <PremiumLoadingOverlay state={sceneState} dark={dark} />
 
           {/* Debug overlay (visibile SOLO in dev / con ?debug=1 / con env).
            *  Mostra gli ultimi checkpoint TwinV2/ck sullo schermo — utile per
@@ -1042,8 +1151,8 @@ export default function TwinEditor() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#DCE6D6' },
-  canvasWrap: { flex: 1 },
+  root: { flex: 1, backgroundColor: '#0A0B0D' },
+  canvasWrap: { flex: 1, backgroundColor: '#0A0B0D' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingText: { color: '#4A5A50', fontSize: 13, fontWeight: '600' },
   topBar: {

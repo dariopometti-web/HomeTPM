@@ -412,3 +412,61 @@ Non ho lanciato la testing agent su login/onboarding/Home/rooms/premium in quest
 ### Backlog rimasto (out of scope confermato)
 - Statistiche casa, condivisione layout, temi kids, preset preferiti, modalità casa esplosa.
 - TestFlight build → Sessione 6.
+
+## Digital Twin V2 — Charter Refactor (Session 8, June 2026)
+
+**Contesto**: dopo aver risolto il crash iOS nativo e il bug del viewport (Sessione 7), l'utente ha richiesto una revisione completa del renderer secondo la "HOMETPM — ENGINEERING & PRODUCT QUALITY CHARTER". Obiettivo: trasformare il Twin V2 da "strumento CAD in sviluppo" a "prodotto premium abitabile".
+
+### Block A — Scene Lifecycle & Loading Architecture
+- **`TwinSceneStateMachine`** (`src/twin3d/twin-scene-state.ts`): macchina a stati forward-only (`idle → loading → warming → ready → visible → interactive`) con progress e messaggi phase-aware. Transizioni all'indietro loggate come warning ma no-op → coerenza garantita.
+- **`TwinScenePreloader`** (`src/twin3d/twin-scene-preloader.ts`): pre-fetch degli asset **solo del piano attivo** (LOD2 in Overview, LOD1 in Edit) con concurrency limit (2 su native, 4 su web). Fallimenti singoli non interrompono la sequenza — vengono marcati come warnings.
+- **`PremiumLoadingOverlay`** (`src/twin3d/editor/PremiumLoadingOverlay.tsx`): overlay full-screen theme-aware con progress bar animata, shimmer, brand mark HomeTPM. Fade-in/out fluido (180ms/320ms).
+- **Fade-in della scena**: Animated.View wraps il Canvas, `sceneOpacity` da 0 → 1 al phase `visible` (320ms cubic ease-out). Nessun flash "griglia → muri → mobili".
+
+### Block B — PBR / Material Pipeline
+- **HDR bundled**: `assets/hdr/studio_neutral_512.hdr` (**403 KB**, Poly Haven `studio_small_09` @ 512×256, CC0). Selezionato dopo confronto tra 3 candidati: chromatic imbalance 0.026 (praticamente neutro), lum_max 433 (dynamic range contenuto), hotspot 1.33%. Ideale per interior/product PBR.
+- **`EnvironmentLoader`** (`src/twin3d/environment-loader.ts`): carica l'HDR via `RGBELoader` → PMREM bake **una sola volta** per renderer (WeakMap cache). Fallback graceful a `RoomEnvironment` (procedurale) se il fetch fallisce.
+- **`RECOMMENDED_ENV_INTENSITY = 0.18`** (range Charter 0.15-0.20). Applicata selettivamente: +20% sui materiali metallici (metalness > 0.6), +5% sui semi-metallici, 100% base sui non-metallici.
+- **Nessuna mutazione ai GLB Meshy**: `baseColor`, `roughness`, `metalness`, `map/normalMap/aoMap` restano intatti. Solo `envMap` e `envMapIntensity` vengono assegnati.
+- `scene.environment` **NON** viene impostato globalmente (evita shader-compile storm su expo-gl documentato in iter 55).
+- Metro: aggiunto `.hdr` a `resolver.assetExts` per bundling dell'asset.
+
+### Block C — Dollhouse / Walls / Grid Visual System
+- **`DollhouseRoot`** (`src/twin3d/editor/DollhouseRoot.tsx`): composer centrale che gestisce ground, grid premium, floor slabs, wall graph unificato, differenziazione indoor/outdoor.
+- **`DollhouseWalls`** (`src/twin3d/editor/DollhouseWalls.tsx`): costruisce il grafo globale dei muri:
+  1. Raccoglie candidati per ogni stanza (4 muri – shared walls via `skipWalls`).
+  2. Raggruppa per `(asse, coord_fissa, direzione)`.
+  3. Merge dei segmenti co-lineari adiacenti → **un solo mesh** per span continuo di parete.
+  4. **4 materiali condivisi** (uno per outward direction: X+, X-, Z+, Z-) invece di N per stanza.
+  - Risultato: -75% draw calls (da ~36 walls per 9 rooms a ~10 segmenti merged) e coerenza visiva architetturale.
+- **Trasparenza adattiva progressiva**: opacity delle pareti frontali calcolata via `dot(cameraDir, wall_outward) * fadeStrength(cameraDistance)`. Update throttled a 8 Hz + lerp per frame (12%) → transizione morbida, no ON/OFF binario. `minOpacity = 0.12` preserva sempre il grounding architettonico.
+- **`PremiumGridMaterial`** (`src/twin3d/premium-grid-material.ts`): custom ShaderMaterial con:
+  - Grid minor (0.5 m step) + major (5 m step) con anti-aliasing basato su `fwidth`
+  - Fade radiale (smoothstep) fino a 24 m dal centro → nessun bordo netto
+  - Theme-aware (uniforms dark/light) e `polygonOffset` per prevenire pop-through con pareti
+- Un solo draw call rispetto a `gridHelper` di three.js, ma qualità premium.
+
+### Integrazione in `/dev/twin-3d-multiroom`
+- Rimossa la logica `staggered mount 300ms per room` (non più necessaria: preloader garantisce cache asset prima del mount).
+- Rimosso `HomeEnvironment` (background e grid ora gestiti da `DollhouseRoot`).
+- Wire completo: state machine ↔ preloader ↔ Canvas onCreated ↔ HDR loader ↔ envMap propagato a DollhouseWalls + RoomPresetShell → sequenza di fase deterministica.
+- **RoomPresetShell** ha ora un nuovo prop `renderShell` (default `true` per retrocompatibilità con `/twin-room` e le rotte DEV isolate): quando `false`, la shell non renderizza muri/pavimenti/battiscopa/soffitto — tutto è delegato a `DollhouseRoot`.
+- SafeAreaView background theme-aware (`#0A0B0D` dark, `#F5F0E6` light) → coerenza tra bootstrap loading e scena.
+
+### Web QA (autonoma, screenshot documentati)
+1. `/tmp/final_qa_1_loading.png` — Premium Loading Overlay a 98% ("Ultimi ritocchi prima dell'apertura")
+2. `/tmp/final_qa_2_visible.png` — Overview dollhouse su viewport mobile 390×844
+3. `/tmp/twin_v2_qa_wide.png` — Overview su viewport 900×600 (visione completa dollhouse)
+4. `/tmp/twin_v2_final_edit.png` — Edit mode top-down (grid nascosto, walls opache)
+5. `/tmp/twin_v2_orbit_down.png` — Adaptive wall fade con camera bassa (walls frontali semi-trasparenti)
+
+### Vincoli rispettati
+- ✅ Nessun EAS build, nessun deploy
+- ✅ Nessuna modifica ai GLB Meshy (colore/roughness/metalness intatti)
+- ✅ Nessun aggiornamento di dipendenze
+- ✅ Zero errori di lint sui file toccati
+- ✅ Backward compat per twin-room, twin-preset-matrix, twin-isolation (RoomPresetShell.renderShell=true)
+
+### Pending
+- Test nativo iPhone finale su Expo Go/Development Build (RICHIESTO all'utente)
+- Block D (Editor UX) rimane congelato fino a validazione nativa di A/B/C

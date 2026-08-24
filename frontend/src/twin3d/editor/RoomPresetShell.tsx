@@ -88,6 +88,21 @@ interface Props {
   onPointerDown?: (roomId: string, worldX: number, worldZ: number) => void;
   onPointerMove?: (roomId: string, worldX: number, worldZ: number) => void;
   onPointerUp?: (roomId: string) => void;
+  /**
+   * Block C (Dollhouse refactor): when false, the shell does NOT render its
+   * own walls / floor / baseboards / ceiling — those are rendered globally
+   * by `DollhouseRoot`. The shell only renders:
+   *   - hitbox for pointer events
+   *   - selection outline
+   *   - the preset GLB (positioned relative to shell origin)
+   * Default true (backward compat for isolated dev routes like /twin-room).
+   */
+  renderShell?: boolean;
+  /** Optional envMap (PMREM) to apply to the preset GLB materials. */
+  envMap?: any;
+  envMapIntensity?: number;
+  /** Callback fired once the preset GLB is fully loaded & mounted. */
+  onPresetReady?: (roomId: string) => void;
 }
 
 // ── GLB inner primitive: applies preset-local transform (defaultYawInShell + offset).
@@ -107,7 +122,11 @@ interface Props {
 // Per gli asset bundled in EAS/Metro `.uri` è già valido come `file://`
 // istantaneamente (no async), quindi useLoader viene chiamato UNA sola volta
 // per stanza, con un solo Suspense throw per stanza, senza cascading remount.
-function PresetInner({ presetId, lod = 'lod2', onReady }: { presetId: string; lod?: 'lod0'|'lod1'|'lod2'; onReady?: () => void }) {
+function PresetInner({ presetId, lod = 'lod2', envMap, envMapIntensity, onReady }: {
+  presetId: string; lod?: 'lod0'|'lod1'|'lod2';
+  envMap?: any; envMapIntensity?: number;
+  onReady?: () => void;
+}) {
   const p = getPreset(presetId);
   const modId = p ? (lod === 'lod0' ? p.glbLod0 : lod === 'lod1' ? p.glbLod1 : p.glbLod2) : 0;
   const uri = p ? Asset.fromModule(modId).uri : '';
@@ -120,11 +139,11 @@ function PresetInner({ presetId, lod = 'lod2', onReady }: { presetId: string; lo
   });
   useEffect(() => {
     if (gltf?.scene) {
-      enhanceGLBMaterials(gltf.scene);
+      enhanceGLBMaterials(gltf.scene, { envMap, envMapIntensity });
       ck('preset:gltf-ready', { presetId });
       onReady?.();
     }
-  }, [gltf, presetId, onReady]);
+  }, [gltf, presetId, onReady, envMap, envMapIntensity]);
   if (!p || !gltf?.scene) return null;
   return (
     <group rotation={[0, p.defaultYawInShell, 0]} position={[p.offsetX, 0, p.offsetZ]}>
@@ -347,6 +366,10 @@ export function RoomPresetShell({
   positionOverride,
   onPointerDown, onPointerMove, onPointerUp,
   cutawayEnabled = false,
+  renderShell = true,
+  envMap,
+  envMapIntensity,
+  onPresetReady,
 }: Props & { cutawayEnabled?: boolean }) {
   const skip = skipSides ?? new Set<WallSide>();
   const w = room.width;
@@ -370,8 +393,9 @@ export function RoomPresetShell({
 
   return (
     <group ref={groupRef} position={[posX, 0, posZ]} rotation={[0, room.rotationY, 0]}>
-      {/* Floor SEMPRE visibile (grounding reference, anche durante loading). */}
-      <ShellFloor w={w} d={d} color={floorColor} ghost={ghost} />
+      {/* Floor: solo se renderShell=true (backward compat routes). In modalità
+       *  Dollhouse (renderShell=false) i floor sono composti in DollhouseRoot. */}
+      {renderShell && <ShellFloor w={w} d={d} color={floorColor} ghost={ghost} />}
 
       {(onPointerDown || onPointerMove || onPointerUp) && !ghost && (
         <mesh
@@ -399,15 +423,15 @@ export function RoomPresetShell({
         </mesh>
       )}
 
-      {/* Walls + baseboards: gated su presetReady per evitare flash vuoto.
-       *  Con cutaway attivo, il muro front-facing viene nascosto dinamicamente. */}
-      {!isOutdoor && presetReady && (
+      {/* Walls + baseboards SOLO in modalità legacy (renderShell=true).
+       *  In modalità Dollhouse i muri sono globali (DollhouseRoot). */}
+      {renderShell && !isOutdoor && presetReady && (
         <FadingShellWalls
           w={w} d={d} skip={skip} ghost={ghost} selected={selected} wallColor={wallColor}
           groupRef={groupRef} enableFade={cutawayEnabled} roomRotationY={room.rotationY}
         />
       )}
-      {showBaseboards && presetReady && (
+      {renderShell && showBaseboards && presetReady && (
         <Baseboards w={w} d={d} skip={skip} color={baseboardColor} />
       )}
 
@@ -415,11 +439,17 @@ export function RoomPresetShell({
 
       {presetId && !ghost && (
         <Suspense fallback={null}>
-          <PresetInner presetId={presetId} lod={lod} onReady={() => setPresetReady(true)} />
+          <PresetInner
+            presetId={presetId}
+            lod={lod}
+            envMap={envMap}
+            envMapIntensity={envMapIntensity}
+            onReady={() => { setPresetReady(true); onPresetReady?.(room.roomId); }}
+          />
         </Suspense>
       )}
 
-      {!isOutdoor && !hideCeiling && !ghost && presetReady && (
+      {renderShell && !isOutdoor && !hideCeiling && !ghost && presetReady && (
         // discreet ceiling reference cap – transparent green plane exactly at STANDARD_ROOM_HEIGHT
         <mesh position={[0, STANDARD_ROOM_HEIGHT, 0]} rotation={[-Math.PI/2, 0, 0]}>
           <planeGeometry args={[w, d]} />
