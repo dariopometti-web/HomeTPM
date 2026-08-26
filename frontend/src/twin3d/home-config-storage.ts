@@ -64,9 +64,47 @@ export interface HomeConfig {
   createdAt: string;
   /** Local updatedAt (device clock, only used as tie-breaker before first sync). */
   updatedAt: string;
-  schemaVersion: 1;
+  /**
+   * BLOCK 2 · v1 = legacy (width/length on RoomPlacement).
+   * v2 = adds `Room.footprint` as authoritative architectural dimension.
+   * Migration is deterministic (v1.width → v2.footprint.width) with backup.
+   */
+  schemaVersion: 1 | 2;
   /** Present ONLY on the local record — stripped before sending to backend. */
   _meta?: SyncMeta;
+}
+
+const STORAGE_KEY_V1_TO_V2_BACKUP = 'twin_v2_home_config_pre_v2_backup';
+
+/**
+ * BLOCK 2 · Deterministic v1 → v2 migration.
+ * • Preserves all rooms, presets, positions, rotations, floors.
+ * • Copies RoomPlacement.width/length INTO placement.footprint (rectangular).
+ * • Does NOT re-derive dimensions from the GLB bbox — the existing config
+ *   is preserved bit-for-bit as it appeared to the user in v1.
+ * • Writes a one-time backup of the v1 snapshot before touching AsyncStorage.
+ */
+function migrateV1toV2(v1: HomeConfig): HomeConfig {
+  const migratedPlacements: RoomPlacement[] | undefined = v1.placements?.map((p) => ({
+    ...p,
+    footprint: p.footprint ?? { kind: 'rect' as const, width: p.width, length: p.length },
+  }));
+  return {
+    ...v1,
+    placements: migratedPlacements,
+    schemaVersion: 2,
+  };
+}
+
+async function backupV1Snapshot(v1: HomeConfig): Promise<void> {
+  try {
+    const existing = await AsyncStorage.getItem(STORAGE_KEY_V1_TO_V2_BACKUP);
+    if (existing) return; // one-time only
+    await AsyncStorage.setItem(
+      STORAGE_KEY_V1_TO_V2_BACKUP,
+      JSON.stringify({ ...v1, backedUpAt: nowIso() }),
+    );
+  } catch { /* backup best-effort */ }
 }
 
 // ── Basic helpers ───────────────────────────────────────────────────────
@@ -90,7 +128,7 @@ export function emptyConfig(): HomeConfig {
     rooms: [],
     createdAt: now,
     updatedAt: now,
-    schemaVersion: 1,
+    schemaVersion: 2,
     _meta: defaultMeta(),
   };
 }
@@ -104,7 +142,7 @@ function stripMeta(cfg: HomeConfig) {
     floorLabels: rest.floorLabels || [],
     rooms: rest.rooms || [],
     placements: rest.placements ?? null,
-    schemaVersion: rest.schemaVersion || 1,
+    schemaVersion: rest.schemaVersion || 2,
   };
 }
 
@@ -124,7 +162,7 @@ export function floorLabelFor(cfg: HomeConfig, idx: number): string {
  * The server response omits _meta; we inject a fresh one.
  */
 function fromServer(serverCfg: any): HomeConfig {
-  return {
+  const raw: HomeConfig = {
     homeName: serverCfg.homeName,
     floorCount: serverCfg.floorCount,
     floorLabels: serverCfg.floorLabels || [],
@@ -132,7 +170,7 @@ function fromServer(serverCfg: any): HomeConfig {
     placements: serverCfg.placements || undefined,
     createdAt: serverCfg.createdAt,
     updatedAt: serverCfg.updatedAt,
-    schemaVersion: 1,
+    schemaVersion: (serverCfg.schemaVersion === 2 ? 2 : 1) as 1 | 2,
     _meta: {
       pendingSync: false,
       revision: Number(serverCfg.revision || 0),
@@ -141,6 +179,12 @@ function fromServer(serverCfg: any): HomeConfig {
       lastSyncError: null,
     },
   };
+  // BLOCK 2 · Auto-upgrade v1 server payload to v2 locally (server-side
+  // migration is a separate roadmap; local upgrade is idempotent and safe).
+  if (raw.schemaVersion === 1) {
+    return { ...migrateV1toV2(raw), _meta: raw._meta };
+  }
+  return raw;
 }
 
 // ── AsyncStorage IO ─────────────────────────────────────────────────────
@@ -150,19 +194,31 @@ export async function loadHomeConfig(): Promise<HomeConfig | null> {
     if (raw) {
       const parsed = JSON.parse(raw) as HomeConfig;
       if (parsed?.schemaVersion === 1) {
+        // BLOCK 2 · in-place v1 → v2 upgrade with backup
+        await backupV1Snapshot(parsed);
+        const migrated = migrateV1toV2(parsed);
+        if (!migrated._meta) migrated._meta = defaultMeta();
+        await AsyncStorage.setItem(STORAGE_KEY_V2, JSON.stringify(migrated));
+        return migrated;
+      }
+      if (parsed?.schemaVersion === 2) {
         if (!parsed._meta) parsed._meta = defaultMeta();
         return parsed;
       }
     }
     // Migrate v1 (S2) → v2 (S3) by attaching a default sync-meta with
     // pendingSync=true so first launch after S3 pushes existing data.
+    // (this is legacy S2→S3, kept for backward compat, still v1 schema)
     const legacy = await AsyncStorage.getItem(STORAGE_KEY_V1);
     if (legacy) {
       const parsedLegacy = JSON.parse(legacy) as HomeConfig;
       if (parsedLegacy?.schemaVersion === 1) {
         parsedLegacy._meta = { ...defaultMeta(), pendingSync: true };
-        await AsyncStorage.setItem(STORAGE_KEY_V2, JSON.stringify(parsedLegacy));
-        return parsedLegacy;
+        // Now upgrade schema v1 → v2 (Block 2)
+        await backupV1Snapshot(parsedLegacy);
+        const migrated = migrateV1toV2(parsedLegacy);
+        await AsyncStorage.setItem(STORAGE_KEY_V2, JSON.stringify(migrated));
+        return migrated;
       }
     }
     return null;
@@ -173,7 +229,7 @@ export async function saveHomeConfigLocal(cfg: HomeConfig): Promise<HomeConfig> 
   const merged: HomeConfig = {
     ...cfg,
     updatedAt: nowIso(),
-    schemaVersion: 1,
+    schemaVersion: 2,
     _meta: { ...(cfg._meta || defaultMeta()), pendingSync: true, lastSyncError: null },
   };
   await AsyncStorage.setItem(STORAGE_KEY_V2, JSON.stringify(merged));

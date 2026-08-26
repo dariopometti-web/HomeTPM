@@ -5,6 +5,7 @@
  * di `types.ts`. Coordinate su piano XZ (Y = up), tutte le dimensioni in metri.
  */
 import type { RoomPlacement } from '../types';
+import { getRoomFootprint } from '../types';
 
 export const GRID_STEP = 0.5;   // snap grid (m)
 export const EPSILON = 0.02;    // adjacency / overlap tolerance (m)
@@ -21,14 +22,19 @@ export interface AABB {
  * Return the world-space axis-aligned bounding box for a room, taking
  * rotation into account. When rotationY is a multiple of PI/2 the AABB is
  * an exact bounding rectangle (no over-approximation).
+ *
+ * BLOCK 2 · Uses `getRoomFootprint(r)` so `Room.footprint` (v2 authoritative)
+ * takes precedence over legacy `room.width/length` fields. Callers that mutate
+ * only `footprint` will see the AABB update correctly.
  */
 export function roomAABB(r: RoomPlacement): AABB {
+  const fp = getRoomFootprint(r);
   const half = quarterTurns(r.rotationY);
   // Even quarter turns (0, ±180°) → footprint = width×length.
   // Odd quarter turns (±90°) → footprint swapped.
   const rotated = half % 2 === 1;
-  const w = rotated ? r.length : r.width;
-  const l = rotated ? r.width : r.length;
+  const w = rotated ? fp.length : fp.width;
+  const l = rotated ? fp.width : fp.length;
   return {
     minX: r.x - w / 2,
     maxX: r.x + w / 2,
@@ -263,9 +269,12 @@ export function generateOnboardingLayout(presets: PresetInput[]): RoomPlacement[
       x: snap(cellCenterX),
       z: snap(cellCenterZ),
       rotationY: 0,
+      // BLOCK 2 · new rooms are seeded from the *suggested* footprint;
+      // `footprint` becomes the authoritative field going forward.
       width: p.shellWidth,
       length: p.shellLength,
       height: 2.70,
+      footprint: { kind: 'rect' as const, width: p.shellWidth, length: p.shellLength },
       label: p.label ?? p.presetId,
       color: p.color ?? ROOM_COLORS[p.roomType] ?? '#7A8798',
     });

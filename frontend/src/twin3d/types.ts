@@ -84,9 +84,68 @@ export interface RoomPlacement {
    */
   floor?: number;
   x: number; z: number; rotationY: number;
+  /**
+   * BLOCK 2 · DEPRECATED as source of truth. Kept for backward-compat with
+   * v1 configs, rendering, and consumers not yet migrated. AUTHORITATIVE
+   * source is now `footprint`. When both are present, `footprint` wins.
+   * A helper `getRoomFootprint(room)` MUST be used by any new code.
+   */
   width: number; length: number; height: number;
+  /**
+   * BLOCK 2 · Architectural footprint of the room. Introduced in v2 schema.
+   * DOES NOT depend on the preset GLB bbox. When present, this is the
+   * SOURCE OF TRUTH for walls, layout, collision, and camera framing.
+   * The preset GLB is centered/fit INSIDE this footprint — never sets it.
+   */
+  footprint?: RoomFootprint;
   label?: string; color?: string;
   hasCeiling?: boolean;
+}
+
+/**
+ * BLOCK 2 · Room architectural footprint.
+ * Rectangular v1 (roadmap: polygonal in v3+). Independent from any GLB.
+ */
+export interface RoomFootprint {
+  kind: 'rect';
+  width: number;
+  length: number;
+}
+
+/**
+ * BLOCK 2 · Preset content bounds. Read-only, sourced from the GLB bbox
+ * measured at Meshy export time. Used ONLY for:
+ *   • centering the GLB inside a room
+ *   • fit validation (checkPresetFit)
+ *   • future internal-collision or camera framing
+ * NEVER used to determine room dimensions.
+ */
+export interface PresetContentBounds {
+  /** Width along local X of the GLB, in meters. */
+  width: number;
+  /** Length along local Z of the GLB, in meters. */
+  length: number;
+  /** Height along local Y of the GLB, in meters. */
+  height: number;
+  /** Raw bbox for future advanced fit checks (offset, non-centered assets). */
+  bboxMin: [number, number, number];
+  bboxMax: [number, number, number];
+}
+
+/** BLOCK 2 · Result of a preset-fits-footprint check. */
+export type FitResult =
+  | { status: 'FIT_OK'; slackWidth: number; slackLength: number }
+  | { status: 'FIT_WARNING'; reason: 'preset_too_wide' | 'preset_too_long' | 'preset_too_both'; overflowWidth: number; overflowLength: number };
+
+/**
+ * BLOCK 2 · Helper. Returns the AUTHORITATIVE footprint of a room, preferring
+ * `room.footprint` (v2) over legacy `room.width/length` (v1). All new code
+ * MUST go through this helper — never read `room.width/length` directly for
+ * architectural decisions.
+ */
+export function getRoomFootprint(room: RoomPlacement): RoomFootprint {
+  if (room.footprint) return room.footprint;
+  return { kind: 'rect', width: room.width, length: room.length };
 }
 
 export interface StructuralPlacement {

@@ -51,9 +51,25 @@ export interface RoomPresetDef {
   bboxMin: [number, number, number];
   bboxMax: [number, number, number];
 
-  // Shell size (typically bbox + margin, floored to standard grid).
-  shellWidth: number;   // world X extent of the RoomShell (m)
-  shellLength: number;  // world Z extent (m)
+  /**
+   * BLOCK 2 · DEPRECATED as architectural dimension.
+   * These fields REMAIN for backward compat with legacy consumers
+   * (`autoLayout`, `PresetThumbnail`, `RoomBrowserModal` display, DEV pages).
+   * NEW code MUST use `suggestedFootprintWidth/Length` instead — semantic
+   * clarity: this is only a SUGGESTION for the initial footprint of a NEW
+   * room; after the room exists, `Room.footprint` is authoritative.
+   */
+  shellWidth: number;   // === suggestedFootprintWidth (legacy alias)
+  shellLength: number;  // === suggestedFootprintLength (legacy alias)
+
+  /**
+   * BLOCK 2 · Suggested initial footprint for a NEWLY created room using
+   * this preset. Consumed ONCE at insert-time. After insert, the room's
+   * `Room.footprint` becomes authoritative and CAN diverge from this value
+   * (user resize, replace preset with smaller/larger content, etc).
+   */
+  suggestedFootprintWidth: number;
+  suggestedFootprintLength: number;
 
   // Local transform of the GLB *inside* the shell (shell-local frame,
   // origin at floor center, Y up, +Z toward front wall).
@@ -77,6 +93,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/bedroom_01_lod2.glb'),
     bboxMin: [-3.47, 0, -3.07], bboxMax: [3.46, 2.50, 3.07],
     shellWidth: 7.2, shellLength: 6.4,
+    suggestedFootprintWidth: 7.2, suggestedFootprintLength: 6.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   bedroom_02: {
@@ -86,6 +103,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/bedroom_02_lod2.glb'),
     bboxMin: [-2.42, 0, -2.06], bboxMax: [2.42, 2.20, 2.04],
     shellWidth: 5.2, shellLength: 4.4,
+    suggestedFootprintWidth: 5.2, suggestedFootprintLength: 4.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   dining_01: {
@@ -95,6 +113,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/dining_01_lod2.glb'),
     bboxMin: [-2.03, 0, -2.03], bboxMax: [2.03, 2.50, 2.03],
     shellWidth: 4.4, shellLength: 4.4,
+    suggestedFootprintWidth: 4.4, suggestedFootprintLength: 4.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   living_01: {
@@ -104,6 +123,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/living_01_lod2.glb'),
     bboxMin: [-3.36, 0, -3.33], bboxMax: [3.36, 2.50, 3.32],
     shellWidth: 7.0, shellLength: 6.8,
+    suggestedFootprintWidth: 7.0, suggestedFootprintLength: 6.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   living_02: {
@@ -113,6 +133,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/living_02_lod2.glb'),
     bboxMin: [-3.19, 0, -3.19], bboxMax: [3.19, 2.50, 3.18],
     shellWidth: 6.6, shellLength: 6.6,
+    suggestedFootprintWidth: 6.6, suggestedFootprintLength: 6.6,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kitchen_01: {
@@ -122,6 +143,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kitchen_01_lod2.glb'),
     bboxMin: [-2.03, 0, -1.71], bboxMax: [2.03, 2.40, 1.71],
     shellWidth: 4.4, shellLength: 3.8,
+    suggestedFootprintWidth: 4.4, suggestedFootprintLength: 3.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kitchen_02: {
@@ -131,6 +153,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kitchen_02_lod2.glb'),
     bboxMin: [-1.82, 0, -1.05], bboxMax: [1.82, 2.40, 1.05],
     shellWidth: 4.0, shellLength: 2.6,
+    suggestedFootprintWidth: 4.0, suggestedFootprintLength: 2.6,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kitchen_03: {
@@ -140,6 +163,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kitchen_03_lod2.glb'),
     bboxMin: [-1.84, 0, -0.88], bboxMax: [1.84, 2.20, 0.87],
     shellWidth: 4.0, shellLength: 2.4,
+    suggestedFootprintWidth: 4.0, suggestedFootprintLength: 2.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kitchen_04: {
@@ -149,6 +173,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kitchen_04_lod2.glb'),
     bboxMin: [-1.89, 0, -1.37], bboxMax: [1.88, 2.20, 1.36],
     shellWidth: 4.2, shellLength: 3.2,
+    suggestedFootprintWidth: 4.2, suggestedFootprintLength: 3.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 
@@ -160,6 +185,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kids_bedroom_01_lod2.glb'),
     bboxMin: [-1.80, 0, -1.84], bboxMax: [1.80, 2.20, 1.84],
     shellWidth: 4.0, shellLength: 4.0,
+    suggestedFootprintWidth: 4.0, suggestedFootprintLength: 4.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kids_bedroom_02: {
@@ -169,6 +195,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kids_bedroom_02_lod2.glb'),
     bboxMin: [-2.22, 0, -1.84], bboxMax: [2.22, 2.00, 1.84],
     shellWidth: 4.8, shellLength: 4.0,
+    suggestedFootprintWidth: 4.8, suggestedFootprintLength: 4.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kids_bedroom_03: {
@@ -178,6 +205,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kids_bedroom_03_lod2.glb'),
     bboxMin: [-2.20, 0, -2.20], bboxMax: [2.20, 2.00, 2.20],
     shellWidth: 4.8, shellLength: 4.8,
+    suggestedFootprintWidth: 4.8, suggestedFootprintLength: 4.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   kitchen_05: {
@@ -187,6 +215,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/kitchen_05_lod2.glb'),
     bboxMin: [-2.18, 0, -1.35], bboxMax: [2.18, 2.00, 1.35],
     shellWidth: 4.8, shellLength: 3.0,
+    suggestedFootprintWidth: 4.8, suggestedFootprintLength: 3.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   bedroom_03: {
@@ -196,6 +225,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/bedroom_03_lod2.glb'),
     bboxMin: [-2.12, 0, -2.15], bboxMax: [2.12, 2.50, 2.15],
     shellWidth: 4.6, shellLength: 4.6,
+    suggestedFootprintWidth: 4.6, suggestedFootprintLength: 4.6,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 
@@ -207,6 +237,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/studio_01_lod2.glb'),
     bboxMin: [-2.34, 0, -1.90], bboxMax: [2.33, 2.20, 1.90],
     shellWidth: 5.0, shellLength: 4.2,
+    suggestedFootprintWidth: 5.0, suggestedFootprintLength: 4.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   studio_02: {
@@ -216,6 +247,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/studio_02_lod2.glb'),
     bboxMin: [-1.97, 0, -1.25], bboxMax: [1.97, 2.20, 1.25],
     shellWidth: 4.2, shellLength: 2.8,
+    suggestedFootprintWidth: 4.2, suggestedFootprintLength: 2.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   dining_02: {
@@ -225,6 +257,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/dining_02_lod2.glb'),
     bboxMin: [-1.85, 0, -1.98], bboxMax: [1.84, 2.20, 1.99],
     shellWidth: 4.0, shellLength: 4.2,
+    suggestedFootprintWidth: 4.0, suggestedFootprintLength: 4.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   dining_03: {
@@ -234,6 +267,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/dining_03_lod2.glb'),
     bboxMin: [-1.40, 0, -1.50], bboxMax: [1.40, 2.20, 1.49],
     shellWidth: 3.2, shellLength: 3.2,
+    suggestedFootprintWidth: 3.2, suggestedFootprintLength: 3.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   living_03: {
@@ -245,6 +279,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/living_03_lod2.glb'),
     bboxMin: [-3.24, 0, -3.24], bboxMax: [3.24, 2.50, 3.24],
     shellWidth: 6.8, shellLength: 6.8,
+    suggestedFootprintWidth: 6.8, suggestedFootprintLength: 6.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 
@@ -256,6 +291,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/bathroom_01_lod2.glb'),
     bboxMin: [-1.79, 0, -0.80], bboxMax: [1.79, 2.40, 0.80],
     shellWidth: 3.8, shellLength: 2.0,
+    suggestedFootprintWidth: 3.8, suggestedFootprintLength: 2.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   bathroom_02: {
@@ -265,6 +301,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/bathroom_02_lod2.glb'),
     bboxMin: [-2.09, 0, -1.71], bboxMax: [2.08, 2.00, 1.71],
     shellWidth: 4.4, shellLength: 3.8,
+    suggestedFootprintWidth: 4.4, suggestedFootprintLength: 3.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   dining_04: {
@@ -274,6 +311,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/dining_04_lod2.glb'),
     bboxMin: [-2.90, 0, -2.85], bboxMax: [2.90, 2.20, 2.85],
     shellWidth: 6.2, shellLength: 6.0,
+    suggestedFootprintWidth: 6.2, suggestedFootprintLength: 6.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 
@@ -285,6 +323,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/storage_01_lod2.glb'),
     bboxMin: [-1.40, 0, -0.90], bboxMax: [1.39, 2.00, 0.91],
     shellWidth: 3.0, shellLength: 2.2,
+    suggestedFootprintWidth: 3.0, suggestedFootprintLength: 2.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   foyer_01: {
@@ -294,6 +333,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/foyer_01_lod2.glb'),
     bboxMin: [-1.42, 0, -1.00], bboxMax: [1.42, 2.50, 1.00],
     shellWidth: 3.2, shellLength: 2.4,
+    suggestedFootprintWidth: 3.2, suggestedFootprintLength: 2.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   balcony_01: {
@@ -304,6 +344,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/balcony_01_lod2.glb'),
     bboxMin: [-2.19, 0, -2.19], bboxMax: [2.19, 2.50, 2.19],
     shellWidth: 4.6, shellLength: 4.6,
+    suggestedFootprintWidth: 4.6, suggestedFootprintLength: 4.6,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   terrace_01: {
@@ -315,6 +356,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/terrace_01_lod2.glb'),
     bboxMin: [-2.29, 0, -1.99], bboxMax: [2.30, 2.70, 1.99],
     shellWidth: 4.8, shellLength: 4.2,
+    suggestedFootprintWidth: 4.8, suggestedFootprintLength: 4.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   garden_01: {
@@ -326,6 +368,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/garden_01_lod2.glb'),
     bboxMin: [-3.03, 0, -3.03], bboxMax: [3.04, 2.50, 3.03],
     shellWidth: 6.4, shellLength: 6.4,
+    suggestedFootprintWidth: 6.4, suggestedFootprintLength: 6.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   garden_02_pool: {
@@ -336,6 +379,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/garden_02_pool_lod2.glb'),
     bboxMin: [-3.72, 0, -3.68], bboxMax: [3.72, 2.50, 3.68],
     shellWidth: 7.6, shellLength: 7.6,
+    suggestedFootprintWidth: 7.6, suggestedFootprintLength: 7.6,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   garage_01: {
@@ -347,6 +391,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/garage_01_lod2.glb'),
     bboxMin: [-4.07, 0, -3.29], bboxMax: [4.07, 2.40, 3.28],
     shellWidth: 8.5, shellLength: 7.0,
+    suggestedFootprintWidth: 8.5, suggestedFootprintLength: 7.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   bathroom_03: {
@@ -356,6 +401,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/bathroom_03_lod2.glb'),
     bboxMin: [-2.59, 0, -2.06], bboxMax: [2.58, 2.40, 2.05],
     shellWidth: 5.4, shellLength: 4.4,
+    suggestedFootprintWidth: 5.4, suggestedFootprintLength: 4.4,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   laundry_01: {
@@ -365,6 +411,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/laundry_01_lod2.glb'),
     bboxMin: [-1.69, 0, -0.79], bboxMax: [1.69, 2.10, 0.78],
     shellWidth: 3.6, shellLength: 2.0,
+    suggestedFootprintWidth: 3.6, suggestedFootprintLength: 2.0,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 
@@ -376,6 +423,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/living_04_lod2.glb'),
     bboxMin: [-2.34, 0, -2.40], bboxMax: [2.34, 2.20, 2.40],
     shellWidth: 5.0, shellLength: 5.2,
+    suggestedFootprintWidth: 5.0, suggestedFootprintLength: 5.2,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
   living_05: {
@@ -385,6 +433,7 @@ export const ROOM_PRESETS: Record<string, RoomPresetDef> = {
     glbLod2: require('@/assets/3d/presets/living_05_lod2.glb'),
     bboxMin: [-2.31, 0, -2.25], bboxMax: [2.31, 2.20, 2.25],
     shellWidth: 5.0, shellLength: 4.8,
+    suggestedFootprintWidth: 5.0, suggestedFootprintLength: 4.8,
     defaultYawInShell: 0, offsetX: 0, offsetZ: 0,
   },
 };
@@ -395,4 +444,17 @@ export function getPreset(presetId: string): RoomPresetDef | undefined {
 
 export function listPresetsByType(roomType: RoomType): RoomPresetDef[] {
   return Object.values(ROOM_PRESETS).filter((p) => p.roomType === roomType);
+}
+
+/**
+ * BLOCK 2 · Build `PresetContentBounds` for a preset (from its Meshy bbox).
+ * Used for fit validation and future asset placement/framing. NEVER for
+ * deriving room dimensions.
+ */
+import type { PresetContentBounds } from '../types';
+import { buildContentBounds } from '../fit-check';
+export function getPresetContentBounds(presetId: string): PresetContentBounds | undefined {
+  const p = ROOM_PRESETS[presetId];
+  if (!p) return undefined;
+  return buildContentBounds(p.bboxMin, p.bboxMax);
 }

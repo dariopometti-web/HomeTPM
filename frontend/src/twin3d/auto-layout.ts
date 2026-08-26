@@ -21,14 +21,14 @@ function layoutOneFloor(list: UserRoom[], floorIdx: number): RoomPlacement[] {
   const rows: { items: { ur: UserRoom; preset: any }[]; width: number; depth: number }[] = [];
   let cur = { items: [] as any[], width: 0, depth: 0 };
   for (const it of items) {
-    const w = it.preset.shellWidth;
+    const w = it.preset.suggestedFootprintWidth;
     if (cur.width + w > ROW_WIDTH_MAX && cur.width > 0) {
       rows.push(cur);
       cur = { items: [], width: 0, depth: 0 };
     }
     cur.items.push(it);
     cur.width += w + 0.5;
-    if (it.preset.shellLength > cur.depth) cur.depth = it.preset.shellLength;
+    if (it.preset.suggestedFootprintLength > cur.depth) cur.depth = it.preset.suggestedFootprintLength;
   }
   if (cur.items.length > 0) rows.push(cur);
 
@@ -39,8 +39,8 @@ function layoutOneFloor(list: UserRoom[], floorIdx: number): RoomPlacement[] {
   for (const row of rows) {
     let cursorX = -row.width / 2;
     for (const { ur, preset } of row.items) {
-      const w = preset.shellWidth;
-      const d = preset.shellLength;
+      const w = preset.suggestedFootprintWidth;
+      const d = preset.suggestedFootprintLength;
       out.push({
         roomId: ur.roomId,
         label: ur.displayName,
@@ -49,9 +49,12 @@ function layoutOneFloor(list: UserRoom[], floorIdx: number): RoomPlacement[] {
         x: cursorX + w / 2,
         z: rowZ + d / 2,
         rotationY: 0,
+        // BLOCK 2 · onboarding auto-layout seeds width/length from the
+        // *suggested* footprint. After creation, `footprint` is authoritative.
         width: w,
         length: d,
         height: 2.70,
+        footprint: { kind: 'rect' as const, width: w, length: d },
       });
       cursorX += w + 0.5;
     }

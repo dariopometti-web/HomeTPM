@@ -463,15 +463,15 @@ export default function TwinEditor() {
         const b = roomAABB(r);
         if (b.maxX > maxX) maxX = b.maxX;
       }
-      baseX = maxX + preset.shellWidth / 2 + 0.5;
+      baseX = maxX + preset.suggestedFootprintWidth / 2 + 0.5;
     }
     // Try 8 positions if the first collides
     const tryPositions = [
-      [baseX, baseZ], [baseX, baseZ + preset.shellLength + 0.5],
-      [baseX, baseZ - preset.shellLength - 0.5],
-      [baseX + preset.shellWidth + 0.5, baseZ], [baseX - preset.shellWidth - 0.5, baseZ],
-      [0, baseZ + preset.shellLength + 0.5], [0, baseZ - preset.shellLength - 0.5],
-      [preset.shellWidth * 2, 0],
+      [baseX, baseZ], [baseX, baseZ + preset.suggestedFootprintLength + 0.5],
+      [baseX, baseZ - preset.suggestedFootprintLength - 0.5],
+      [baseX + preset.suggestedFootprintWidth + 0.5, baseZ], [baseX - preset.suggestedFootprintWidth - 0.5, baseZ],
+      [0, baseZ + preset.suggestedFootprintLength + 0.5], [0, baseZ - preset.suggestedFootprintLength - 0.5],
+      [preset.suggestedFootprintWidth * 2, 0],
     ];
     const roomId = uid();
     let placed: RoomPlacement | null = null;
@@ -482,9 +482,12 @@ export default function TwinEditor() {
         floor: activeFloor,
         x: snap(x), z: snap(z),
         rotationY: 0,
-        width: preset.shellWidth,
-        length: preset.shellLength,
+        // BLOCK 2 · width/length copied from *suggested* footprint at insert-time.
+        // `footprint` becomes the authoritative field going forward.
+        width: preset.suggestedFootprintWidth,
+        length: preset.suggestedFootprintLength,
         height: 2.70,
+        footprint: { kind: 'rect' as const, width: preset.suggestedFootprintWidth, length: preset.suggestedFootprintLength },
         label: preset.label,
       };
       if (isValidPlacement(candidate, same)) { placed = candidate; break; }
@@ -495,11 +498,14 @@ export default function TwinEditor() {
         roomId,
         type: preset.roomType,
         floor: activeFloor,
-        x: snap(baseX + preset.shellWidth * 2),
+        x: snap(baseX + preset.suggestedFootprintWidth * 2),
         z: 0, rotationY: 0,
-        width: preset.shellWidth,
-        length: preset.shellLength,
+        // BLOCK 2 · width/length copied from *suggested* footprint at insert-time.
+        // `footprint` becomes the authoritative field going forward.
+        width: preset.suggestedFootprintWidth,
+        length: preset.suggestedFootprintLength,
         height: 2.70,
+        footprint: { kind: 'rect' as const, width: preset.suggestedFootprintWidth, length: preset.suggestedFootprintLength },
         label: preset.label,
       };
     }
@@ -560,18 +566,36 @@ export default function TwinEditor() {
     } else if (browserMode === 'replace' && selectedRoom) {
       const preset = ROOM_PRESETS[presetId];
       if (!preset) { setBrowserVisible(false); return; }
-      // Preserve floor + position + rotation + label. Adopt new footprint.
+      // BLOCK 2 · CRITICAL FIX: replace preset MUST NOT modify the room's
+      // footprint. The new preset is placed INSIDE the existing footprint
+      // as-is. If it does not fit (fit-check emits FIT_WARNING), we surface
+      // a soft warning but never auto-resize.
       const candidate: RoomPlacement = {
         ...selectedRoom,
         type: preset.roomType,
-        width: preset.shellWidth,
-        length: preset.shellLength,
+        // NOTE: width/length/footprint intentionally left unchanged.
       };
+      // Optional non-blocking fit hint
+      try {
+        const { getPresetContentBounds } = require('@/src/twin3d/editor/room-preset-registry');
+        const { checkPresetFit } = require('@/src/twin3d/fit-check');
+        const { getRoomFootprint } = require('@/src/twin3d/types');
+        const content = getPresetContentBounds(presetId);
+        if (content) {
+          const fit = checkPresetFit(getRoomFootprint(candidate), content);
+          if (fit.status === 'FIT_WARNING') {
+            Alert.alert(
+              'Preset più grande della stanza',
+              `Il nuovo preset supera il footprint della stanza (${fit.reason}, +${fit.overflowWidth.toFixed(2)}×${fit.overflowLength.toFixed(2)}m). Il footprint NON verrà modificato. Puoi ridimensionare manualmente la stanza in seguito se serve.`,
+            );
+          }
+        }
+      } catch { /* fit-check is best-effort */ }
       const others = state.rooms.filter((r) => r.roomId !== selectedRoom.roomId && (r.floor ?? 0) === (selectedRoom.floor ?? 0));
       if (!isValidPlacement(candidate, others)) {
         Alert.alert(
-          'Nuovo footprint in collisione',
-          'Il preset scelto ha un ingombro diverso e crea una sovrapposizione. Verifica manualmente dopo la sostituzione.',
+          'Collisione dopo sostituzione',
+          'La stanza mantiene il suo footprint, ma la posizione attuale entra in collisione con altre stanze. Verifica manualmente.',
         );
       }
       setState((prev) => ({
