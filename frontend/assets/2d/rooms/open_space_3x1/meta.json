@@ -9,15 +9,15 @@
   },
   "anchor": {
     "type": "floor-rhombus-center",
-    "px": 896,
-    "py": 368
+    "px": 1238,
+    "py": 419
   },
   "pivot": {
     "type": "same-as-anchor"
   },
   "footprintBoxOnCanvas": {
-    "minPx": 217,
-    "minPy": 29,
+    "minPx": 903,
+    "minPy": 301,
     "maxPx": 1574,
     "maxPy": 537
   },
@@ -59,20 +59,22 @@
     },
     {
       "role": "backRight",
-      "x": 721,
-      "y": 199
+      "x": 1406,
+      "y": 301
     },
     {
       "role": "backLeft",
-      "x": 218,
-      "y": 376
+      "x": 903,
+      "y": 478
     }
   ],
-  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
-  "geometryConfidence": 0.378,
+  "geometryMethod": "manual_override(fl+fr detected \u2192 bl/br parallelogram closure)",
+  "geometryConfidence": 1.0,
   "qaGates": {
     "cutout": "CUTOUT_PASS",
-    "geometry": "MANUAL_GEOMETRY_REQUIRED",
-    "theme": "THEME_REVIEW_PENDING_HUMAN"
-  }
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN",
+    "geometryApprovalSource": "human-manual-override"
+  },
+  "geometryRevision": 1
 }

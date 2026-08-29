@@ -9,17 +9,17 @@
   },
   "anchor": {
     "type": "floor-rhombus-center",
-    "px": 895,
-    "py": 397
+    "px": 958,
+    "py": 459
   },
   "pivot": {
     "type": "same-as-anchor"
   },
   "footprintBoxOnCanvas": {
-    "minPx": 237,
-    "minPy": 41,
-    "maxPx": 1556,
-    "maxPy": 570
+    "minPx": 364,
+    "minPy": 345,
+    "maxPx": 1553,
+    "maxPy": 573
   },
   "alphaProcessingApplied": true,
   "alphaProcessingMethod": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
@@ -49,8 +49,8 @@
   "floorCornersPx": [
     {
       "role": "frontLeft",
-      "x": 681,
-      "y": 570
+      "x": 661,
+      "y": 573
     },
     {
       "role": "frontRight",
@@ -59,20 +59,22 @@
     },
     {
       "role": "backRight",
-      "x": 1110,
-      "y": 225
+      "x": 1256,
+      "y": 345
     },
     {
       "role": "backLeft",
-      "x": 238,
-      "y": 393
+      "x": 364,
+      "y": 516
     }
   ],
-  "geometryMethod": "contour_dp(verts=10)+salient_walk+parallelogram_closure",
-  "geometryConfidence": 0.34,
+  "geometryMethod": "manual_override(fl+fr detected \u2192 bl/br parallelogram closure)",
+  "geometryConfidence": 1.0,
   "qaGates": {
     "cutout": "CUTOUT_PASS",
-    "geometry": "MANUAL_GEOMETRY_REQUIRED",
-    "theme": "THEME_REVIEW_PENDING_HUMAN"
-  }
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN",
+    "geometryApprovalSource": "human-manual-override"
+  },
+  "geometryRevision": 1
 }

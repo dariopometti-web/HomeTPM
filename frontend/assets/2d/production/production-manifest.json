@@ -136,9 +136,17 @@
       "kind": "room"
     },
     "living_xl_3x1": {
-      "included": false,
-      "reason": "geometry gate = MANUAL_GEOMETRY_REQUIRED \u2014 awaiting manual approval",
-      "cells": 3
+      "included": true,
+      "runtime": "assets/2d/production/living_xl_3x1/runtime.webp",
+      "meta": "assets/2d/production/living_xl_3x1/meta.production.json",
+      "sizeKB": 120.8,
+      "cells": {
+        "cellsW": 3,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
     },
     "master_bedroom_2x1": {
       "included": true,
@@ -167,9 +175,17 @@
       "kind": "room"
     },
     "open_space_3x1": {
-      "included": false,
-      "reason": "geometry gate = MANUAL_GEOMETRY_REQUIRED \u2014 awaiting manual approval",
-      "cells": 3
+      "included": true,
+      "runtime": "assets/2d/production/open_space_3x1/runtime.webp",
+      "meta": "assets/2d/production/open_space_3x1/meta.production.json",
+      "sizeKB": 108.9,
+      "cells": {
+        "cellsW": 3,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
     },
     "storage_1x1": {
       "included": true,
@@ -199,12 +215,12 @@
     }
   },
   "totals": {
-    "variantsInProduction": 13,
-    "variantsExcludedManual": 2,
-    "productionBundleBytes": 1648879,
-    "productionBundleMB": 1.57,
-    "devBundleBytes": 67820961,
-    "devBundleMB": 64.68,
-    "productionShare": 2.4
+    "variantsInProduction": 15,
+    "variantsExcludedManual": 0,
+    "productionBundleBytes": 1884152,
+    "productionBundleMB": 1.8,
+    "devBundleBytes": 67892444,
+    "devBundleMB": 64.75,
+    "productionShare": 2.8
   }
 }

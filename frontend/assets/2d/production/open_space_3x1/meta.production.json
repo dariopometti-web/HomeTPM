@@ -1,0 +1,58 @@
+{
+  "variantId": "open_space_3x1",
+  "kind": "room",
+  "schemaVersion": "v3.1",
+  "nativePixel": {
+    "width": 1792,
+    "height": 592,
+    "canvasConform": false
+  },
+  "logicalFootprint": {
+    "cellsW": 3,
+    "cellsL": 1,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 1238,
+    "py": 419
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 1071,
+      "y": 537
+    },
+    {
+      "role": "frontRight",
+      "x": 1574,
+      "y": 360
+    },
+    {
+      "role": "backRight",
+      "x": 1406,
+      "y": 301
+    },
+    {
+      "role": "backLeft",
+      "x": 903,
+      "y": 478
+    }
+  ],
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN",
+    "geometryApprovalSource": "human-manual-override"
+  },
+  "runtimeChecksum": "99d7cd3125bf3bd382fd32e8beb2dc4e241a6570a6387542c1f95fb799488969",
+  "geometryConfidence": 1.0
+}
