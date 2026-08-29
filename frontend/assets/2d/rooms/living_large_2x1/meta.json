@@ -1,0 +1,78 @@
+{
+  "variantId": "living_large_2x1",
+  "revision": 1,
+  "producedAt": "2026-08-29T14:46:17Z",
+  "canvas": {
+    "width": 1456,
+    "height": 720,
+    "retinaScale": 2
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 721,
+    "py": 436
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "footprintBoxOnCanvas": {
+    "minPx": 237,
+    "minPy": 27,
+    "maxPx": 1205,
+    "maxPy": 694
+  },
+  "alphaProcessingApplied": true,
+  "alphaProcessingMethod": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
+  "qaChecksum": "e12fcc500b5b0b0fb55deef8e72023ce4269e0a7c00b017694f1e98325d8090c",
+  "cutoutChecksum": "c962e1182d1c72441a11be70385d590d280875898c36749014679033b68189bc",
+  "runtimeChecksum": "3f98a368c47aab5c4130b86463c4f96daf0bc2ea409511358a3c15512a4ea06b",
+  "schemaVersion": "v3.1",
+  "kind": "room",
+  "nativePixel": {
+    "width": 1456,
+    "height": 720,
+    "canvasConform": false
+  },
+  "logicalFootprint": {
+    "cellsW": 2,
+    "cellsL": 1,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "renderedSize": {
+    "policy": "renderer-controlled"
+  },
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 726,
+      "y": 694
+    },
+    {
+      "role": "frontRight",
+      "x": 1203,
+      "y": 434
+    },
+    {
+      "role": "backRight",
+      "x": 717,
+      "y": 179
+    },
+    {
+      "role": "backLeft",
+      "x": 240,
+      "y": 439
+    }
+  ],
+  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
+  "geometryConfidence": 0.918,
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  }
+}

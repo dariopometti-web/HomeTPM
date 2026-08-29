@@ -1,0 +1,78 @@
+{
+  "variantId": "garden_2x2",
+  "revision": 1,
+  "producedAt": "2026-08-29T14:47:09Z",
+  "canvas": {
+    "width": 1408,
+    "height": 768,
+    "retinaScale": 2
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 703,
+    "py": 422
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "footprintBoxOnCanvas": {
+    "minPx": 158,
+    "minPy": 31,
+    "maxPx": 1248,
+    "maxPy": 743
+  },
+  "alphaProcessingApplied": true,
+  "alphaProcessingMethod": "flood_fill_corners + pymatting_cf(erosion_fg=1) + fg_estimation_ml",
+  "qaChecksum": "ddf9e1658aafb2ee5f84adebe40e23597bc628cfc3b1ee6dfa779ba44ce73342",
+  "cutoutChecksum": "1065101bb4adc44bf8943462e40f86bc259b80d9390157162608956f6f8b94cc",
+  "runtimeChecksum": "a4dc41b27fe7ced30e387e9acb251c8e9da536ee8fb878dad51550b9d3e39ecd",
+  "schemaVersion": "v3.1",
+  "kind": "outdoor",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 2,
+    "cellsL": 2,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "renderedSize": {
+    "policy": "renderer-controlled"
+  },
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 703,
+      "y": 743
+    },
+    {
+      "role": "frontRight",
+      "x": 1248,
+      "y": 424
+    },
+    {
+      "role": "backRight",
+      "x": 703,
+      "y": 101
+    },
+    {
+      "role": "backLeft",
+      "x": 158,
+      "y": 420
+    }
+  ],
+  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
+  "geometryConfidence": 0.974,
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "v3.1",
+  "contract": "DIGITAL_HOME_V3_CONTRACT.md@v1.0.0",
+  "goldenReference": "living_1x1",
+  "variants": {
+    "living_1x1":        { "cells": [1, 1], "kind": "room",    "source": "batch01/01_living_1x1.jpeg" },
+    "bathroom_1x1":      { "cells": [1, 1], "kind": "room",    "source": "batch01/02_bathroom_1x1.jpeg" },
+    "laundry_1x1":       { "cells": [1, 1], "kind": "room",    "source": "batch01/03_laundry_1x1.jpeg" },
+    "living_large_2x1":  { "cells": [2, 1], "kind": "room",    "source": "batch01/04_living_large_2x1.jpeg" },
+    "kitchen_dining_2x1":{ "cells": [2, 1], "kind": "room",    "source": "batch01/05_kitchen_dining_2x1.jpeg" },
+    "master_bedroom_2x1":{ "cells": [2, 1], "kind": "room",    "source": "batch01/06_master_bedroom_2x1.jpeg" },
+    "open_space_3x1":    { "cells": [3, 1], "kind": "room",    "source": "batch01/07_open_space_3x1.jpeg" },
+    "living_xl_3x1":     { "cells": [3, 1], "kind": "room",    "source": "batch01/08_living_xl_3x1.jpeg" },
+    "garden_2x2":        { "cells": [2, 2], "kind": "outdoor", "source": "batch01/09_garden_2x2.jpeg" },
+    "office_1x1":        { "cells": [1, 1], "kind": "room",    "source": "batch01/10_office_1x1.jpeg" },
+    "bedroom_1x1":       { "cells": [1, 1], "kind": "room",    "source": "batch02/bedroom_1x1.jpeg" },
+    "kids_bedroom_1x1":  { "cells": [1, 1], "kind": "room",    "source": "batch02/kids_bedroom_1x1.jpeg" },
+    "storage_1x1":       { "cells": [1, 1], "kind": "room",    "source": "batch02/storage_1x1.jpeg" },
+    "garden_pool_2x2":   { "cells": [2, 2], "kind": "outdoor", "source": "batch02/garden_pool_2x2.jpeg" },
+    "terrace_2x2":       { "cells": [2, 2], "kind": "outdoor", "source": "batch02/terrace_2x2.jpeg" }
+  }
+}

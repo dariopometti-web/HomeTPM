@@ -1,0 +1,78 @@
+{
+  "variantId": "kids_bedroom_1x1",
+  "revision": 1,
+  "producedAt": "2026-08-29T14:47:29Z",
+  "canvas": {
+    "width": 1408,
+    "height": 768,
+    "retinaScale": 2
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 707,
+    "py": 519
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "footprintBoxOnCanvas": {
+    "minPx": 284,
+    "minPy": 25,
+    "maxPx": 1130,
+    "maxPy": 726
+  },
+  "alphaProcessingApplied": true,
+  "alphaProcessingMethod": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
+  "qaChecksum": "1a6f5a2c72b4afb8850775081e46a5dc7370fd0e98967d357dc261d8dfd9800d",
+  "cutoutChecksum": "9721b31414367aab29029e71289293192ba6e9751253c6cd3de3e3264b64b2ed",
+  "runtimeChecksum": "bc8ac7f62c2b9175f7a6cf147abca9b66d912ccb184b4635a34470d2b2a4a640",
+  "schemaVersion": "v3.1",
+  "kind": "room",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 1,
+    "cellsL": 1,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "renderedSize": {
+    "policy": "renderer-controlled"
+  },
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 719,
+      "y": 726
+    },
+    {
+      "role": "frontRight",
+      "x": 1130,
+      "y": 529
+    },
+    {
+      "role": "backRight",
+      "x": 695,
+      "y": 313
+    },
+    {
+      "role": "backLeft",
+      "x": 284,
+      "y": 510
+    }
+  ],
+  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
+  "geometryConfidence": 0.869,
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  }
+}

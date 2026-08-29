@@ -1,0 +1,132 @@
+{
+  "variantId": "garden_pool_2x2",
+  "producedAt": "2026-08-29T14:47:41Z",
+  "intake": {
+    "status": "INPUT_VALID",
+    "input_path": "/tmp/b2/HomeTPM_V3_Assets_Batch02/garden_pool_2x2.jpeg",
+    "input_sha256": "ff8d3f2993f16bf126aa84a3230d7854fcae5bb60cf21e42ef91dd726001ccd2",
+    "master_original_path": "/app/pipeline/work/garden_pool_2x2/master_original.png",
+    "master_original_sha256": "ff8d3f2993f16bf126aa84a3230d7854fcae5bb60cf21e42ef91dd726001ccd2",
+    "sha_match_verified": true,
+    "mode": "RGB",
+    "width": 1408,
+    "height": 768
+  },
+  "alpha_audit": {
+    "status": "ALPHA_PROCESSING_REQUIRED",
+    "reason": "input mode=RGB, no native alpha channel",
+    "score": 0.0
+  },
+  "refinement": {
+    "status": "ALPHA_TECHNICAL_PASS",
+    "cutout_path": "/app/pipeline/work/garden_pool_2x2/cutout_refined.png",
+    "kind": "outdoor",
+    "method": "flood_fill_corners + pymatting_cf(erosion_fg=1) + fg_estimation_ml",
+    "seed_count_active": 1,
+    "bg_pixels": 584681,
+    "fg_candidate_pixels": 496663,
+    "sure_fg_pixels": 492865,
+    "unknown_pixels": 7974,
+    "coverage": 0.46104569868607953,
+    "soft_edge_ratio": 0.00545339873342803,
+    "elapsed_sec": 0.54
+  },
+  "geometry_proposal": {
+    "status": "GEOMETRY_PROPOSED",
+    "confidence": 0.947,
+    "method": "iso_rhombus_extrema + parallelogram_closure",
+    "footprintCells": {
+      "cellsW": 2,
+      "cellsL": 2
+    },
+    "footprintBoxOnCanvas": {
+      "minPx": 88,
+      "minPy": 21,
+      "maxPx": 1320,
+      "maxPy": 739
+    },
+    "anchor": {
+      "type": "floor-rhombus-center",
+      "px": 704,
+      "py": 409
+    },
+    "pivot": {
+      "type": "same-as-anchor"
+    },
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 704,
+        "y": 739
+      },
+      {
+        "role": "frontRight",
+        "x": 1320,
+        "y": 410
+      },
+      {
+        "role": "backRight",
+        "x": 704,
+        "y": 79
+      },
+      {
+        "role": "backLeft",
+        "x": 88,
+        "y": 408
+      }
+    ],
+    "isoDiagnostics": {
+      "slope_fr": 0.534,
+      "slope_bl": 0.537,
+      "slope_ideal": 0.577,
+      "slope_symmetry": 0.989,
+      "slope_realism": 0.882,
+      "iso_geometry_ok": true,
+      "closure_inside_canvas": true
+    },
+    "requires_visual_pass": true
+  },
+  "encoding": {
+    "status": "ENCODING_PASS",
+    "candidates": [
+      {
+        "quality": 90,
+        "path": "/app/frontend/assets/2d/rooms/garden_pool_2x2/runtime_q90.webp",
+        "size_bytes": 214204,
+        "size_kb": 209.2
+      },
+      {
+        "quality": 92,
+        "path": "/app/frontend/assets/2d/rooms/garden_pool_2x2/runtime_q92.webp",
+        "size_bytes": 232510,
+        "size_kb": 227.1
+      },
+      {
+        "quality": 95,
+        "path": "/app/frontend/assets/2d/rooms/garden_pool_2x2/runtime_q95.webp",
+        "size_bytes": 274644,
+        "size_kb": 268.2
+      }
+    ],
+    "default_selection_pending_visual_pass": 92
+  },
+  "automated_qa": {
+    "edge_pixels": 4759,
+    "interior_pixels": 493607,
+    "edge_gradient_mean": 11.038,
+    "interior_gradient_mean": 18.61,
+    "halo_ratio": 0.593,
+    "findings": [],
+    "hard_fail": false
+  },
+  "status_flow": [
+    "INPUT_VALID",
+    "ALPHA_PROCESSING_REQUIRED",
+    "GEOMETRY_PROPOSED",
+    "ENCODING_PASS",
+    "TECHNICAL_PASS"
+  ],
+  "visual_pass": false,
+  "production_ready": false,
+  "note": "Visual PASS is REQUIRED before flipping visual_pass/production_ready to true."
+}

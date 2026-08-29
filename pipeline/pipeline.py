@@ -168,37 +168,24 @@ def s1_native_alpha_audit(master_path: Path, config: Dict) -> Dict[str, Any]:
 
 
 # ── S2-S5 · Alpha refinement (only if REQUIRED) ─────────────────────
-def alpha_refinement_stack(master_path: Path, work_dir: Path, config: Dict) -> Dict[str, Any]:
+def alpha_refinement_stack(master_path: Path, work_dir: Path, config: Dict,
+                           kind: str = "room") -> Dict[str, Any]:
     """LAZY: only called when ALPHA_PROCESSING_REQUIRED.
 
-    Pipeline for masters rendered on near-white background:
-      S2  Segmentation via flood-fill from corners on strict whiteness mask
-          (background = corner-connected white pixels only). This preserves
-          white INTERIOR surfaces (walls) as foreground automatically.
-      S3  Trimap: sure_fg = eroded FG candidate, sure_bg = eroded BG,
-                  unknown = dilated FG boundary band. Preserves thin structures
-                  (chair legs) by keeping erosion radius small on FG.
-      S4  Alpha matting via pymatting closed-form (production-grade edges).
-      S5  Foreground color estimation → decontamination (removes white bleed
-          from anti-aliased edges).
-      Shadow preservation: any semi-transparent grey pixel below whiteness
-          threshold survives flood-fill and is naturally kept in alpha channel.
-
-    Output: work_dir / 'cutout_refined.png' (RGBA, canvas-preserving).
+    kind:
+      "room"    → standard erosion disk(3); solid walls / large surfaces.
+      "outdoor" → conservative erosion disk(1); preserves leaves, railings,
+                  pergolas, thin grate structures and glass.
     """
     from PIL import Image as PILImage
     from skimage.segmentation import flood
-    from skimage.morphology import binary_erosion, binary_dilation, disk
+    from skimage.morphology import binary_erosion, disk
 
     t0 = time.time()
     im = PILImage.open(master_path).convert("RGB")
     rgb = np.array(im).astype(np.float32) / 255.0
     H, W = rgb.shape[:2]
 
-    # ── S2: Flood-fill background from corners ──────────────────────
-    # Strict whiteness gate: brightness ≥ 0.98 (≈251/255) AND chroma ≤ 0.02.
-    # This is intentionally tight so cast shadows (RGB ~230-245, chroma ~0)
-    # do NOT enter the flood mask and therefore stay as foreground.
     max_ch = rgb.max(axis=2)
     min_ch = rgb.min(axis=2)
     brightness = max_ch
@@ -220,31 +207,25 @@ def alpha_refinement_stack(master_path: Path, work_dir: Path, config: Dict) -> D
     fg_pixels = int(fg_candidate.sum())
 
     if fg_pixels < 5000:
-        raise SystemExit(f"FAIL_SEGMENTATION_EMPTY: fg_candidate has {fg_pixels} pixels; "
-                         f"master likely has non-white background — refine strategy required")
+        raise SystemExit(f"FAIL_SEGMENTATION_EMPTY: fg_candidate has {fg_pixels} pixels")
 
-    # ── S3: Trimap generation ──────────────────────────────────────
-    # Erosion radius kept small (3px) to preserve thin structures.
-    sure_fg = binary_erosion(fg_candidate, disk(3))
-    # Definite BG = flood mask eroded 1px inward (avoid false BG at boundary)
+    # Outdoor profile: preserve leaves / railings / thin structures.
+    erosion_r_fg = 1 if kind == "outdoor" else 3
+    sure_fg = binary_erosion(fg_candidate, disk(erosion_r_fg))
     sure_bg = binary_erosion(bg_mask, disk(1))
-    # Unknown = neither sure_fg nor sure_bg
     unknown = ~(sure_fg | sure_bg)
 
     trimap = np.full((H, W), 0.5, dtype=np.float32)
     trimap[sure_bg] = 0.0
     trimap[sure_fg] = 1.0
 
-    # ── S4: PyMatting closed-form alpha ─────────────────────────────
     pm = pymatting()
     alpha = pm.estimate_alpha_cf(rgb.astype(np.float64), trimap.astype(np.float64))
     alpha = np.clip(alpha, 0.0, 1.0)
 
-    # ── S5: Foreground color estimation (decontamination) ──────────
     foreground = pm.estimate_foreground_ml(rgb.astype(np.float64), alpha)
     foreground = np.clip(foreground, 0.0, 1.0)
 
-    # Compose RGBA
     rgba = np.zeros((H, W, 4), dtype=np.uint8)
     rgba[..., :3] = (foreground * 255.0).astype(np.uint8)
     rgba[..., 3] = (alpha * 255.0).astype(np.uint8)
@@ -252,8 +233,6 @@ def alpha_refinement_stack(master_path: Path, work_dir: Path, config: Dict) -> D
     out_path = work_dir / "cutout_refined.png"
     PILImage.fromarray(rgba, mode="RGBA").save(str(out_path), format="PNG", compress_level=6)
 
-    # Debug artifacts (useful for QA post-mortem)
-    (work_dir / "debug_bg_mask.png").write_bytes(b"")  # placeholder path
     PILImage.fromarray((bg_mask.astype(np.uint8) * 255)).save(str(work_dir / "debug_bg_mask.png"))
     PILImage.fromarray((trimap * 255).astype(np.uint8)).save(str(work_dir / "debug_trimap.png"))
     PILImage.fromarray((alpha * 255).astype(np.uint8)).save(str(work_dir / "debug_alpha.png"))
@@ -264,7 +243,8 @@ def alpha_refinement_stack(master_path: Path, work_dir: Path, config: Dict) -> D
     return {
         "status": Status.ALPHA_TECHNICAL_PASS,
         "cutout_path": str(out_path),
-        "method": "flood_fill_corners + pymatting_cf + fg_estimation_ml",
+        "kind": kind,
+        "method": f"flood_fill_corners + pymatting_cf(erosion_fg={erosion_r_fg}) + fg_estimation_ml",
         "seed_count_active": seeded,
         "bg_pixels": bg_pixels,
         "fg_candidate_pixels": fg_pixels,
@@ -333,20 +313,35 @@ def s7_geometry_propose(cutout_path: Path, config: Dict,
     min_x, max_x = int(xs.min()), int(xs.max())
     min_y, max_y = int(ys.min()), int(ys.max())
 
+    # ── Restrict corner search to the FLOOR BAND ────────────────────
+    # The floor's left/right corners always live in the LOWER half of the
+    # silhouette (walls extend up beyond them). Searching the extremes over
+    # the full silhouette catches wall tops with lateral thickness/perspective
+    # (e.g. storage_1x1, bathroom_1x1 rendered at steeper iso angles) and
+    # collapses the whole detection. Constrain to y > mid_y to focus on the
+    # floor perimeter.
+    mid_y = (min_y + max_y) // 2
+    band_mask = mask.copy()
+    band_mask[:mid_y, :] = False
+    band_ys, band_xs = np.where(band_mask)
+    if band_xs.size < 100:
+        # Degenerate floor band → return FAIL, no fallback
+        return {"status": "FAIL_GEOMETRY_FLOOR_BAND_EMPTY", "confidence": 0.0,
+                "reason": "insufficient floor-band pixels — silhouette not iso-consistent"}
+    band_min_x = int(band_xs.min())
+    band_max_x = int(band_xs.max())
+
     # ── Left-most vertex (backLeft floor corner) ────────────────────
-    # Take all pixels at the leftmost column strip (width 2px) and choose
-    # the BOTTOM of that strip (max Y) — this is where the left wall's outer
-    # vertical edge meets the floor.
-    left_strip = mask[:, min_x:min_x + 2].any(axis=1)
+    left_strip = band_mask[:, band_min_x:band_min_x + 2].any(axis=1)
     left_ys = np.where(left_strip)[0]
     back_left_y = int(left_ys.max())
-    back_left_x = min_x
+    back_left_x = band_min_x
 
     # Right-most vertex (frontRight floor corner)
-    right_strip = mask[:, max_x - 1:max_x + 1].any(axis=1)
+    right_strip = band_mask[:, band_max_x - 1:band_max_x + 1].any(axis=1)
     right_ys = np.where(right_strip)[0]
     front_right_y = int(right_ys.max())
-    front_right_x = max_x
+    front_right_x = band_max_x
 
     # Bottom-most vertex (frontLeft floor corner). Take the vertical strip
     # at the row with max Y and pick the median X of pixels in that row.
@@ -381,14 +376,26 @@ def s7_geometry_propose(cutout_path: Path, config: Dict,
     dx_bl = back_left_x  - front_left_x    # should be negative
 
     iso_ok = dy_fr < 0 and dy_bl < 0 and dx_fr > 0 and dx_bl < 0
-    # 2. Aspect: for iso 30°, |dy/dx| along each floor edge ≈ tan(30°) ≈ 0.577.
-    #    For a 1×D asset with cells_l depth, ratio scales by cells_l/cells_w for one edge.
     slope_fr = abs(dy_fr / max(dx_fr, 1))
     slope_bl = abs(dy_bl / max(abs(dx_bl), 1))
-    slope_ideal = 0.5   # empirical for the target renders (close to iso 30°)
-    slope_score = 1.0 - min(abs(slope_fr - slope_ideal), 0.5) - min(abs(slope_bl - slope_ideal), 0.5)
-    slope_score = max(0.0, min(1.0, slope_score))
-    confidence = 0.85 * slope_score if iso_ok else 0.3
+    # For iso 30° tan(30°) ≈ 0.577; other camera angles yield different but
+    # still valid slopes. We accept a broad iso range (0.30–0.90) and score
+    # confidence based on (a) symmetry between front-right and back-left edges
+    # and (b) proximity of the average slope to the iso-30° ideal.
+    slope_ideal = 0.577
+    slope_symmetry = 1.0 - min(abs(slope_fr - slope_bl) / 0.30, 1.0)
+    avg_slope = (slope_fr + slope_bl) / 2
+    slope_realism = 1.0 - min(abs(avg_slope - slope_ideal) / 0.35, 1.0)
+
+    # Sanity: closure must land inside the canvas
+    inside_canvas = 0 <= back_right_x < W and 0 <= back_right_y < H
+    canvas_factor = 1.0 if inside_canvas else 0.4
+
+    if not iso_ok:
+        confidence = 0.25
+    else:
+        confidence = 0.5 * slope_symmetry + 0.4 * slope_realism + 0.1
+        confidence *= canvas_factor
 
     # Anchor = floor rhombus center (intersection of diagonals)
     anchor_x = (front_left_x + back_right_x) // 2
@@ -407,7 +414,10 @@ def s7_geometry_propose(cutout_path: Path, config: Dict,
             "slope_fr": round(slope_fr, 3),
             "slope_bl": round(slope_bl, 3),
             "slope_ideal": slope_ideal,
+            "slope_symmetry": round(slope_symmetry, 3),
+            "slope_realism": round(slope_realism, 3),
             "iso_geometry_ok": bool(iso_ok),
+            "closure_inside_canvas": bool(inside_canvas),
         },
         "requires_visual_pass": True,
     }
@@ -951,7 +961,8 @@ def s11_write_meta_and_registry(bundle_dir: Path, variant_id: str,
 # ── Orchestrator ────────────────────────────────────────────────────
 def run_ingest(input_path: Path, variant_id: str, mode: str = "golden",
                strict_hard_fail: bool = True,
-               cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
+               cells_w: int = 1, cells_l: int = 1,
+               kind: str = "room") -> Dict[str, Any]:
     config = load_config()
     print(f"\n[pipeline] Ingesting {input_path} as '{variant_id}' (mode={mode})")
 
@@ -974,7 +985,7 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden",
     source_for_cutout = master_orig
     if alpha_audit["status"] == Status.ALPHA_PROCESSING_REQUIRED:
         print(f"  ⚡ ALPHA_PROCESSING_REQUIRED → engaging refinement stack (flood-fill + pymatting)…")
-        refinement = alpha_refinement_stack(master_orig, work_dir, config)
+        refinement = alpha_refinement_stack(master_orig, work_dir, config, kind=kind)
         print(f"  ✓ S2-S5 refinement · {refinement['status']} "
               f"(coverage={refinement['coverage']:.3f}, soft_edge={refinement['soft_edge_ratio']:.4f}, "
               f"elapsed={refinement['elapsed_sec']}s)")
@@ -1000,32 +1011,328 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden",
 
     # S9 automated QA
     qa_auto = s9_automated_qa(cutout_path, config)
-    print(f"  ✓ S9 auto QA · edge_pixels={qa_auto['edge_pixels']} edge_g={qa_auto['edge_gradient_mean']} int_g={qa_auto['interior_gradient_mean']} ratio={qa_auto['halo_ratio']} hard_fail={qa_auto['hard_fail']}")
+    print(f"  ✓ S9 auto QA · halo_ratio={qa_auto['halo_ratio']} edge_g={qa_auto['edge_gradient_mean']} hard_fail={qa_auto['hard_fail']}")
+
+    # ── QA GATES (Contract §5 + §6) ─────────────────────────────
+    cutout_gate = "CUTOUT_PASS"
     if qa_auto["hard_fail"]:
+        cutout_gate = "CUTOUT_REVIEW_REQUIRED"
         msg = f"FAIL_HALO_DETECTED: {qa_auto['findings']}"
         if strict_hard_fail:
             raise SystemExit(msg)
-        else:
-            print(f"  ⚠ {msg} (continuing due to strict_hard_fail=False)")
+        print(f"  ⚠ {msg} (recorded as {cutout_gate})")
+
+    geo_conf = geometry.get("confidence", 0.0)
+    iso_ok = geometry.get("isoDiagnostics", {}).get("iso_geometry_ok", False)
+    if geo_conf < 0.55 or geometry["status"].startswith("FAIL"):
+        geometry_gate = "GEOMETRY_FAIL"
+    elif geo_conf < 0.75 or not iso_ok:
+        geometry_gate = "GEOMETRY_REVIEW_REQUIRED"
+    else:
+        geometry_gate = "GEOMETRY_PASS"
+    print(f"  ✓ Gates · cutout={cutout_gate} · geometry={geometry_gate} (conf={geo_conf:.3f}, iso_ok={iso_ok})")
 
     # S10 visual QA boards
     s10_alpha_qa_board(cutout_path, bundle_dir / "qa_alpha_board.png", config)
     s10_geometry_qa_board(cutout_path, geometry, bundle_dir / "qa_geometry_board.png")
+    s10_theme_qa_board(cutout_path, bundle_dir / "qa_theme_board.png", config)
     s10_compression_qa_board(cutout_path, encoding["candidates"], bundle_dir / "qa_compression_board.png")
-    print(f"  ✓ S10 boards · alpha + geometry + compression written")
+    print(f"  ✓ S10 boards · alpha + geometry + theme + compression written")
 
     # S11 registry
     reg = s11_write_meta_and_registry(bundle_dir, variant_id, intake, alpha_audit, refinement, geometry, encoding, qa_auto, config)
-    print(f"  ✓ S11 meta/registry written")
 
-    print(f"\n[pipeline] TECHNICAL_PASS · {variant_id}")
-    print(f"  → visual PASS pending on: {bundle_dir}/qa_*.png")
+    # Patch meta with gate outcomes + logicalFootprint + themePolicy schema v3.1
+    meta_path = bundle_dir / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["schemaVersion"] = "v3.1"
+    meta["kind"] = kind
+    meta["nativePixel"] = {"width": intake["width"], "height": intake["height"],
+                           "canvasConform": intake["width"] in [1024, 1408, 1536, 2048]}
+    meta["logicalFootprint"] = {"cellsW": cells_w, "cellsL": cells_l, "cellSizeM": 0.5,
+                                "source": "registry-declared"}
+    meta["renderedSize"] = {"policy": "renderer-controlled"}
+    meta["themePolicy"] = {"themeAgnostic": True,
+                           "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."}
+    meta["floorCornersPx"] = geometry.get("floorCornersPx")
+    meta["geometryMethod"] = geometry.get("method")
+    meta["geometryConfidence"] = geo_conf
+    meta["qaGates"] = {"cutout": cutout_gate, "geometry": geometry_gate,
+                       "theme": "THEME_REVIEW_PENDING_HUMAN"}
+    # Legacy keys cleanup
+    meta.pop("footprint", None)
+    meta.pop("floorCornersPx_proposal", None)
+    meta_path.write_text(json.dumps(meta, indent=2))
+    print(f"  ✓ S11 meta v3.1 with qaGates written")
+
+    overall = "PASS" if (cutout_gate == "CUTOUT_PASS" and geometry_gate == "GEOMETRY_PASS") \
+              else ("FAIL" if geometry_gate == "GEOMETRY_FAIL" else "REVIEW_REQUIRED")
+
+    print(f"\n[pipeline] {overall} · {variant_id}")
     return {
         "variant_id": variant_id,
         "status": Status.TECHNICAL_PASS,
+        "overall": overall,
+        "cutout_gate": cutout_gate,
+        "geometry_gate": geometry_gate,
+        "geometry_confidence": geo_conf,
         "bundle_dir": str(bundle_dir),
+        "kind": kind,
         "visual_pass_required": True,
     }
+
+
+# ── Registry-driven batch orchestrator ─────────────────────────────
+BATCH_INPUT_MAP = {
+    "batch01": Path("/tmp/b1/HomeTPM_V3_Assets_Batch01"),
+    "batch02": Path("/tmp/b2/HomeTPM_V3_Assets_Batch02"),
+}
+
+
+def _resolve_source(source_ref: str) -> Path:
+    """Resolve a registry `source` (e.g. 'batch01/09_garden_2x2.jpeg') to a real path."""
+    for prefix, root in BATCH_INPUT_MAP.items():
+        if source_ref.startswith(prefix + "/"):
+            return root / source_ref[len(prefix) + 1:]
+    return Path(source_ref)
+
+
+def run_batch_from_registry(registry_path: Path = None,
+                            skip_existing_golden: bool = True) -> Dict[str, Any]:
+    """Process every variant in the registry through the Golden Pipeline.
+    NEVER promotes REVIEW_REQUIRED / FAIL assets to production silently.
+    """
+    if registry_path is None:
+        registry_path = PIPELINE_ROOT / "variant-registry.json"
+    reg = json.loads(registry_path.read_text())
+    variants = reg["variants"]
+    golden_ref = reg.get("goldenReference")
+
+    print(f"\n╔══ BATCH INGEST · {len(variants)} variants (contract={reg['contract']}) ══╗")
+
+    results: List[Dict[str, Any]] = []
+    for variant_id, info in variants.items():
+        cells_w, cells_l = info["cells"]
+        kind = info.get("kind", "room")
+        source = _resolve_source(info["source"])
+
+        if skip_existing_golden and variant_id == golden_ref:
+            # Golden reference already processed & approved
+            bundle_dir = OUTPUT_DIR / variant_id
+            print(f"\n▸ {variant_id}  · SKIP (golden reference already approved)")
+            results.append({
+                "variant_id": variant_id, "kind": kind,
+                "cells": [cells_w, cells_l],
+                "overall": "GOLDEN_REFERENCE",
+                "cutout_gate": "CUTOUT_PASS",
+                "geometry_gate": "GEOMETRY_PASS",
+                "bundle_dir": str(bundle_dir),
+            })
+            continue
+
+        print(f"\n▸ {variant_id}  ({cells_w}×{cells_l}, {kind})  ← {source.name}")
+        if not source.exists():
+            print(f"  ✗ SOURCE_MISSING: {source}")
+            results.append({"variant_id": variant_id, "overall": "FAIL",
+                            "reason": f"source missing: {source}",
+                            "cutout_gate": "N/A", "geometry_gate": "N/A",
+                            "kind": kind, "cells": [cells_w, cells_l]})
+            continue
+        try:
+            r = run_ingest(source, variant_id, mode="post-golden",
+                           strict_hard_fail=False,
+                           cells_w=cells_w, cells_l=cells_l, kind=kind)
+            r["cells"] = [cells_w, cells_l]
+            results.append(r)
+        except SystemExit as e:
+            print(f"  ✗ FAIL: {e}")
+            results.append({"variant_id": variant_id, "overall": "FAIL",
+                            "reason": str(e), "kind": kind,
+                            "cells": [cells_w, cells_l],
+                            "cutout_gate": "N/A", "geometry_gate": "N/A"})
+        except Exception as e:
+            print(f"  ✗ UNEXPECTED: {type(e).__name__}: {e}")
+            results.append({"variant_id": variant_id, "overall": "FAIL",
+                            "reason": f"{type(e).__name__}: {e}",
+                            "kind": kind, "cells": [cells_w, cells_l],
+                            "cutout_gate": "N/A", "geometry_gate": "N/A"})
+
+    # Summary
+    print("\n" + "═" * 78)
+    print(f"BATCH SUMMARY")
+    print("═" * 78)
+    passed = [r for r in results if r["overall"] in ("PASS", "GOLDEN_REFERENCE")]
+    review = [r for r in results if r["overall"] == "REVIEW_REQUIRED"]
+    failed = [r for r in results if r["overall"] == "FAIL"]
+
+    print(f"  ✅ PASS               : {len(passed)}")
+    for r in passed:
+        print(f"     · {r['variant_id']:22s} {r['kind']:8s} {tuple(r['cells'])} "
+              f"c={r.get('cutout_gate','?')} g={r.get('geometry_gate','?')}")
+    print(f"  ⚠️  REVIEW_REQUIRED   : {len(review)}")
+    for r in review:
+        print(f"     · {r['variant_id']:22s} c={r.get('cutout_gate','?')} g={r.get('geometry_gate','?')} "
+              f"conf={r.get('geometry_confidence','?')}")
+    print(f"  ❌ FAIL               : {len(failed)}")
+    for r in failed:
+        print(f"     · {r['variant_id']:22s} {r.get('reason','?')}")
+
+    # Write batch report
+    report = {
+        "producedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "contract": reg["contract"],
+        "counts": {"pass": len(passed), "review": len(review), "fail": len(failed),
+                   "total": len(results)},
+        "results": results,
+    }
+    report_path = OUTPUT_DIR / "batch_report.json"
+    report_path.write_text(json.dumps(report, indent=2))
+    print(f"\n📊 Batch report: {report_path}")
+
+    # Build batch QA board
+    board_path = OUTPUT_DIR / "batch_qa_board.png"
+    build_batch_qa_board(results, board_path)
+    print(f"🖼  Batch QA board: {board_path}")
+    return report
+
+
+def build_batch_qa_board(results: List[Dict[str, Any]], out_path: Path) -> None:
+    """Grid of every processed asset: 3 columns per asset (Light bg, Dark bg,
+    Geometry overlay). Status label per row.
+    """
+    # Fixed light/dark canonicals
+    LIGHT_BG = "#F7F5F1"
+    DARK_BG = "#12161B"
+    THUMB_W = 340
+    n_variants = len(results)
+    thumb_h_by_variant = []
+
+    # Precompute thumbnail heights
+    for r in results:
+        bundle_dir = Path(r.get("bundle_dir", "")) if r.get("bundle_dir") else None
+        cut = bundle_dir / "master_cutout.png" if bundle_dir else None
+        if cut and cut.exists():
+            with Image.open(cut) as im:
+                w, h = im.size
+            thumb_h_by_variant.append(int(h * THUMB_W / w))
+        else:
+            thumb_h_by_variant.append(THUMB_W * 0.55)
+
+    row_h_base = int(max(thumb_h_by_variant) if thumb_h_by_variant else 200)
+    col_gap = 12
+    row_gap = 22
+    label_h = 60
+    board_w = 3 * THUMB_W + 4 * col_gap
+    board_h = n_variants * (row_h_base + row_gap + label_h) + 80
+
+    board = Image.new("RGB", (board_w, board_h), (18, 20, 24))
+    d = ImageDraw.Draw(board)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 15)
+        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 11)
+        font_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
+    except Exception:
+        font = font_sm = font_lg = ImageFont.load_default()
+
+    d.text((16, 20), f"Digital Home V3 · Batch QA Board · {len(results)} variants",
+           fill=(240, 235, 220), font=font_lg)
+
+    y = 60
+    for i, r in enumerate(results):
+        variant_id = r["variant_id"]
+        status = r.get("overall", "?")
+        cells = r.get("cells", [1, 1])
+        kind = r.get("kind", "room")
+        bundle_dir = Path(r["bundle_dir"]) if r.get("bundle_dir") else None
+        cutout = None
+        if bundle_dir and (bundle_dir / "master_cutout.png").exists():
+            cutout = Image.open(bundle_dir / "master_cutout.png").convert("RGBA")
+
+        # Status badge color
+        status_col = {
+            "PASS": (60, 220, 120),
+            "GOLDEN_REFERENCE": (255, 200, 60),
+            "REVIEW_REQUIRED": (255, 165, 50),
+            "FAIL": (230, 80, 80),
+        }.get(status, (150, 150, 150))
+        d.rectangle([col_gap, y, col_gap + 8, y + row_h_base + label_h], fill=status_col)
+
+        # Label column at top of row
+        header = f"{variant_id}  ·  {tuple(cells)}  ·  {kind}  ·  {status}"
+        d.text((col_gap + 18, y + 4), header, fill=(245, 240, 230), font=font)
+        detail = (f"cutout={r.get('cutout_gate','?')}  "
+                  f"geometry={r.get('geometry_gate','?')}  "
+                  f"conf={r.get('geometry_confidence','?')}")
+        d.text((col_gap + 18, y + 26), detail, fill=(180, 190, 200), font=font_sm)
+
+        panels_y = y + label_h
+        if cutout is None:
+            d.text((col_gap + 18, panels_y + 40), "⚠ bundle missing / no cutout",
+                   fill=(230, 90, 90), font=font)
+        else:
+            th_h = thumb_h_by_variant[i]
+            # Panel 1: Light
+            light_bg = Image.new("RGBA", cutout.size, LIGHT_BG)
+            light_bg.alpha_composite(cutout)
+            light_thumb = light_bg.convert("RGB").resize((THUMB_W, th_h), Image.LANCZOS)
+            board.paste(light_thumb, (col_gap * 2, panels_y))
+            d.text((col_gap * 2 + 4, panels_y + 4), "LIGHT", fill=(60, 60, 60), font=font_sm)
+
+            # Panel 2: Dark
+            dark_bg = Image.new("RGBA", cutout.size, DARK_BG)
+            dark_bg.alpha_composite(cutout)
+            dark_thumb = dark_bg.convert("RGB").resize((THUMB_W, th_h), Image.LANCZOS)
+            board.paste(dark_thumb, (col_gap * 3 + THUMB_W, panels_y))
+            d.text((col_gap * 3 + THUMB_W + 4, panels_y + 4), "DARK",
+                   fill=(230, 230, 230), font=font_sm)
+
+            # Panel 3: Geometry overlay
+            geom_panel = _build_geometry_thumb(cutout, r, bundle_dir, THUMB_W, th_h)
+            board.paste(geom_panel, (col_gap * 4 + 2 * THUMB_W, panels_y))
+            d.text((col_gap * 4 + 2 * THUMB_W + 4, panels_y + 4), "GEOMETRY",
+                   fill=(230, 220, 180), font=font_sm)
+
+        y += row_h_base + row_gap + label_h
+
+    board.save(str(out_path), format="PNG")
+
+
+def _build_geometry_thumb(cutout: Image.Image, result: Dict, bundle_dir: Optional[Path],
+                          thumb_w: int, thumb_h: int) -> Image.Image:
+    """Compose a thumb with the floor rhombus + anchor overlay on a dark bg."""
+    W, H = cutout.size
+    canvas = Image.new("RGBA", (W, H), (24, 24, 28, 255))
+    canvas.alpha_composite(cutout)
+    d = ImageDraw.Draw(canvas)
+
+    # Read corners from meta.json
+    corners = None
+    anchor = None
+    if bundle_dir and (bundle_dir / "meta.json").exists():
+        try:
+            meta = json.loads((bundle_dir / "meta.json").read_text())
+            corners = meta.get("floorCornersPx")
+            anchor = meta.get("anchor")
+        except Exception:
+            pass
+
+    if corners and len(corners) == 4:
+        by_role = {c["role"]: c for c in corners}
+        try:
+            poly = [(by_role[r]["x"], by_role[r]["y"])
+                    for r in ["frontLeft", "frontRight", "backRight", "backLeft"]]
+        except KeyError:
+            poly = [(c["x"], c["y"]) for c in corners]
+        d.line(poly + [poly[0]], fill=(220, 60, 60, 255), width=3)
+        for c in corners:
+            d.ellipse([c["x"] - 6, c["y"] - 6, c["x"] + 6, c["y"] + 6],
+                      outline=(255, 90, 60, 255), width=2)
+    if anchor:
+        ax, ay = anchor.get("px", 0), anchor.get("py", 0)
+        d.line([(ax - 12, ay), (ax + 12, ay)], fill=(80, 230, 130, 255), width=3)
+        d.line([(ax, ay - 12), (ax, ay + 12)], fill=(80, 230, 130, 255), width=3)
+
+    return canvas.convert("RGB").resize((thumb_w, thumb_h), Image.LANCZOS)
 
 
 # ── Independent stage runners (post-cutout-PASS) ────────────────────
@@ -1208,6 +1515,11 @@ def main():
     p_bat.add_argument("--input-dir", type=Path, required=True)
     p_bat.add_argument("--mode", choices=["golden", "post-golden"], default="post-golden")
 
+    p_reg = sub.add_parser("batch-registry", help="Process all variants from variant-registry.json")
+    p_reg.add_argument("--registry", type=Path, default=None)
+    p_reg.add_argument("--include-golden", action="store_true",
+                       help="Re-process the golden reference (usually skipped)")
+
     args = p.parse_args()
     if args.cmd == "synthetic-test":
         sys.exit(synthetic_dry_run())
@@ -1226,6 +1538,9 @@ def main():
     elif args.cmd == "ingest-batch":
         for f in sorted(args.input_dir.glob("*.png")):
             run_ingest(f, f.stem, args.mode)
+    elif args.cmd == "batch-registry":
+        run_batch_from_registry(args.registry,
+                                skip_existing_golden=not args.include_golden)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,132 @@
+{
+  "variantId": "bedroom_1x1",
+  "producedAt": "2026-08-29T14:47:22Z",
+  "intake": {
+    "status": "INPUT_VALID",
+    "input_path": "/tmp/b2/HomeTPM_V3_Assets_Batch02/bedroom_1x1.jpeg",
+    "input_sha256": "e718ba1d9586ba291de3029f78f01b6a1268f998ddef08e200458653235c2663",
+    "master_original_path": "/app/pipeline/work/bedroom_1x1/master_original.png",
+    "master_original_sha256": "e718ba1d9586ba291de3029f78f01b6a1268f998ddef08e200458653235c2663",
+    "sha_match_verified": true,
+    "mode": "RGB",
+    "width": 1408,
+    "height": 768
+  },
+  "alpha_audit": {
+    "status": "ALPHA_PROCESSING_REQUIRED",
+    "reason": "input mode=RGB, no native alpha channel",
+    "score": 0.0
+  },
+  "refinement": {
+    "status": "ALPHA_TECHNICAL_PASS",
+    "cutout_path": "/app/pipeline/work/bedroom_1x1/cutout_refined.png",
+    "kind": "room",
+    "method": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
+    "seed_count_active": 1,
+    "bg_pixels": 623851,
+    "fg_candidate_pixels": 457493,
+    "sure_fg_pixels": 450147,
+    "unknown_pixels": 9822,
+    "coverage": 0.4233638879024621,
+    "soft_edge_ratio": 0.003542813387784091,
+    "elapsed_sec": 0.54
+  },
+  "geometry_proposal": {
+    "status": "GEOMETRY_PROPOSED",
+    "confidence": 0.872,
+    "method": "iso_rhombus_extrema + parallelogram_closure",
+    "footprintCells": {
+      "cellsW": 1,
+      "cellsL": 1
+    },
+    "footprintBoxOnCanvas": {
+      "minPx": 244,
+      "minPy": 27,
+      "maxPx": 1163,
+      "maxPy": 737
+    },
+    "anchor": {
+      "type": "floor-rhombus-center",
+      "px": 704,
+      "py": 522
+    },
+    "pivot": {
+      "type": "same-as-anchor"
+    },
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 703,
+        "y": 737
+      },
+      {
+        "role": "frontRight",
+        "x": 1163,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 705,
+        "y": 307
+      },
+      {
+        "role": "backLeft",
+        "x": 245,
+        "y": 522
+      }
+    ],
+    "isoDiagnostics": {
+      "slope_fr": 0.467,
+      "slope_bl": 0.469,
+      "slope_ideal": 0.577,
+      "slope_symmetry": 0.993,
+      "slope_realism": 0.69,
+      "iso_geometry_ok": true,
+      "closure_inside_canvas": true
+    },
+    "requires_visual_pass": true
+  },
+  "encoding": {
+    "status": "ENCODING_PASS",
+    "candidates": [
+      {
+        "quality": 90,
+        "path": "/app/frontend/assets/2d/rooms/bedroom_1x1/runtime_q90.webp",
+        "size_bytes": 65024,
+        "size_kb": 63.5
+      },
+      {
+        "quality": 92,
+        "path": "/app/frontend/assets/2d/rooms/bedroom_1x1/runtime_q92.webp",
+        "size_bytes": 72722,
+        "size_kb": 71.0
+      },
+      {
+        "quality": 95,
+        "path": "/app/frontend/assets/2d/rooms/bedroom_1x1/runtime_q95.webp",
+        "size_bytes": 93146,
+        "size_kb": 91.0
+      }
+    ],
+    "default_selection_pending_visual_pass": 92
+  },
+  "automated_qa": {
+    "edge_pixels": 2703,
+    "interior_pixels": 454948,
+    "edge_gradient_mean": 0.758,
+    "interior_gradient_mean": 4.599,
+    "halo_ratio": 0.165,
+    "findings": [],
+    "hard_fail": false
+  },
+  "status_flow": [
+    "INPUT_VALID",
+    "ALPHA_PROCESSING_REQUIRED",
+    "GEOMETRY_PROPOSED",
+    "ENCODING_PASS",
+    "TECHNICAL_PASS"
+  ],
+  "visual_pass": false,
+  "production_ready": false,
+  "note": "Visual PASS is REQUIRED before flipping visual_pass/production_ready to true."
+}

@@ -1,0 +1,132 @@
+{
+  "variantId": "living_xl_3x1",
+  "producedAt": "2026-08-29T14:47:04Z",
+  "intake": {
+    "status": "INPUT_VALID",
+    "input_path": "/tmp/b1/HomeTPM_V3_Assets_Batch01/08_living_xl_3x1.jpeg",
+    "input_sha256": "fff0ec5d7f3e4be74c227171e4fe5eb4789cc2917c6354752c1b9f368f30591a",
+    "master_original_path": "/app/pipeline/work/living_xl_3x1/master_original.png",
+    "master_original_sha256": "fff0ec5d7f3e4be74c227171e4fe5eb4789cc2917c6354752c1b9f368f30591a",
+    "sha_match_verified": true,
+    "mode": "RGB",
+    "width": 1792,
+    "height": 592
+  },
+  "alpha_audit": {
+    "status": "ALPHA_PROCESSING_REQUIRED",
+    "reason": "input mode=RGB, no native alpha channel",
+    "score": 0.0
+  },
+  "refinement": {
+    "status": "ALPHA_TECHNICAL_PASS",
+    "cutout_path": "/app/pipeline/work/living_xl_3x1/cutout_refined.png",
+    "kind": "room",
+    "method": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
+    "seed_count_active": 1,
+    "bg_pixels": 550799,
+    "fg_candidate_pixels": 510065,
+    "sure_fg_pixels": 500547,
+    "unknown_pixels": 12765,
+    "coverage": 0.47938661317567566,
+    "soft_edge_ratio": 0.004197522019787645,
+    "elapsed_sec": 0.58
+  },
+  "geometry_proposal": {
+    "status": "GEOMETRY_PROPOSED",
+    "confidence": 0.304,
+    "method": "iso_rhombus_extrema + parallelogram_closure",
+    "footprintCells": {
+      "cellsW": 3,
+      "cellsL": 1
+    },
+    "footprintBoxOnCanvas": {
+      "minPx": 237,
+      "minPy": 41,
+      "maxPx": 1556,
+      "maxPy": 573
+    },
+    "anchor": {
+      "type": "floor-rhombus-center",
+      "px": 895,
+      "py": 397
+    },
+    "pivot": {
+      "type": "same-as-anchor"
+    },
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 661,
+        "y": 573
+      },
+      {
+        "role": "frontRight",
+        "x": 1553,
+        "y": 402
+      },
+      {
+        "role": "backRight",
+        "x": 1130,
+        "y": 222
+      },
+      {
+        "role": "backLeft",
+        "x": 238,
+        "y": 393
+      }
+    ],
+    "isoDiagnostics": {
+      "slope_fr": 0.192,
+      "slope_bl": 0.426,
+      "slope_ideal": 0.577,
+      "slope_symmetry": 0.221,
+      "slope_realism": 0.233,
+      "iso_geometry_ok": true,
+      "closure_inside_canvas": true
+    },
+    "requires_visual_pass": true
+  },
+  "encoding": {
+    "status": "ENCODING_PASS",
+    "candidates": [
+      {
+        "quality": 90,
+        "path": "/app/frontend/assets/2d/rooms/living_xl_3x1/runtime_q90.webp",
+        "size_bytes": 87670,
+        "size_kb": 85.6
+      },
+      {
+        "quality": 92,
+        "path": "/app/frontend/assets/2d/rooms/living_xl_3x1/runtime_q92.webp",
+        "size_bytes": 96048,
+        "size_kb": 93.8
+      },
+      {
+        "quality": 95,
+        "path": "/app/frontend/assets/2d/rooms/living_xl_3x1/runtime_q95.webp",
+        "size_bytes": 122586,
+        "size_kb": 119.7
+      }
+    ],
+    "default_selection_pending_visual_pass": 92
+  },
+  "automated_qa": {
+    "edge_pixels": 3048,
+    "interior_pixels": 505380,
+    "edge_gradient_mean": 1.048,
+    "interior_gradient_mean": 7.657,
+    "halo_ratio": 0.137,
+    "findings": [],
+    "hard_fail": false
+  },
+  "status_flow": [
+    "INPUT_VALID",
+    "ALPHA_PROCESSING_REQUIRED",
+    "GEOMETRY_PROPOSED",
+    "ENCODING_PASS",
+    "TECHNICAL_PASS"
+  ],
+  "visual_pass": false,
+  "production_ready": false,
+  "note": "Visual PASS is REQUIRED before flipping visual_pass/production_ready to true."
+}

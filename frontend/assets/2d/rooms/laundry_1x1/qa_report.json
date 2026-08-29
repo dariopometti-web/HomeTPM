@@ -1,0 +1,132 @@
+{
+  "variantId": "laundry_1x1",
+  "producedAt": "2026-08-29T14:46:01Z",
+  "intake": {
+    "status": "INPUT_VALID",
+    "input_path": "/tmp/b1/HomeTPM_V3_Assets_Batch01/03_laundry_1x1.jpeg",
+    "input_sha256": "c726d3e6dd18282eb20940e7de64b4781f9617180d51dc9eabe726b77d46d991",
+    "master_original_path": "/app/pipeline/work/laundry_1x1/master_original.png",
+    "master_original_sha256": "c726d3e6dd18282eb20940e7de64b4781f9617180d51dc9eabe726b77d46d991",
+    "sha_match_verified": true,
+    "mode": "RGB",
+    "width": 1408,
+    "height": 768
+  },
+  "alpha_audit": {
+    "status": "ALPHA_PROCESSING_REQUIRED",
+    "reason": "input mode=RGB, no native alpha channel",
+    "score": 0.0
+  },
+  "refinement": {
+    "status": "ALPHA_TECHNICAL_PASS",
+    "cutout_path": "/app/pipeline/work/laundry_1x1/cutout_refined.png",
+    "kind": "room",
+    "method": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
+    "seed_count_active": 1,
+    "bg_pixels": 629824,
+    "fg_candidate_pixels": 451520,
+    "sure_fg_pixels": 443902,
+    "unknown_pixels": 10300,
+    "coverage": 0.4157307942708333,
+    "soft_edge_ratio": 0.003139611446496212,
+    "elapsed_sec": 0.58
+  },
+  "geometry_proposal": {
+    "status": "GEOMETRY_PROPOSED",
+    "confidence": 0.836,
+    "method": "iso_rhombus_extrema + parallelogram_closure",
+    "footprintCells": {
+      "cellsW": 1,
+      "cellsL": 1
+    },
+    "footprintBoxOnCanvas": {
+      "minPx": 297,
+      "minPy": 21,
+      "maxPx": 1111,
+      "maxPy": 741
+    },
+    "anchor": {
+      "type": "floor-rhombus-center",
+      "px": 704,
+      "py": 563
+    },
+    "pivot": {
+      "type": "same-as-anchor"
+    },
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 704,
+        "y": 741
+      },
+      {
+        "role": "frontRight",
+        "x": 1110,
+        "y": 564
+      },
+      {
+        "role": "backRight",
+        "x": 704,
+        "y": 386
+      },
+      {
+        "role": "backLeft",
+        "x": 298,
+        "y": 563
+      }
+    ],
+    "isoDiagnostics": {
+      "slope_fr": 0.436,
+      "slope_bl": 0.438,
+      "slope_ideal": 0.577,
+      "slope_symmetry": 0.992,
+      "slope_realism": 0.601,
+      "iso_geometry_ok": true,
+      "closure_inside_canvas": true
+    },
+    "requires_visual_pass": true
+  },
+  "encoding": {
+    "status": "ENCODING_PASS",
+    "candidates": [
+      {
+        "quality": 90,
+        "path": "/app/frontend/assets/2d/rooms/laundry_1x1/runtime_q90.webp",
+        "size_bytes": 52718,
+        "size_kb": 51.5
+      },
+      {
+        "quality": 92,
+        "path": "/app/frontend/assets/2d/rooms/laundry_1x1/runtime_q92.webp",
+        "size_bytes": 60430,
+        "size_kb": 59.0
+      },
+      {
+        "quality": 95,
+        "path": "/app/frontend/assets/2d/rooms/laundry_1x1/runtime_q95.webp",
+        "size_bytes": 77666,
+        "size_kb": 75.8
+      }
+    ],
+    "default_selection_pending_visual_pass": 92
+  },
+  "automated_qa": {
+    "edge_pixels": 2416,
+    "interior_pixels": 447027,
+    "edge_gradient_mean": 1.244,
+    "interior_gradient_mean": 4.306,
+    "halo_ratio": 0.289,
+    "findings": [],
+    "hard_fail": false
+  },
+  "status_flow": [
+    "INPUT_VALID",
+    "ALPHA_PROCESSING_REQUIRED",
+    "GEOMETRY_PROPOSED",
+    "ENCODING_PASS",
+    "TECHNICAL_PASS"
+  ],
+  "visual_pass": false,
+  "production_ready": false,
+  "note": "Visual PASS is REQUIRED before flipping visual_pass/production_ready to true."
+}
