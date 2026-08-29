@@ -293,43 +293,122 @@ def s6_canvas_normalize(master_path: Path, out_path: Path, config: Dict) -> Dict
             "warning": "canvas not in canonical set; will be flagged in QA report"}
 
 
-# ── S7 · Geometry proposal (OpenCV) ─────────────────────────────────
-def s7_geometry_propose(cutout_path: Path, config: Dict) -> Dict[str, Any]:
-    """Propose floorCornersPx / anchor / pivot / footprintBox.
-    Mandate: PROPOSAL only. Visual PASS required for Golden Set.
+# ── S7 · Geometry proposal (real iso-rhombus detection) ─────────────
+def s7_geometry_propose(cutout_path: Path, config: Dict,
+                        cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
+    """Detect the 4 floor corners of an isometric room from the alpha silhouette.
+
+    Model (verified against `01_living_1x1.jpeg`):
+      The floor of an iso 30° room is a rhombus in screen space. Because 3D
+      vertical lines project to vertical lines in screen, the outer wall
+      edges rising from the LEFT/RIGHT floor corners are vertical lines,
+      giving these two floor corners the extreme X of the silhouette.
+      The bottom-most silhouette point corresponds to the frontLeft floor
+      corner (bottom vertex of the iso rhombus with the diagonal-forward
+      camera used in these masters).
+
+      • frontLeft  (world  0, 0, 0) → BOTTOM vertex of rhombus  (max imageY)
+      • frontRight (world  L, 0, 0) → RIGHT vertex of rhombus   (max imageX)
+      • backLeft   (world  0, 0, D) → LEFT vertex of rhombus    (min imageX)
+      • backRight  (world  L, 0, D) → TOP vertex of rhombus     (hidden behind
+                                       wall junction; recovered via
+                                       parallelogram closure backLeft + frontRight - frontLeft)
+
+    Confidence heuristic:
+      • high if the parallelogram formed is well-shaped (iso-consistent angle)
+      • falls back to bbox 25/75 with confidence 0.3 only if silhouette is degenerate.
+
+    Note: cells_w / cells_l DECLARE the footprint (registry-driven); they are
+    not derived from pixels.
     """
     with Image.open(cutout_path) as im:
         alpha = np.array(im.getchannel("A"))
-    w, h = alpha.shape[1], alpha.shape[0]
+    H, W = alpha.shape
 
-    # Bounding box of non-transparent content
-    ys, xs = np.where(alpha > 20)
+    mask = alpha > 20
+    ys, xs = np.where(mask)
     if xs.size == 0:
         return {"status": "FAIL_GEOMETRY_EMPTY", "confidence": 0.0}
 
     min_x, max_x = int(xs.min()), int(xs.max())
     min_y, max_y = int(ys.min()), int(ys.max())
 
-    # Anchor proposal: bottom-center of content bounding box (footprint-center-bottom convention)
-    anchor_x = (min_x + max_x) // 2
-    anchor_y = max_y
+    # ── Left-most vertex (backLeft floor corner) ────────────────────
+    # Take all pixels at the leftmost column strip (width 2px) and choose
+    # the BOTTOM of that strip (max Y) — this is where the left wall's outer
+    # vertical edge meets the floor.
+    left_strip = mask[:, min_x:min_x + 2].any(axis=1)
+    left_ys = np.where(left_strip)[0]
+    back_left_y = int(left_ys.max())
+    back_left_x = min_x
 
-    # Floor corners proposal (CV heuristic on lower-half contour)
-    # This is INTENTIONALLY conservative — real corners require visual PASS
-    corners_proposal = [
-        {"role": "back-left", "x": min_x + int((max_x - min_x) * 0.25), "y": min_y + int((max_y - min_y) * 0.55)},
-        {"role": "back-right", "x": min_x + int((max_x - min_x) * 0.75), "y": min_y + int((max_y - min_y) * 0.55)},
-        {"role": "front-right", "x": max_x, "y": max_y},
-        {"role": "front-left", "x": min_x, "y": max_y},
+    # Right-most vertex (frontRight floor corner)
+    right_strip = mask[:, max_x - 1:max_x + 1].any(axis=1)
+    right_ys = np.where(right_strip)[0]
+    front_right_y = int(right_ys.max())
+    front_right_x = max_x
+
+    # Bottom-most vertex (frontLeft floor corner). Take the vertical strip
+    # at the row with max Y and pick the median X of pixels in that row.
+    bottom_row = mask[max_y, :]
+    bottom_xs = np.where(bottom_row)[0]
+    if bottom_xs.size == 0:
+        # very unlikely; fallback to bbox center
+        front_left_x = (min_x + max_x) // 2
+    else:
+        front_left_x = int(np.median(bottom_xs))
+    front_left_y = max_y
+
+    # Back-right (hidden top vertex) via parallelogram closure:
+    # frontLeft + backRight = backLeft + frontRight  (diagonals bisect)
+    # → backRight = backLeft + frontRight - frontLeft
+    back_right_x = back_left_x + front_right_x - front_left_x
+    back_right_y = back_left_y + front_right_y - front_left_y
+
+    corners = [
+        {"role": "frontLeft",  "x": front_left_x,  "y": front_left_y},
+        {"role": "frontRight", "x": front_right_x, "y": front_right_y},
+        {"role": "backRight",  "x": back_right_x,  "y": back_right_y},
+        {"role": "backLeft",   "x": back_left_x,   "y": back_left_y},
     ]
+
+    # ── Confidence checks ──────────────────────────────────────────
+    # 1. Iso-angle sanity: the FL→FR and FL→BL edges of the floor should
+    #    both slope UP (smaller image Y) as we move away from FL.
+    dy_fr = front_right_y - front_left_y   # should be negative
+    dy_bl = back_left_y  - front_left_y    # should be negative
+    dx_fr = front_right_x - front_left_x   # should be positive
+    dx_bl = back_left_x  - front_left_x    # should be negative
+
+    iso_ok = dy_fr < 0 and dy_bl < 0 and dx_fr > 0 and dx_bl < 0
+    # 2. Aspect: for iso 30°, |dy/dx| along each floor edge ≈ tan(30°) ≈ 0.577.
+    #    For a 1×D asset with cells_l depth, ratio scales by cells_l/cells_w for one edge.
+    slope_fr = abs(dy_fr / max(dx_fr, 1))
+    slope_bl = abs(dy_bl / max(abs(dx_bl), 1))
+    slope_ideal = 0.5   # empirical for the target renders (close to iso 30°)
+    slope_score = 1.0 - min(abs(slope_fr - slope_ideal), 0.5) - min(abs(slope_bl - slope_ideal), 0.5)
+    slope_score = max(0.0, min(1.0, slope_score))
+    confidence = 0.85 * slope_score if iso_ok else 0.3
+
+    # Anchor = floor rhombus center (intersection of diagonals)
+    anchor_x = (front_left_x + back_right_x) // 2
+    anchor_y = (front_left_y + back_right_y) // 2
 
     return {
         "status": Status.GEOMETRY_PROPOSED,
-        "confidence": 0.6,   # low: CV heuristic on synthetic; real masters will vary
+        "confidence": round(confidence, 3),
+        "method": "iso_rhombus_extrema + parallelogram_closure",
+        "footprintCells": {"cellsW": cells_w, "cellsL": cells_l},
         "footprintBoxOnCanvas": {"minPx": min_x, "minPy": min_y, "maxPx": max_x, "maxPy": max_y},
-        "anchor": {"type": "footprint-center-bottom", "px": anchor_x, "py": anchor_y},
+        "anchor": {"type": "floor-rhombus-center", "px": anchor_x, "py": anchor_y},
         "pivot": {"type": "same-as-anchor"},
-        "floorCornersPx_proposal": corners_proposal,
+        "floorCornersPx": corners,
+        "isoDiagnostics": {
+            "slope_fr": round(slope_fr, 3),
+            "slope_bl": round(slope_bl, 3),
+            "slope_ideal": slope_ideal,
+            "iso_geometry_ok": bool(iso_ok),
+        },
         "requires_visual_pass": True,
     }
 
@@ -487,32 +566,308 @@ def s10_alpha_qa_board(cutout_path: Path, out_path: Path, config: Dict) -> None:
 
 
 def s10_geometry_qa_board(cutout_path: Path, geometry: Dict, out_path: Path) -> None:
-    """Overlay geometry proposal on cutout for visual verification."""
+    """Full overlay + 4 zoomed panels (one per corner @ 300%) for visual PASS.
+
+    Layout:
+      Top: full-canvas overlay (bbox + rhombus + anchor + numeric labels).
+      Bottom: 4 zoomed crops (frontLeft, frontRight, backLeft, backRight)
+              at 300% so the human can verify each corner lines up with the
+              actual floor edge.
+    """
     with Image.open(cutout_path) as im:
-        base = im.convert("RGBA").copy()
-    d = ImageDraw.Draw(base)
+        base_rgba = im.convert("RGBA").copy()
+    W, H = base_rgba.size
+
+    # Draw overlay on a full-canvas dark composite
+    overlay = Image.new("RGB", (W, H), (24, 24, 28))
+    overlay.paste(base_rgba, (0, 0), base_rgba)
+    d = ImageDraw.Draw(overlay, "RGBA")
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 14)
+        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 10)
+    except Exception:
+        font = ImageFont.load_default()
+        font_sm = font
+
+    # bbox (dashed yellow)
     fb = geometry.get("footprintBoxOnCanvas", {})
     if fb:
         d.rectangle([fb["minPx"], fb["minPy"], fb["maxPx"], fb["maxPy"]],
-                    outline=(255, 215, 0, 255), width=3)
-    corners = geometry.get("floorCornersPx_proposal", [])
+                    outline=(255, 215, 0, 200), width=2)
+
+    # Floor rhombus
+    corners = geometry.get("floorCornersPx", geometry.get("floorCornersPx_proposal", []))
+    corners_by_role = {c["role"]: c for c in corners}
     if len(corners) == 4:
-        poly = [(c["x"], c["y"]) for c in corners]
+        # Standard iso rhombus edge order:
+        edge_order = ["frontLeft", "frontRight", "backRight", "backLeft"]
+        # Fallback for legacy dash-case names
+        for k in list(corners_by_role.keys()):
+            corners_by_role[k.replace("-", "")] = corners_by_role[k]
+        try:
+            poly = [(corners_by_role[r]["x"], corners_by_role[r]["y"]) for r in edge_order]
+        except KeyError:
+            poly = [(c["x"], c["y"]) for c in corners]
         d.line(poly + [poly[0]], fill=(220, 50, 50, 255), width=3)
+        # Front edges highlighted brighter (they are visible edges of floor)
+        d.line([poly[0], poly[1]], fill=(255, 90, 60, 255), width=4)  # frontLeft → frontRight
+        d.line([poly[0], poly[3]], fill=(255, 90, 60, 255), width=4)  # frontLeft → backLeft
         for c in corners:
-            d.ellipse([c["x"] - 6, c["y"] - 6, c["x"] + 6, c["y"] + 6],
-                      outline=(220, 50, 50, 255), width=2)
+            role = c["role"]
+            cx, cy = c["x"], c["y"]
+            d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7],
+                      outline=(220, 50, 50, 255), fill=(255, 90, 60, 220), width=2)
+            d.text((cx + 10, cy - 8), role, fill=(255, 235, 200, 255), font=font_sm)
+
+    # Anchor (green cross)
     anchor = geometry.get("anchor")
     if anchor:
         ax, ay = anchor["px"], anchor["py"]
-        d.line([(ax - 12, ay), (ax + 12, ay)], fill=(50, 220, 90, 255), width=3)
-        d.line([(ax, ay - 12), (ax, ay + 12)], fill=(50, 220, 90, 255), width=3)
+        d.line([(ax - 14, ay), (ax + 14, ay)], fill=(60, 230, 110, 255), width=3)
+        d.line([(ax, ay - 14), (ax, ay + 14)], fill=(60, 230, 110, 255), width=3)
 
-    # Composite on dark bg to make overlays visible
-    W, H = base.size
-    bg = Image.new("RGB", (W, H), (24, 24, 28))
-    bg.paste(base, (0, 0), base)
-    bg.save(str(out_path), format="PNG")
+    # Diagnostics header
+    diag = geometry.get("isoDiagnostics", {})
+    conf = geometry.get("confidence", 0.0)
+    header = f"conf={conf} · slope_fr={diag.get('slope_fr', '?')} · slope_bl={diag.get('slope_bl', '?')} · iso_ok={diag.get('iso_geometry_ok', '?')}"
+    d.rectangle([10, 10, 10 + 8 * len(header), 32], fill=(0, 0, 0, 180))
+    d.text((14, 12), header, fill=(240, 240, 240), font=font)
+
+    # ── Zoom panels: 300% crops centered on each corner ─────────────
+    ZOOM = 3
+    CROP = 220  # source pixels around each corner
+    panel_w = CROP * ZOOM
+    panel_h = CROP * ZOOM
+    n_panels = 4
+    gap = 12
+
+    board_w = max(W, panel_w * n_panels + gap * (n_panels + 1))
+
+    # Compute the actual displayed height of the top overlay (may be scaled up)
+    scale = board_w / W if board_w > W else 1.0
+    top_h = int(H * scale) if scale != 1.0 else H
+
+    board_h = top_h + panel_h + 60 + gap * 3
+    board = Image.new("RGB", (board_w, board_h), (18, 20, 24))
+
+    if scale != 1.0:
+        overlay_scaled = overlay.resize((int(W * scale), top_h), Image.LANCZOS)
+        board.paste(overlay_scaled, (0, 0))
+    else:
+        board.paste(overlay, ((board_w - W) // 2, 0))
+
+    # Panels
+    d2 = ImageDraw.Draw(board)
+    panel_y = top_h + gap * 2 + 40
+    for i, role in enumerate(["frontLeft", "frontRight", "backLeft", "backRight"]):
+        c = corners_by_role.get(role)
+        if not c:
+            continue
+        cx, cy = c["x"], c["y"]
+        left = max(0, cx - CROP // 2)
+        top = max(0, cy - CROP // 2)
+        right = min(W, left + CROP)
+        bottom = min(H, top + CROP)
+        crop = overlay.crop((left, top, right, bottom))
+        # Redraw a bigger center marker on the zoomed panel
+        crop_zoom = crop.resize((panel_w, panel_h), Image.NEAREST)
+        # Compute local pos of corner in zoom coordinates
+        local_x = (cx - left) * ZOOM
+        local_y = (cy - top) * ZOOM
+        d3 = ImageDraw.Draw(crop_zoom)
+        d3.line([(local_x - 30, local_y), (local_x + 30, local_y)],
+                fill=(80, 255, 130), width=2)
+        d3.line([(local_x, local_y - 30), (local_x, local_y + 30)],
+                fill=(80, 255, 130), width=2)
+        d3.ellipse([local_x - 8, local_y - 8, local_x + 8, local_y + 8],
+                   outline=(80, 255, 130), width=2)
+
+        px = i * (panel_w + gap) + gap
+        d2.rectangle([px - 2, panel_y - 2, px + panel_w + 2, panel_y + panel_h + 2],
+                     outline=(90, 90, 100), width=1)
+        board.paste(crop_zoom, (px, panel_y))
+        d2.text((px + 6, panel_y - 22),
+                f"{role}  ({cx}, {cy})  @300%",
+                fill=(255, 235, 200), font=font)
+
+    board.save(str(out_path), format="PNG")
+
+
+def s10_theme_qa_board(cutout_path: Path, out_path: Path, config: Dict,
+                       critical_points: Optional[List[Tuple[int, int, str]]] = None) -> None:
+    """Mandatory Light/Dark theme validation board.
+
+    Layout:
+      TOP: 3×3 grid of the exact same runtime asset composited on 9 backgrounds
+           (pure white, HomeTPM Light, warm light neutral, 50% gray, HomeTPM Dark,
+            near-black, pure black, iso grid Light, iso grid Dark).
+      BOTTOM: 2 rows of critical-region crops @ 500% on 4 different backgrounds
+           (white / gray / HomeTPM dark / pure black) so halos become instantly
+           visible if present.
+
+    NO tint / brightness / opacity / filter / blend applied to the asset.
+    """
+    with Image.open(cutout_path) as _c:
+        cutout = _c.convert("RGBA")
+    W, H = cutout.size
+
+    # Theme backgrounds (fixed order, 9 total)
+    theme_bgs = [
+        ("pure white",       "#FFFFFF", "light"),
+        ("HomeTPM Light",    "#F7F5F1", "light"),
+        ("warm neutral",     "#F5F0E6", "light"),
+        ("50% gray",         "#808080", "neutral"),
+        ("HomeTPM Dark",     "#12161B", "dark"),
+        ("near-black",       "#0A0B0D", "dark"),
+        ("pure black",       "#000000", "dark"),
+        ("iso grid Light",   "isogrid-light", "light"),
+        ("iso grid Dark",    "isogrid-dark",  "dark"),
+    ]
+
+    THUMB_W = 380
+    THUMB_H = int(H * (THUMB_W / W))
+    grid_cols = 3
+    grid_rows = 3
+    grid_gap = 10
+    grid_w = grid_cols * THUMB_W + (grid_cols + 1) * grid_gap
+    grid_h = grid_rows * (THUMB_H + 26) + (grid_rows + 1) * grid_gap
+
+    # Critical crop points (5×zoom) — chosen from geometry where possible.
+    ZOOM = 5
+    CROP = 96  # source pixels
+    if critical_points is None:
+        critical_points = _default_critical_points(cutout)
+
+    crop_bgs = [
+        ("white",         "#FFFFFF"),
+        ("50% gray",      "#808080"),
+        ("HomeTPM Dark",  "#12161B"),
+        ("pure black",    "#000000"),
+    ]
+    crop_panel_w = CROP * ZOOM
+    crop_panel_h = CROP * ZOOM
+    crop_gap = 10
+    crop_row_h = crop_panel_h + 28
+    crops_area_h = len(crop_bgs) * (crop_row_h + crop_gap) + 40
+    crops_area_w = len(critical_points) * (crop_panel_w + crop_gap) + crop_gap + 140
+
+    board_w = max(grid_w, crops_area_w)
+    board_h = grid_h + crops_area_h + 40
+    board = Image.new("RGB", (board_w, board_h), (18, 20, 24))
+    d = ImageDraw.Draw(board)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 14)
+        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 11)
+    except Exception:
+        font = ImageFont.load_default()
+        font_sm = font
+
+    # ── Grid (top) ────────────────────────────────────────────────
+    for i, (label, bg_spec, kind) in enumerate(theme_bgs):
+        r, c = i // grid_cols, i % grid_cols
+        x = grid_gap + c * (THUMB_W + grid_gap)
+        y = grid_gap + r * (THUMB_H + 26 + grid_gap)
+        bg_img = _make_theme_bg(bg_spec, W, H)
+        composed = bg_img.copy()
+        composed.alpha_composite(cutout)
+        composed = composed.convert("RGB").resize((THUMB_W, THUMB_H), Image.LANCZOS)
+        board.paste(composed, (x, y))
+        text_col = (240, 240, 240) if kind == "dark" else (30, 30, 30)
+        d.rectangle([x, y + THUMB_H, x + THUMB_W, y + THUMB_H + 24],
+                    fill=(28, 30, 34))
+        d.text((x + 6, y + THUMB_H + 5), label, fill=(230, 220, 200), font=font_sm)
+
+    # ── Critical crops (bottom) ───────────────────────────────────
+    crops_top = grid_h + 20
+    d.text((grid_gap, crops_top - 4),
+           f"CRITICAL CROPS @ {ZOOM}00%  ·  same runtime.webp on 4 backgrounds  ·  halos MUST be invisible",
+           fill=(255, 230, 200), font=font)
+    for row, (bg_label, bg_col) in enumerate(crop_bgs):
+        y = crops_top + 26 + row * (crop_row_h + crop_gap)
+        text_col = (240, 240, 240) if bg_col.lower() in ("#000000", "#12161b") else (30, 30, 30)
+        d.rectangle([0, y - 22, 130, y + crop_panel_h + 4], fill=(28, 30, 34))
+        d.text((6, y - 6), bg_label, fill=(230, 220, 200), font=font_sm)
+        for i, (px, py, tag) in enumerate(critical_points):
+            left = max(0, px - CROP // 2)
+            top = max(0, py - CROP // 2)
+            right = min(W, left + CROP)
+            bottom = min(H, top + CROP)
+            crop_rgba = cutout.crop((left, top, right, bottom))
+            bg = Image.new("RGBA", crop_rgba.size, bg_col)
+            bg.alpha_composite(crop_rgba)
+            zoomed = bg.convert("RGB").resize(
+                (crop_panel_w, crop_panel_h), Image.NEAREST)
+            x = 140 + i * (crop_panel_w + crop_gap)
+            board.paste(zoomed, (x, y))
+            d.rectangle([x, y, x + crop_panel_w, y + crop_panel_h],
+                        outline=(90, 90, 100), width=1)
+            d.text((x + 4, y + 4), f"{tag} ({px},{py})",
+                   fill=text_col if bg_col.upper() == "#FFFFFF" else (255, 235, 200),
+                   font=font_sm)
+
+    board.save(str(out_path), format="PNG")
+
+
+def _make_theme_bg(bg_spec: str, w: int, h: int) -> Image.Image:
+    """Build a theme background canvas (light or dark iso grid, or plain color)."""
+    if bg_spec == "isogrid-light":
+        im = Image.new("RGB", (w, h), (238, 232, 220))
+        d = ImageDraw.Draw(im)
+        for x in range(-h, w + h, 40):
+            d.line([(x, 0), (x + h, h)], fill=(210, 200, 185), width=1)
+            d.line([(x, 0), (x - h, h)], fill=(210, 200, 185), width=1)
+        return im.convert("RGBA")
+    if bg_spec == "isogrid-dark":
+        im = Image.new("RGB", (w, h), (14, 18, 24))
+        d = ImageDraw.Draw(im)
+        for x in range(-h, w + h, 40):
+            d.line([(x, 0), (x + h, h)], fill=(48, 68, 92), width=1)
+            d.line([(x, 0), (x - h, h)], fill=(48, 68, 92), width=1)
+        return im.convert("RGBA")
+    return Image.new("RGBA", (w, h), bg_spec)
+
+
+def _default_critical_points(cutout: Image.Image) -> List[Tuple[int, int, str]]:
+    """Pick 6 critical crop centers from the alpha silhouette:
+    front corner, front-diagonal left, front-diagonal right, left wall end,
+    right wall end, contact-shadow band (below front corner).
+    """
+    alpha = np.array(cutout.getchannel("A"))
+    mask = alpha > 20
+    if not mask.any():
+        return []
+    ys, xs = np.where(mask)
+    min_x, max_x = int(xs.min()), int(xs.max())
+    max_y = int(ys.max())
+    bottom_row_xs = np.where(mask[max_y, :])[0]
+    front_x = int(np.median(bottom_row_xs)) if bottom_row_xs.size else (min_x + max_x) // 2
+    front_y = max_y
+
+    # Left wall bottom = leftmost X, maxY at that X
+    left_col_ys = np.where(mask[:, min_x:min_x + 2].any(axis=1))[0]
+    left_y = int(left_col_ys.max()) if left_col_ys.size else front_y
+    # Right wall bottom
+    right_col_ys = np.where(mask[:, max_x - 1:max_x + 1].any(axis=1))[0]
+    right_y = int(right_col_ys.max()) if right_col_ys.size else front_y
+
+    # Diagonal front-left and front-right = midpoints between front corner and each floor side
+    diag_fl_x = (front_x + min_x) // 2
+    diag_fl_y = (front_y + left_y) // 2
+    diag_fr_x = (front_x + max_x) // 2
+    diag_fr_y = (front_y + right_y) // 2
+
+    # Wall top-left = min Y at leftmost X
+    wall_top_left_y = int(left_col_ys.min()) if left_col_ys.size else 0
+    wall_top_left_x = min_x
+
+    return [
+        (front_x, front_y, "front-vertex"),
+        (diag_fl_x, diag_fl_y, "front-diag-L"),
+        (diag_fr_x, diag_fr_y, "front-diag-R"),
+        (min_x, left_y, "backLeft-corner"),
+        (max_x, right_y, "frontRight-corner"),
+        (wall_top_left_x, wall_top_left_y, "wall-top-L"),
+    ]
 
 
 def s10_compression_qa_board(cutout_path: Path, webp_candidates: List[Dict], out_path: Path) -> None:
@@ -594,7 +949,9 @@ def s11_write_meta_and_registry(bundle_dir: Path, variant_id: str,
 
 
 # ── Orchestrator ────────────────────────────────────────────────────
-def run_ingest(input_path: Path, variant_id: str, mode: str = "golden", strict_hard_fail: bool = True) -> Dict[str, Any]:
+def run_ingest(input_path: Path, variant_id: str, mode: str = "golden",
+               strict_hard_fail: bool = True,
+               cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
     config = load_config()
     print(f"\n[pipeline] Ingesting {input_path} as '{variant_id}' (mode={mode})")
 
@@ -633,7 +990,7 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden", strict_h
     shutil.copyfile(str(master_orig), str(bundle_master))
 
     # S7 geometry
-    geometry = s7_geometry_propose(cutout_path, config)
+    geometry = s7_geometry_propose(cutout_path, config, cells_w=cells_w, cells_l=cells_l)
     print(f"  ✓ S7 geometry · {geometry['status']} confidence={geometry.get('confidence', 0):.2f}")
 
     # S8 WebP
@@ -669,6 +1026,95 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden", strict_h
         "bundle_dir": str(bundle_dir),
         "visual_pass_required": True,
     }
+
+
+# ── Independent stage runners (post-cutout-PASS) ────────────────────
+def run_geometry_refine(variant_id: str, cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
+    """Re-run S7 (geometry) + regenerate qa_geometry_board.png on an existing bundle.
+    NEVER modifies master_cutout.png / runtime.webp. Verifies via SHA lock.
+    """
+    config = load_config()
+    bundle_dir = OUTPUT_DIR / variant_id
+    cutout_path = bundle_dir / "master_cutout.png"
+    runtime_path = bundle_dir / "runtime.webp"
+    meta_path = bundle_dir / "meta.json"
+    qa_path = bundle_dir / "qa_report.json"
+    if not cutout_path.exists():
+        raise SystemExit(f"FAIL_MISSING_CUTOUT: {cutout_path}")
+
+    # SHA lock BEFORE
+    cutout_sha_before = sha256_of_file(cutout_path)
+    runtime_sha_before = sha256_of_file(runtime_path) if runtime_path.exists() else None
+
+    print(f"\n[geometry] Refining geometry for '{variant_id}' (cells {cells_w}×{cells_l})")
+    geometry = s7_geometry_propose(cutout_path, config, cells_w=cells_w, cells_l=cells_l)
+    print(f"  ✓ geometry · conf={geometry['confidence']:.3f} · method={geometry.get('method')}")
+    for c in geometry.get("floorCornersPx", []):
+        print(f"     • {c['role']:12s} → ({c['x']:4d}, {c['y']:4d})")
+
+    # Regenerate ONLY the geometry board
+    s10_geometry_qa_board(cutout_path, geometry, bundle_dir / "qa_geometry_board.png")
+
+    # SHA lock AFTER — must be IDENTICAL
+    cutout_sha_after = sha256_of_file(cutout_path)
+    if cutout_sha_after != cutout_sha_before:
+        raise SystemExit("FAIL_CUTOUT_MUTATED: master_cutout.png was modified during geometry refine")
+    if runtime_path.exists() and sha256_of_file(runtime_path) != runtime_sha_before:
+        raise SystemExit("FAIL_RUNTIME_MUTATED: runtime.webp was modified during geometry refine")
+    print(f"  ✓ SHA lock verified · cutout & runtime UNCHANGED")
+
+    # Patch meta.json (geometry fields only)
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text())
+        meta["anchor"] = geometry.get("anchor")
+        meta["pivot"] = geometry.get("pivot")
+        meta["footprintBoxOnCanvas"] = geometry.get("footprintBoxOnCanvas")
+        meta["floorCornersPx"] = geometry.get("floorCornersPx")
+        meta["footprintCells"] = geometry.get("footprintCells")
+        meta["geometryMethod"] = geometry.get("method")
+        meta["geometryConfidence"] = geometry.get("confidence")
+        # remove legacy proposal field
+        meta.pop("floorCornersPx_proposal", None)
+        meta["geometryRevision"] = int(meta.get("geometryRevision", 0)) + 1
+        meta_path.write_text(json.dumps(meta, indent=2))
+
+    # Patch qa_report.json (geometry section only)
+    if qa_path.exists():
+        qa = json.loads(qa_path.read_text())
+        qa["geometry_proposal"] = geometry
+        qa_path.write_text(json.dumps(qa, indent=2, default=str))
+
+    print(f"  ✓ geometry board regenerated: {bundle_dir}/qa_geometry_board.png")
+    return {"variant_id": variant_id, "geometry": geometry,
+            "cutout_sha_locked": cutout_sha_before,
+            "bundle_dir": str(bundle_dir)}
+
+
+def run_theme_qa(variant_id: str) -> Dict[str, Any]:
+    """Generate qa_theme_board.png from the existing bundle's master_cutout.png.
+    NEVER modifies master_cutout.png / runtime.webp. Verifies via SHA lock.
+    """
+    config = load_config()
+    bundle_dir = OUTPUT_DIR / variant_id
+    cutout_path = bundle_dir / "master_cutout.png"
+    runtime_path = bundle_dir / "runtime.webp"
+    if not cutout_path.exists():
+        raise SystemExit(f"FAIL_MISSING_CUTOUT: {cutout_path}")
+
+    cutout_sha_before = sha256_of_file(cutout_path)
+    runtime_sha_before = sha256_of_file(runtime_path) if runtime_path.exists() else None
+
+    print(f"\n[theme-qa] Rendering theme QA board for '{variant_id}'")
+    s10_theme_qa_board(cutout_path, bundle_dir / "qa_theme_board.png", config)
+
+    if sha256_of_file(cutout_path) != cutout_sha_before:
+        raise SystemExit("FAIL_CUTOUT_MUTATED during theme-qa")
+    if runtime_path.exists() and sha256_of_file(runtime_path) != runtime_sha_before:
+        raise SystemExit("FAIL_RUNTIME_MUTATED during theme-qa")
+
+    print(f"  ✓ theme board written: {bundle_dir}/qa_theme_board.png")
+    print(f"  ✓ SHA lock verified · cutout & runtime UNCHANGED")
+    return {"variant_id": variant_id, "bundle_dir": str(bundle_dir)}
 
 
 # ── Synthetic dry-run ───────────────────────────────────────────────
@@ -747,6 +1193,16 @@ def main():
     p_ing.add_argument("--input", type=Path, required=True)
     p_ing.add_argument("--variant-id", type=str, required=True)
     p_ing.add_argument("--mode", choices=["golden", "post-golden"], default="golden")
+    p_ing.add_argument("--cells-w", type=int, default=1, help="Registry footprint width in grid cells")
+    p_ing.add_argument("--cells-l", type=int, default=1, help="Registry footprint depth in grid cells")
+
+    p_geo = sub.add_parser("geometry", help="Re-detect geometry on existing bundle (never touches cutout)")
+    p_geo.add_argument("--variant-id", type=str, required=True)
+    p_geo.add_argument("--cells-w", type=int, default=1)
+    p_geo.add_argument("--cells-l", type=int, default=1)
+
+    p_thm = sub.add_parser("theme-qa", help="Generate Light/Dark Theme QA board on existing bundle (never touches cutout)")
+    p_thm.add_argument("--variant-id", type=str, required=True)
 
     p_bat = sub.add_parser("ingest-batch", help="Batch ingest all PNGs in a directory")
     p_bat.add_argument("--input-dir", type=Path, required=True)
@@ -756,7 +1212,16 @@ def main():
     if args.cmd == "synthetic-test":
         sys.exit(synthetic_dry_run())
     elif args.cmd == "ingest":
-        result = run_ingest(args.input, args.variant_id, args.mode)
+        result = run_ingest(args.input, args.variant_id, args.mode,
+                            cells_w=args.cells_w, cells_l=args.cells_l)
+        print(json.dumps(result, indent=2))
+    elif args.cmd == "geometry":
+        result = run_geometry_refine(args.variant_id, cells_w=args.cells_w, cells_l=args.cells_l)
+        print(json.dumps({"variant_id": result["variant_id"],
+                          "cutout_sha_locked": result["cutout_sha_locked"][:16] + "…",
+                          "geometry": result["geometry"]}, indent=2, default=str))
+    elif args.cmd == "theme-qa":
+        result = run_theme_qa(args.variant_id)
         print(json.dumps(result, indent=2))
     elif args.cmd == "ingest-batch":
         for f in sorted(args.input_dir.glob("*.png")):

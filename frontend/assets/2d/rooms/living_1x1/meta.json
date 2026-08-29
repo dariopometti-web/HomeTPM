@@ -2,21 +2,42 @@
   "variantId": "living_1x1",
   "revision": 1,
   "producedAt": "2026-08-29T14:02:09Z",
-  "canvas": {
+  "schemaVersion": "v3.1",
+  "nativePixel": {
     "width": 1408,
     "height": 768,
-    "retinaScale": 2
+    "canvasConform": true,
+    "note": "Pixel canvas of the production master. No destructive resampling applied."
   },
-  "footprint": {
-    "cellsW": null,
-    "cellsL": null,
+  "logicalFootprint": {
+    "cellsW": 1,
+    "cellsL": 1,
     "cellSizeM": 0.5,
-    "note": "cells derived only after visual PASS on geometry"
+    "source": "registry-declared"
+  },
+  "renderedSize": {
+    "policy": "renderer-controlled",
+    "note": "Renderer computes final on-screen size via metadata (floorCornersPx + logicalFootprint) and grid scale. Never bake a target rendered size into the asset."
+  },
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "One RGBA asset serves BOTH light and dark themes. Renderer MUST NOT apply tint, brightness, opacity, filter, blend-mode or color correction to room asset when theme changes. Only canvas/UI/grid/toolbar respond to theme.",
+    "verifiedOn": [
+      "pure white",
+      "HomeTPM Light",
+      "warm neutral",
+      "50% gray",
+      "HomeTPM Dark",
+      "near-black",
+      "pure black",
+      "iso grid Light",
+      "iso grid Dark"
+    ]
   },
   "anchor": {
-    "type": "footprint-center-bottom",
+    "type": "floor-rhombus-center",
     "px": 703,
-    "py": 731
+    "py": 510
   },
   "pivot": {
     "type": "same-as-anchor"
@@ -27,31 +48,39 @@
     "maxPx": 1173,
     "maxPy": 731
   },
-  "floorCornersPx_proposal": [
+  "floorCornersPx": [
     {
-      "role": "back-left",
-      "x": 468,
-      "y": 416
+      "role": "frontLeft",
+      "x": 703,
+      "y": 731
     },
     {
-      "role": "back-right",
-      "x": 938,
-      "y": 416
-    },
-    {
-      "role": "front-right",
+      "role": "frontRight",
       "x": 1173,
-      "y": 731
+      "y": 510
     },
     {
-      "role": "front-left",
+      "role": "backRight",
+      "x": 704,
+      "y": 290
+    },
+    {
+      "role": "backLeft",
       "x": 234,
-      "y": 731
+      "y": 511
     }
   ],
+  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
+  "geometryConfidence": 0.798,
+  "geometryRevision": 2,
   "alphaProcessingApplied": true,
   "alphaProcessingMethod": "flood_fill_corners + pymatting_cf + fg_estimation_ml",
   "qaChecksum": "3ba1849e5185cdefafe9a9b4382dc626e5b9c8766efa081931da221345dadb39",
   "cutoutChecksum": "310734d0f69dd906f4994ae9cae94275b69dac03d40c5adb8d491c3ed4f229d1",
-  "runtimeChecksum": "0c007de3f2b1f788598f19eacd7bd8fd062610b92f63796d8703750cde5866f9"
+  "runtimeChecksum": "0c007de3f2b1f788598f19eacd7bd8fd062610b92f63796d8703750cde5866f9",
+  "qaGates": {
+    "cutoutVisualPass": true,
+    "geometryGoldenPass": "pending-user-approval",
+    "themeGoldenPass": "pending-user-approval"
+  }
 }

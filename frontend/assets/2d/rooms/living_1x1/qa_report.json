@@ -32,7 +32,12 @@
   },
   "geometry_proposal": {
     "status": "GEOMETRY_PROPOSED",
-    "confidence": 0.6,
+    "confidence": 0.798,
+    "method": "iso_rhombus_extrema + parallelogram_closure",
+    "footprintCells": {
+      "cellsW": 1,
+      "cellsL": 1
+    },
     "footprintBoxOnCanvas": {
       "minPx": 234,
       "minPy": 33,
@@ -40,35 +45,41 @@
       "maxPy": 731
     },
     "anchor": {
-      "type": "footprint-center-bottom",
+      "type": "floor-rhombus-center",
       "px": 703,
-      "py": 731
+      "py": 510
     },
     "pivot": {
       "type": "same-as-anchor"
     },
-    "floorCornersPx_proposal": [
+    "floorCornersPx": [
       {
-        "role": "back-left",
-        "x": 468,
-        "y": 416
+        "role": "frontLeft",
+        "x": 703,
+        "y": 731
       },
       {
-        "role": "back-right",
-        "x": 938,
-        "y": 416
-      },
-      {
-        "role": "front-right",
+        "role": "frontRight",
         "x": 1173,
-        "y": 731
+        "y": 510
       },
       {
-        "role": "front-left",
+        "role": "backRight",
+        "x": 704,
+        "y": 290
+      },
+      {
+        "role": "backLeft",
         "x": 234,
-        "y": 731
+        "y": 511
       }
     ],
+    "isoDiagnostics": {
+      "slope_fr": 0.47,
+      "slope_bl": 0.469,
+      "slope_ideal": 0.5,
+      "iso_geometry_ok": true
+    },
     "requires_visual_pass": true
   },
   "encoding": {
