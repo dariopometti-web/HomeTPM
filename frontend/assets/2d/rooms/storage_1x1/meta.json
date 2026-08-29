@@ -74,5 +74,57 @@
     "cutout": "CUTOUT_PASS",
     "geometry": "GEOMETRY_PASS",
     "theme": "THEME_REVIEW_PENDING_HUMAN"
+  },
+  "canonicalNormalization": {
+    "canonicalCellPx": 256,
+    "canonicalCanvas": {
+      "width": 491,
+      "height": 709
+    },
+    "canonicalFloorCornersPx": {
+      "frontLeft": {
+        "x": 245,
+        "y": 685
+      },
+      "frontRight": {
+        "x": 466,
+        "y": 557
+      },
+      "backRight": {
+        "x": 245,
+        "y": 429
+      },
+      "backLeft": {
+        "x": 23,
+        "y": 557
+      }
+    },
+    "sourceCornersPx": {
+      "frontLeft": {
+        "x": 700,
+        "y": 726
+      },
+      "frontRight": {
+        "x": 1089,
+        "y": 527
+      },
+      "backRight": {
+        "x": 705,
+        "y": 327
+      },
+      "backLeft": {
+        "x": 316,
+        "y": 526
+      }
+    },
+    "deformations_px": [
+      0.0,
+      12.99,
+      22.42,
+      11.31
+    ],
+    "deformation_pct_of_cell": 0.0876,
+    "uniformScaleUsed": 0.5859,
+    "status": "ASSET_GEOMETRY_INCOMPATIBLE"
   }
 }

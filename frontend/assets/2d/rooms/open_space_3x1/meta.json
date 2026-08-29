@@ -76,5 +76,57 @@
     "theme": "THEME_REVIEW_PENDING_HUMAN",
     "geometryApprovalSource": "human-manual-override"
   },
-  "geometryRevision": 1
+  "geometryRevision": 1,
+  "canonicalNormalization": {
+    "canonicalCellPx": 256,
+    "canonicalCanvas": {
+      "width": 934,
+      "height": 1291
+    },
+    "canonicalFloorCornersPx": {
+      "frontLeft": {
+        "x": 245,
+        "y": 1267
+      },
+      "frontRight": {
+        "x": 910,
+        "y": 883
+      },
+      "backRight": {
+        "x": 688,
+        "y": 755
+      },
+      "backLeft": {
+        "x": 23,
+        "y": 1139
+      }
+    },
+    "sourceCornersPx": {
+      "frontLeft": {
+        "x": 1071,
+        "y": 537
+      },
+      "frontRight": {
+        "x": 1574,
+        "y": 360
+      },
+      "backRight": {
+        "x": 1406,
+        "y": 301
+      },
+      "backLeft": {
+        "x": 903,
+        "y": 478
+      }
+    },
+    "deformations_px": [
+      0.0,
+      142.06,
+      176.48,
+      47.56
+    ],
+    "deformation_pct_of_cell": 0.6894,
+    "uniformScaleUsed": 1.4403,
+    "status": "ASSET_GEOMETRY_INCOMPATIBLE"
+  }
 }
