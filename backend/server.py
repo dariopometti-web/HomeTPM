@@ -5249,6 +5249,12 @@ app.include_router(twin_router, prefix="/api")
 from legal_pages import legal_router  # noqa: E402
 app.include_router(legal_router)
 
+# Digital Home V3 · Canonical Contract downloads (raw file downloads for the
+# CANONICAL_ASSET_GENERATION_CONTRACT.md and canonical_template.png so the
+# user can pull the exact briefing material to feed Gemini externally).
+from dhv3_downloads import router as dhv3_router  # noqa: E402
+app.include_router(dhv3_router)
+
 
 # NOTE (Aug 2026 iter 36): the migrate-legacy-singleton endpoint was removed
 # after user confirmation. Legacy single-tenant data was never migrated and
@@ -5279,6 +5285,7 @@ app.include_router(legal_router)
 LEGACY_UNAUTHENTICATED_PREFIXES = (
     "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
     "/api/health", "/api/weather/search",
+    "/api/dhv3",  # canonical contract downloads (public briefing material)
 )
 
 
