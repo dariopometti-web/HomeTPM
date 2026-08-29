@@ -1,0 +1,57 @@
+{
+  "variantId": "living_1x1",
+  "revision": 1,
+  "producedAt": "2026-08-29T14:02:09Z",
+  "canvas": {
+    "width": 1408,
+    "height": 768,
+    "retinaScale": 2
+  },
+  "footprint": {
+    "cellsW": null,
+    "cellsL": null,
+    "cellSizeM": 0.5,
+    "note": "cells derived only after visual PASS on geometry"
+  },
+  "anchor": {
+    "type": "footprint-center-bottom",
+    "px": 703,
+    "py": 731
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "footprintBoxOnCanvas": {
+    "minPx": 234,
+    "minPy": 33,
+    "maxPx": 1173,
+    "maxPy": 731
+  },
+  "floorCornersPx_proposal": [
+    {
+      "role": "back-left",
+      "x": 468,
+      "y": 416
+    },
+    {
+      "role": "back-right",
+      "x": 938,
+      "y": 416
+    },
+    {
+      "role": "front-right",
+      "x": 1173,
+      "y": 731
+    },
+    {
+      "role": "front-left",
+      "x": 234,
+      "y": 731
+    }
+  ],
+  "alphaProcessingApplied": true,
+  "alphaProcessingMethod": "flood_fill_corners + pymatting_cf + fg_estimation_ml",
+  "qaChecksum": "3ba1849e5185cdefafe9a9b4382dc626e5b9c8766efa081931da221345dadb39",
+  "cutoutChecksum": "310734d0f69dd906f4994ae9cae94275b69dac03d40c5adb8d491c3ed4f229d1",
+  "runtimeChecksum": "0c007de3f2b1f788598f19eacd7bd8fd062610b92f63796d8703750cde5866f9"
+}

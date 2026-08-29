@@ -167,17 +167,112 @@ def s1_native_alpha_audit(master_path: Path, config: Dict) -> Dict[str, Any]:
     }
 
 
-# ── S3-S5 · Alpha refinement (only if REQUIRED) ─────────────────────
-def alpha_refinement_stack(master_path: Path, work_dir: Path) -> Dict[str, Any]:
+# ── S2-S5 · Alpha refinement (only if REQUIRED) ─────────────────────
+def alpha_refinement_stack(master_path: Path, work_dir: Path, config: Dict) -> Dict[str, Any]:
     """LAZY: only called when ALPHA_PROCESSING_REQUIRED.
-    Placeholder for BiRefNet + matting + decontamination pipeline.
-    Not exercised in synthetic-test (input has clean alpha).
+
+    Pipeline for masters rendered on near-white background:
+      S2  Segmentation via flood-fill from corners on strict whiteness mask
+          (background = corner-connected white pixels only). This preserves
+          white INTERIOR surfaces (walls) as foreground automatically.
+      S3  Trimap: sure_fg = eroded FG candidate, sure_bg = eroded BG,
+                  unknown = dilated FG boundary band. Preserves thin structures
+                  (chair legs) by keeping erosion radius small on FG.
+      S4  Alpha matting via pymatting closed-form (production-grade edges).
+      S5  Foreground color estimation → decontamination (removes white bleed
+          from anti-aliased edges).
+      Shadow preservation: any semi-transparent grey pixel below whiteness
+          threshold survives flood-fill and is naturally kept in alpha channel.
+
+    Output: work_dir / 'cutout_refined.png' (RGBA, canvas-preserving).
     """
+    from PIL import Image as PILImage
+    from skimage.segmentation import flood
+    from skimage.morphology import binary_erosion, binary_dilation, disk
+
+    t0 = time.time()
+    im = PILImage.open(master_path).convert("RGB")
+    rgb = np.array(im).astype(np.float32) / 255.0
+    H, W = rgb.shape[:2]
+
+    # ── S2: Flood-fill background from corners ──────────────────────
+    # Strict whiteness gate: brightness ≥ 0.98 (≈251/255) AND chroma ≤ 0.02.
+    # This is intentionally tight so cast shadows (RGB ~230-245, chroma ~0)
+    # do NOT enter the flood mask and therefore stay as foreground.
+    max_ch = rgb.max(axis=2)
+    min_ch = rgb.min(axis=2)
+    brightness = max_ch
+    chroma = max_ch - min_ch
+    whiteish = (brightness >= 0.98) & (chroma <= 0.02)
+
+    bg_mask = np.zeros((H, W), dtype=bool)
+    seeds = [(0, 0), (0, W - 1), (H - 1, 0), (H - 1, W - 1),
+             (0, W // 2), (H - 1, W // 2), (H // 2, 0), (H // 2, W - 1)]
+    seeded = 0
+    for (sy, sx) in seeds:
+        if whiteish[sy, sx] and not bg_mask[sy, sx]:
+            f = flood(whiteish.astype(np.uint8), (sy, sx), connectivity=2, tolerance=0)
+            bg_mask |= f
+            seeded += 1
+
+    fg_candidate = ~bg_mask
+    bg_pixels = int(bg_mask.sum())
+    fg_pixels = int(fg_candidate.sum())
+
+    if fg_pixels < 5000:
+        raise SystemExit(f"FAIL_SEGMENTATION_EMPTY: fg_candidate has {fg_pixels} pixels; "
+                         f"master likely has non-white background — refine strategy required")
+
+    # ── S3: Trimap generation ──────────────────────────────────────
+    # Erosion radius kept small (3px) to preserve thin structures.
+    sure_fg = binary_erosion(fg_candidate, disk(3))
+    # Definite BG = flood mask eroded 1px inward (avoid false BG at boundary)
+    sure_bg = binary_erosion(bg_mask, disk(1))
+    # Unknown = neither sure_fg nor sure_bg
+    unknown = ~(sure_fg | sure_bg)
+
+    trimap = np.full((H, W), 0.5, dtype=np.float32)
+    trimap[sure_bg] = 0.0
+    trimap[sure_fg] = 1.0
+
+    # ── S4: PyMatting closed-form alpha ─────────────────────────────
+    pm = pymatting()
+    alpha = pm.estimate_alpha_cf(rgb.astype(np.float64), trimap.astype(np.float64))
+    alpha = np.clip(alpha, 0.0, 1.0)
+
+    # ── S5: Foreground color estimation (decontamination) ──────────
+    foreground = pm.estimate_foreground_ml(rgb.astype(np.float64), alpha)
+    foreground = np.clip(foreground, 0.0, 1.0)
+
+    # Compose RGBA
+    rgba = np.zeros((H, W, 4), dtype=np.uint8)
+    rgba[..., :3] = (foreground * 255.0).astype(np.uint8)
+    rgba[..., 3] = (alpha * 255.0).astype(np.uint8)
+
+    out_path = work_dir / "cutout_refined.png"
+    PILImage.fromarray(rgba, mode="RGBA").save(str(out_path), format="PNG", compress_level=6)
+
+    # Debug artifacts (useful for QA post-mortem)
+    (work_dir / "debug_bg_mask.png").write_bytes(b"")  # placeholder path
+    PILImage.fromarray((bg_mask.astype(np.uint8) * 255)).save(str(work_dir / "debug_bg_mask.png"))
+    PILImage.fromarray((trimap * 255).astype(np.uint8)).save(str(work_dir / "debug_trimap.png"))
+    PILImage.fromarray((alpha * 255).astype(np.uint8)).save(str(work_dir / "debug_alpha.png"))
+
+    coverage = float((alpha > 0.1).mean())
+    soft_edge = float(((alpha > 0.05) & (alpha < 0.95)).mean())
+
     return {
-        "status": "NOT_INVOKED_IN_SYNTHETIC",
-        "note": "Full segmentation stack (BiRefNet → matting → decontamination) "
-                "will engage only when a real master fails native alpha audit. "
-                "Implementation deferred to first real master requiring it.",
+        "status": Status.ALPHA_TECHNICAL_PASS,
+        "cutout_path": str(out_path),
+        "method": "flood_fill_corners + pymatting_cf + fg_estimation_ml",
+        "seed_count_active": seeded,
+        "bg_pixels": bg_pixels,
+        "fg_candidate_pixels": fg_pixels,
+        "sure_fg_pixels": int(sure_fg.sum()),
+        "unknown_pixels": int(unknown.sum()),
+        "coverage": coverage,
+        "soft_edge_ratio": soft_edge,
+        "elapsed_sec": round(time.time() - t0, 2),
     }
 
 
@@ -455,8 +550,8 @@ def s10_compression_qa_board(cutout_path: Path, webp_candidates: List[Dict], out
 
 # ── S11 · Registry & meta ───────────────────────────────────────────
 def s11_write_meta_and_registry(bundle_dir: Path, variant_id: str,
-                                intake: Dict, alpha_audit: Dict, geometry: Dict,
-                                encoding: Dict, qa_auto: Dict, config: Dict) -> Dict[str, Any]:
+                                intake: Dict, alpha_audit: Dict, refinement: Optional[Dict],
+                                geometry: Dict, encoding: Dict, qa_auto: Dict, config: Dict) -> Dict[str, Any]:
     """Emit meta.json + qa_report.json + register in variant-registry.json."""
     cutout_path = bundle_dir / "master_cutout.png"
     runtime_path = bundle_dir / "runtime.webp"
@@ -472,6 +567,7 @@ def s11_write_meta_and_registry(bundle_dir: Path, variant_id: str,
         "footprintBoxOnCanvas": geometry.get("footprintBoxOnCanvas"),
         "floorCornersPx_proposal": geometry.get("floorCornersPx_proposal"),
         "alphaProcessingApplied": alpha_audit["status"] != Status.ALPHA_NATIVE_PASS,
+        "alphaProcessingMethod": refinement.get("method") if refinement else None,
         "qaChecksum": intake["master_original_sha256"],
         "cutoutChecksum": sha256_of_file(cutout_path),
         "runtimeChecksum": sha256_of_file(runtime_path),
@@ -483,6 +579,7 @@ def s11_write_meta_and_registry(bundle_dir: Path, variant_id: str,
         "producedAt": meta["producedAt"],
         "intake": intake,
         "alpha_audit": alpha_audit,
+        "refinement": refinement,
         "geometry_proposal": geometry,
         "encoding": encoding,
         "automated_qa": qa_auto,
@@ -516,14 +613,19 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden", strict_h
     print(f"  ✓ S1 alpha audit · {alpha_audit['status']} (coverage={alpha_audit.get('coverage', 0):.3f}, soft={alpha_audit.get('softEdgeRatio', 0):.4f})")
 
     # S2-S5 (lazy)
+    refinement = None
+    source_for_cutout = master_orig
     if alpha_audit["status"] == Status.ALPHA_PROCESSING_REQUIRED:
-        print(f"  ⚡ ALPHA_PROCESSING_REQUIRED → lazy-loading segmentation stack…")
-        refinement = alpha_refinement_stack(master_orig, work_dir)
-        print(f"  ⚠ refinement stack: {refinement['status']}")
+        print(f"  ⚡ ALPHA_PROCESSING_REQUIRED → engaging refinement stack (flood-fill + pymatting)…")
+        refinement = alpha_refinement_stack(master_orig, work_dir, config)
+        print(f"  ✓ S2-S5 refinement · {refinement['status']} "
+              f"(coverage={refinement['coverage']:.3f}, soft_edge={refinement['soft_edge_ratio']:.4f}, "
+              f"elapsed={refinement['elapsed_sec']}s)")
+        source_for_cutout = Path(refinement["cutout_path"])
 
     # S6 canvas + master_cutout
     cutout_path = bundle_dir / "master_cutout.png"
-    canvas_info = s6_canvas_normalize(master_orig, cutout_path, config)
+    canvas_info = s6_canvas_normalize(source_for_cutout, cutout_path, config)
     print(f"  ✓ S6 canvas · {canvas_info['width']}×{canvas_info['height']} conform={canvas_info['canvasConform']} action={canvas_info.get('action')}")
 
     # Copy master_original into bundle (for git tracking)
@@ -556,7 +658,7 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden", strict_h
     print(f"  ✓ S10 boards · alpha + geometry + compression written")
 
     # S11 registry
-    reg = s11_write_meta_and_registry(bundle_dir, variant_id, intake, alpha_audit, geometry, encoding, qa_auto, config)
+    reg = s11_write_meta_and_registry(bundle_dir, variant_id, intake, alpha_audit, refinement, geometry, encoding, qa_auto, config)
     print(f"  ✓ S11 meta/registry written")
 
     print(f"\n[pipeline] TECHNICAL_PASS · {variant_id}")
