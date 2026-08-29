@@ -8,6 +8,11 @@
     "scheme": "frontend",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "assetBundlePatterns": [
+      "assets/images/**",
+      "assets/fonts/**",
+      "assets/2d/production/**"
+    ],
     "ios": {
       "supportsTablet": true,
       "usesAppleSignIn": true,

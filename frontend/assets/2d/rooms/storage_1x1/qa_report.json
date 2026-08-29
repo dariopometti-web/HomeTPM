@@ -1,6 +1,6 @@
 {
   "variantId": "storage_1x1",
-  "producedAt": "2026-08-29T14:47:36Z",
+  "producedAt": "2026-08-29T15:23:33Z",
   "intake": {
     "status": "INPUT_VALID",
     "input_path": "/tmp/b2/HomeTPM_V3_Assets_Batch02/storage_1x1.jpeg",
@@ -29,12 +29,12 @@
     "unknown_pixels": 9643,
     "coverage": 0.36080192797111743,
     "soft_edge_ratio": 0.0035918264678030305,
-    "elapsed_sec": 0.51
+    "elapsed_sec": 0.87
   },
   "geometry_proposal": {
     "status": "GEOMETRY_PROPOSED",
-    "confidence": 0.593,
-    "method": "iso_rhombus_extrema + parallelogram_closure",
+    "confidence": 0.922,
+    "method": "contour_dp(verts=6)+salient_walk+parallelogram_closure",
     "footprintCells": {
       "cellsW": 1,
       "cellsL": 1
@@ -47,8 +47,8 @@
     },
     "anchor": {
       "type": "floor-rhombus-center",
-      "px": 701,
-      "py": 485
+      "px": 702,
+      "py": 526
     },
     "pivot": {
       "type": "same-as-anchor"
@@ -56,35 +56,32 @@
     "floorCornersPx": [
       {
         "role": "frontLeft",
-        "x": 702,
+        "x": 700,
         "y": 726
       },
       {
         "role": "frontRight",
-        "x": 1090,
+        "x": 1089,
         "y": 527
       },
       {
         "role": "backRight",
-        "x": 701,
-        "y": 244
+        "x": 705,
+        "y": 327
       },
       {
         "role": "backLeft",
-        "x": 313,
-        "y": 443
+        "x": 316,
+        "y": 526
       }
     ],
     "isoDiagnostics": {
-      "slope_fr": 0.513,
-      "slope_bl": 0.728,
-      "slope_ideal": 0.577,
-      "slope_symmetry": 0.285,
-      "slope_realism": 0.877,
-      "iso_geometry_ok": true,
+      "n_vertices_dp": 6,
       "closure_inside_canvas": true
     },
-    "requires_visual_pass": true
+    "requires_visual_pass": true,
+    "detector": "contour",
+    "primary_extrema_confidence": 0.593
   },
   "encoding": {
     "status": "ENCODING_PASS",

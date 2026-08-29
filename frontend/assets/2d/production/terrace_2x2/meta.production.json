@@ -1,0 +1,57 @@
+{
+  "variantId": "terrace_2x2",
+  "kind": "outdoor",
+  "schemaVersion": "v3.1",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 2,
+    "cellsL": 2,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 703,
+    "py": 421
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 706,
+      "y": 736
+    },
+    {
+      "role": "frontRight",
+      "x": 1239,
+      "y": 419
+    },
+    {
+      "role": "backRight",
+      "x": 701,
+      "y": 106
+    },
+    {
+      "role": "backLeft",
+      "x": 168,
+      "y": 423
+    }
+  ],
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  },
+  "runtimeChecksum": "fd71cedc3d820298c12cfdc47cb1469f7674d04f6a4bbb4bbe68f91721b8ed3d",
+  "geometryConfidence": 0.966
+}

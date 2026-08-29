@@ -1,6 +1,6 @@
 {
   "variantId": "open_space_3x1",
-  "producedAt": "2026-08-29T14:46:57Z",
+  "producedAt": "2026-08-29T15:23:41Z",
   "intake": {
     "status": "INPUT_VALID",
     "input_path": "/tmp/b1/HomeTPM_V3_Assets_Batch01/07_open_space_3x1.jpeg",
@@ -29,10 +29,10 @@
     "unknown_pixels": 12762,
     "coverage": 0.5024159552968147,
     "soft_edge_ratio": 0.00437190818050193,
-    "elapsed_sec": 0.67
+    "elapsed_sec": 1.01
   },
   "geometry_proposal": {
-    "status": "GEOMETRY_PROPOSED",
+    "status": "MANUAL_GEOMETRY_REQUIRED",
     "confidence": 0.378,
     "method": "iso_rhombus_extrema + parallelogram_closure",
     "footprintCells": {
@@ -84,7 +84,10 @@
       "iso_geometry_ok": true,
       "closure_inside_canvas": true
     },
-    "requires_visual_pass": true
+    "requires_visual_pass": true,
+    "detector": "manual-review",
+    "primary_extrema_confidence": 0.378,
+    "fallback_contour_confidence": 0.1
   },
   "encoding": {
     "status": "ENCODING_PASS",

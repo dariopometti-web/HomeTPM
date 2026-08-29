@@ -2,9 +2,10 @@
   "producedAt": "2026-08-29T14:47:47Z",
   "contract": "DIGITAL_HOME_V3_CONTRACT.md@v1.0.0",
   "counts": {
-    "pass": 12,
-    "review": 1,
-    "fail": 2,
+    "pass": 13,
+    "review": 0,
+    "manual": 2,
+    "fail": 0,
     "total": 15
   },
   "results": [
@@ -98,9 +99,9 @@
     {
       "variant_id": "open_space_3x1",
       "status": "TECHNICAL_PASS",
-      "overall": "FAIL",
+      "overall": "MANUAL_GEOMETRY_REQUIRED",
       "cutout_gate": "CUTOUT_PASS",
-      "geometry_gate": "GEOMETRY_FAIL",
+      "geometry_gate": "MANUAL_GEOMETRY_REQUIRED",
       "geometry_confidence": 0.378,
       "bundle_dir": "/app/frontend/assets/2d/rooms/open_space_3x1",
       "kind": "room",
@@ -113,10 +114,10 @@
     {
       "variant_id": "living_xl_3x1",
       "status": "TECHNICAL_PASS",
-      "overall": "FAIL",
+      "overall": "MANUAL_GEOMETRY_REQUIRED",
       "cutout_gate": "CUTOUT_PASS",
-      "geometry_gate": "GEOMETRY_FAIL",
-      "geometry_confidence": 0.304,
+      "geometry_gate": "MANUAL_GEOMETRY_REQUIRED",
+      "geometry_confidence": 0.34,
       "bundle_dir": "/app/frontend/assets/2d/rooms/living_xl_3x1",
       "kind": "room",
       "visual_pass_required": true,
@@ -188,10 +189,10 @@
     {
       "variant_id": "storage_1x1",
       "status": "TECHNICAL_PASS",
-      "overall": "REVIEW_REQUIRED",
+      "overall": "PASS",
       "cutout_gate": "CUTOUT_PASS",
-      "geometry_gate": "GEOMETRY_REVIEW_REQUIRED",
-      "geometry_confidence": 0.593,
+      "geometry_gate": "GEOMETRY_PASS",
+      "geometry_confidence": 0.922,
       "bundle_dir": "/app/frontend/assets/2d/rooms/storage_1x1",
       "kind": "room",
       "visual_pass_required": true,

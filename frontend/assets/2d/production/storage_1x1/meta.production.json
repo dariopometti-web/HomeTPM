@@ -1,0 +1,57 @@
+{
+  "variantId": "storage_1x1",
+  "kind": "room",
+  "schemaVersion": "v3.1",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 1,
+    "cellsL": 1,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 702,
+    "py": 526
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 700,
+      "y": 726
+    },
+    {
+      "role": "frontRight",
+      "x": 1089,
+      "y": 527
+    },
+    {
+      "role": "backRight",
+      "x": 705,
+      "y": 327
+    },
+    {
+      "role": "backLeft",
+      "x": 316,
+      "y": 526
+    }
+  ],
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  },
+  "runtimeChecksum": "81daa9bbf9b4225b81505e79587d235284289919a9042e66d0c52de4a99d39ca",
+  "geometryConfidence": 0.922
+}

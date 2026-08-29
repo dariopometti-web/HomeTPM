@@ -1,7 +1,7 @@
 {
   "variantId": "storage_1x1",
   "revision": 1,
-  "producedAt": "2026-08-29T14:47:36Z",
+  "producedAt": "2026-08-29T15:23:33Z",
   "canvas": {
     "width": 1408,
     "height": 768,
@@ -9,8 +9,8 @@
   },
   "anchor": {
     "type": "floor-rhombus-center",
-    "px": 701,
-    "py": 485
+    "px": 702,
+    "py": 526
   },
   "pivot": {
     "type": "same-as-anchor"
@@ -49,30 +49,30 @@
   "floorCornersPx": [
     {
       "role": "frontLeft",
-      "x": 702,
+      "x": 700,
       "y": 726
     },
     {
       "role": "frontRight",
-      "x": 1090,
+      "x": 1089,
       "y": 527
     },
     {
       "role": "backRight",
-      "x": 701,
-      "y": 244
+      "x": 705,
+      "y": 327
     },
     {
       "role": "backLeft",
-      "x": 313,
-      "y": 443
+      "x": 316,
+      "y": 526
     }
   ],
-  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
-  "geometryConfidence": 0.593,
+  "geometryMethod": "contour_dp(verts=6)+salient_walk+parallelogram_closure",
+  "geometryConfidence": 0.922,
   "qaGates": {
     "cutout": "CUTOUT_PASS",
-    "geometry": "GEOMETRY_REVIEW_REQUIRED",
+    "geometry": "GEOMETRY_PASS",
     "theme": "THEME_REVIEW_PENDING_HUMAN"
   }
 }

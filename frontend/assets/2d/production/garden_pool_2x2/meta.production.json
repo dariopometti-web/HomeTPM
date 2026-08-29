@@ -1,0 +1,57 @@
+{
+  "variantId": "garden_pool_2x2",
+  "kind": "outdoor",
+  "schemaVersion": "v3.1",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 2,
+    "cellsL": 2,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 704,
+    "py": 409
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 704,
+      "y": 739
+    },
+    {
+      "role": "frontRight",
+      "x": 1320,
+      "y": 410
+    },
+    {
+      "role": "backRight",
+      "x": 704,
+      "y": 79
+    },
+    {
+      "role": "backLeft",
+      "x": 88,
+      "y": 408
+    }
+  ],
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  },
+  "runtimeChecksum": "3a087a260bdab66d3e9752a58c92a3180adf36f11a23198b6a6388d197aad8be",
+  "geometryConfidence": 0.947
+}

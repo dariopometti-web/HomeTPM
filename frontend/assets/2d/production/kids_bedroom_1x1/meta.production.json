@@ -1,0 +1,57 @@
+{
+  "variantId": "kids_bedroom_1x1",
+  "kind": "room",
+  "schemaVersion": "v3.1",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 1,
+    "cellsL": 1,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 707,
+    "py": 519
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 719,
+      "y": 726
+    },
+    {
+      "role": "frontRight",
+      "x": 1130,
+      "y": 529
+    },
+    {
+      "role": "backRight",
+      "x": 695,
+      "y": 313
+    },
+    {
+      "role": "backLeft",
+      "x": 284,
+      "y": 510
+    }
+  ],
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  },
+  "runtimeChecksum": "8f1fb0b78ba33425362b6a0330614eccc9cc81dd5f836bff76352e5c94088023",
+  "geometryConfidence": 0.869
+}

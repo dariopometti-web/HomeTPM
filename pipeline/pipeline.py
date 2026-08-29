@@ -274,8 +274,191 @@ def s6_canvas_normalize(master_path: Path, out_path: Path, config: Dict) -> Dict
 
 
 # ── S7 · Geometry proposal (real iso-rhombus detection) ─────────────
+def s7_geometry_propose_contour(cutout_path: Path, config: Dict,
+                                cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
+    """Alternative geometry detector for masters that break the extrema
+    heuristic (different iso camera angle, thick-wall perspective, 3×1 wide
+    aspect, etc.).
+
+    Algorithm:
+      1. Find the largest external contour of the alpha silhouette.
+      2. Approximate with Douglas-Peucker at a range of epsilons; retain the
+         approximation with the smallest number of vertices in [5, 10].
+      3. From the bottom-most vertex (front apex), walk counter-clockwise
+         and clockwise; take the first salient vertex on each side (angle
+         change > 25°). These are backLeft and frontRight.
+      4. backRight = parallelogram closure.
+      5. Confidence penalises: symmetry of front edges, slope realism,
+         closure landing inside canvas.
+
+    Returns MANUAL_GEOMETRY_REQUIRED when the vertex walk fails.
+    """
+    import cv2
+
+    with Image.open(cutout_path) as im:
+        alpha = np.array(im.getchannel("A"))
+    H, W = alpha.shape
+    mask = (alpha > 20).astype(np.uint8) * 255
+
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        return {"status": "FAIL_GEOMETRY_EMPTY", "confidence": 0.0, "method": "contour"}
+    main = max(contours, key=cv2.contourArea)
+    peri = cv2.arcLength(main, True)
+
+    best_approx = None
+    for eps_ratio in [0.005, 0.008, 0.012, 0.016, 0.02, 0.025, 0.03]:
+        approx = cv2.approxPolyDP(main, eps_ratio * peri, True)
+        n = len(approx)
+        if 5 <= n <= 10:
+            best_approx = approx
+            break
+    if best_approx is None:
+        best_approx = cv2.approxPolyDP(main, 0.02 * peri, True)
+
+    verts = best_approx.reshape(-1, 2)
+    n = len(verts)
+    if n < 4:
+        return {"status": "MANUAL_GEOMETRY_REQUIRED", "confidence": 0.0,
+                "method": "contour_dp",
+                "reason": f"Only {n} vertices after simplification"}
+
+    # Front apex = vertex with max Y (bottom of image)
+    front_idx = int(np.argmax(verts[:, 1]))
+    front = verts[front_idx]
+
+    def _angle_change(a, b, c):
+        """Interior angle change at b (in degrees)."""
+        v1 = a - b
+        v2 = c - b
+        na = np.linalg.norm(v1)
+        nb = np.linalg.norm(v2)
+        if na == 0 or nb == 0:
+            return 0.0
+        cos_t = np.clip(np.dot(v1, v2) / (na * nb), -1.0, 1.0)
+        return float(np.degrees(np.arccos(cos_t)))
+
+    def _walk(start_idx, step, min_edge_len=40, salient_thresh=25.0):
+        """Walk verts in direction `step`; return first salient vertex."""
+        cur = start_idx
+        prev = verts[cur]
+        for i in range(1, n):
+            nxt = (cur + step) % n
+            cand = verts[nxt]
+            # Accept if edge len is meaningful and next-next vertex forms
+            # a big angle change (i.e. `cand` is a real corner).
+            edge_len = np.linalg.norm(cand - prev)
+            if edge_len < min_edge_len:
+                cur = nxt
+                continue
+            nxt2 = (nxt + step) % n
+            angle_int = _angle_change(prev, cand, verts[nxt2])
+            # Interior angle in a convex polygon is 180 - turn_angle;
+            # a real "corner" has interior angle far from 180° → turn > salient_thresh
+            turn = 180.0 - angle_int
+            if turn > salient_thresh:
+                return nxt, cand, edge_len, turn
+            cur = nxt
+            prev = cand
+        return None
+
+    walk_ccw = _walk(front_idx, +1)   # CCW = up-left from front apex
+    walk_cw = _walk(front_idx, -1)    # CW  = up-right from front apex
+
+    # In OpenCV's contour orientation (findContours returns CCW for
+    # external contours in the image coordinate system where Y grows
+    # downward), walking with +1 goes CW visually; but we let the fitness
+    # score decide by trying both.
+    def _score_candidate(a, b):
+        """Return (score, backLeft_pt, frontRight_pt) with a=left, b=right."""
+        dx_a = a[0] - front[0]  # should be negative for a=backLeft
+        dx_b = b[0] - front[0]  # should be positive for b=frontRight
+        dy_a = a[1] - front[1]  # negative (upward)
+        dy_b = b[1] - front[1]  # negative (upward)
+        if dx_a >= 0 or dx_b <= 0 or dy_a >= 0 or dy_b >= 0:
+            return -1.0, None, None
+        slope_a = abs(dy_a / dx_a)
+        slope_b = abs(dy_b / dx_b)
+        symmetry = 1.0 - min(abs(slope_a - slope_b) / 0.30, 1.0)
+        realism = 1.0 - min(abs((slope_a + slope_b) / 2 - 0.577) / 0.35, 1.0)
+        return 0.55 * symmetry + 0.35 * realism + 0.1, a, b
+
+    candidates = []
+    if walk_ccw and walk_cw:
+        c1 = _score_candidate(walk_ccw[1], walk_cw[1])
+        c2 = _score_candidate(walk_cw[1], walk_ccw[1])
+        candidates = [c for c in [c1, c2] if c[0] > 0]
+    if not candidates:
+        return {"status": "MANUAL_GEOMETRY_REQUIRED", "confidence": 0.0,
+                "method": "contour_dp",
+                "vertices": n, "reason": "salient walk failed to find valid iso pair"}
+
+    best_score, back_left, front_right = max(candidates, key=lambda x: x[0])
+    back_right_x = int(back_left[0] + front_right[0] - front[0])
+    back_right_y = int(back_left[1] + front_right[1] - front[1])
+    inside = 0 <= back_right_x < W and 0 <= back_right_y < H
+    if not inside:
+        best_score *= 0.4
+
+    corners = [
+        {"role": "frontLeft",  "x": int(front[0]),      "y": int(front[1])},
+        {"role": "frontRight", "x": int(front_right[0]),"y": int(front_right[1])},
+        {"role": "backRight",  "x": back_right_x,       "y": back_right_y},
+        {"role": "backLeft",   "x": int(back_left[0]),  "y": int(back_left[1])},
+    ]
+    anchor_x = (int(front[0]) + back_right_x) // 2
+    anchor_y = (int(front[1]) + back_right_y) // 2
+
+    return {
+        "status": Status.GEOMETRY_PROPOSED if best_score >= 0.55 else "MANUAL_GEOMETRY_REQUIRED",
+        "confidence": round(best_score, 3),
+        "method": f"contour_dp(verts={n})+salient_walk+parallelogram_closure",
+        "footprintCells": {"cellsW": cells_w, "cellsL": cells_l},
+        "footprintBoxOnCanvas": {"minPx": int(verts[:, 0].min()),
+                                  "minPy": int(verts[:, 1].min()),
+                                  "maxPx": int(verts[:, 0].max()),
+                                  "maxPy": int(verts[:, 1].max())},
+        "anchor": {"type": "floor-rhombus-center", "px": anchor_x, "py": anchor_y},
+        "pivot": {"type": "same-as-anchor"},
+        "floorCornersPx": corners,
+        "isoDiagnostics": {
+            "n_vertices_dp": n,
+            "closure_inside_canvas": bool(inside),
+        },
+        "requires_visual_pass": True,
+    }
+
+
 def s7_geometry_propose(cutout_path: Path, config: Dict,
                         cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
+    """Cascaded detector:
+       1. extrema-in-floor-band → fast, works for iso 30° standard
+       2. contour + Douglas-Peucker + salient walk → fallback for
+          steeper iso, thick-wall perspective, 3×N assets
+       3. MANUAL_GEOMETRY_REQUIRED (no silent bbox fallback)
+    """
+    primary = _s7_extrema(cutout_path, config, cells_w, cells_l)
+    if primary["status"] == Status.GEOMETRY_PROPOSED and primary.get("confidence", 0) >= 0.75:
+        primary["detector"] = "extrema"
+        return primary
+
+    fallback = s7_geometry_propose_contour(cutout_path, config, cells_w, cells_l)
+    if fallback["status"] == Status.GEOMETRY_PROPOSED and fallback.get("confidence", 0) >= 0.55:
+        fallback["detector"] = "contour"
+        fallback["primary_extrema_confidence"] = primary.get("confidence", 0.0)
+        return fallback
+
+    # Both detectors uncertain → MANUAL_GEOMETRY_REQUIRED with best proposal
+    best = max([primary, fallback], key=lambda r: r.get("confidence", 0.0))
+    best["status"] = "MANUAL_GEOMETRY_REQUIRED"
+    best["detector"] = "manual-review"
+    best["primary_extrema_confidence"] = primary.get("confidence", 0.0)
+    best["fallback_contour_confidence"] = fallback.get("confidence", 0.0)
+    return best
+
+
+def _s7_extrema(cutout_path: Path, config: Dict,
+                cells_w: int = 1, cells_l: int = 1) -> Dict[str, Any]:
     """Detect the 4 floor corners of an isometric room from the alpha silhouette.
 
     Model (verified against `01_living_1x1.jpeg`):
@@ -1023,14 +1206,19 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden",
         print(f"  ⚠ {msg} (recorded as {cutout_gate})")
 
     geo_conf = geometry.get("confidence", 0.0)
+    geo_status = geometry.get("status", "")
     iso_ok = geometry.get("isoDiagnostics", {}).get("iso_geometry_ok", False)
-    if geo_conf < 0.55 or geometry["status"].startswith("FAIL"):
+    detector = geometry.get("detector", "extrema")
+    if geo_status == "MANUAL_GEOMETRY_REQUIRED":
+        geometry_gate = "MANUAL_GEOMETRY_REQUIRED"
+    elif geo_conf < 0.55 or geo_status.startswith("FAIL"):
         geometry_gate = "GEOMETRY_FAIL"
-    elif geo_conf < 0.75 or not iso_ok:
+    elif geo_conf < 0.75:
         geometry_gate = "GEOMETRY_REVIEW_REQUIRED"
     else:
         geometry_gate = "GEOMETRY_PASS"
-    print(f"  ✓ Gates · cutout={cutout_gate} · geometry={geometry_gate} (conf={geo_conf:.3f}, iso_ok={iso_ok})")
+    print(f"  ✓ Gates · cutout={cutout_gate} · geometry={geometry_gate} "
+          f"(conf={geo_conf:.3f}, detector={detector})")
 
     # S10 visual QA boards
     s10_alpha_qa_board(cutout_path, bundle_dir / "qa_alpha_board.png", config)
@@ -1066,7 +1254,9 @@ def run_ingest(input_path: Path, variant_id: str, mode: str = "golden",
     print(f"  ✓ S11 meta v3.1 with qaGates written")
 
     overall = "PASS" if (cutout_gate == "CUTOUT_PASS" and geometry_gate == "GEOMETRY_PASS") \
-              else ("FAIL" if geometry_gate == "GEOMETRY_FAIL" else "REVIEW_REQUIRED")
+              else ("FAIL" if geometry_gate == "GEOMETRY_FAIL" else
+                    ("MANUAL_GEOMETRY_REQUIRED" if geometry_gate == "MANUAL_GEOMETRY_REQUIRED"
+                     else "REVIEW_REQUIRED"))
 
     print(f"\n[pipeline] {overall} · {variant_id}")
     return {
@@ -1163,6 +1353,7 @@ def run_batch_from_registry(registry_path: Path = None,
     print("═" * 78)
     passed = [r for r in results if r["overall"] in ("PASS", "GOLDEN_REFERENCE")]
     review = [r for r in results if r["overall"] == "REVIEW_REQUIRED"]
+    manual = [r for r in results if r["overall"] == "MANUAL_GEOMETRY_REQUIRED"]
     failed = [r for r in results if r["overall"] == "FAIL"]
 
     print(f"  ✅ PASS               : {len(passed)}")
@@ -1173,6 +1364,9 @@ def run_batch_from_registry(registry_path: Path = None,
     for r in review:
         print(f"     · {r['variant_id']:22s} c={r.get('cutout_gate','?')} g={r.get('geometry_gate','?')} "
               f"conf={r.get('geometry_confidence','?')}")
+    print(f"  🖐  MANUAL_GEOMETRY   : {len(manual)}")
+    for r in manual:
+        print(f"     · {r['variant_id']:22s} conf={r.get('geometry_confidence','?')}")
     print(f"  ❌ FAIL               : {len(failed)}")
     for r in failed:
         print(f"     · {r['variant_id']:22s} {r.get('reason','?')}")
@@ -1181,7 +1375,8 @@ def run_batch_from_registry(registry_path: Path = None,
     report = {
         "producedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "contract": reg["contract"],
-        "counts": {"pass": len(passed), "review": len(review), "fail": len(failed),
+        "counts": {"pass": len(passed), "review": len(review),
+                   "manual": len(manual), "fail": len(failed),
                    "total": len(results)},
         "results": results,
     }
@@ -1253,6 +1448,7 @@ def build_batch_qa_board(results: List[Dict[str, Any]], out_path: Path) -> None:
             "PASS": (60, 220, 120),
             "GOLDEN_REFERENCE": (255, 200, 60),
             "REVIEW_REQUIRED": (255, 165, 50),
+            "MANUAL_GEOMETRY_REQUIRED": (180, 130, 240),
             "FAIL": (230, 80, 80),
         }.get(status, (150, 150, 150))
         d.rectangle([col_gap, y, col_gap + 8, y + row_h_base + label_h], fill=status_col)

@@ -1,0 +1,210 @@
+{
+  "schemaVersion": "v1.0.0",
+  "producedAt": "2026-08-29T14:47:47Z",
+  "contract": "DIGITAL_HOME_V3_CONTRACT.md@v1.0.0",
+  "productionQuality": "runtime_q95.webp",
+  "productionMetaKeys": [
+    "variantId",
+    "kind",
+    "schemaVersion",
+    "nativePixel",
+    "logicalFootprint",
+    "anchor",
+    "pivot",
+    "floorCornersPx",
+    "themePolicy",
+    "qaGates",
+    "runtimeChecksum",
+    "geometryConfidence"
+  ],
+  "variants": {
+    "bathroom_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/bathroom_1x1/runtime.webp",
+      "meta": "assets/2d/production/bathroom_1x1/meta.production.json",
+      "sizeKB": 70.2,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "bedroom_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/bedroom_1x1/runtime.webp",
+      "meta": "assets/2d/production/bedroom_1x1/meta.production.json",
+      "sizeKB": 92.0,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "garden_2x2": {
+      "included": true,
+      "runtime": "assets/2d/production/garden_2x2/runtime.webp",
+      "meta": "assets/2d/production/garden_2x2/meta.production.json",
+      "sizeKB": 235.7,
+      "cells": {
+        "cellsW": 2,
+        "cellsL": 2,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "outdoor"
+    },
+    "garden_pool_2x2": {
+      "included": true,
+      "runtime": "assets/2d/production/garden_pool_2x2/runtime.webp",
+      "meta": "assets/2d/production/garden_pool_2x2/meta.production.json",
+      "sizeKB": 269.3,
+      "cells": {
+        "cellsW": 2,
+        "cellsL": 2,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "outdoor"
+    },
+    "kids_bedroom_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/kids_bedroom_1x1/runtime.webp",
+      "meta": "assets/2d/production/kids_bedroom_1x1/meta.production.json",
+      "sizeKB": 86.5,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "kitchen_dining_2x1": {
+      "included": true,
+      "runtime": "assets/2d/production/kitchen_dining_2x1/runtime.webp",
+      "meta": "assets/2d/production/kitchen_dining_2x1/meta.production.json",
+      "sizeKB": 100.0,
+      "cells": {
+        "cellsW": 2,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "laundry_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/laundry_1x1/runtime.webp",
+      "meta": "assets/2d/production/laundry_1x1/meta.production.json",
+      "sizeKB": 76.9,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "living_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/living_1x1/runtime.webp",
+      "meta": "assets/2d/production/living_1x1/meta.production.json",
+      "sizeKB": 100.6,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": null
+    },
+    "living_large_2x1": {
+      "included": true,
+      "runtime": "assets/2d/production/living_large_2x1/runtime.webp",
+      "meta": "assets/2d/production/living_large_2x1/meta.production.json",
+      "sizeKB": 105.7,
+      "cells": {
+        "cellsW": 2,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "living_xl_3x1": {
+      "included": false,
+      "reason": "geometry gate = MANUAL_GEOMETRY_REQUIRED \u2014 awaiting manual approval",
+      "cells": 3
+    },
+    "master_bedroom_2x1": {
+      "included": true,
+      "runtime": "assets/2d/production/master_bedroom_2x1/runtime.webp",
+      "meta": "assets/2d/production/master_bedroom_2x1/meta.production.json",
+      "sizeKB": 106.2,
+      "cells": {
+        "cellsW": 2,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "office_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/office_1x1/runtime.webp",
+      "meta": "assets/2d/production/office_1x1/meta.production.json",
+      "sizeKB": 104.1,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "open_space_3x1": {
+      "included": false,
+      "reason": "geometry gate = MANUAL_GEOMETRY_REQUIRED \u2014 awaiting manual approval",
+      "cells": 3
+    },
+    "storage_1x1": {
+      "included": true,
+      "runtime": "assets/2d/production/storage_1x1/runtime.webp",
+      "meta": "assets/2d/production/storage_1x1/meta.production.json",
+      "sizeKB": 87.7,
+      "cells": {
+        "cellsW": 1,
+        "cellsL": 1,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "room"
+    },
+    "terrace_2x2": {
+      "included": true,
+      "runtime": "assets/2d/production/terrace_2x2/runtime.webp",
+      "meta": "assets/2d/production/terrace_2x2/meta.production.json",
+      "sizeKB": 175.2,
+      "cells": {
+        "cellsW": 2,
+        "cellsL": 2,
+        "cellSizeM": 0.5,
+        "source": "registry-declared"
+      },
+      "kind": "outdoor"
+    }
+  },
+  "totals": {
+    "variantsInProduction": 13,
+    "variantsExcludedManual": 2,
+    "productionBundleBytes": 1648879,
+    "productionBundleMB": 1.57,
+    "devBundleBytes": 67820961,
+    "devBundleMB": 64.68,
+    "productionShare": 2.4
+  }
+}

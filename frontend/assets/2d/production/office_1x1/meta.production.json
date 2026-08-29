@@ -1,0 +1,57 @@
+{
+  "variantId": "office_1x1",
+  "kind": "room",
+  "schemaVersion": "v3.1",
+  "nativePixel": {
+    "width": 1408,
+    "height": 768,
+    "canvasConform": true
+  },
+  "logicalFootprint": {
+    "cellsW": 1,
+    "cellsL": 1,
+    "cellSizeM": 0.5,
+    "source": "registry-declared"
+  },
+  "anchor": {
+    "type": "floor-rhombus-center",
+    "px": 703,
+    "py": 541
+  },
+  "pivot": {
+    "type": "same-as-anchor"
+  },
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 704,
+      "y": 741
+    },
+    {
+      "role": "frontRight",
+      "x": 1174,
+      "y": 541
+    },
+    {
+      "role": "backRight",
+      "x": 703,
+      "y": 342
+    },
+    {
+      "role": "backLeft",
+      "x": 233,
+      "y": 542
+    }
+  ],
+  "themePolicy": {
+    "themeAgnostic": true,
+    "rule": "Renderer MUST NOT apply tint/brightness/opacity/filter/blend-mode."
+  },
+  "qaGates": {
+    "cutout": "CUTOUT_PASS",
+    "geometry": "GEOMETRY_PASS",
+    "theme": "THEME_REVIEW_PENDING_HUMAN"
+  },
+  "runtimeChecksum": "33591a4283d7bb73af5a4f5a5a2c8b92d125dbf4e29ee8ae3edfe86c96061145",
+  "geometryConfidence": 0.82
+}

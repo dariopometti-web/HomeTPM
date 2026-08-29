@@ -1,7 +1,7 @@
 {
   "variantId": "living_xl_3x1",
   "revision": 1,
-  "producedAt": "2026-08-29T14:47:04Z",
+  "producedAt": "2026-08-29T15:23:50Z",
   "canvas": {
     "width": 1792,
     "height": 592,
@@ -19,7 +19,7 @@
     "minPx": 237,
     "minPy": 41,
     "maxPx": 1556,
-    "maxPy": 573
+    "maxPy": 570
   },
   "alphaProcessingApplied": true,
   "alphaProcessingMethod": "flood_fill_corners + pymatting_cf(erosion_fg=3) + fg_estimation_ml",
@@ -49,8 +49,8 @@
   "floorCornersPx": [
     {
       "role": "frontLeft",
-      "x": 661,
-      "y": 573
+      "x": 681,
+      "y": 570
     },
     {
       "role": "frontRight",
@@ -59,8 +59,8 @@
     },
     {
       "role": "backRight",
-      "x": 1130,
-      "y": 222
+      "x": 1110,
+      "y": 225
     },
     {
       "role": "backLeft",
@@ -68,11 +68,11 @@
       "y": 393
     }
   ],
-  "geometryMethod": "iso_rhombus_extrema + parallelogram_closure",
-  "geometryConfidence": 0.304,
+  "geometryMethod": "contour_dp(verts=10)+salient_walk+parallelogram_closure",
+  "geometryConfidence": 0.34,
   "qaGates": {
     "cutout": "CUTOUT_PASS",
-    "geometry": "GEOMETRY_FAIL",
+    "geometry": "MANUAL_GEOMETRY_REQUIRED",
     "theme": "THEME_REVIEW_PENDING_HUMAN"
   }
 }
