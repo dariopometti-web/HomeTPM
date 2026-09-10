@@ -1,0 +1,187 @@
+{
+  "generatedAt": "2026-09-10T20:11:12",
+  "total": 2,
+  "passed": 2,
+  "results": [
+    {
+      "variant": "living_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "detected_gemini_corners": {
+        "FL": [
+          516.0,
+          910.0
+        ],
+        "FR": [
+          1023.0,
+          679.0
+        ],
+        "BR": [
+          125.0,
+          308.0
+        ],
+        "BL": [
+          57.0,
+          634.0
+        ]
+      },
+      "canonical_corners": {
+        "FL": [
+          270.0,
+          650.0
+        ],
+        "FR": [
+          491.0,
+          522.0
+        ],
+        "BR": [
+          270.0,
+          394.0
+        ],
+        "BL": [
+          48.0,
+          522.0
+        ]
+      },
+      "transform": {
+        "type": "similarity",
+        "scale_x": 0.3566286265850067,
+        "scale_y": 0.3566286265850067,
+        "tx": 116.31053161621094,
+        "ty": 296.3432312011719,
+        "src_centroid": [
+          430.25,
+          632.75
+        ],
+        "dst_centroid": [
+          269.75,
+          522.0
+        ],
+        "matrix_2x3": [
+          [
+            0.3566286265850067,
+            0.0,
+            116.31053161621094
+          ],
+          [
+            0.0,
+            0.3566286265850067,
+            296.3432312011719
+          ]
+        ],
+        "no_perspective": true,
+        "no_shear": true,
+        "no_anisotropic": true,
+        "aspectRatio_preserved": true
+      },
+      "visualGeometryPass": true,
+      "alphaQuality": {
+        "transp_ratio": 0.7953935185185185,
+        "border_transp": 1.0,
+        "alphaPass": true
+      },
+      "visualBounds": {
+        "x": 48,
+        "y": 334,
+        "w": 444,
+        "h": 317
+      },
+      "final_path": "/app/frontend/assets/2d/production/living_1x1/runtime.png"
+    },
+    {
+      "variant": "kitchen_dining_2x1",
+      "footprint": "2x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 764,
+        "h": 840
+      },
+      "detected_gemini_corners": {
+        "FL": [
+          502.0,
+          901.0
+        ],
+        "FR": [
+          916.0,
+          637.0
+        ],
+        "BR": [
+          118.0,
+          308.0
+        ],
+        "BL": [
+          0.0,
+          703.0
+        ]
+      },
+      "canonical_corners": {
+        "FL": [
+          270.0,
+          770.0
+        ],
+        "FR": [
+          713.0,
+          514.0
+        ],
+        "BR": [
+          491.0,
+          386.0
+        ],
+        "BL": [
+          48.0,
+          642.0
+        ]
+      },
+      "transform": {
+        "type": "similarity",
+        "scale_x": 0.6271347403526306,
+        "scale_y": 0.6271347403526306,
+        "tx": 139.68026733398438,
+        "ty": 178.3583984375,
+        "src_centroid": [
+          384.0,
+          637.25
+        ],
+        "dst_centroid": [
+          380.5,
+          578.0
+        ],
+        "matrix_2x3": [
+          [
+            0.6271347403526306,
+            0.0,
+            139.68026733398438
+          ],
+          [
+            0.0,
+            0.6271347403526306,
+            178.3583984375
+          ]
+        ],
+        "no_perspective": true,
+        "no_shear": true,
+        "no_anisotropic": true,
+        "aspectRatio_preserved": true
+      },
+      "visualGeometryPass": true,
+      "alphaQuality": {
+        "transp_ratio": 0.693717277486911,
+        "border_transp": 0.9968827930174564,
+        "alphaPass": true
+      },
+      "visualBounds": {
+        "x": 48,
+        "y": 261,
+        "w": 716,
+        "h": 510
+      },
+      "final_path": "/app/frontend/assets/2d/production/kitchen_dining_2x1/runtime.png"
+    }
+  ]
+}
