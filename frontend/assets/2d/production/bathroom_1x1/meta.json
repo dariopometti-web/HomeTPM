@@ -1,40 +1,43 @@
 {
   "variantId": "bathroom_1x1",
   "footprint": "1x1",
-  "widthPx": 955,
-  "heightPx": 958,
+  "widthPx": 274,
+  "heightPx": 238,
   "floorCornersPx": [
     {
       "role": "frontLeft",
-      "x": 473.0,
-      "y": 948.0
+      "x": 151.2295657437885,
+      "y": 229.31792756193533
     },
     {
       "role": "frontRight",
-      "x": 944.0,
-      "y": 682.0
+      "x": 259.1404806249277,
+      "y": 174.65809078141046
     },
     {
       "role": "backRight",
-      "x": 944.0,
-      "y": 286.0
+      "x": 109.81206055442169,
+      "y": 58.01287208482654
     },
     {
       "role": "backLeft",
-      "x": 0.0,
-      "y": 787.0
+      "x": 7.81793212890625,
+      "y": 173.53108383748213
     }
   ],
   "anchorPx": [
-    590.25,
-    675.75
+    132.00000976301104,
+    158.87999356641362
   ],
   "visualBounds": {
-    "x": 0,
+    "x": 8,
     "y": 8,
-    "w": 947,
-    "h": 942
+    "w": 258,
+    "h": 222
   },
   "worldWidthM": 4.0,
-  "worldDepthM": 4.0
+  "worldDepthM": 4.0,
+  "pxPerMeter": 60.0,
+  "isoElevationDeg": 30,
+  "isoAzimuthDeg": 45
 }

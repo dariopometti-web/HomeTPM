@@ -177,20 +177,18 @@ export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edi
                 <Pressable onPress={redo} disabled={!canRedo} hitSlop={8} style={[styles.iconBtn, !canRedo && { opacity: 0.35 }]}>
                   <Ionicons name="arrow-redo" size={18} color={theme.textPrimary} />
                 </Pressable>
-                {/* Debug overlay toggle — surfaces the canonical floor
-                    polygon, corner labels and adjacency graph so the
-                    placement engine can be verified visually. Hidden by
-                    default; visible only in edit mode. */}
-                <Pressable
-                  testID="debug-toggle-btn"
-                  onPress={() => setDebug(d => !d)}
-                  hitSlop={8}
-                  style={[styles.iconBtn, debug && { backgroundColor: theme.brandSoft, borderRadius: 8 }]}
-                >
-                  <Ionicons name="bug-outline" size={18} color={debug ? theme.brand : theme.textPrimary} />
-                </Pressable>
               </>
             )}
+            {/* Debug overlay toggle — visible in BOTH edit and overview
+                so QA can verify grid geometry / adjacency across modes. */}
+            <Pressable
+              testID="debug-toggle-btn"
+              onPress={() => setDebug(d => !d)}
+              hitSlop={8}
+              style={[styles.iconBtn, debug && { backgroundColor: theme.brandSoft, borderRadius: 8 }]}
+            >
+              <Ionicons name="bug-outline" size={18} color={debug ? theme.brand : theme.textPrimary} />
+            </Pressable>
 
             <Pressable
               testID="mode-toggle-btn"

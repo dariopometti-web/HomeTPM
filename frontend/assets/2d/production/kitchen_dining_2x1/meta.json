@@ -1,40 +1,43 @@
 {
   "variantId": "kitchen_dining_2x1",
   "footprint": "2x1",
-  "widthPx": 1006,
-  "heightPx": 787,
+  "widthPx": 445,
+  "heightPx": 385,
   "floorCornersPx": [
     {
       "role": "frontLeft",
-      "x": 502.0,
-      "y": 777.0
+      "x": 214.79679526127825,
+      "y": 375.24809564271686
     },
     {
       "role": "frontRight",
-      "x": 916.0,
-      "y": 513.0
+      "x": 414.3600699335526,
+      "y": 260.348028407165
     },
     {
       "role": "backRight",
-      "x": 118.0,
-      "y": 184.0
+      "x": 50.122204972268776,
+      "y": 91.95197845060716
     },
     {
       "role": "backLeft",
-      "x": 0.0,
-      "y": 579.0
+      "x": 8.720966170794611,
+      "y": 231.9718984421097
     }
   ],
   "anchorPx": [
-    384.0,
-    513.25
+    172.00000908447356,
+    239.88000023564967
   ],
   "visualBounds": {
-    "x": 0,
+    "x": 8,
     "y": 8,
-    "w": 998,
-    "h": 771
+    "w": 429,
+    "h": 369
   },
   "worldWidthM": 8.0,
-  "worldDepthM": 4.0
+  "worldDepthM": 4.0,
+  "pxPerMeter": 60.0,
+  "isoElevationDeg": 30,
+  "isoAzimuthDeg": 45
 }
