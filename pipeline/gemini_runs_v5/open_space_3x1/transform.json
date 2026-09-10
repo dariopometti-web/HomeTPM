@@ -1,0 +1,23 @@
+{
+  "type": "similarity",
+  "scale_x": 0.9418857097625732,
+  "scale_y": 0.9418857097625732,
+  "tx": 116.86495971679688,
+  "ty": 35.4195556640625,
+  "matrix_2x3": [
+    [
+      0.9418857097625732,
+      0.0,
+      116.86495971679688
+    ],
+    [
+      0.0,
+      0.9418857097625732,
+      35.4195556640625
+    ]
+  ],
+  "no_perspective": true,
+  "no_shear": true,
+  "no_anisotropic": true,
+  "aspectRatio_preserved": true
+}

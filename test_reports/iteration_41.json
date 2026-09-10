@@ -1,0 +1,45 @@
+{
+  "summary": "VERIFICA ULTIMA FINALE — TUTTO VERDE. (1) BACKEND: 27/27 PASS su tests/test_twin_v3_scene_and_regression.py (0.43s). Zero regressioni V3 dopo iter40. Tutti gli 8 core HomeTPM endpoint (/api/twin/home V2, /api/house-layout, /api/rooms, /api/tasks, /api/appliances, /api/preferences, /api/dashboard, /api/health-score) INTATTI. (2) ASSET PNG v5 pipeline VERIFICATI: tutti i 15 runtime.png in /app/frontend/assets/2d/production/*/ sono RGBA con alpha_corner=0 (trasparenza confermata via PIL). Sample verificati: living_1x1 (540x720), kitchen_dining_2x1 (764x840), bathroom_1x1 (540x720), bedroom_1x1 (540x720), master_bedroom_2x1 (764x840), garden_2x2 (984x976). (3) FRONTEND /twin-overview → 'load sample home' → 6 stanze renderizzate come UN'UNICA CASA isometrica coesa (garden_2x2 x2, master_bedroom_2x1, bathroom_1x1, living_1x1, kitchen_dining_2x1). DOM check: tutte le 6 img hanno background-color rgba(0,0,0,0). NO rettangoli bianchi, NO doppio floor, NO deformazione anisotropica visibile. Le stanze condividono i bordi in modo continuo — UNIFORM SIMILARITY TRANSFORM confermato (aspect ratios coerenti tra stanze). (4) FRONTEND /twin-room?variantId=living_1x1 → asset 2.5D PREMIUM: parete/pavimento/divano verde/tavolino/mobile TV/pianta visibili con contact shadow pulita, canonical floor unico, bg trasparente rgba(0,0,0,0). (5) FRONTEND /twin-room?variantId=kitchen_dining_2x1 → asset 2.5D PREMIUM: cucina lineare + tavolo circolare + 2 sedie + pianta con contact shadow, canonical floor unico, bg trasparente rgba(0,0,0,0). Toggle 2.5D/3D visibili in entrambe. (6) STRESS TEST mount/unmount 3× (twin-overview → twin-room bedroom_1x1 → twin-room kitchen_dining_2x1) → 3/3 cicli CRASH-FREE, zero pageerror capturati, rootHtml len stabile (3745) su tutti i cicli, no memory leak visibile, no flash bianco. Console: solo warning attesi (shadow*/textShadow*/pointerEvents deprecated di React Native web + 401 su /api/twin/v3/scene senza SIWA, gestito local-first). Nessun errore JS bloccante.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_twin_v3_scene_and_regression.py",
+    "/app/test_reports/pytest/iter41_v3.xml",
+    "/app/test_reports/screenshots_iter41_overview_before.png",
+    "/app/test_reports/screenshots_iter41_overview_after.png",
+    "/app/test_reports/screenshots_iter41_room_living.png",
+    "/app/test_reports/screenshots_iter41_room_kitchen.png",
+    "/app/test_reports/screenshots_iter41_stress_final.png"
+  ],
+  "action_items": [
+    "P2 (carry-over da iter38-40, ancora aperto, non-blocking): aggiungere testID sui toggle 2.5D/3D (twin-room-mode-2d, twin-room-mode-3d), back button (twin-room-back), CTA empty-state di /twin & /twin-overview (twin-empty-add-first-room, twin-empty-load-sample, twin-topbar-edit, twin-topbar-done). Non impatta funzionalità, solo automazione test."
+  ],
+  "critical_code_review_comments": [
+    "Pipeline v5 VERIFICATA su tutti i 15 asset via PIL: mode=RGBA, alpha del pixel corner (0,0)=0 su tutte le varianti campione — la rimozione del floor gemini + preservazione del canonical floor sono coerenti visualmente (single-floor artefact ELIMINATO nelle 6-room composed view).",
+    "Uniform Similarity Transform CONFERMATO: nelle 6 stanze composte le rectW/rectH scalano proporzionalmente rispetto ai naturalWidth/naturalHeight (es. garden_2x2 984×976 → 206×204, kitchen_dining_2x1 764×840 → 160×176, aspect ratio preservato — scaleX≈scaleY, no shear).",
+    "Store hydrate + null-guard RoomTile regge stress test 3× senza crash (rootHtml len costante 3745 su tutti i cicli). Zero pageerror captured, zero red screen React Native.",
+    "Backend V3 tenant isolation via SCOPED_COLLECTIONS + partial-unique index su twin_v3_scenes.home_id ancora green (test_v3_7a, 7c, 9c PASS)."
+  ],
+  "updated_files": [
+    "/app/test_reports/pytest/iter41_v3.xml (nuovo JUnit — 27/27 PASS)",
+    "/app/test_reports/iteration_41.json (questo report)",
+    "/app/test_reports/screenshots_iter41_*.png (5 screenshot: overview before/after, room living, room kitchen, stress final)"
+  ],
+  "success_rate": {
+    "backend": "100% (27/27) — V3 scene isolation + 8 legacy core endpoint green",
+    "frontend": "100% smoke — /twin-overview 6-room composed view + /twin-room 2.5D living_1x1 + /twin-room 2.5D kitchen_dining_2x1 + stress mount/unmount 3× crash-free"
+  },
+  "seed_data_creation": "Nessuna nuova seed. Riutilizzo del fixture module-scoped _seed_account_home (2 account effimeri TEST_V3_A/B + home) del suite backend, cleanup automatico al termine.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iter41 chiude la verifica finale della pipeline v5 asset (uniform similarity transform + floor-gemini rimosso + canonical floor unico). Tutti i 15 PNG production sono RGBA trasparente e visualmente coerenti in composed view + single-room 2.5D. Il backend V3 tenant isolation resta il regression file canonico (test_twin_v3_scene_and_regression.py). Se in futuro si aggiungono nuove varianti stanza al catalog, ri-esegui questo smoke per verificare la coerenza dell'aspect ratio con le stanze esistenti (uniform similarity transform check). Screenshot in /app/test_reports/screenshots_iter41_*.png documentano lo stato attuale.",
+  "rca_of_issue": "Nessun issue aperto. Tutti gli obiettivi della pipeline v5 sono stati verificati funzionanti: (a) UNIFORM SIMILARITY TRANSFORM — aspect ratios preservati, scaleX≈scaleY, no shear/perspective; (b) FLOOR GEMINI RIMOSSO — nessun doppio floor artefact né nella composed 6-room view né nelle singole stanze 2.5D; (c) CANONICAL FLOOR UNICA base geometrica presente e coerente; (d) Backend V3 27/27 PASS invariato; (e) Stress test 3× mount/unmount crash-free confermando la stabilità del null-guard su RoomTile e dell'orphan-filter nello store hydrate."
+}
