@@ -30,6 +30,8 @@ import Svg, { Polygon, Line } from "react-native-svg";
 import type { HybridRoom, ScreenPos, VariantCatalogEntry } from "../domain/types";
 import { gridToScreen } from "../domain/isoMath";
 import { validateVariant } from "../domain/validateAssets";
+import { hasProcAsset, ProcRoomAsset } from "../assets/procAssets";
+import { canonicalFor } from "../assets/canonicalMeta";
 import type { DhTheme } from "../theme/tokens";
 import { dhMotion } from "../theme/tokens";
 
@@ -64,9 +66,32 @@ export const RoomTile = memo(function RoomTile({
   };
 
   // Validation happens once per variant — memoized module-side effectively
-  // via `useMemo` on the (stable) variant reference.
+  // via `useMemo` on the (stable) variant reference. Procedural assets
+  // (see `procAssets.tsx`) are canonical by construction — they render
+  // an SVG whose floorCornersPx come directly from `canonicalMeta.ts`
+  // and therefore have zero geometric error. They ALWAYS pass.
   const validation = useMemo(() => validateVariant(variant), [variant]);
-  const useMaster = validation.valid;
+  const proc = hasProcAsset(variant.id);
+  const useMaster = !proc && validation.valid;
+
+  // Procedural asset render target: sized to the canonical canvas at
+  // the effective on-screen scale (derived from the same cell size
+  // used for the floor polygon).
+  const procTarget = useMemo(() => {
+    if (!proc) return null;
+    const canon = canonicalFor(variant.cellsW, variant.cellsL);
+    const [flX, flY] = canon.floorCorners.frontLeft;
+    // Scale: screen distance across cellsW cells (via targetFR - targetFL)
+    // divided by the same distance in canonical canvas pixels.
+    const [frCanX] = canon.floorCorners.frontRight;
+    const scale = (targetFR.sx - targetFL.sx) / (frCanX - flX);
+    return {
+      w: canon.canvasW * scale,
+      h: canon.canvasH * scale,
+      tx: targetFL.sx - flX * scale,
+      ty: targetFL.sy - flY * scale,
+    };
+  }, [proc, variant.cellsW, variant.cellsL, variant.id, targetFL.sx, targetFL.sy, targetFR.sx]);
 
   // Lift animation on drag / select
   const lift = useSharedValue(0);
@@ -139,9 +164,30 @@ export const RoomTile = memo(function RoomTile({
           </View>
         )}
 
+        {/* Procedural SVG asset — canonical by construction.
+            Rendered on top of the floor polygon; provides the full
+            interior detail (furniture, plants, rug, deck lines, etc.). */}
+        {proc && procTarget && (
+          <View style={{
+            position: "absolute",
+            left: procTarget.tx,
+            top:  procTarget.ty,
+            width: procTarget.w,
+            height: procTarget.h,
+          }} pointerEvents="box-none">
+            <ProcRoomAsset
+              variantId={variant.id}
+              cellsW={variant.cellsW}
+              cellsL={variant.cellsL}
+              width={procTarget.w}
+              height={procTarget.h}
+            />
+          </View>
+        )}
+
         {/* Room name label — visible in Overview when we cannot use the
-            master (asset non-conform) so the plan reads clearly. */}
-        {!useMaster && (
+            master (asset non-conform) and no procedural asset exists. */}
+        {!useMaster && !proc && (
           <View style={{
             position: "absolute",
             left: centroid.sx - 60,

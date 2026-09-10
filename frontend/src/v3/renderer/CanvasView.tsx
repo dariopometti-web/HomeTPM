@@ -9,6 +9,7 @@ import { GridLayer } from "./GridLayer";
 import { RoomTile } from "./RoomTile";
 import { GhostTile } from "./GhostTile";
 import { FloorPolygon, AdjacencyOverlay } from "./FloorPolygon";
+import { BackWallsForRoom } from "./RoomWalls";
 import { useHomeStore } from "../domain/store";
 import { VARIANT_CATALOG } from "../domain/catalog";
 import { zKeyForRoom, screenToGrid, gridToScreen } from "../domain/isoMath";
@@ -154,6 +155,11 @@ export function CanvasView({ theme, ghost, onGhostChange, onGhostCommit, onCanva
               theme={theme}
               mode={mode}
             />
+            {/* Back walls + tiles interleaved back-to-front. For each
+                room in draw order we first paint its external NORTH+
+                WEST walls (behind it) then its floor + procedural
+                content. Front rooms will therefore correctly cover the
+                back walls of rooms that stand further away. */}
             <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
               {roomsSorted.map(r => {
                 const v = VARIANT_CATALOG[r.variantId];
@@ -161,21 +167,34 @@ export function CanvasView({ theme, ghost, onGhostChange, onGhostCommit, onCanva
                 const currentPos = draggingRoom?.roomId === r.id
                   ? { ...r, gridX: draggingRoom.gx, gridY: draggingRoom.gy }
                   : r;
+                const others = home.rooms
+                  .filter(rr => rr.id !== r.id)
+                  .map(rr => ({ room: rr, variant: VARIANT_CATALOG[rr.variantId] }))
+                  .filter(x => !!x.variant);
                 return (
-                  <RoomTile
-                    key={r.id}
-                    room={currentPos}
-                    variant={v}
-                    origin={origin}
-                    zoom={zoom}
-                    selected={r.id === selectedId}
-                    mode={mode}
-                    dragging={draggingRoom?.roomId === r.id}
-                    theme={theme}
-                    screenSize={size}
-                    debug={debug}
-                    onTap={() => select(r.id)}
-                  />
+                  <React.Fragment key={r.id}>
+                    <BackWallsForRoom
+                      room={currentPos}
+                      variant={v}
+                      others={others}
+                      origin={origin}
+                      zoom={zoom}
+                      screenSize={size}
+                    />
+                    <RoomTile
+                      room={currentPos}
+                      variant={v}
+                      origin={origin}
+                      zoom={zoom}
+                      selected={r.id === selectedId}
+                      mode={mode}
+                      dragging={draggingRoom?.roomId === r.id}
+                      theme={theme}
+                      screenSize={size}
+                      debug={debug}
+                      onTap={() => select(r.id)}
+                    />
+                  </React.Fragment>
                 );
               })}
             </View>

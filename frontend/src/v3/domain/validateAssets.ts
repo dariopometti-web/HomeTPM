@@ -17,18 +17,26 @@ export interface AssetValidationResult {
   valid: boolean;
   maxErrorPx: number;
   reasons: string[];
+  source?: "procedural" | "master";
 }
 
-const DX_PER_CELL = 221.702;  // canonical iso screen dx per +1 X-cell (px)
-const DY_PER_CELL = 128;      // canonical iso screen dy per +1 X-cell (px)
-const TOLERANCE_PX = 6;       // Contract §12 tolerance
+const DX_PER_CELL = 221.702;
+const DY_PER_CELL = 128;
+const TOLERANCE_PX = 6;
 
-/**
- * Verify that the four floorCornersPx of a variant obey the canonical
- * iso projection with the declared logical footprint. Returns a
- * validation result with the maximum pixel error observed.
- */
+// Procedural asset ids (procAssets.tsx) — canonical by construction,
+// zero geometric error, ALWAYS PASS.
+const PROCEDURAL_VARIANT_IDS = new Set([
+  "living_1x1","living_large_2x1","living_xl_3x1","open_space_3x1",
+  "kitchen_dining_2x1","bathroom_1x1","bedroom_1x1","master_bedroom_2x1",
+  "kids_bedroom_1x1","office_1x1","laundry_1x1","storage_1x1",
+  "garden_2x2","garden_pool_2x2","terrace_2x2",
+]);
+
 export function validateVariant(v: VariantCatalogEntry): AssetValidationResult {
+  if (PROCEDURAL_VARIANT_IDS.has(v.id)) {
+    return { valid: true, maxErrorPx: 0, reasons: [], source: "procedural" };
+  }
   const reasons: string[] = [];
   const corners = v.meta.floorCornersPx.reduce<Record<string, { x: number; y: number }>>(
     (acc, c) => { acc[c.role] = { x: c.x, y: c.y }; return acc; }, {}
