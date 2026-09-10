@@ -137,27 +137,16 @@ export const RoomTile = memo(function RoomTile({
         </View>
       )}
 
-      {/* Canonical floor polygon — SVG-drawn, deterministic from grid.
-          RENDERED ONLY when the master PNG is NOT available (fallback),
-          because our hybrid PNG already ships the canonical floor
-          baked in (0-px error). Drawing both would create visible
-          double-floor / offset artefacts. */}
+      {/* v6 architecture: the Gemini PNG is the AUTHORITATIVE floor.
+          We NEVER draw a canonical/procedural floor polygon under it,
+          because that would either (a) show through the transparent
+          padding around the asset, creating a visible "second floor"
+          under the room, or (b) require a canonical polygon that
+          doesn't match the asset's own floor. The asset PNG is the
+          source of truth. Selection outline and debug overlay are the
+          only overlays we draw. */}
       <Animated.View style={[StyleSheet.absoluteFill, liftStyle]} pointerEvents="box-none">
-        {!useMaster && (
-          <Svg width={screenSize.width} height={screenSize.height}>
-            <Polygon
-              points={polyPoints}
-              fill={floorFill}
-              stroke={debug ? "#DC3C3C" : selected ? theme.selectionOutline : "rgba(0,0,0,0.14)"}
-              strokeWidth={debug ? 1.5 : 1}
-            />
-            <Line x1={targetBL.sx} y1={targetBL.sy} x2={targetBR.sx} y2={targetBR.sy} stroke={backEdgeShadow} strokeWidth={3} />
-          </Svg>
-        )}
-
-        {/* Debug-only floor outline on top of the master image (helps see
-            the logical footprint during collision debugging). */}
-        {useMaster && debug && (
+        {debug && (
           <Svg width={screenSize.width} height={screenSize.height} pointerEvents="none">
             <Polygon
               points={polyPoints}

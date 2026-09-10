@@ -1,0 +1,40 @@
+{
+  "variantId": "bathroom_1x1",
+  "footprint": "1x1",
+  "widthPx": 955,
+  "heightPx": 958,
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 473.0,
+      "y": 948.0
+    },
+    {
+      "role": "frontRight",
+      "x": 944.0,
+      "y": 682.0
+    },
+    {
+      "role": "backRight",
+      "x": 944.0,
+      "y": 286.0
+    },
+    {
+      "role": "backLeft",
+      "x": 0.0,
+      "y": 787.0
+    }
+  ],
+  "anchorPx": [
+    590.25,
+    675.75
+  ],
+  "visualBounds": {
+    "x": 0,
+    "y": 8,
+    "w": 947,
+    "h": 942
+  },
+  "worldWidthM": 4.0,
+  "worldDepthM": 4.0
+}

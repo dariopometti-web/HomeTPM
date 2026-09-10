@@ -1,0 +1,40 @@
+{
+  "variantId": "living_1x1",
+  "footprint": "1x1",
+  "widthPx": 976,
+  "heightPx": 824,
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 468.0,
+      "y": 814.0
+    },
+    {
+      "role": "frontRight",
+      "x": 975.0,
+      "y": 583.0
+    },
+    {
+      "role": "backRight",
+      "x": 77.0,
+      "y": 212.0
+    },
+    {
+      "role": "backLeft",
+      "x": 9.0,
+      "y": 538.0
+    }
+  ],
+  "anchorPx": [
+    382.25,
+    536.75
+  ],
+  "visualBounds": {
+    "x": 8,
+    "y": 8,
+    "w": 968,
+    "h": 808
+  },
+  "worldWidthM": 4.0,
+  "worldDepthM": 4.0
+}

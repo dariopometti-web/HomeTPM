@@ -1,0 +1,40 @@
+{
+  "variantId": "bedroom_1x1",
+  "footprint": "1x1",
+  "widthPx": 1024,
+  "heightPx": 1008,
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 493.0,
+      "y": 998.0
+    },
+    {
+      "role": "frontRight",
+      "x": 1023.0,
+      "y": 802.0
+    },
+    {
+      "role": "backRight",
+      "x": 638.0,
+      "y": 308.0
+    },
+    {
+      "role": "backLeft",
+      "x": 0.0,
+      "y": 776.0
+    }
+  ],
+  "anchorPx": [
+    538.5,
+    721.0
+  ],
+  "visualBounds": {
+    "x": 0,
+    "y": 0,
+    "w": 1024,
+    "h": 1000
+  },
+  "worldWidthM": 4.0,
+  "worldDepthM": 4.0
+}

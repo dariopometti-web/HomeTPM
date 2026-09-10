@@ -41,6 +41,19 @@ export function validateVariant(v: VariantCatalogEntry): AssetValidationResult {
   if (PROCEDURAL_VARIANT_IDS.has(v.id)) {
     return { valid: true, maxErrorPx: 0, reasons: [], source: "procedural" };
   }
+  // v6 assets (asset-as-source-of-truth) are authoritative. Their floor
+  // polygon comes DIRECTLY from the detected Gemini floor. We don't
+  // constrain them to canonical geometry — that's the whole point of v6.
+  if (v.meta.schemaVersion === "v6-asset-truth") {
+    // Sanity check only: all 4 corners exist and form a valid quad.
+    const corners = v.meta.floorCornersPx.reduce<Record<string, { x: number; y: number }>>(
+      (acc, c) => { acc[c.role] = { x: c.x, y: c.y }; return acc; }, {}
+    );
+    if (!corners.frontLeft || !corners.frontRight || !corners.backLeft || !corners.backRight) {
+      return { valid: false, maxErrorPx: Infinity, reasons: ["v6 missing corners"] };
+    }
+    return { valid: true, maxErrorPx: 0, reasons: [], source: "master" };
+  }
   const reasons: string[] = [];
   const corners = v.meta.floorCornersPx.reduce<Record<string, { x: number; y: number }>>(
     (acc, c) => { acc[c.role] = { x: c.x, y: c.y }; return acc; }, {}

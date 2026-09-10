@@ -20,20 +20,19 @@
 import type { HybridHome } from "./types";
 
 export function makeDemoHome(): HybridHome {
+  // v6 pilot: only the 4 asset-as-source-of-truth variants are included
+  // in the demo so the Overview visualises the new architecture with no
+  // legacy canonical overlay artefacts.
   return {
     version: "3.1",
     updatedAt: Date.now(),
-    camera: { x: 0, y: 60, zoom: 0.42 },
+    camera: { x: 0, y: 60, zoom: 0.55 },
     rooms: [
-      // Ground floor (gridY = 0..1)
-      { id: "d-kitchen", variantId: "kitchen_dining_2x1", gridX: 0, gridY: 0,  createdAt: 1 },
-      { id: "d-bath",    variantId: "bathroom_1x1",       gridX: 0, gridY: 1,  createdAt: 2 },
-      { id: "d-living",  variantId: "living_1x1",         gridX: 1, gridY: 1,  createdAt: 3 },
-      // Upper floor (gridY = 2..3)
-      { id: "d-master",  variantId: "master_bedroom_2x1", gridX: 0, gridY: 2,  createdAt: 4 },
-      // Outdoor (east side, spans full depth)
-      { id: "d-garden",  variantId: "garden_2x2",         gridX: 2, gridY: 0,  createdAt: 5 },
-      { id: "d-garden2", variantId: "garden_2x2",         gridX: 2, gridY: 2,  createdAt: 6 },
+      // Ground floor
+      { id: "d-kitchen", variantId: "kitchen_dining_2x1", gridX: 0, gridY: 0, createdAt: 1 },
+      { id: "d-bath",    variantId: "bathroom_1x1",       gridX: 0, gridY: 1, createdAt: 2 },
+      { id: "d-living",  variantId: "living_1x1",         gridX: 1, gridY: 1, createdAt: 3 },
+      { id: "d-bedroom", variantId: "bedroom_1x1",        gridX: 2, gridY: 1, createdAt: 4 },
     ],
   };
 }

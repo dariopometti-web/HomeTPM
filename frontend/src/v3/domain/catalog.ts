@@ -1,17 +1,24 @@
-// AUTO-GENERATED · Digital Home V3 · Hybrid Pipeline v2 catalog
-// Do not edit by hand — regenerated via /app/pipeline/move_to_production.py
+// AUTO-GENERATED · Digital Home V3 · Hybrid Pipeline v6 catalog
+// Do not edit by hand — regenerated via /app/pipeline/gemini_hybrid_v6.py
 // after each hybrid asset regeneration.
 //
-// Every variant here:
-//   • uses a hybrid asset (canonical floor + Gemini interior)
-//   • has floorCornersPx exactly matching canonicalMeta.ts (0 px error)
-//   • nativePixel = canonical canvas size (540x720, 764x840, 984x976)
-//   • assetGeometryValid: true → renderer draws the master image on top
-//     of the canonical floor polygon (no fallback to procedural SVG).
+// **v6 architecture (asset-as-source-of-truth)**:
+//   • The Gemini PNG is the AUTHORITATIVE floor. No canonical floor
+//     is drawn under it.
+//   • `meta.floorCornersPx` describe the floor rhombus **inside the
+//     asset PNG** (post-crop), so the renderer can drop the asset onto
+//     the target screen rhombus with a similarity transform (uniform
+//     scale + translate).
+//   • `meta.nativePixel.{width,height}` = the actual cropped PNG size.
+//   • Variants without a v6-regenerated asset fall back to their
+//     legacy pipeline-v5 metadata (canonical-conform, cause visible
+//     footprint mismatch — will be regenerated in a follow-up pass).
 
 import type { VariantCatalogEntry } from "./types";
+import { ASSET_META_V6 } from "./assetMetaV6";
 
-// ── Shared canonical corners per footprint (mirror canonicalMeta.ts) ──
+// Legacy per-footprint canonical (still used as fallback for variants
+// whose v6 metadata is not yet generated). Do NOT change values.
 const C: Record<string, { canvasW: number; canvasH: number; corners: Record<string, [number, number]> }> = {
   "1x1": { canvasW: 540,  canvasH: 720,  corners: { FL: [270, 650],  FR: [491, 522], BR: [270, 394], BL: [ 48, 522] } },
   "2x1": { canvasW: 764,  canvasH: 840,  corners: { FL: [270, 770],  FR: [713, 514], BR: [491, 386], BL: [ 48, 642] } },
@@ -20,12 +27,33 @@ const C: Record<string, { canvasW: number; canvasH: number; corners: Record<stri
 };
 
 function metaFor(id: string, kind: "room" | "outdoor", fp: keyof typeof C) {
+  const v6 = ASSET_META_V6[id];
+  if (v6) {
+    // v6 metadata (real Gemini asset floor).
+    return {
+      variantId: id, kind,
+      schemaVersion: "v6-asset-truth",
+      nativePixel: { width: v6.widthPx, height: v6.heightPx, canvasConform: true },
+      logicalFootprint: {
+        cellsW: Math.round(v6.worldWidthM / 0.5),
+        cellsL: Math.round(v6.worldDepthM / 0.5),
+        cellSizeM: 0.5,
+        source: "asset-derived",
+      },
+      anchor: { type: "floor-rhombus-center", px: v6.anchorPx[0], py: v6.anchorPx[1] },
+      pivot: { type: "same-as-anchor" },
+      floorCornersPx: v6.floorCornersPx,
+      themePolicy: { themeAgnostic: true, rule: "gemini asset is source of truth; renderer applies similarity transform only." },
+      qaGates: { geometry: "ASSET_FLOOR_PASS", cutout: "CUTOUT_PASS", theme: "THEME_AGNOSTIC" },
+      geometryConfidence: 1.0,
+    };
+  }
+  // Fallback (legacy v5 canonical) — variants not yet regenerated with v6.
   const m = C[fp];
   const fl = m.corners.FL, fr = m.corners.FR, br = m.corners.BR, bl = m.corners.BL;
   const anchorPx = [(fl[0] + br[0]) / 2, (fl[1] + br[1]) / 2] as const;
   return {
-    variantId: id,
-    kind,
+    variantId: id, kind,
     schemaVersion: "v3.2-hybrid",
     nativePixel: { width: m.canvasW, height: m.canvasH, canvasConform: true },
     logicalFootprint: { cellsW: Number(fp[0]), cellsL: Number(fp[2]), cellSizeM: 0.5, source: "canonical-hybrid" },
@@ -37,7 +65,7 @@ function metaFor(id: string, kind: "room" | "outdoor", fp: keyof typeof C) {
       { role: "backRight"  as const, x: br[0], y: br[1] },
       { role: "backLeft"   as const, x: bl[0], y: bl[1] },
     ],
-    themePolicy: { themeAgnostic: true, rule: "hybrid asset — canonical floor + gemini interior. renderer draws master over canonical polygon; no theme filter." },
+    themePolicy: { themeAgnostic: true, rule: "legacy v5 asset — renderer overlays master over canonical polygon." },
     qaGates: { geometry: "GEOMETRY_PASS", cutout: "CUTOUT_PASS", theme: "THEME_AGNOSTIC" },
     geometryConfidence: 1.0,
   };

@@ -1,0 +1,40 @@
+{
+  "variantId": "kitchen_dining_2x1",
+  "footprint": "2x1",
+  "widthPx": 1006,
+  "heightPx": 787,
+  "floorCornersPx": [
+    {
+      "role": "frontLeft",
+      "x": 502.0,
+      "y": 777.0
+    },
+    {
+      "role": "frontRight",
+      "x": 916.0,
+      "y": 513.0
+    },
+    {
+      "role": "backRight",
+      "x": 118.0,
+      "y": 184.0
+    },
+    {
+      "role": "backLeft",
+      "x": 0.0,
+      "y": 579.0
+    }
+  ],
+  "anchorPx": [
+    384.0,
+    513.25
+  ],
+  "visualBounds": {
+    "x": 0,
+    "y": 8,
+    "w": 998,
+    "h": 771
+  },
+  "worldWidthM": 8.0,
+  "worldDepthM": 4.0
+}
