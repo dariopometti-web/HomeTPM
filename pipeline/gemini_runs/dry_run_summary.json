@@ -1,0 +1,278 @@
+{
+  "living_1x1": {
+    "variant": "living_1x1",
+    "canonical": {
+      "FL": [
+        269.702,
+        650
+      ],
+      "FR": [
+        491.404,
+        522.0
+      ],
+      "BR": [
+        269.702,
+        394.0
+      ],
+      "BL": [
+        48.0,
+        522.0
+      ]
+    },
+    "iterations": [
+      {
+        "iter": 1,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "detected": {
+          "FL": [
+            724.0,
+            1133.0
+          ],
+          "FR": [
+            728.0,
+            1133.0
+          ],
+          "BR": [
+            724.0,
+            1129.0
+          ],
+          "BL": [
+            724.0,
+            1129.0
+          ]
+        },
+        "validation": {
+          "per_corner": {
+            "FL": {
+              "dx": 454.3,
+              "dy": 483.0,
+              "magnitude": 663.1
+            },
+            "FR": {
+              "dx": 236.6,
+              "dy": 611.0,
+              "magnitude": 655.2
+            },
+            "BR": {
+              "dx": 454.3,
+              "dy": 735.0,
+              "magnitude": 864.1
+            },
+            "BL": {
+              "dx": 676.0,
+              "dy": 607.0,
+              "magnitude": 908.5
+            }
+          },
+          "max_err_px": 908.5,
+          "passed": false
+        }
+      },
+      {
+        "iter": 2,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "cv": "corner_detection_failed"
+      },
+      {
+        "iter": 3,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "detected": {
+          "FL": [
+            140.0,
+            500.0
+          ],
+          "FR": [
+            297.0,
+            421.0
+          ],
+          "BR": [
+            296.0,
+            236.0
+          ],
+          "BL": [
+            139.0,
+            315.0
+          ]
+        },
+        "validation": {
+          "per_corner": {
+            "FL": {
+              "dx": -129.7,
+              "dy": -150.0,
+              "magnitude": 198.3
+            },
+            "FR": {
+              "dx": -194.4,
+              "dy": -101.0,
+              "magnitude": 219.1
+            },
+            "BR": {
+              "dx": 26.3,
+              "dy": -158.0,
+              "magnitude": 160.2
+            },
+            "BL": {
+              "dx": 91.0,
+              "dy": -207.0,
+              "magnitude": 226.1
+            }
+          },
+          "max_err_px": 226.1,
+          "passed": false
+        }
+      },
+      {
+        "iter": 4,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "detected": {
+          "FL": [
+            692.0,
+            398.0
+          ],
+          "FR": [
+            692.0,
+            398.0
+          ],
+          "BR": [
+            537.0,
+            211.0
+          ],
+          "BL": [
+            537.0,
+            211.0
+          ]
+        },
+        "validation": {
+          "per_corner": {
+            "FL": {
+              "dx": 422.3,
+              "dy": -252.0,
+              "magnitude": 491.8
+            },
+            "FR": {
+              "dx": 200.6,
+              "dy": -124.0,
+              "magnitude": 235.8
+            },
+            "BR": {
+              "dx": 267.3,
+              "dy": -183.0,
+              "magnitude": 323.9
+            },
+            "BL": {
+              "dx": 489.0,
+              "dy": -311.0,
+              "magnitude": 579.5
+            }
+          },
+          "max_err_px": 579.5,
+          "passed": false
+        }
+      }
+    ],
+    "calls": 4
+  },
+  "bathroom_1x1": {
+    "variant": "bathroom_1x1",
+    "canonical": {
+      "FL": [
+        269.702,
+        650
+      ],
+      "FR": [
+        491.404,
+        522.0
+      ],
+      "BR": [
+        269.702,
+        394.0
+      ],
+      "BL": [
+        48.0,
+        522.0
+      ]
+    },
+    "iterations": [
+      {
+        "iter": 1,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "detected": {
+          "FL": [
+            496.0,
+            501.0
+          ],
+          "FR": [
+            497.0,
+            472.0
+          ],
+          "BR": [
+            460.0,
+            453.0
+          ],
+          "BL": [
+            460.0,
+            453.0
+          ]
+        },
+        "validation": {
+          "per_corner": {
+            "FL": {
+              "dx": 226.3,
+              "dy": -149.0,
+              "magnitude": 270.9
+            },
+            "FR": {
+              "dx": 5.6,
+              "dy": -50.0,
+              "magnitude": 50.3
+            },
+            "BR": {
+              "dx": 190.3,
+              "dy": 59.0,
+              "magnitude": 199.2
+            },
+            "BL": {
+              "dx": 412.0,
+              "dy": -69.0,
+              "magnitude": 417.7
+            }
+          },
+          "max_err_px": 417.7,
+          "passed": false
+        }
+      },
+      {
+        "iter": 2,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "cv": "corner_detection_failed"
+      },
+      {
+        "iter": 3,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "cv": "corner_detection_failed"
+      },
+      {
+        "iter": 4,
+        "prompt_version": "v1",
+        "gemini_ok": true,
+        "error_note": "",
+        "cv": "corner_detection_failed"
+      }
+    ],
+    "calls": 4
+  }
+}
