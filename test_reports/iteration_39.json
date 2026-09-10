@@ -1,0 +1,39 @@
+{
+  "summary": "P0 SECURITY FIX VERIFIED — Digital Home V3 scene tenant isolation. Re-ran the full 27-case backend suite (tests/test_twin_v3_scene_and_regression.py) after the main agent added `'twin_v3_scenes'` to SCOPED_COLLECTIONS (server.py:5143), added the unique partial index on `home_id` (server.py:5367-5373) and inserted a one-time purge of pre-fix docs (server.py:5377-5382). RESULT: 27/27 PASS (100%). The 3 previously failing cases are now GREEN: test_v3_7a (User B GET → 404, no leak of A's scene), test_v3_7c (User A's scene UNCHANGED after B's PUT — cross-user write no longer clobbers), test_v3_9c (User A's scene survives B's DELETE — proves per-tenant scoping is enforced at the collection proxy). Zero regression on the other 24 cases (auth guardrails, CRUD, validation, delete, and all 8 legacy/core endpoints /api/twin/home V2, /api/house-layout, /api/rooms, /api/tasks, /api/appliances, /api/preferences, /api/dashboard, /api/health-score). Direct MongoDB inspection also confirms: (a) the `home_id_unique_1` partial-unique index is present with partialFilterExpression={home_id:{$type:string}}, (b) 0 pre-fix documents remain without home_id in twin_v3_scenes.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_twin_v3_scene_and_regression.py",
+    "/app/test_reports/pytest/iter39_v3.xml"
+  ],
+  "action_items": [
+    "P2 (carry-over from iter38, still open, unrelated to this security fix): add testIDs on /twin-room mode toggle (`twin-room-mode-2d`, `twin-room-mode-3d`), back button (`twin-room-back`), and empty-state CTAs on /twin & /twin-overview (`twin-empty-add-first-room`, `twin-empty-load-sample`, `twin-topbar-edit`, `twin-topbar-done`)."
+  ],
+  "critical_code_review_comments": [
+    "server.py:5143 — `twin_v3_scenes` correctly added to SCOPED_COLLECTIONS whitelist. The _ScopedCollection proxy now auto-injects home_id on find/update/delete/insert for the V3 endpoint.",
+    "server.py:5367-5373 — partial-unique index `home_id_unique_1` on twin_v3_scenes.home_id with partialFilterExpression={home_id:{$type:string}} mirrors the home_configurations pattern exactly — good. Verified live: `db.twin_v3_scenes.getIndexes()` returns both `home_id_1` (from the loop) and `home_id_unique_1` (unique).",
+    "server.py:5377-5382 — one-time purge of docs missing `home_id` is idempotent (delete_many with {home_id:{$exists:false}}), safe to keep for future cold starts. Currently 0 legacy docs remain in the test DB.",
+    "twin_module.py:225-256 — no changes needed; endpoints keep using `db[V3_COLLECTION]` and inherit scoping transparently through the proxy. LWW upsert (`update_one({}, {\"$set\": doc}, upsert=True)`) still works because the proxy adds `home_id` both to the filter and to the $set / $setOnInsert payload."
+  ],
+  "updated_files": [
+    "/app/test_reports/pytest/iter39_v3.xml (fresh JUnit — 27 passed)",
+    "/app/test_reports/iteration_39.json (this report)"
+  ],
+  "success_rate": {
+    "backend": "100% (27/27) — all V3 auth + CRUD + isolation + validation + delete + 8 legacy regressions green",
+    "frontend": "not re-tested this iteration (backend-only security fix verification, per request)"
+  },
+  "seed_data_creation": "Reused module-scoped fixture (_seed_account_home): 2 ephemeral accounts + homes (TEST_V3_A, TEST_V3_B), cleaned up after run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The V3 tenant-isolation bug fixed in iter39 is CLOSED. Any future work on /api/twin/v3/scene can rely on the ScopedCollection proxy — do NOT re-add explicit home_id filters in twin_module.py, the proxy already handles it. If new V3-related collections are introduced (e.g. twin_v3_snapshots, twin_v3_history), add them to SCOPED_COLLECTIONS AT THE SAME TIME as the endpoint, and consider mirroring the same partial-unique index + purge pattern when the collection must be singleton-per-home. Regression file test_twin_v3_scene_and_regression.py remains the canonical smoke suite for this area.",
+  "rca_of_issue": "Fix confirmed. Root cause (iter38): twin_v3_scenes was omitted from SCOPED_COLLECTIONS so the _ScopedCollection proxy did not inject home_id into queries, letting User B read/overwrite User A's scene. Applied fix (iter39): (1) whitelist twin_v3_scenes in SCOPED_COLLECTIONS (server.py:5143); (2) create partial-unique index on home_id to guarantee singleton-per-home and reject any future orphan doc (server.py:5367-5373); (3) startup-time purge of pre-fix orphan docs (server.py:5377-5382). Verification: test_v3_7a and test_v3_7c (cross-user read + write isolation) both PASS; direct Mongo inspection shows the new unique partial index is live and 0 legacy orphan docs remain."
+}

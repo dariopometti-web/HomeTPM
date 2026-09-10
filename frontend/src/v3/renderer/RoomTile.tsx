@@ -66,13 +66,14 @@ export const RoomTile = memo(function RoomTile({
   };
 
   // Validation happens once per variant — memoized module-side effectively
-  // via `useMemo` on the (stable) variant reference. Procedural assets
-  // (see `procAssets.tsx`) are canonical by construction — they render
-  // an SVG whose floorCornersPx come directly from `canonicalMeta.ts`
-  // and therefore have zero geometric error. They ALWAYS pass.
+  // via `useMemo` on the (stable) variant reference. After hybrid v2 all
+  // 15 variants ship a valid master (canonical floor + Gemini interior),
+  // so `useMaster` is TRUE for the production catalog. Procedural SVG
+  // stays as a technical fallback for any variant whose master fails
+  // validation at runtime (e.g. corrupted webp download).
   const validation = useMemo(() => validateVariant(variant), [variant]);
-  const proc = hasProcAsset(variant.id);
-  const useMaster = !proc && validation.valid;
+  const useMaster = validation.valid;
+  const proc = !useMaster && hasProcAsset(variant.id);
 
   // Procedural asset render target: sized to the canonical canvas at
   // the effective on-screen scale (derived from the same cell size

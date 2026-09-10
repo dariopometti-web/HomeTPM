@@ -1,0 +1,497 @@
+{
+  "living_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "fadce0fc92f8cbbce82db73e334ac7c8bf66a8ea5b8d8b934ca10189713c8d4f",
+    "sizeBytes": 23048
+  },
+  "bathroom_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "2f2fc6b23326eec2120fbe28faf26eda3de0af712acfba12c15b8e36a1dbc7ff",
+    "sizeBytes": 23280
+  },
+  "bedroom_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "1239f8e06c1a6d78c750d64d6cf47ba2fc56399b757e54cee8932d18de376a89",
+    "sizeBytes": 19244
+  },
+  "kids_bedroom_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "a6678ff13c1061671c506a80a307be12b15209150845ac927487462451d2591c",
+    "sizeBytes": 23948
+  },
+  "office_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "f3eae9aa65f3148667d362413984c0b2087da3dc7e5f9ee9793bfd87b97ac695",
+    "sizeBytes": 9018
+  },
+  "laundry_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "1d4784b52ad594c7c52a54574dc7ca6d5a851e661ee6263bfc16feaa0492e768",
+    "sizeBytes": 21426
+  },
+  "storage_1x1": {
+    "footprint": "1x1",
+    "canvasW": 540,
+    "canvasH": 720,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 650
+      },
+      {
+        "role": "frontRight",
+        "x": 491,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 270,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 522
+      }
+    ],
+    "anchorPx": [
+      270.0,
+      522.0
+    ],
+    "checksum": "97b1016a8c20f2244483481afe587227d1550f1b5c7627703157345bbbc42695",
+    "sizeBytes": 24828
+  },
+  "living_large_2x1": {
+    "footprint": "2x1",
+    "canvasW": 764,
+    "canvasH": 840,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 770
+      },
+      {
+        "role": "frontRight",
+        "x": 713,
+        "y": 514
+      },
+      {
+        "role": "backRight",
+        "x": 491,
+        "y": 386
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 642
+      }
+    ],
+    "anchorPx": [
+      380.5,
+      578.0
+    ],
+    "checksum": "2e8fb3c9149d155216a6b640b57373907eb5e3e0107cc2ca435a7715d84a7c5f",
+    "sizeBytes": 46928
+  },
+  "kitchen_dining_2x1": {
+    "footprint": "2x1",
+    "canvasW": 764,
+    "canvasH": 840,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 770
+      },
+      {
+        "role": "frontRight",
+        "x": 713,
+        "y": 514
+      },
+      {
+        "role": "backRight",
+        "x": 491,
+        "y": 386
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 642
+      }
+    ],
+    "anchorPx": [
+      380.5,
+      578.0
+    ],
+    "checksum": "c60d719230c5ccf469c11bd4535e6b576969c8feb0df5efd8e263218c8f30e13",
+    "sizeBytes": 45188
+  },
+  "master_bedroom_2x1": {
+    "footprint": "2x1",
+    "canvasW": 764,
+    "canvasH": 840,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 770
+      },
+      {
+        "role": "frontRight",
+        "x": 713,
+        "y": 514
+      },
+      {
+        "role": "backRight",
+        "x": 491,
+        "y": 386
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 642
+      }
+    ],
+    "anchorPx": [
+      380.5,
+      578.0
+    ],
+    "checksum": "ea311c659ad1d73a16cbca81e2fabb979c4189f6990411af530fac1c17251158",
+    "sizeBytes": 40018
+  },
+  "living_xl_3x1": {
+    "footprint": "3x1",
+    "canvasW": 984,
+    "canvasH": 976,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 906
+      },
+      {
+        "role": "frontRight",
+        "x": 935,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 713,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 778
+      }
+    ],
+    "anchorPx": [
+      491.5,
+      650.0
+    ],
+    "checksum": "20b5d325a534c6cf469b3023a48de3ae063aa371418869c2f873ea7a18889172",
+    "sizeBytes": 57654
+  },
+  "open_space_3x1": {
+    "footprint": "3x1",
+    "canvasW": 984,
+    "canvasH": 976,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 270,
+        "y": 906
+      },
+      {
+        "role": "frontRight",
+        "x": 935,
+        "y": 522
+      },
+      {
+        "role": "backRight",
+        "x": 713,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 778
+      }
+    ],
+    "anchorPx": [
+      491.5,
+      650.0
+    ],
+    "checksum": "a8abe60efe82b992c277e08eab8c38dd79d27722305b5788bb9ccb4427762421",
+    "sizeBytes": 52912
+  },
+  "garden_2x2": {
+    "footprint": "2x2",
+    "canvasW": 984,
+    "canvasH": 976,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 491,
+        "y": 906
+      },
+      {
+        "role": "frontRight",
+        "x": 935,
+        "y": 650
+      },
+      {
+        "role": "backRight",
+        "x": 491,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 650
+      }
+    ],
+    "anchorPx": [
+      491.0,
+      650.0
+    ],
+    "checksum": "3e578c2ed1370eee61749413ef05e6cd3cb8218292f7f3b1a07dfa373efed3c3",
+    "sizeBytes": 138246
+  },
+  "garden_pool_2x2": {
+    "footprint": "2x2",
+    "canvasW": 984,
+    "canvasH": 976,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 491,
+        "y": 906
+      },
+      {
+        "role": "frontRight",
+        "x": 935,
+        "y": 650
+      },
+      {
+        "role": "backRight",
+        "x": 491,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 650
+      }
+    ],
+    "anchorPx": [
+      491.0,
+      650.0
+    ],
+    "checksum": "b89c088d5ed68bc9f8bc3779b4e2154d2cdb83914c802093c0ad91ec03429c43",
+    "sizeBytes": 88708
+  },
+  "terrace_2x2": {
+    "footprint": "2x2",
+    "canvasW": 984,
+    "canvasH": 976,
+    "floorCornersPx": [
+      {
+        "role": "frontLeft",
+        "x": 491,
+        "y": 906
+      },
+      {
+        "role": "frontRight",
+        "x": 935,
+        "y": 650
+      },
+      {
+        "role": "backRight",
+        "x": 491,
+        "y": 394
+      },
+      {
+        "role": "backLeft",
+        "x": 48,
+        "y": 650
+      }
+    ],
+    "anchorPx": [
+      491.0,
+      650.0
+    ],
+    "checksum": "8018d3348723b74dc48855940dff148bbacfd46e99187d0562db0dde481860e2",
+    "sizeBytes": 90330
+  }
+}

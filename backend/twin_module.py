@@ -191,3 +191,73 @@ async def delete_home_configuration(request: Request):
     db = _get_db(request)
     result = await db[COLLECTION].delete_many({})
     return {"deleted": int(getattr(result, "deleted_count", 0) or 0)}
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  Digital Home V3 · scene persistence (single-source-of-truth for V3).
+#  Stores the HybridHome scene produced by the V3 editor. Keeps the same
+#  home-scoped access control as the legacy /twin/home endpoint.
+# ═══════════════════════════════════════════════════════════════════════
+V3_COLLECTION = "twin_v3_scenes"
+
+
+class V3RoomPayload(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    variantId: str = Field(min_length=1, max_length=64)
+    gridX: int = Field(ge=-100, le=100)
+    gridY: int = Field(ge=-100, le=100)
+    createdAt: int
+
+
+class V3CameraPayload(BaseModel):
+    x: float = 0
+    y: float = 0
+    zoom: float = Field(default=1.0, ge=0.1, le=4.0)
+
+
+class V3ScenePayload(BaseModel):
+    version: str = "3.1"
+    rooms: List[V3RoomPayload] = Field(default_factory=list)
+    camera: V3CameraPayload = Field(default_factory=V3CameraPayload)
+    updatedAt: int
+
+
+@router.get("/v3/scene")
+async def get_v3_scene(request: Request):
+    """Return the caller's V3 HybridHome scene, or 404 if none."""
+    db = _get_db(request)
+    doc = await db[V3_COLLECTION].find_one({}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="v3_scene_not_found")
+    # Strip internals; the client only needs the HybridHome fields.
+    out = {k: v for k, v in doc.items() if k not in ("_id", "home_id")}
+    return {"scene": out}
+
+
+@router.put("/v3/scene")
+async def put_v3_scene(payload: V3ScenePayload, request: Request):
+    """Upsert the caller's V3 HybridHome scene. Last-write-wins.
+
+    The V3 store is authoritative locally (AsyncStorage) and the backend is
+    a durability layer; conflict resolution happens on the client — see
+    v3/domain/store.ts.
+    """
+    db = _get_db(request)
+    now = _now_iso()
+    doc = payload.model_dump()
+    doc["serverUpdatedAt"] = now
+    existing = await db[V3_COLLECTION].find_one({}, {"_id": 0})
+    if existing:
+        await db[V3_COLLECTION].update_one({}, {"$set": doc})
+    else:
+        doc["createdAt_server"] = now
+        await db[V3_COLLECTION].insert_one(doc.copy())
+    logger.info("[TWIN v3] PUT scene: rooms=%s", len(payload.rooms))
+    return {"scene": doc}
+
+
+@router.delete("/v3/scene")
+async def delete_v3_scene(request: Request):
+    db = _get_db(request)
+    result = await db[V3_COLLECTION].delete_many({})
+    return {"deleted": int(getattr(result, "deleted_count", 0) or 0)}

@@ -403,6 +403,14 @@ export const HomeTPM = {
     api.get<HouseLayoutResponse>('/house-layout').then(r => r.data),
   updateHouseLayout: (placements: HouseLayoutPlacement[]) =>
     api.put<HouseLayoutResponse>('/house-layout', { placements }).then(r => r.data),
+
+  // Digital Home V3 — hybrid scene persistence (single-source-of-truth).
+  // GET returns the last scene the user saved on any device; PUT upserts
+  // last-write-wins. See backend twin_module.py `/api/twin/v3/scene`.
+  twinSceneGet: () =>
+    api.get<{ scene: any }>('/twin/v3/scene').then(r => r.data.scene).catch(() => null),
+  twinScenePut: (scene: any) =>
+    api.put<{ scene: any }>('/twin/v3/scene', scene).then(r => r.data.scene),
 };
 
 // ---- Digital Twin ----------------------------------------------------------

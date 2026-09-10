@@ -1,0 +1,1134 @@
+{
+  "generatedAt": "2026-09-10T18:41:48",
+  "total": 15,
+  "passed": 15,
+  "failed": 0,
+  "totalCalls": 0,
+  "results": [
+    {
+      "variant": "living_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "f80e0b8f7a1c601b",
+      "final_path": "/app/pipeline/gemini_runs_v2/living_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "bathroom_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "2a703587794749ab",
+      "final_path": "/app/pipeline/gemini_runs_v2/bathroom_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "bedroom_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "fb19d9b728909ae4",
+      "final_path": "/app/pipeline/gemini_runs_v2/bedroom_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "kids_bedroom_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "af949f6a802c5208",
+      "final_path": "/app/pipeline/gemini_runs_v2/kids_bedroom_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "office_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "b4f3de34c6be2d76",
+      "final_path": "/app/pipeline/gemini_runs_v2/office_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "laundry_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "2247e26172f67dce",
+      "final_path": "/app/pipeline/gemini_runs_v2/laundry_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "storage_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          270,
+          394
+        ],
+        "FL": [
+          270,
+          650
+        ],
+        "BL": [
+          48,
+          522
+        ],
+        "FR": [
+          491,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "57a6008eafb31794",
+      "final_path": "/app/pipeline/gemini_runs_v2/storage_1x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "living_large_2x1",
+      "footprint": "2x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 764,
+        "h": 840
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          770
+        ],
+        "FR": [
+          713,
+          514
+        ],
+        "BR": [
+          491,
+          386
+        ],
+        "BL": [
+          48,
+          642
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          491,
+          386
+        ],
+        "FL": [
+          270,
+          770
+        ],
+        "BL": [
+          48,
+          642
+        ],
+        "FR": [
+          713,
+          514
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "c67dee4078876713",
+      "final_path": "/app/pipeline/gemini_runs_v2/living_large_2x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "kitchen_dining_2x1",
+      "footprint": "2x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 764,
+        "h": 840
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          770
+        ],
+        "FR": [
+          713,
+          514
+        ],
+        "BR": [
+          491,
+          386
+        ],
+        "BL": [
+          48,
+          642
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          491,
+          386
+        ],
+        "FL": [
+          270,
+          770
+        ],
+        "BL": [
+          48,
+          642
+        ],
+        "FR": [
+          713,
+          514
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "0cce43357213d31e",
+      "final_path": "/app/pipeline/gemini_runs_v2/kitchen_dining_2x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "master_bedroom_2x1",
+      "footprint": "2x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 764,
+        "h": 840
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          770
+        ],
+        "FR": [
+          713,
+          514
+        ],
+        "BR": [
+          491,
+          386
+        ],
+        "BL": [
+          48,
+          642
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          491,
+          386
+        ],
+        "FL": [
+          270,
+          770
+        ],
+        "BL": [
+          48,
+          642
+        ],
+        "FR": [
+          713,
+          514
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "de4244066e8a4a2e",
+      "final_path": "/app/pipeline/gemini_runs_v2/master_bedroom_2x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "living_xl_3x1",
+      "footprint": "3x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 984,
+        "h": 976
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          906
+        ],
+        "FR": [
+          935,
+          522
+        ],
+        "BR": [
+          713,
+          394
+        ],
+        "BL": [
+          48,
+          778
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          713,
+          394
+        ],
+        "FL": [
+          270,
+          906
+        ],
+        "BL": [
+          48,
+          778
+        ],
+        "FR": [
+          935,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "e4bce274e1520051",
+      "final_path": "/app/pipeline/gemini_runs_v2/living_xl_3x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "open_space_3x1",
+      "footprint": "3x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 984,
+        "h": 976
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          906
+        ],
+        "FR": [
+          935,
+          522
+        ],
+        "BR": [
+          713,
+          394
+        ],
+        "BL": [
+          48,
+          778
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          713,
+          394
+        ],
+        "FL": [
+          270,
+          906
+        ],
+        "BL": [
+          48,
+          778
+        ],
+        "FR": [
+          935,
+          522
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "8c77bd5370dada7a",
+      "final_path": "/app/pipeline/gemini_runs_v2/open_space_3x1/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "garden_2x2",
+      "footprint": "2x2",
+      "kind": "outdoor",
+      "status": "PASS",
+      "canvas": {
+        "w": 984,
+        "h": 976
+      },
+      "canonical_corners": {
+        "FL": [
+          491,
+          906
+        ],
+        "FR": [
+          935,
+          650
+        ],
+        "BR": [
+          491,
+          394
+        ],
+        "BL": [
+          48,
+          650
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          491,
+          394
+        ],
+        "FL": [
+          491,
+          906
+        ],
+        "BL": [
+          48,
+          650
+        ],
+        "FR": [
+          935,
+          650
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "cbcc163839520b41",
+      "final_path": "/app/pipeline/gemini_runs_v2/garden_2x2/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "garden_pool_2x2",
+      "footprint": "2x2",
+      "kind": "outdoor",
+      "status": "PASS",
+      "canvas": {
+        "w": 984,
+        "h": 976
+      },
+      "canonical_corners": {
+        "FL": [
+          491,
+          906
+        ],
+        "FR": [
+          935,
+          650
+        ],
+        "BR": [
+          491,
+          394
+        ],
+        "BL": [
+          48,
+          650
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          491,
+          394
+        ],
+        "FL": [
+          491,
+          906
+        ],
+        "BL": [
+          48,
+          650
+        ],
+        "FR": [
+          935,
+          650
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "f6c07c702440153b",
+      "final_path": "/app/pipeline/gemini_runs_v2/garden_pool_2x2/hybrid_final.png",
+      "calls": 0
+    },
+    {
+      "variant": "terrace_2x2",
+      "footprint": "2x2",
+      "kind": "outdoor",
+      "status": "PASS",
+      "canvas": {
+        "w": 984,
+        "h": 976
+      },
+      "canonical_corners": {
+        "FL": [
+          491,
+          906
+        ],
+        "FR": [
+          935,
+          650
+        ],
+        "BR": [
+          491,
+          394
+        ],
+        "BL": [
+          48,
+          650
+        ]
+      },
+      "detected_corners": {
+        "BR": [
+          491,
+          394
+        ],
+        "FL": [
+          491,
+          906
+        ],
+        "BL": [
+          48,
+          650
+        ],
+        "FR": [
+          935,
+          650
+        ]
+      },
+      "validation": {
+        "per_corner": {
+          "FL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "FR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BR": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          },
+          "BL": {
+            "dx": 0,
+            "dy": 0,
+            "magnitude": 0.0
+          }
+        },
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "4a78ee43a3293ba3",
+      "final_path": "/app/pipeline/gemini_runs_v2/terrace_2x2/hybrid_final.png",
+      "calls": 0
+    }
+  ]
+}

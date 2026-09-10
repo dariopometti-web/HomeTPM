@@ -213,8 +213,9 @@ export const useHomeStore = create<StoreState>((set, get) => ({
   },
 
   hydrate: async () => {
-    // Local-first hydrate. AsyncStorage gives us instant paint on cold start.
-    // A future release will layer backend reconciliation on top.
+    // Local-first hydrate: paint from AsyncStorage immediately, then
+    // reconcile from backend in the background. If backend has a fresher
+    // scene, adopt it; otherwise push our local state up.
     try {
       const raw = await AsyncStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -224,8 +225,30 @@ export const useHomeStore = create<StoreState>((set, get) => ({
         }
       }
     } catch (e) {
-      console.warn("[digital-home v3] hydrate failed", e);
+      console.warn("[digital-home v3] local hydrate failed", e);
     }
+    // Background backend reconcile — non-blocking.
+    (async () => {
+      try {
+        const { HomeTPM } = await import("../../../src/api");
+        const remote = await (HomeTPM as any).twinSceneGet?.();
+        if (!remote) return;
+        const local = get().home;
+        // Adopt backend only if strictly newer.
+        if (remote.updatedAt && remote.updatedAt > local.updatedAt) {
+          set({ home: {
+            version: "3.1",
+            rooms: remote.rooms || [],
+            camera: remote.camera || { x: 0, y: 0, zoom: 1 },
+            updatedAt: remote.updatedAt,
+          } });
+          await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(get().home));
+        } else if (local.rooms.length > 0 && !remote.updatedAt) {
+          // Backend has a scene but no timestamp — push ours to overwrite.
+          (HomeTPM as any).twinScenePut?.(local).catch(() => {});
+        }
+      } catch { /* offline / not signed in — silent */ }
+    })();
   },
   persist: async () => {
     const home = get().home;
@@ -234,10 +257,11 @@ export const useHomeStore = create<StoreState>((set, get) => ({
     } catch (e) {
       console.warn("[digital-home v3] local persist failed", e);
     }
-    // NOTE: backend sync of the V3 scene is deferred to the next release.
-    // Local-first persistence is sufficient for a single-device consumer
-    // experience today; multi-device sync will land alongside the
-    // dedicated `/api/twin/scene` endpoint (already scaffolded server-
-    // side in twin_module.py).
+    // Best-effort backend sync — silent on failure so offline UX keeps
+    // working. The next persist call retries automatically.
+    try {
+      const { HomeTPM } = await import("../../../src/api");
+      await (HomeTPM as any).twinScenePut?.(home);
+    } catch { /* silent */ }
   },
 }));

@@ -26,11 +26,15 @@ const TOLERANCE_PX = 6;
 
 // Procedural asset ids (procAssets.tsx) — canonical by construction,
 // zero geometric error, ALWAYS PASS.
-const PROCEDURAL_VARIANT_IDS = new Set([
-  "living_1x1","living_large_2x1","living_xl_3x1","open_space_3x1",
-  "kitchen_dining_2x1","bathroom_1x1","bedroom_1x1","master_bedroom_2x1",
-  "kids_bedroom_1x1","office_1x1","laundry_1x1","storage_1x1",
-  "garden_2x2","garden_pool_2x2","terrace_2x2",
+//
+// After hybrid pipeline v2, all 15 variants ship a canonical hybrid
+// master. We keep the procedural SVGs only as a TECHNICAL FALLBACK for
+// unknown / partially-generated variants, so the runtime catalog uses
+// the hybrid master as the primary renderer.
+const PROCEDURAL_VARIANT_IDS = new Set<string>([
+  // empty — the procedural SVG catalog is only kept in-code as a
+  // technical fallback (see procAssets.tsx). Do not force any variant
+  // through it in normal conditions.
 ]);
 
 export function validateVariant(v: VariantCatalogEntry): AssetValidationResult {

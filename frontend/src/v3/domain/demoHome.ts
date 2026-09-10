@@ -23,7 +23,7 @@ export function makeDemoHome(): HybridHome {
   return {
     version: "3.1",
     updatedAt: Date.now(),
-    camera: { x: 0, y: 150, zoom: 0.7 },
+    camera: { x: 0, y: 60, zoom: 0.42 },
     rooms: [
       // Ground floor (gridY = 0..1)
       { id: "d-kitchen", variantId: "kitchen_dining_2x1", gridX: 0, gridY: 0,  createdAt: 1 },

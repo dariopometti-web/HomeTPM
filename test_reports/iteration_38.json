@@ -1,0 +1,74 @@
+{
+  "summary": "Digital Home V3 hybrid asset pipeline integration testing — BACKEND SECURITY BUG FOUND. Backend suite (27 cases) in tests/test_twin_v3_scene_and_regression.py: 24/27 PASS, 3/27 FAIL — all 3 failures caused by the SAME critical isolation bug: `twin_v3_scenes` was NOT added to SCOPED_COLLECTIONS in server.py:5134, so V3 scene endpoints bypass the ScopedCollection home_id auto-filter. User B was able to read AND overwrite User A's scene (see rca_of_issue). V3 auth guardrails (401 without bearer), CRUD happy path, payload validation, and legacy regressions (/api/twin/home V2, /api/house-layout, /api/rooms, /api/tasks, /api/appliances, /api/preferences, /api/dashboard, /api/health-score) all green. Frontend smoke on 6 routes with mobile viewport 390x844: /twin (editor empty-state OK), /twin-overview (empty state OK, 'load a sample home' populates 6 rooms with 2.5D isometric composition OK), /twin-room?variantId=living_1x1 (hybrid asset renders, 2.5D/3D toggle works, GLB loads without crash), /twin-room?variantId=garden_2x2 (outdoor 2.5D + 3D pergola preset both render), and no-crash smoke on bathroom_1x1 / kitchen_dining_2x1 / bedroom_1x1. AsyncStorage persistence of 2.5D/3D toggle verified (nav away and back keeps 3D pill highlighted + canvas rendered).",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "/api/twin/v3/scene (GET, PUT, DELETE)",
+        "issue": "CRITICAL SECURITY / CROSS-TENANT LEAK: `twin_v3_scenes` is missing from SCOPED_COLLECTIONS in server.py:5134-5140. Because the ScopedCollection proxy only auto-injects the home_id filter for whitelisted collection names, every V3 scene endpoint reads/writes across ALL tenants. Reproduced end-to-end: (1) User A PUT scene, (2) User B GET returns User A's scene (expected 404), (3) User B PUT overwrites User A's scene, (4) User A GET now returns User B's data. Fix: add `'twin_v3_scenes'` to SCOPED_COLLECTIONS AND create a unique partial index on home_id (mirror the pattern already used for `home_configurations` at server.py:5353-5358) to guarantee singleton-per-home. Existing dirty documents already inserted without home_id must be purged before deploying the fix, otherwise all pre-fix scenes become inaccessible.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "V3 scene background sync from web preview",
+        "issue": "Console shows `Failed to load resource: 401` from `/api/twin/v3/scene` because the browser session has no bearer. Handled gracefully by the store (local-first, no crash, no user-visible error). Note: this is EXPECTED in preview mode without SIWA; only flagging so it isn't mistaken for a regression.",
+        "affected_testIDs": []
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "/twin-room",
+        "issues": [
+          "The 2.5D / 3D toggle chips are the only interactive controls on this screen but do NOT have testID. Add `testID=\"twin-room-mode-2d\"` and `testID=\"twin-room-mode-3d\"` on the two pill buttons to unblock automation.",
+          "The `<` back button in the top-left has no testID either. Recommended: `testID=\"twin-room-back\"`."
+        ]
+      },
+      {
+        "screen": "/twin and /twin-overview",
+        "issues": [
+          "Empty-state CTAs (`Add your first room`, `or load a sample home`) and the top-bar chips (`Edit`, `Done`) are missing testID. Recommended: `twin-empty-add-first-room`, `twin-empty-load-sample`, `twin-topbar-edit`, `twin-topbar-done`."
+        ]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "web-preview style props",
+        "issue": "Non-blocking console deprecation warnings: 'shadow*' style props are deprecated (use boxShadow); 'textShadow*' deprecated (use textShadow); props.pointerEvents deprecated (use style.pointerEvents). These come from the Expo web build. Reference: browser console during /twin-room load."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_twin_v3_scene_and_regression.py",
+    "/app/test_reports/pytest/iter38_v3.xml"
+  ],
+  "action_items": [
+    "P0 (BLOCKER): Add `'twin_v3_scenes'` to the SCOPED_COLLECTIONS set in /app/backend/server.py around line 5140.",
+    "P0 (BLOCKER): Add a unique partial index on twin_v3_scenes.home_id in the startup event (see server.py:5353-5358 for the exact pattern used for home_configurations).",
+    "P0 (BLOCKER): One-time DB migration: purge any docs already in `twin_v3_scenes` that were inserted before the fix (they lack `home_id`). Recommended: `db.twin_v3_scenes.delete_many({'home_id': {'$exists': False}})`.",
+    "P1: After the fix, re-run `pytest /app/backend/tests/test_twin_v3_scene_and_regression.py -v` — all 27 cases must pass.",
+    "P2: Add testID to the 2.5D/3D toggle chips, the back button on /twin-room, and the empty-state CTAs on /twin & /twin-overview (see design_issues for exact recommended names)."
+  ],
+  "critical_code_review_comments": [
+    "twin_module.py:225-256 — endpoints correctly use `db[V3_COLLECTION]` from the scoped-db proxy, so the fix is truly a one-line addition in server.py. No changes needed to twin_module.py itself.",
+    "twin_module.py:249-254 — PUT branch does `update_one({}, {\"$set\": doc})` which, once V3_COLLECTION is scoped, will safely target only the caller's doc (proxy injects home_id into filter). No refactor required.",
+    "twin_module.py:247 — payload.model_dump() serializes the whole scene (including nested `rooms` and `camera`) into the doc — good. Just double-check that when SCOPED_COLLECTIONS starts injecting home_id, the resulting doc size stays under 16MB (fine given typical <100 room scenes)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_twin_v3_scene_and_regression.py (new — 27 cases: V3 auth + CRUD + isolation + validation + delete + 8 legacy/core regression)",
+    "/app/test_reports/pytest/iter38_v3.xml (new JUnit report)",
+    "/app/test_reports/iteration_38.json (this report)"
+  ],
+  "success_rate": {
+    "backend": "89% (24/27) — 3 failures all rooted in the SAME cross-tenant bug",
+    "frontend": "100% smoke pass on 6 routes / 5 variants — no crash, no red screen, persistence OK"
+  },
+  "seed_data_creation": "Two ephemeral accounts + homes (TEST_V3_A, TEST_V3_B) via _seed_account_home fixture, cleaned up module-scoped along with home_configurations, twin_v3_scenes, rooms/tasks/appliances/preferences/house_layouts scoped to those home_ids.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "iter38 introduced /api/twin/v3/scene. The regression file test_twin_v3_scene_and_regression.py covers both the V3 endpoint and quick smoke on all core endpoints — reuse it for future runs. The 3 currently-failing cases (test_v3_7a, test_v3_7c, test_v3_9c) will all flip to green once `twin_v3_scenes` is added to SCOPED_COLLECTIONS. If the main agent adds the unique-home-id index, also verify no MongoDB `E11000 duplicate key` errors surface when a home writes twice (upsert path must still work). Frontend routes verified: /twin, /twin-overview, /twin-room?variantId=<any-of-15>. GLB 3D loading confirmed on living_1x1 and garden_2x2.",
+  "rca_of_issue": "ROOT CAUSE — V3 tenant isolation bug: server.py declares SCOPED_COLLECTIONS at line 5134 as the whitelist of collections that the _ScopedCollection proxy will auto-scope by home_id. The V2 collection `home_configurations` is in the list (line 5139); the new V3 collection `twin_v3_scenes` is NOT. Because twin_module.py:225-256 calls `db[V3_COLLECTION]` expecting scoping to happen transparently, the actual query hitting Mongo is `find_one({})` / `update_one({}, ...)` / `delete_many({})` WITHOUT any home_id predicate. Reproduction: (1) auth as User A, PUT scene → row inserted without home_id; (2) auth as User B, GET → returns User A's row (leak); (3) User B PUT → update_one({}) rewrites A's row (data corruption). REPRO COMMAND: cd /app/backend && python -m pytest tests/test_twin_v3_scene_and_regression.py::TestV3CrossUserIsolation -v (2 of the 3 sub-cases fail). MITIGATION: single-line fix in server.py:5134 — `SCOPED_COLLECTIONS = { ..., 'home_configurations', 'twin_v3_scenes' }`. Also required: add the unique partial index (mirror lines 5353-5358) and purge stale rows lacking home_id. No changes needed in twin_module.py, catalog.ts, or the frontend layer."
+}

@@ -5137,6 +5137,10 @@ SCOPED_COLLECTIONS = {
     # Digital Twin V2 (Session 3) — singleton per home, still scoped by home_id
     # so each home sees ONLY its own HomeConfiguration.
     "home_configurations",
+    # Digital Home V3 (June 2026) — singleton per home. Same scoping model.
+    # WITHOUT this entry the _ScopedCollection proxy would NOT auto-inject
+    # `home_id` and User B could read/overwrite User A's V3 scene.
+    "twin_v3_scenes",
 }
 
 
@@ -5359,6 +5363,23 @@ async def on_startup():
             )
         except Exception as _e2:
             logger.warning("home_configurations unique index failed: %s", _e2)
+        # Digital Home V3 — same singleton-per-home guarantee.
+        try:
+            await _raw_db.twin_v3_scenes.create_index(
+                "home_id", unique=True, name="home_id_unique_1",
+                partialFilterExpression={"home_id": {"$type": "string"}},
+            )
+        except Exception as _e3:
+            logger.warning("twin_v3_scenes unique index failed: %s", _e3)
+        # One-time purge of any pre-scope-fix documents that lack `home_id`
+        # (they would be readable by every user because the proxy filter is
+        # `{"home_id": <caller>}` and legacy docs have no such field).
+        try:
+            purge = await _raw_db.twin_v3_scenes.delete_many({"home_id": {"$exists": False}})
+            if getattr(purge, "deleted_count", 0):
+                logger.warning("purged %s pre-scope twin_v3_scenes documents", purge.deleted_count)
+        except Exception as _e4:
+            logger.warning("twin_v3_scenes purge failed: %s", _e4)
     except Exception as _e:
         logger.warning("index setup failed: %s", _e)
 
