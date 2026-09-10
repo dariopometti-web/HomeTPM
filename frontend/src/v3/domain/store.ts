@@ -221,11 +221,25 @@ export const useHomeStore = create<StoreState>((set, get) => ({
       if (raw) {
         const parsed = JSON.parse(raw) as HybridHome;
         if (parsed?.version === "3.1" && Array.isArray(parsed.rooms)) {
-          set({ home: parsed });
+          // Filter out rooms whose variantId no longer exists in the
+          // catalog. On iOS a stale AsyncStorage with orphan variantIds
+          // caused RoomTile to receive `variant === undefined` and
+          // crashed on `variant.meta.floorCornersPx.find(...)`.
+          const clean: HybridHome = {
+            ...parsed,
+            rooms: parsed.rooms.filter(r => !!VARIANT_CATALOG[r.variantId]),
+          };
+          set({ home: clean });
+          if (clean.rooms.length !== parsed.rooms.length) {
+            // Persist the cleaned state so we don't re-warn on next mount.
+            try { await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(clean)); } catch {}
+          }
         }
       }
     } catch (e) {
       console.warn("[digital-home v3] local hydrate failed", e);
+      // Reset to empty on any parse/version error — better than crash.
+      try { await AsyncStorage.removeItem(STORAGE_KEY); } catch {}
     }
     // Background backend reconcile — non-blocking.
     (async () => {

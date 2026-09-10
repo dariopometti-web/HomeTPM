@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-09-10T19:53:09",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "totalCalls": 1,
+  "results": [
+    {
+      "variant": "office_1x1",
+      "footprint": "1x1",
+      "kind": "room",
+      "status": "PASS",
+      "canvas": {
+        "w": 540,
+        "h": 720
+      },
+      "canonical_corners": {
+        "FL": [
+          270,
+          650
+        ],
+        "FR": [
+          491,
+          522
+        ],
+        "BR": [
+          270,
+          394
+        ],
+        "BL": [
+          48,
+          522
+        ]
+      },
+      "visualBounds": {
+        "x": 16,
+        "y": 394,
+        "w": 476,
+        "h": 257
+      },
+      "alphaQuality": {
+        "transp_ratio": 0.7965663580246913,
+        "border_transp": 1.0,
+        "alphaPass": true
+      },
+      "geometry": {
+        "max_err_px": 0.0,
+        "passed": true
+      },
+      "checksum": "f031b8438e4f0ab1",
+      "final_path": "/app/frontend/assets/2d/production/office_1x1/runtime.png",
+      "size_bytes": 182239,
+      "calls": 1
+    }
+  ]
+}

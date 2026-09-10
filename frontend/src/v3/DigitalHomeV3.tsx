@@ -59,29 +59,56 @@ export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edi
   const selectedVariant = selectedRoom ? VARIANT_CATALOG[selectedRoom.variantId] : null;
 
   // ── Ghost placement flow ────────────────────────────────────
+  // Touch-first flow (v3.2):
+  //   1. User apre catalog, tap una variante.
+  //   2. addRoom colloca la stanza alla prima posizione libera vicino
+  //      al centro della griglia.
+  //   3. Il catalog si chiude, la stanza è selezionata → l'utente la
+  //      trascina con il dito nella posizione desiderata (drag&drop
+  //      diretto gestito da CanvasView `roomDragGesture`).
+  //   4. Rilascio → snap-to-grid + collision check → commit o revert.
   const startPlacement = useCallback((v: VariantCatalogEntry) => {
-    setPendingVariant(v);
-    // Initial ghost at grid (0,0)
-    const chk = isPlacementValid(v.id, 0, 0);
-    setGhost({ variantId: v.id, gridX: 0, gridY: 0, valid: chk.ok, reason: chk.reason ?? null });
-    setMode("edit");
-  }, [isPlacementValid, setMode]);
+    // Find first free grid position, prefer near the current camera center.
+    const rooms = useHomeStore.getState().home.rooms;
+    // Scan a small square around origin; on first empty slot, place.
+    let placed = false;
+    outer: for (let r = 0; r <= 4; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const chk = isPlacementValid(v.id, dx, dy);
+          if (chk.ok) {
+            const id = addRoom(v.id, dx, dy);
+            if (id) {
+              setCatalogOpen(false);
+              select(id);
+              setMode("edit");
+              placed = true;
+              break outer;
+            }
+          }
+        }
+      }
+    }
+    // Fallback: place at (0,0) regardless (edge case: home totally full).
+    if (!placed) {
+      const id = addRoom(v.id, 0, 0);
+      if (id) { setCatalogOpen(false); select(id); setMode("edit"); }
+    }
+  }, [addRoom, select, isPlacementValid, setMode]);
 
   const commitPlacement = useCallback(() => {
-    if (!ghost) return;
-    const id = addRoom(ghost.variantId, ghost.gridX, ghost.gridY);
-    if (id) {
-      setGhost(null);
-      setPendingVariant(null);
-    }
-  }, [ghost, addRoom]);
+    // Kept for backwards-compat with legacy ghost UI (now hidden).
+    setGhost(null);
+    setPendingVariant(null);
+  }, []);
 
   const cancelPlacement = useCallback(() => {
     setGhost(null);
     setPendingVariant(null);
   }, []);
 
-  // Simple placement stepper (until proper drag-to-place gesture is wired to catalog)
+  // Kept for backwards-compat with legacy stepper (no longer rendered).
   const moveGhost = useCallback((dgx: number, dgy: number) => {
     setGhost(g => {
       if (!g) return g;
@@ -193,8 +220,12 @@ export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edi
           />
         )}
 
-        {/* Ghost placement HUD */}
-        {ghost && pendingVariant && (
+        {/* Legacy ghost stepper — kept out of the render tree. The new
+            touch-first flow places the room immediately on catalog tap
+            and the user drags it with a finger to the desired location.
+            See `startPlacement` in this file and `roomDragGesture` in
+            CanvasView.tsx. */}
+        {false && ghost && pendingVariant && (
           <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)}
             style={[styles.ghostHud, { backgroundColor: theme.surfaceElevated, borderColor: theme.divider }, dhShadow.card]}>
             <Text style={[styles.ghostTitle, { color: theme.textPrimary }]} numberOfLines={1}>
@@ -204,23 +235,6 @@ export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edi
               {ghost.valid ? "Placement valid" : "Overlaps another room"}
             </Text>
             <View style={styles.ghostControls}>
-              {/* d-pad */}
-              <View style={{ flexDirection: "column", alignItems: "center", gap: 4 }}>
-                <Pressable onPress={() => moveGhost(0, -1)} style={[styles.pad, { backgroundColor: theme.surface, borderColor: theme.divider }]}>
-                  <Ionicons name="chevron-up" size={16} color={theme.textPrimary} />
-                </Pressable>
-                <View style={{ flexDirection: "row", gap: 4 }}>
-                  <Pressable onPress={() => moveGhost(-1, 0)} style={[styles.pad, { backgroundColor: theme.surface, borderColor: theme.divider }]}>
-                    <Ionicons name="chevron-back" size={16} color={theme.textPrimary} />
-                  </Pressable>
-                  <Pressable onPress={() => moveGhost(1, 0)} style={[styles.pad, { backgroundColor: theme.surface, borderColor: theme.divider }]}>
-                    <Ionicons name="chevron-forward" size={16} color={theme.textPrimary} />
-                  </Pressable>
-                </View>
-                <Pressable onPress={() => moveGhost(0, 1)} style={[styles.pad, { backgroundColor: theme.surface, borderColor: theme.divider }]}>
-                  <Ionicons name="chevron-down" size={16} color={theme.textPrimary} />
-                </Pressable>
-              </View>
               <View style={{ flex: 1 }} />
               <Pressable onPress={cancelPlacement} style={[styles.ghostBtn, { borderColor: theme.divider, backgroundColor: theme.surface }]}>
                 <Text style={{ color: theme.textPrimary, fontWeight: "600" }}>Cancel</Text>
@@ -233,6 +247,20 @@ export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edi
                 <Text style={{ color: ghost.valid ? "#fff" : theme.textMuted, fontWeight: "700" }}>Place</Text>
               </Pressable>
             </View>
+          </Animated.View>
+        )}
+
+        {/* Placement hint — appears when a freshly-added room is selected
+            in edit mode so the user knows they can drag it with a finger. */}
+        {mode === "edit" && selectedRoom && !catalogOpen && (
+          <Animated.View
+            entering={FadeIn.duration(220)} exiting={FadeOut.duration(160)}
+            pointerEvents="none"
+            style={[styles.dragHint, { backgroundColor: theme.surfaceElevated, borderColor: theme.divider }, dhShadow.card]}>
+            <Ionicons name="hand-left-outline" size={14} color={theme.brand} />
+            <Text style={{ color: theme.textPrimary, fontSize: 12, fontWeight: "600", marginLeft: 6 }}>
+              Trascina con il dito per posizionare
+            </Text>
           </Animated.View>
         )}
 
@@ -300,6 +328,12 @@ const styles = StyleSheet.create({
     borderRadius: dhRadius.pill, borderWidth: 1,
   },
   modeLabel: { fontSize: 13, fontWeight: "600" },
+  dragHint: {
+    position: "absolute", bottom: 100, alignSelf: "center",
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: dhRadius.pill, borderWidth: 1,
+  },
   fab: {
     position: "absolute", right: 20, bottom: 30,
     width: 56, height: 56, borderRadius: 28,
