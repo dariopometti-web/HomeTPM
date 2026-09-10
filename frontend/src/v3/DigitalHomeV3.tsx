@@ -20,19 +20,17 @@ export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edi
   const theme = useDhTheme();
   const insets = useSafeAreaInsets();
 
-  const mode = useHomeStore(s => s.mode);
+  const storeMode = useHomeStore(s => s.mode);
   const setMode = useHomeStore(s => s.setMode);
 
-  // Sync initial mode from the entering route (e.g. `/twin` → edit,
-  // `/twin-overview` → overview). Only applied once at mount to avoid
-  // stomping user's toggle during the session.
-  const modeAppliedRef = React.useRef(false);
+  // Route-driven initial mode (e.g. `/twin` → edit, `/twin-overview` →
+  // overview). Priority: props > store. We propagate to the store lazily
+  // via useEffect so persistence still tracks the last user-toggled mode.
+  const mode = (initialMode ?? storeMode) as "overview" | "edit";
   React.useEffect(() => {
-    if (initialMode && !modeAppliedRef.current) {
-      modeAppliedRef.current = true;
-      setMode(initialMode);
-    }
-  }, [initialMode, setMode]);
+    if (initialMode && initialMode !== storeMode) setMode(initialMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const rooms = useHomeStore(s => s.home.rooms);
   const selectedId = useHomeStore(s => s.selectedRoomId);
   const select = useHomeStore(s => s.select);

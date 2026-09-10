@@ -50,18 +50,18 @@ export const GridLayer = memo(function GridLayer({ width, height, camX, camY, zo
       const startX = gxMin;
       const endX = gxMax;
       const sx1 = originX + (startX - k) * dxAxis;
-      const sy1 = originY + (startX + k) * dyAxis;
+      const sy1 = originY - (startX + k) * dyAxis;
       const sx2 = originX + (endX - k) * dxAxis;
-      const sy2 = originY + (endX + k) * dyAxis;
+      const sy2 = originY - (endX + k) * dyAxis;
       lines.push([sx1, sy1, sx2, sy2, k % 5 === 0]);
     }
     for (let k = gxMin; k <= gxMax; k++) {
       const startY = gyMin;
       const endY = gyMax;
       const sx1 = originX + (k - startY) * dxAxis;
-      const sy1 = originY + (k + startY) * dyAxis;
+      const sy1 = originY - (k + startY) * dyAxis;
       const sx2 = originX + (k - endY) * dxAxis;
-      const sy2 = originY + (k + endY) * dyAxis;
+      const sy2 = originY - (k + endY) * dyAxis;
       lines.push([sx1, sy1, sx2, sy2, k % 5 === 0]);
     }
     return {
