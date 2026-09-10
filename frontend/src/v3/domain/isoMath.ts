@@ -113,13 +113,15 @@ export function adjacenciesFor(
 }
 
 /**
- * Z-order key: rooms further from camera (higher gy, lower gx sum → more
- * "back") draw FIRST; rooms closer to camera (front) draw LAST (on top).
- * Sort ascending. Key derived from the back-right corner projected onto
- * the front→back axis (gy + gx penalty for tie-break).
+ * Z-order key: back-to-front sorted ascending. Back rooms (larger gy)
+ * have LOWER zKey → drawn first. East rooms (larger gx) have HIGHER
+ * zKey than west rooms at the same gy → drawn later (on top).
+ *
+ * Formula: `−(gridY + cellsL) · 1000 + (gridX + cellsW)`. The negative
+ * gy dominates; positive gx tie-breaks so east > west in draw order.
  */
 export function zKeyForRoom(room: HybridRoom, variant: VariantCatalogEntry): number {
-  return (room.gridY + variant.cellsL) * 1000 + (room.gridX + variant.cellsW);
+  return -(room.gridY + variant.cellsL) * 1000 + (room.gridX + variant.cellsW);
 }
 
 /**

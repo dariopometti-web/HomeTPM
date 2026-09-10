@@ -8,6 +8,7 @@ import { runOnJS } from "react-native-reanimated";
 import { GridLayer } from "./GridLayer";
 import { RoomTile } from "./RoomTile";
 import { GhostTile } from "./GhostTile";
+import { FloorPolygon, AdjacencyOverlay } from "./FloorPolygon";
 import { useHomeStore } from "../domain/store";
 import { VARIANT_CATALOG } from "../domain/catalog";
 import { zKeyForRoom, screenToGrid, gridToScreen } from "../domain/isoMath";
@@ -16,13 +17,15 @@ import type { DhTheme } from "../theme/tokens";
 
 interface Props {
   theme: DhTheme;
-  ghost?: GhostState | null;                       // catalog drag preview
-  onGhostChange?: (g: GhostState | null) => void;  // pointer position → ghost
-  onGhostCommit?: () => void;                       // release to place
+  ghost?: GhostState | null;
+  onGhostChange?: (g: GhostState | null) => void;
+  onGhostCommit?: () => void;
   onCanvasTap?: () => void;
+  /** Overlay canonical floor polygons + corner labels + adjacency edges. */
+  debug?: boolean;
 }
 
-export function CanvasView({ theme, ghost, onGhostChange, onGhostCommit, onCanvasTap }: Props) {
+export function CanvasView({ theme, ghost, onGhostChange, onGhostCommit, onCanvasTap, debug }: Props) {
   const home = useHomeStore(s => s.home);
   const mode = useHomeStore(s => s.mode);
   const selectedId = useHomeStore(s => s.selectedRoomId);
@@ -169,11 +172,28 @@ export function CanvasView({ theme, ghost, onGhostChange, onGhostCommit, onCanva
                     mode={mode}
                     dragging={draggingRoom?.roomId === r.id}
                     theme={theme}
+                    screenSize={size}
+                    debug={debug}
                     onTap={() => select(r.id)}
                   />
                 );
               })}
             </View>
+            {debug && (
+              <>
+                <AdjacencyOverlay
+                  rooms={home.rooms.map(r => ({ room: r, variant: VARIANT_CATALOG[r.variantId] })).filter(x => !!x.variant)}
+                  origin={origin}
+                  zoom={zoom}
+                  screenSize={size}
+                />
+                {home.rooms.map(r => {
+                  const v = VARIANT_CATALOG[r.variantId];
+                  if (!v) return null;
+                  return <FloorPolygon key={`dbg-${r.id}`} room={r} variant={v} origin={origin} zoom={zoom} debug screenSize={size} />;
+                })}
+              </>
+            )}
             {ghost && (
               <GhostTile
                 variant={VARIANT_CATALOG[ghost.variantId]}

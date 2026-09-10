@@ -1,15 +1,35 @@
-// Digital Home V3 · RoomTile
-// Contract §4: aligns floorCornersPx → target grid positions via scale+translate.
-// Assets are ISO 30° natively → no rotation. Transform = { scale, tx, ty } only.
+// Digital Home V3 · RoomTile — canonical floor polygon renderer.
+//
+// The floor polygon is the SOURCE OF TRUTH for the geometry of a room.
+// It is derived exclusively from grid coordinates and the logical
+// footprint (cellsW × cellsL) — NEVER from the master image pixel size.
+//
+// Rendering strategy:
+//   1. ALWAYS: draw the canonical floor polygon (SVG) from the grid
+//      coordinates. Two rooms sharing a grid edge will have their
+//      floor corners coincide pixel-exact. THIS is what makes the
+//      overview compose as a single architectural plan.
+//   2. IF the master asset passes canonical geometric validation
+//      (`assetGeometryValid: true`), overlay the asset PNG on top,
+//      scaled so its own `floorCornersPx` line up with the polygon.
+//   3. IF the asset fails validation (which is the current state of
+//      the 15-variant production catalog — all fail the ≤6px
+//      tolerance) we DELIBERATELY do NOT force a perspective warp on
+//      the image, because that produces a worse result than the
+//      canonical polygon alone. Instead we render a premium floor
+//      polygon with a subtle top-edge shadow and a room label. This
+//      is the honest "canonical + label" mode that keeps the plan
+//      geometrically correct until the asset catalog is regenerated.
 
 import React, { memo, useMemo } from "react";
-import { StyleSheet, View, Text, Platform, Pressable } from "react-native";
+import { StyleSheet, View, Text, Pressable } from "react-native";
 import { Image } from "expo-image";
-import Animated, { useAnimatedStyle, withSpring, useSharedValue, withTiming } from "react-native-reanimated";
-import Svg, { Polygon } from "react-native-svg";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Svg, { Polygon, Line } from "react-native-svg";
 
 import type { HybridRoom, ScreenPos, VariantCatalogEntry } from "../domain/types";
-import { computeTileTransform, gridToScreen } from "../domain/isoMath";
+import { gridToScreen } from "../domain/isoMath";
+import { validateVariant } from "../domain/validateAssets";
 import type { DhTheme } from "../theme/tokens";
 import { dhMotion } from "../theme/tokens";
 
@@ -22,123 +42,155 @@ interface Props {
   mode: "overview" | "edit";
   dragging?: boolean;
   theme: DhTheme;
+  screenSize: { width: number; height: number };
+  debug?: boolean;
   onTap?: () => void;
 }
 
 export const RoomTile = memo(function RoomTile({
-  room, variant, origin, zoom, selected, mode, dragging, theme, onTap,
+  room, variant, origin, zoom, selected, mode, dragging, theme, screenSize, debug, onTap,
 }: Props) {
-  const nativeW = variant.meta.nativePixel.width;
-  const nativeH = variant.meta.nativePixel.height;
+  const { targetFL, targetFR, targetBR, targetBL } = useMemo(() => ({
+    targetFL: gridToScreen(room.gridX,                    room.gridY,                    zoom, origin),
+    targetFR: gridToScreen(room.gridX + variant.cellsW,   room.gridY,                    zoom, origin),
+    targetBR: gridToScreen(room.gridX + variant.cellsW,   room.gridY + variant.cellsL,   zoom, origin),
+    targetBL: gridToScreen(room.gridX,                    room.gridY + variant.cellsL,   zoom, origin),
+  }), [room.gridX, room.gridY, variant.cellsW, variant.cellsL, zoom, origin.sx, origin.sy]);
 
-  // Compute affine (scale, tx, ty).
-  const { scale, tx, ty, corners } = useMemo(() => {
-    const frontLeftG = { gx: room.gridX,                     gy: room.gridY };
-    const frontRightG = { gx: room.gridX + variant.cellsW,   gy: room.gridY };
-    const backRightG = { gx: room.gridX + variant.cellsW,    gy: room.gridY + variant.cellsL };
-    const backLeftG = { gx: room.gridX,                      gy: room.gridY + variant.cellsL };
+  const polyPoints = `${targetFL.sx},${targetFL.sy} ${targetFR.sx},${targetFR.sy} ${targetBR.sx},${targetBR.sy} ${targetBL.sx},${targetBL.sy}`;
+  const centroid = {
+    sx: (targetFL.sx + targetFR.sx + targetBR.sx + targetBL.sx) / 4,
+    sy: (targetFL.sy + targetFR.sy + targetBR.sy + targetBL.sy) / 4,
+  };
 
-    const flS = gridToScreen(frontLeftG.gx, frontLeftG.gy, zoom, origin);
-    const frS = gridToScreen(frontRightG.gx, frontRightG.gy, zoom, origin);
-    const brS = gridToScreen(backRightG.gx, backRightG.gy, zoom, origin);
-    const blS = gridToScreen(backLeftG.gx, backLeftG.gy, zoom, origin);
-
-    const t = computeTileTransform(variant, { frontLeft: flS, frontRight: frS });
-    return {
-      scale: t.scale,
-      tx: t.tx,
-      ty: t.ty,
-      corners: {
-        frontLeft: flS, frontRight: frS, backRight: brS, backLeft: blS,
-      },
-    };
-  }, [room.gridX, room.gridY, variant, zoom, origin.sx, origin.sy]);
+  // Validation happens once per variant — memoized module-side effectively
+  // via `useMemo` on the (stable) variant reference.
+  const validation = useMemo(() => validateVariant(variant), [variant]);
+  const useMaster = validation.valid;
 
   // Lift animation on drag / select
   const lift = useSharedValue(0);
   React.useEffect(() => {
     lift.value = withTiming(dragging ? 1 : selected ? 0.5 : 0, { duration: dhMotion.quick });
   }, [dragging, selected]);
-
-  const containerStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: -lift.value * 6 },
-    ],
+  const liftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -lift.value * 6 }],
     opacity: dragging ? 0.94 : 1,
   }));
 
-  // Selection glow: soft polygon under the tile matching the floor rhombus.
-  const glowPolygon = useMemo(() => {
-    const c = corners;
-    return `${c.frontLeft.sx},${c.frontLeft.sy} ${c.frontRight.sx},${c.frontRight.sy} ${c.backRight.sx},${c.backRight.sy} ${c.backLeft.sx},${c.backLeft.sy}`;
-  }, [corners]);
-
-  const glowBox = useMemo(() => {
-    const c = corners;
-    const xs = [c.frontLeft.sx, c.frontRight.sx, c.backRight.sx, c.backLeft.sx];
-    const ys = [c.frontLeft.sy, c.frontRight.sy, c.backRight.sy, c.backLeft.sy];
+  // Master-image transform (only used when validation passes).
+  const masterXform = useMemo(() => {
+    const fl = variant.meta.floorCornersPx.find(c => c.role === "frontLeft")!;
+    const fr = variant.meta.floorCornersPx.find(c => c.role === "frontRight")!;
+    const scale = (targetFR.sx - targetFL.sx) / (fr.x - fl.x);
     return {
-      left: Math.min(...xs) - 12,
-      top: Math.min(...ys) - 12,
-      width: Math.max(...xs) - Math.min(...xs) + 24,
-      height: Math.max(...ys) - Math.min(...ys) + 24,
+      scale,
+      tx: targetFL.sx - fl.x * scale,
+      ty: targetFL.sy - fl.y * scale,
+      w: variant.meta.nativePixel.width  * scale,
+      h: variant.meta.nativePixel.height * scale,
     };
-  }, [corners]);
+  }, [variant, targetFL.sx, targetFL.sy, targetFR.sx]);
+
+  const floorFill = variant.kind === "outdoor" ? theme.outdoorFloor : theme.indoorFloor;
+  const backEdgeShadow = "rgba(20, 18, 14, 0.10)";
 
   return (
     <>
       {selected && (
-        <View style={[glowBox, styles.selectionBox]} pointerEvents="none">
-          <Svg width={glowBox.width} height={glowBox.height}>
-            <Polygon
-              points={glowPolygon.split(" ").map(p => {
-                const [x, y] = p.split(",").map(Number);
-                return `${x - glowBox.left},${y - glowBox.top}`;
-              }).join(" ")}
-              fill={theme.selectionGlow}
-              stroke={theme.selectionOutline}
-              strokeWidth={2}
-            />
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Svg width={screenSize.width} height={screenSize.height}>
+            <Polygon points={polyPoints} fill={theme.selectionGlow} stroke={theme.selectionOutline} strokeWidth={2} />
           </Svg>
         </View>
       )}
-      <Animated.View
-        style={[
-          {
+
+      {/* Canonical floor polygon — SVG-drawn, deterministic from grid. */}
+      <Animated.View style={[StyleSheet.absoluteFill, liftStyle]} pointerEvents="box-none">
+        <Svg width={screenSize.width} height={screenSize.height}>
+          <Polygon
+            points={polyPoints}
+            fill={floorFill}
+            stroke={debug ? "#DC3C3C" : selected ? theme.selectionOutline : "rgba(0,0,0,0.14)"}
+            strokeWidth={debug ? 1.5 : 1}
+          />
+          {/* Back edge subtle shadow — sells the iso depth on the polygon */}
+          <Line x1={targetBL.sx} y1={targetBL.sy} x2={targetBR.sx} y2={targetBR.sy} stroke={backEdgeShadow} strokeWidth={3} />
+        </Svg>
+
+        {/* Master image overlay — ONLY when the asset passes validation.
+            Positioned so its own floor rhombus lines up with our target. */}
+        {useMaster && (
+          <View style={{
             position: "absolute",
-            left: tx,
-            top: ty,
-            width: nativeW * scale,
-            height: nativeH * scale,
-          },
-          containerStyle,
-        ]}
-        pointerEvents="box-none"
-      >
-        {/* NEVER apply tint / opacity / filter to the master asset. Contract §12. */}
-        <Image
-          source={variant.runtimeAsset}
-          style={{ width: "100%", height: "100%" }}
-          contentFit="fill"
-          cachePolicy="memory-disk"
-          allowDownscaling={false}
-          transition={0}
-        />
+            left: masterXform.tx,
+            top:  masterXform.ty,
+            width: masterXform.w,
+            height: masterXform.h,
+          }} pointerEvents="box-none">
+            <Image
+              source={variant.runtimeAsset}
+              style={{ width: "100%", height: "100%" }}
+              contentFit="fill"
+              cachePolicy="memory-disk"
+              allowDownscaling={false}
+              transition={0}
+            />
+          </View>
+        )}
+
+        {/* Room name label — visible in Overview when we cannot use the
+            master (asset non-conform) so the plan reads clearly. */}
+        {!useMaster && (
+          <View style={{
+            position: "absolute",
+            left: centroid.sx - 60,
+            top:  centroid.sy - 12,
+            width: 120,
+            alignItems: "center",
+            justifyContent: "center",
+          }} pointerEvents="none">
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: Math.max(9, 11 * zoom),
+                color: theme.textPrimary,
+                fontWeight: "600",
+                letterSpacing: 0.2,
+                textShadowColor: "rgba(255,255,255,0.6)",
+                textShadowOffset: { width: 0, height: 1 },
+                textShadowRadius: 1,
+              }}
+            >
+              {variant.displayName}
+            </Text>
+            <Text
+              style={{
+                fontSize: Math.max(8, 9 * zoom),
+                color: theme.textMuted,
+                marginTop: 2,
+              }}
+            >
+              {variant.cellsW * 2}×{variant.cellsL * 2} m
+            </Text>
+          </View>
+        )}
+
+        {/* Tap target — invisible pressable covering the polygon bbox. */}
         {onTap && (
           <Pressable
             testID={`tile-${room.id}`}
             onPress={onTap}
-            style={StyleSheet.absoluteFill}
+            style={{
+              position: "absolute",
+              left: Math.min(targetFL.sx, targetFR.sx, targetBR.sx, targetBL.sx),
+              top:  Math.min(targetFL.sy, targetFR.sy, targetBR.sy, targetBL.sy),
+              width:  Math.max(targetFL.sx, targetFR.sx, targetBR.sx, targetBL.sx) - Math.min(targetFL.sx, targetFR.sx, targetBR.sx, targetBL.sx),
+              height: Math.max(targetFL.sy, targetFR.sy, targetBR.sy, targetBL.sy) - Math.min(targetFL.sy, targetFR.sy, targetBR.sy, targetBL.sy),
+            }}
           />
         )}
       </Animated.View>
     </>
   );
-});
-
-const styles = StyleSheet.create({
-  selectionBox: {
-    position: "absolute",
-    zIndex: -1,
-  },
 });

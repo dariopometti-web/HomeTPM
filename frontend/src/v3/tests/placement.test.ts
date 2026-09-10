@@ -162,14 +162,14 @@ test("3×2 east/west/north/south full detection", () => {
 });
 
 console.log("\n[Z-ORDER]");
-test("front room draws AFTER back room (higher zKey)", () => {
+test("back room draws BEFORE front room (lower zKey)", () => {
   const backRoom  = R("back", "v1x1", 0, 3);
   const frontRoom = R("front","v1x1", 0, 0);
-  assertTrue(zKeyForRoom(frontRoom, V1x1) < zKeyForRoom(backRoom, V1x1));
+  assertTrue(zKeyForRoom(backRoom, V1x1) < zKeyForRoom(frontRoom, V1x1), "back < front");
 });
-test("east tie-broken to draw after west", () => {
+test("east tie-broken to draw AFTER west (higher zKey)", () => {
   const west = R("w","v1x1",0,0), east = R("e","v1x1",1,0);
-  assertTrue(zKeyForRoom(west, V1x1) < zKeyForRoom(east, V1x1));
+  assertTrue(zKeyForRoom(east, V1x1) > zKeyForRoom(west, V1x1), "east > west");
 });
 
 console.log("\n[FLOOR CORNER CONTINUITY · Contract §4]");
@@ -242,6 +242,108 @@ test("HybridHome JSON round-trip is byte-identical for shape", () => {
     { room: restored.rooms[4], variant: G },
   ]).sort((a, b) => a.side.localeCompare(b.side));
   assertEq(beforeAdj, afterAdj);
+});
+
+/* ────────────────────────────────────────────────────────────────
+ * User-specified acceptance tests T1..T6 (from Session #4 spec).
+ * ──────────────────────────────────────────────────────────────── */
+
+console.log("\n[T1 · 2× 1×1 east/west adjacent]");
+test("zero floor overlap, zero gap, edge coincides pixel-exact", () => {
+  const a = R("a","v1x1",0,0), b = R("b","v1x1",1,0);
+  assertTrue(!rectsOverlap(footprintRect(a, V1x1), footprintRect(b, V1x1)), "no footprint overlap");
+  assertTrue(rectsAdjacent(footprintRect(a, V1x1), footprintRect(b, V1x1)), "adjacent");
+  const origin = { sx: 500, sy: 500 };
+  const aFR = gridToScreen(a.gridX + 1, a.gridY,     1, origin);
+  const bFL = gridToScreen(b.gridX,     b.gridY,     1, origin);
+  assertClose(aFR.sx, bFL.sx, 1e-9); assertClose(aFR.sy, bFL.sy, 1e-9);
+});
+
+console.log("\n[T2 · 2×1 + 1×1 adjacent · occupancy]");
+test("occupancy grid correct, no cell shared", () => {
+  const big = R("big","v2x1",0,0);   // occupies (0,0)(1,0)
+  const one = R("one","v1x1",2,0);   // occupies (2,0)  ← adjacent east
+  assertTrue(!rectsOverlap(footprintRect(big, V2x1), footprintRect(one, V1x1)));
+  const cellsBig = [[0,0],[1,0]];
+  const cellsOne = [[2,0]];
+  const sharedCell = cellsBig.find(c => cellsOne.some(o => o[0] === c[0] && o[1] === c[1]));
+  assertTrue(!sharedCell, "no shared cell");
+});
+
+console.log("\n[T3 · 2×2 tile of four 1×1 rooms · no cumulative drift]");
+test("4 rooms in 2×2 grid → all 4 interior corners coincide", () => {
+  const rooms = [
+    R("nw","v1x1",0,1), R("ne","v1x1",1,1),
+    R("sw","v1x1",0,0), R("se","v1x1",1,0),
+  ];
+  for (let i = 0; i < rooms.length; i++)
+    for (let j = i + 1; j < rooms.length; j++)
+      assertTrue(!rectsOverlap(footprintRect(rooms[i],V1x1), footprintRect(rooms[j],V1x1)), `no overlap between ${rooms[i].id}/${rooms[j].id}`);
+  const origin = { sx: 500, sy: 500 };
+  // The single interior meeting-point is grid(1,1). All four rooms
+  // reference this exact grid coordinate as one of their corners.
+  const meeting = gridToScreen(1, 1, 1, origin);
+  const swBR = gridToScreen(rooms[2].gridX + 1, rooms[2].gridY + 1, 1, origin);
+  const seBL = gridToScreen(rooms[3].gridX,     rooms[3].gridY + 1, 1, origin);
+  const nwFR = gridToScreen(rooms[0].gridX + 1, rooms[0].gridY,     1, origin);
+  const neFL = gridToScreen(rooms[1].gridX,     rooms[1].gridY,     1, origin);
+  for (const p of [swBR, seBL, nwFR, neFL]) {
+    assertClose(p.sx, meeting.sx, 1e-9); assertClose(p.sy, meeting.sy, 1e-9);
+  }
+});
+
+console.log("\n[T4 · 3×2 tile of six 1×1 rooms · z-order correctness]");
+test("6 rooms in 3×2 layout — no overlap, z-order deterministic", () => {
+  const rooms = [
+    R("r00","v1x1",0,0), R("r10","v1x1",1,0), R("r20","v1x1",2,0),
+    R("r01","v1x1",0,1), R("r11","v1x1",1,1), R("r21","v1x1",2,1),
+  ];
+  for (let i = 0; i < rooms.length; i++)
+    for (let j = i + 1; j < rooms.length; j++)
+      assertTrue(!rectsOverlap(footprintRect(rooms[i],V1x1), footprintRect(rooms[j],V1x1)), `no overlap between ${rooms[i].id}/${rooms[j].id}`);
+  // Z-order: back (gy=1) rooms drawn before front (gy=0)
+  const zBack = zKeyForRoom(rooms[3], V1x1); // r01 gy=1 — back
+  const zFront = zKeyForRoom(rooms[0], V1x1); // r00 gy=0 — front
+  assertTrue(zBack < zFront, `back < front (got zBack=${zBack} zFront=${zFront})`);
+  // Deterministic sort: sorted ascending → back drawn FIRST, front drawn LAST.
+  const sorted = [...rooms].sort((a, b) => zKeyForRoom(a, V1x1) - zKeyForRoom(b, V1x1));
+  const firstFrontIdx = sorted.findIndex(r => r.gridY === 0);
+  const lastBackIdx = sorted.map((r, i) => r.gridY === 1 ? i : -1).filter(i => i >= 0).pop() ?? -1;
+  assertTrue(lastBackIdx >= 0 && firstFrontIdx >= 0, "indexes present");
+  assertTrue(lastBackIdx < firstFrontIdx, `all back (gy=1) drawn before front (gy=0). back idx=${lastBackIdx}, front idx=${firstFrontIdx}`);
+});
+
+console.log("\n[T5 · 2×2 asset occupies exactly 4 cells]");
+test("2×2 room reserves all 4 cells against future placements", () => {
+  const big = R("big","v2x2",0,0);
+  const bigRect = footprintRect(big, V2x2);
+  const cellsOccupied = [[0,0],[1,0],[0,1],[1,1]];
+  for (const [gx, gy] of cellsOccupied) {
+    const other = R("x","v1x1", gx, gy);
+    assertTrue(rectsOverlap(bigRect, footprintRect(other, V1x1)), `cell (${gx},${gy}) blocked`);
+  }
+  // Adjacent cells still available
+  for (const [gx, gy] of [[2,0],[-1,0],[0,2],[0,-1]]) {
+    const other = R("y","v1x1", gx, gy);
+    assertTrue(!rectsOverlap(bigRect, footprintRect(other, V1x1)), `cell (${gx},${gy}) free`);
+  }
+});
+
+console.log("\n[T6 · Visual overhang does NOT change footprint]");
+test("footprintRect uses cellsW × cellsL only — never nativePixel size", () => {
+  // Build a variant whose native image is huge (imagine massive plants
+  // spilling beyond the floor rhombus). The footprint must remain 1×1.
+  const oversized: VariantCatalogEntry = {
+    ...V1x1,
+    id: "oversized",
+    meta: { ...V1x1.meta, nativePixel: { width: 4000, height: 4000 } },
+  };
+  const a = R("a","oversized", 0, 0);
+  const b = R("b","v1x1", 1, 0); // east neighbour, in grid terms
+  // Even though the native image of `a` is huge, the placement engine
+  // uses only cellsW/cellsL — b at (1,0) is edge-adjacent, NOT overlap.
+  assertTrue(!rectsOverlap(footprintRect(a, oversized), footprintRect(b, V1x1)));
+  assertTrue(rectsAdjacent(footprintRect(a, oversized), footprintRect(b, V1x1)));
 });
 
 console.log("\n──────────────────────────────────────");

@@ -39,6 +39,11 @@ export const dhTokens = {
     selectionGlow: "rgba(36, 138, 89, 0.28)",
     selectionOutline: "rgba(36, 138, 89, 0.72)",
 
+    // Canonical floor polygons (drawn UNDER the master asset — always
+    // pixel-exact regardless of asset conformance).
+    indoorFloor: "rgba(214, 195, 165, 0.62)",   // warm parquet base
+    outdoorFloor: "rgba(120, 170, 100, 0.55)",  // grass base
+
     statusBar: "dark" as const,
   },
   dark: {
@@ -69,6 +74,9 @@ export const dhTokens = {
 
     selectionGlow: "rgba(76, 197, 138, 0.32)",
     selectionOutline: "rgba(76, 197, 138, 0.78)",
+
+    indoorFloor: "rgba(120, 100, 78, 0.5)",
+    outdoorFloor: "rgba(80, 120, 74, 0.5)",
 
     statusBar: "light" as const,
   },
