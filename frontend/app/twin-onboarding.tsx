@@ -1,14 +1,19 @@
 /**
- * Twin V2 Onboarding — production route (S5).
+ * Digital Home V3 · Onboarding entry (production route).
  * Route: /twin-onboarding
- * Re-exports the DEV screen so we have ONE source of truth.
+ *
+ * Point of entry when the user opens the Digital Home for the first time
+ * and has no rooms placed yet. Simply hands off to the V3 editor which
+ * shows an EmptyState with "Start" / "Load demo" actions.
  */
-import { Redirect } from 'expo-router';
-import React from 'react';
-import { TWIN_V2_ENABLED } from '@/src/twin-feature-flag';
-import OnboardingScreen from '@/app/dev/twin-onboarding';
+import React from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { DigitalHomeV3 } from "@/src/v3/DigitalHomeV3";
 
-export default function TwinOnboardingProd() {
-  if (!TWIN_V2_ENABLED) return <Redirect href="/" />;
-  return <OnboardingScreen />;
+export default function TwinOnboarding() {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <DigitalHomeV3 initialMode="edit" />
+    </GestureHandlerRootView>
+  );
 }

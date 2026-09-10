@@ -16,12 +16,23 @@ import { makeDemoHome } from "./domain/demoHome";
 import { useDhTheme, dhRadius, dhShadow } from "./theme/tokens";
 import type { GhostState, VariantCatalogEntry } from "./domain/types";
 
-export function DigitalHomeV3() {
+export function DigitalHomeV3({ initialMode }: { initialMode?: "overview" | "edit" } = {}) {
   const theme = useDhTheme();
   const insets = useSafeAreaInsets();
 
   const mode = useHomeStore(s => s.mode);
   const setMode = useHomeStore(s => s.setMode);
+
+  // Sync initial mode from the entering route (e.g. `/twin` → edit,
+  // `/twin-overview` → overview). Only applied once at mount to avoid
+  // stomping user's toggle during the session.
+  const modeAppliedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (initialMode && !modeAppliedRef.current) {
+      modeAppliedRef.current = true;
+      setMode(initialMode);
+    }
+  }, [initialMode, setMode]);
   const rooms = useHomeStore(s => s.home.rooms);
   const selectedId = useHomeStore(s => s.selectedRoomId);
   const select = useHomeStore(s => s.select);
@@ -92,10 +103,12 @@ export function DigitalHomeV3() {
   const toolbarActions = React.useMemo(() => {
     if (!selectedRoom || !selectedVariant) return [];
     return [
-      { key: "open",   icon: "enter-outline" as const, label: "Open 3D", primary: true,
+      { key: "open",   icon: "enter-outline" as const, label: "Open room", primary: true,
         onPress: () => {
-          // TODO Room Twin 3D bridge — for now stub route
-          router.push({ pathname: "/dev/twin-parity-lab", params: { variantId: selectedVariant.id } });
+          // Room View V3 — mostra i dettagli operativi HomeTPM della stanza
+          // (task, elettrodomestici, consumabili, health) sopra l'asset
+          // canonico 2.5D. Il modello dati è unico: stessa scena V3.
+          router.push({ pathname: "/twin-room", params: { roomId: selectedRoom.id } });
         } },
       { key: "dup",    icon: "copy-outline" as const,  label: "Duplicate",
         onPress: () => duplicateRoom(selectedRoom.id) },

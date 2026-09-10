@@ -746,7 +746,7 @@ export default function OnboardingScreen() {
           setGenVisible(false);
           // Optional final step: give the user a chance to compose their
           // Digital Twin. They can skip and jump straight to home.
-          router.replace('/twin-editor?from=onboarding');
+          router.replace('/twin?from=onboarding');
         }}
       />
     </View>

@@ -57,10 +57,10 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ presentation: "card" }} />
             <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
             <Stack.Screen name="premium" options={{ presentation: "modal" }} />
-            <Stack.Screen name="twin-editor" options={{ presentation: "card", gestureEnabled: false }} />
-            <Stack.Screen name="twin-poc" options={{ presentation: "card" }} />
-            <Stack.Screen name="twin-grid-poc" options={{ presentation: "card" }} />
-            <Stack.Screen name="twin-qa" options={{ presentation: "card" }} />
+            <Stack.Screen name="twin" options={{ presentation: "card" }} />
+            <Stack.Screen name="twin-overview" options={{ presentation: "card" }} />
+            <Stack.Screen name="twin-onboarding" options={{ presentation: "card" }} />
+            <Stack.Screen name="twin-room" options={{ presentation: "card" }} />
           </Stack>
           </SubscriptionProvider>
         </ThemeProvider>

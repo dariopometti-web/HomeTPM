@@ -1,14 +1,18 @@
 /**
- * Twin V2 Overview + Editor — production route (S5).
+ * Digital Home V3 · Overview — readonly.
  * Route: /twin-overview
- * Re-exports the DEV editor screen.
+ *
+ * Stessa scena logica dell'editor, ma senza controlli di modifica.
+ * Tap su una stanza → /twin-room?id=<roomId>
  */
-import { Redirect } from 'expo-router';
-import React from 'react';
-import { TWIN_V2_ENABLED } from '@/src/twin-feature-flag';
-import EditorScreen from '@/app/dev/twin-3d-multiroom';
+import React from "react";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { DigitalHomeV3 } from "@/src/v3/DigitalHomeV3";
 
-export default function TwinOverviewProd() {
-  if (!TWIN_V2_ENABLED) return <Redirect href="/" />;
-  return <EditorScreen />;
+export default function TwinOverview() {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <DigitalHomeV3 initialMode="overview" />
+    </GestureHandlerRootView>
+  );
 }

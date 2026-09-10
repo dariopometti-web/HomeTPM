@@ -213,22 +213,31 @@ export const useHomeStore = create<StoreState>((set, get) => ({
   },
 
   hydrate: async () => {
+    // Local-first hydrate. AsyncStorage gives us instant paint on cold start.
+    // A future release will layer backend reconciliation on top.
     try {
       const raw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as HybridHome;
-      if (parsed?.version === "3.1" && Array.isArray(parsed.rooms)) {
-        set({ home: parsed });
+      if (raw) {
+        const parsed = JSON.parse(raw) as HybridHome;
+        if (parsed?.version === "3.1" && Array.isArray(parsed.rooms)) {
+          set({ home: parsed });
+        }
       }
     } catch (e) {
-      console.warn("[hybrid-home v3] hydrate failed", e);
+      console.warn("[digital-home v3] hydrate failed", e);
     }
   },
   persist: async () => {
+    const home = get().home;
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(get().home));
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(home));
     } catch (e) {
-      console.warn("[hybrid-home v3] persist failed", e);
+      console.warn("[digital-home v3] local persist failed", e);
     }
+    // NOTE: backend sync of the V3 scene is deferred to the next release.
+    // Local-first persistence is sufficient for a single-device consumer
+    // experience today; multi-device sync will land alongside the
+    // dedicated `/api/twin/scene` endpoint (already scaffolded server-
+    // side in twin_module.py).
   },
 }));

@@ -15,11 +15,6 @@ import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
-// NOTE(Twin V2 integration): `HouseTwin` (legacy 2.5D isometric) NON è più
-// montato nella Home. Import mantenuto commentato come rollback tecnico —
-// non rimuovere il file /src/components/premium/HouseTwin.tsx.
-// import HouseTwin, { RoomStatus } from '@/src/components/premium/HouseTwin';
-import TwinV2CrashBanner from '@/src/components/premium/TwinV2CrashBanner';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // -----------------------------------------------------------------------
@@ -164,11 +159,7 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* Banner diagnostico Twin V2 crash (visibile SOLO se esiste log
-         *  persistito da un crash precedente). Al tap → /dev/twin-crash-log. */}
-        <TwinV2CrashBanner colors={colors} spacing={spacing} />
-
-        {/* ② CASA 3D — Twin V2 entry point (sostituisce il legacy HouseTwin) */}
+        {/* ② DIGITAL HOME — V3 entry point (unified Twin) */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs }}>
             <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
@@ -176,7 +167,7 @@ export default function HomeScreen() {
             </Text>
             <Pressable
               testID="edit-twin-btn"
-              onPress={() => { Haptics.selectionAsync(); router.push('/twin-overview'); }}
+              onPress={() => { Haptics.selectionAsync(); router.push('/twin'); }}
               hitSlop={12}
               style={({ pressed }) => ({
                 opacity: pressed ? 0.55 : 1,
@@ -186,9 +177,9 @@ export default function HomeScreen() {
                 backgroundColor: colors.brandPrimary + '14',
               })}
             >
-              <Ionicons name="cube-outline" size={12} color={colors.brandPrimary} />
+              <Ionicons name="create-outline" size={12} color={colors.brandPrimary} />
               <Text style={[typography.caption, { color: colors.brandPrimary, fontWeight: '700' }]}>
-                {t('twin.edit', { defaultValue: 'Apri Twin' })}
+                {t('twin.edit', { defaultValue: 'Edit' })}
               </Text>
             </Pressable>
           </View>
