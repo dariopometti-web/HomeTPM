@@ -8,9 +8,8 @@
  * as a public URL for Apple review.
  */
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, Pressable, Platform, useWindowDimensions } from 'react-native';
-import { Redirect, Stack } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { View, StyleSheet, Image } from 'react-native';
+import { Redirect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import Animated, {
   Easing,
@@ -24,9 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { HomeTPM } from '@/src/api';
-import { useTheme } from '@/src/theme-context';
 import { spacing, radius } from '@/src/theme';
-import { WebPublicLayout } from '@/src/web-layout';
 
 // Client-side gate: decides whether to send the user to onboarding or to the tabs.
 // We prefer AsyncStorage as source of truth (per PRD: "solo client"), but we still
@@ -41,42 +38,16 @@ import { WebPublicLayout } from '@/src/web-layout';
 const STARTUP_MIN_MS = 1600;
 
 export default function Index() {
-  // Route selection:
-  //   • WEB — the marketing site now lives outside the Expo project at
-  //     hometpm-website/ (deployed on GitHub Pages). If someone opens the
-  //     dev preview on web, show a minimal placeholder pointing them to
-  //     the mobile app. The public marketing URL for App Store Connect
-  //     will be the standalone site.
-  //   • NATIVE — historical app-gate logic (session/onboarding/tabs).
-  if (Platform.OS === 'web') return <WebPlaceholder />;
+  // Route selection (Sep 2026 — unified web+native entry):
+  //   Sep 2026: the web-only WebPlaceholder was removed so the Emergent
+  //   dev preview loads the actual app (sign-in / onboarding / tabs)
+  //   instead of a static card. Behaviour is identical on iOS and web;
+  //   Sign-in-with-Apple itself remains iOS-only and the sign-in screen
+  //   already surfaces that constraint on unsupported platforms.
+  //   The public marketing site is served separately from GitHub Pages
+  //   (dariopometti-web.github.io/HomeTPM) — this Expo bundle no longer
+  //   ships a landing page.
   return <NativeGate />;
-}
-
-// ---------------------------------------------------------------------------
-// Web placeholder (post-standalone-site pivot).
-// ---------------------------------------------------------------------------
-// The full landing has been extracted to `/hometpm-website/` and will be
-// served on GitHub Pages. Here we only show a minimal card explaining that
-// HomeTPM is a mobile app — the public marketing URL is the standalone
-// site (configured in App Store Connect once live).
-function WebPlaceholder() {
-  const { colors } = useTheme();
-  const { t } = useTranslation();
-  const isIT = (t('lang', { defaultValue: 'it' }) || 'it').toLowerCase().startsWith('it');
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <View style={{ maxWidth: 460, alignItems: 'center' }}>
-        <Text style={{ fontSize: 34, fontWeight: '800', color: colors.onSurface, textAlign: 'center', letterSpacing: -0.8 }}>
-          HomeTPM
-        </Text>
-        <Text style={{ fontSize: 15, color: colors.onSurfaceSecondary, marginTop: 10, textAlign: 'center', lineHeight: 22 }}>
-          {isIT
-            ? 'HomeTPM è un\'app iOS per la gestione produttiva della casa. La versione web di questa preview è dedicata allo sviluppo — il sito ufficiale è pubblicato separatamente.'
-            : 'HomeTPM is an iOS app for productive home management. This web preview is for development — the public website is deployed separately.'}
-        </Text>
-      </View>
-    </View>
-  );
 }
 
 // ---------------------------------------------------------------------------
