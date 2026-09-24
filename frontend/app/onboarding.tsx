@@ -21,10 +21,8 @@ import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, HouseProfile, DailyPace, RobotType } from '@/src/api';
 import { storage } from '@/src/utils/storage';
-import {
-  HouseType, HOUSE_TYPES, houseHero,
-  HOUSE_TYPE_LABEL_IT, HOUSE_TYPE_LABEL_EN,
-} from '@/src/assets/houseHeroes';
+import { HouseType } from '@/src/assets/houseHeroes';
+import HouseTypeCarousel from '@/src/components/onboarding/HouseTypeCarousel';
 
 const ONBOARDING_KEY = 'homeflow.onboarding.completed.v1';
 
@@ -71,14 +69,17 @@ const ROOM_OPTIONS: RoomOpt[] = [
 ];
 
 const FEATURE_OPTIONS: FeatureOpt[] = [
-  { key: 'plants',            labelKey: 'onboarding.features.plants.label',           descKey: 'onboarding.features.plants.desc',           icon: 'leaf-outline',     accent: '#5FA855' },
-  { key: 'garden',            labelKey: 'onboarding.features.garden.label',           descKey: 'onboarding.features.garden.desc',           icon: 'flower-outline',   accent: '#4A8F3A', requiresAnyRoom: ['garden', 'terrace', 'balcony'] },
-  { key: 'hedges',            labelKey: 'onboarding.features.hedges.label',           descKey: 'onboarding.features.hedges.desc',           icon: 'cut-outline',      accent: '#6E9A56', requiresAnyRoom: ['garden', 'terrace'] },
-  { key: 'outdoor_furniture', labelKey: 'onboarding.features.outdoor_furniture.label', descKey: 'onboarding.features.outdoor_furniture.desc', icon: 'cafe-outline',     accent: '#C97828', requiresAnyRoom: ['garden', 'terrace', 'balcony'] },
-  { key: 'car',               labelKey: 'onboarding.features.car.label',              descKey: 'onboarding.features.car.desc',              icon: 'car-outline',      accent: '#6E6E75', requiresAnyRoom: ['garage'] },
-  { key: 'fireplace',         labelKey: 'onboarding.features.fireplace.label',        descKey: 'onboarding.features.fireplace.desc',        icon: 'flame-outline',    accent: '#D0623C' },
-  { key: 'barbecue',          labelKey: 'onboarding.features.barbecue.label',         descKey: 'onboarding.features.barbecue.desc',         icon: 'flame-outline',    accent: '#B3572A' },
-  { key: 'pool',              labelKey: 'onboarding.features.pool.label',             descKey: 'onboarding.features.pool.desc',             icon: 'water-outline',    accent: '#4C86BE' },
+  // Sep 2026 refactor — "My Home" is the source of truth for the real
+  // structure of the house. This step only offers items that map 1:1 to
+  // a physical thing the user can then see and manage inside "La mia
+  // casa" (pool → real room; barbecue + fireplace → real appliances).
+  // Items that used to be pure declarative flags with no manageable
+  // counterpart (plants, hedges, outdoor_furniture, car) have been
+  // removed. Retro-compat: existing users who already have those flags
+  // saved keep them in `preferences.home_features` (never wiped).
+  { key: 'pool',      labelKey: 'onboarding.features.pool.label',      descKey: 'onboarding.features.pool.desc',      icon: 'water-outline',    accent: '#4C86BE' },
+  { key: 'barbecue',  labelKey: 'onboarding.features.barbecue.label',  descKey: 'onboarding.features.barbecue.desc',  icon: 'flame-outline',    accent: '#B3572A' },
+  { key: 'fireplace', labelKey: 'onboarding.features.fireplace.label', descKey: 'onboarding.features.fireplace.desc', icon: 'flame-outline',    accent: '#D0623C' },
 ];
 
 const APPLIANCE_OPTIONS: ApplianceOpt[] = [
@@ -117,8 +118,6 @@ const ROBOT_OPTIONS: { key: RobotType; accent: string }[] = [
   { key: 'vacuum_mop',  accent: '#248A59' },
 ];
 
-const TOTAL_STEPS = 10;
-
 // Narrative arc — quiet chapter labels shown above each step title so the
 // flow feels editorial rather than clerical.
 const CHAPTERS: string[] = [
@@ -128,11 +127,14 @@ const CHAPTERS: string[] = [
   'onboarding.chapter.things',     // 3 Appliances
   'onboarding.chapter.helpers',    // 4 Robot
   'onboarding.chapter.style',      // 5 Profile
-  'onboarding.chapter.rhythm',     // 6 Pace
-  'onboarding.chapter.details',    // 7 Home Features (new)
-  'onboarding.chapter.place',      // 8 Location
-  'onboarding.chapter.ready',      // 9 Summary
+  'onboarding.chapter.identity',   // 6 House type (Sep 2026 — dedicated step)
+  'onboarding.chapter.rhythm',     // 7 Pace
+  'onboarding.chapter.details',    // 8 Home Features
+  'onboarding.chapter.place',      // 9 Location
+  'onboarding.chapter.ready',      // 10 Summary
 ];
+
+const TOTAL_STEPS = CHAPTERS.length;
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -246,7 +248,7 @@ export default function OnboardingScreen() {
 
   const canNext = (() => {
     if (step === 2 && totalRooms === 0) return false;
-    if (step === 8 && !locationPicked) return false;
+    if (step === 9 && !locationPicked) return false;
     return true;
   })();
 
@@ -517,48 +519,42 @@ export default function OnboardingScreen() {
                   />
                 ))}
               </View>
+            </>
+          )}
 
-              {/* House type picker — chooses the decorative Hero image
-                  shown on the "La tua casa" tab. Purely visual; does
-                  NOT affect real rooms/tasks/appliances. */}
-              <View style={{ marginTop: spacing.xl }}>
-                <Text style={[typography.title, { color: colors.onSurface, fontSize: 18 }]}>
-                  {t('onboarding.house_type.title', { defaultValue: (i18n.language || 'it').startsWith('it') ? 'Che tipologia di casa hai?' : 'What type of home is yours?' })}
-                </Text>
-                <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.xs, fontSize: 13 }]}>
-                  {t('onboarding.house_type.body', { defaultValue: (i18n.language || 'it').startsWith('it') ? 'Serve solo come immagine grafica sulla Home. Puoi cambiarla in seguito.' : 'Just a decorative Home image. You can change it later.' })}
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md }}>
-                  {HOUSE_TYPES.map(h => {
-                    const active = houseType === h;
-                    const isIT = (i18n.language || 'it').startsWith('it');
-                    return (
-                      <Pressable
-                        key={h}
-                        testID={`house-type-${h}`}
-                        onPress={() => { Haptics.selectionAsync(); setHouseType(h); }}
-                        style={{
-                          paddingHorizontal: 14,
-                          paddingVertical: 8,
-                          borderRadius: 999,
-                          borderWidth: active ? 2 : StyleSheet.hairlineWidth,
-                          borderColor: active ? colors.brandPrimary : colors.border,
-                          backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
-                        }}
-                      >
-                        <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600', fontSize: 13 }}>
-                          {isIT ? HOUSE_TYPE_LABEL_IT[h] : HOUSE_TYPE_LABEL_EN[h]}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+          {/* ---------------- STEP 6 · House type (dedicated carousel) ---------------- */}
+          {step === 6 && (
+            <>
+              <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
+                {t('onboarding.house_type.title', {
+                  defaultValue: (i18n.language || 'it').startsWith('it')
+                    ? 'Che tipo di casa hai?'
+                    : 'What type of home is yours?',
+                })}
+              </Text>
+              <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.sm }]}>
+                {t('onboarding.house_type.body', {
+                  defaultValue: (i18n.language || 'it').startsWith('it')
+                    ? "Scegli l'abitazione che rappresenta meglio la tua casa."
+                    : 'Pick the home that best represents yours.',
+                })}
+              </Text>
+              {/* Carousel is intentionally rendered OUTSIDE the padded step
+                  container in the parent ScrollView-content — but here we
+                  keep it inside since horizontal FlatList handles its own
+                  paging. The card width already accounts for the outer
+                  padding. */}
+              <View style={{ marginTop: spacing.xl, marginHorizontal: -spacing.xl }}>
+                <HouseTypeCarousel
+                  value={houseType}
+                  onSelect={(t) => setHouseType(t)}
+                />
               </View>
             </>
           )}
 
-          {/* ---------------- STEP 6 · Daily pace ---------------- */}
-          {step === 6 && (
+          {/* ---------------- STEP 7 · Daily pace ---------------- */}
+          {step === 7 && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.pace.title')}
@@ -589,8 +585,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 7 · Home features (optional) ---------------- */}
-          {step === 7 && (
+          {/* ---------------- STEP 8 · Home features (optional) ---------------- */}
+          {step === 8 && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.features.title')}
@@ -624,8 +620,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 8 · Location ---------------- */}
-          {step === 8 && (
+          {/* ---------------- STEP 9 · Location ---------------- */}
+          {step === 9 && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.location.title')}
@@ -709,8 +705,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 9 · Ready ---------------- */}
-          {step === 9 && (
+          {/* ---------------- STEP 10 · Ready ---------------- */}
+          {step === 10 && (
             <>
               <Text style={[typography.display, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.summary.title')}

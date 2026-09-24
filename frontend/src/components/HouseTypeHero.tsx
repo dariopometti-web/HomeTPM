@@ -10,7 +10,6 @@ import { useTheme } from '@/src/theme-context';
 import { spacing, radius, typography } from '@/src/theme';
 import {
   HouseType, houseHero, normaliseHouseType,
-  HOUSE_TYPE_LABEL_IT, HOUSE_TYPE_LABEL_EN,
 } from '@/src/assets/houseHeroes';
 
 type Props = {
@@ -48,7 +47,6 @@ export default function HouseTypeHero({ style, onPress }: Props) {
   useEffect(() => { load(); }, [load]);
 
   const hero = houseHero(houseType);
-  const label = houseType ? (isIT ? HOUSE_TYPE_LABEL_IT[houseType] : HOUSE_TYPE_LABEL_EN[houseType]) : null;
 
   const handlePress = () => {
     Haptics.selectionAsync();
@@ -112,10 +110,13 @@ export default function HouseTypeHero({ style, onPress }: Props) {
       >
         <View style={[styles.heroOverlay, { backgroundColor: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.15)' }]} />
         <View style={styles.heroContent}>
-          <Text style={[typography.eyebrow, { color: '#FFF', letterSpacing: 1.4, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 4 }]}>
+          {/* Sep 2026 pivot: only "LA TUA CASA" is shown here. The specific
+              type label (Trilocale/Villa/etc.) has been intentionally
+              removed from the Home hero — the hero image itself already
+              conveys the type. */}
+          <Text style={[typography.eyebrow, styles.heroEyebrow]}>
             {t('house_type.eyebrow', { defaultValue: 'LA TUA CASA' })}
           </Text>
-          <Text style={styles.heroLabel}>{label}</Text>
         </View>
       </ImageBackground>
     </Pressable>
@@ -151,14 +152,18 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
   },
   heroContent: {
-    padding: spacing.md,
+    padding: spacing.lg,
+    // Sep 2026: since only the eyebrow lives here now, add a bit more
+    // vertical breathing room so "LA TUA CASA" doesn't sit flush with the
+    // bottom edge of the hero. The image aspect stays 16:9.
+    paddingBottom: spacing.lg + 4,
   },
-  heroLabel: {
+  heroEyebrow: {
     color: '#FFF',
-    fontSize: 22,
-    fontWeight: '800',
-    marginTop: 2,
-    textShadowColor: 'rgba(0,0,0,0.35)',
+    letterSpacing: 1.6,
+    fontSize: 13,
+    fontWeight: '700',
+    textShadowColor: 'rgba(0,0,0,0.45)',
     textShadowRadius: 6,
   },
 });

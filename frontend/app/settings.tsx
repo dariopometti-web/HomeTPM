@@ -466,42 +466,16 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
         </Pressable>
 
-        {/* Home features — feature-gated task activation. Users can add or
-            remove features here without restarting onboarding. When they
-            change something we prompt them to regenerate the plan so the
-            new/obsolete tasks appear/disappear accordingly. */}
-        <SectionTitle text={t('settings.features_title')} colors={colors} />
-        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.sm }}>
-          {t('settings.features_hint')}
-        </Text>
-        <HomeFeaturesEditor
-          prefs={prefs}
-          colors={colors}
-          onSave={async (features) => {
-            try {
-              const updated = await HomeTPM.updatePreferences({ home_features: features } as any);
-              setPrefs(updated);
-              const ok = await confirm({
-                title: t('settings.features_regen_title'),
-                message: t('settings.features_regen_body'),
-                confirmText: t('settings.regenerate_plan_cta'),
-              });
-              if (ok) {
-                setBusyRegenerate(true);
-                try {
-                  const res = await HomeTPM.regeneratePlan();
-                  Alert.alert(
-                    t('settings.regenerate_plan_done_title'),
-                    t('settings.regenerate_plan_done_body', {
-                      total: res.total_tasks_created,
-                      preserved: res.preserved_manual,
-                    }),
-                  );
-                } finally { setBusyRegenerate(false); }
-              }
-            } catch { Alert.alert(t('common.retry')); }
-          }}
-        />
+        {/* Home features section (previously an abstract 8-checkbox list)
+            was REMOVED in Sep 2026 — features are now derived from the
+            real "My Home" structure (rooms + appliances). Users manage
+            them by adding/removing rooms and appliances from the
+            "La mia casa" tab instead of ticking abstract flags here.
+            Legacy `home_features` values already saved for existing
+            users are preserved on the server (backward-compatible with
+            compute_effective_features and the task presets `requires:`
+            gate) — they simply can't be edited through this settings
+            screen anymore. */}
 
         {/* Daily pace — 4 qualitative levels (no more minute ranges) */}
         <SectionTitle text={t('settings.daily_pace')} colors={colors} />
@@ -834,120 +808,12 @@ function Chip({ label, active, onPress, colors, testID }: { label: string; activ
   );
 }
 
-// ── Home Features editor ────────────────────────────────────────────────
-// Lets the user toggle feature flags AFTER onboarding, and triggers a
-// controlled plan regeneration on save. Visually consistent with the rest
-// of the settings screen (SectionTitle + chip-like toggles + save CTA).
-const SETTINGS_FEATURE_OPTIONS: { key: string; labelKey: string; icon: keyof typeof Ionicons.glyphMap; accent: string }[] = [
-  { key: 'plants',            labelKey: 'onboarding.features.plants.label',            icon: 'leaf-outline',     accent: '#5FA855' },
-  { key: 'garden',            labelKey: 'onboarding.features.garden.label',            icon: 'flower-outline',   accent: '#4A8F3A' },
-  { key: 'hedges',            labelKey: 'onboarding.features.hedges.label',            icon: 'cut-outline',      accent: '#6E9A56' },
-  { key: 'outdoor_furniture', labelKey: 'onboarding.features.outdoor_furniture.label', icon: 'cafe-outline',     accent: '#C97828' },
-  { key: 'car',               labelKey: 'onboarding.features.car.label',               icon: 'car-outline',      accent: '#6E6E75' },
-  { key: 'fireplace',         labelKey: 'onboarding.features.fireplace.label',         icon: 'flame-outline',    accent: '#D0623C' },
-  { key: 'barbecue',          labelKey: 'onboarding.features.barbecue.label',          icon: 'flame-outline',    accent: '#B3572A' },
-  { key: 'pool',              labelKey: 'onboarding.features.pool.label',              icon: 'water-outline',    accent: '#4C86BE' },
-];
-
-function HomeFeaturesEditor({
-  prefs, colors, onSave,
-}: {
-  prefs: Preferences | null;
-  colors: any;
-  onSave: (features: string[]) => Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const [local, setLocal] = useState<Set<string>>(new Set());
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setLocal(new Set(prefs?.home_features || []));
-    setDirty(false);
-  }, [prefs?.home_features]);
-
-  const toggle = (k: string) => {
-    Haptics.selectionAsync();
-    setLocal(prev => {
-      const next = new Set(prev);
-      if (next.has(k)) next.delete(k); else next.add(k);
-      return next;
-    });
-    setDirty(true);
-  };
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      await onSave(Array.from(local));
-      setDirty(false);
-    } finally { setSaving(false); }
-  };
-
-  return (
-    <View>
-      <View style={{ gap: spacing.sm }}>
-        {SETTINGS_FEATURE_OPTIONS.map(f => {
-          const on = local.has(f.key);
-          return (
-            <Pressable
-              key={f.key}
-              testID={`settings-feature-${f.key}`}
-              onPress={() => toggle(f.key)}
-              style={{
-                flexDirection: 'row', alignItems: 'center',
-                paddingVertical: 12, paddingHorizontal: spacing.md,
-                borderRadius: radius.md,
-                backgroundColor: on ? f.accent + '14' : colors.surfaceSecondary,
-                borderWidth: 1, borderColor: on ? f.accent : colors.border,
-              }}
-            >
-              <View style={{
-                width: 34, height: 34, borderRadius: 17,
-                alignItems: 'center', justifyContent: 'center',
-                backgroundColor: on ? f.accent : f.accent + '1F',
-              }}>
-                <Ionicons name={f.icon} size={18} color={on ? colors.onBrandPrimary : f.accent} />
-              </View>
-              <Text style={{ flex: 1, marginLeft: spacing.md, color: colors.onSurface, fontWeight: '600' }}>
-                {t(f.labelKey)}
-              </Text>
-              <Switch
-                value={on}
-                onValueChange={() => toggle(f.key)}
-                thumbColor={colors.onBrandPrimary}
-                trackColor={{ true: f.accent, false: colors.border }}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
-      {dirty && (
-        <Pressable
-          testID="settings-features-save"
-          onPress={save}
-          disabled={saving}
-          style={{
-            marginTop: spacing.md,
-            backgroundColor: colors.brandPrimary,
-            borderRadius: radius.pill,
-            paddingVertical: 12,
-            alignItems: 'center',
-            opacity: saving ? 0.75 : 1,
-          }}
-        >
-          {saving ? (
-            <ActivityIndicator color={colors.onBrandPrimary} />
-          ) : (
-            <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>
-              {t('settings.features_save')}
-            </Text>
-          )}
-        </Pressable>
-      )}
-    </View>
-  );
-}
+// ── Home Features editor (REMOVED Sep 2026) ─────────────────────────
+// The abstract 8-checkbox editor for home features was removed as part of
+// the "My Home = single source of truth" refactor. Features are now
+// derived from real rooms/appliances by `compute_effective_features` on
+// the backend. Legacy `home_features` already saved for existing users
+// remain intact — the settings UI simply no longer surfaces them.
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },

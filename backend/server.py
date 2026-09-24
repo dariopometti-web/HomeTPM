@@ -571,7 +571,25 @@ DEFAULT_ROOMS = [
     {"name": "Storage", "key": "storage", "icon": "cube-outline", "color": "#78716C"},
     {"name": "Entryway", "key": "entryway", "icon": "walk-outline", "color": "#059669"},
     {"name": "Dining Room", "key": "dining", "icon": "restaurant-outline", "color": "#DC2626"},
+    # Pool (Sep 2026 — Home Features → real structure refactor).
+    # Physical outdoor space so it belongs alongside garden/terrace/balcony
+    # rather than in a separate "features" checklist. When the user checks
+    # "pool" in the onboarding features step we now create this room
+    # idempotently (see onboarding_apply below).
+    {"name": "Pool", "key": "pool", "icon": "water-outline", "color": "#00A2E8"},
 ]
+
+# Room-key → derived feature. Ties `preferences.home_features` semantics to
+# the real "My Home" structure so a garden or a pool declared as a room
+# automatically activates any task preset that `requires: [garden|pool]`.
+# STRICT semantics (Sep 2026 policy): only inferences that are semantically
+# certain. Owning a garage does NOT imply owning a car; having a terrace
+# does NOT imply having outdoor furniture; therefore those mappings are
+# intentionally OMITTED here.
+ROOM_TO_FEATURE: Dict[str, str] = {
+    "garden": "garden",
+    "pool": "pool",
+}
 
 # Room-type-specific task presets. When the user creates a NEW room via
 # POST /api/rooms and provides a matching `key`, we auto-generate these
@@ -1401,7 +1419,13 @@ async def create_room(payload: RoomCreate):
         # Compute effective features from prefs + already-registered appliances
         appliances_docs = await db.appliances.find({}, {"_id": 0, "category_key": 1}).to_list(500)
         appliance_cats = [a.get("category_key") for a in appliances_docs if a.get("category_key")]
-        effective_features = compute_effective_features(prefs.get("home_features") or [], appliance_cats)
+        # Sep 2026 refactor: pass real room keys so feature-gated presets
+        # (garden/pool) are correctly activated when the room itself is
+        # the source of the feature. `room.key` of the newly-created room
+        # is included so the room can activate its own feature-gated tasks.
+        room_docs = await db.rooms.find({}, {"_id": 0, "key": 1}).to_list(500)
+        room_keys = [r.get("key") for r in room_docs if r.get("key")]
+        effective_features = compute_effective_features(prefs.get("home_features") or [], appliance_cats, room_keys)
         tasks = generate_tasks_for_room(room.id, payload.key, profile, effective_features)
         for t in tasks:
             await db.tasks.insert_one(t)
@@ -2476,11 +2500,35 @@ APPLIANCE_TO_FEATURE: Dict[str, str] = {
 def compute_effective_features(
     declared: Optional[List[str]],
     appliance_category_keys: Optional[List[str]] = None,
+    room_keys: Optional[List[str]] = None,
 ) -> set:
-    """Union of user-declared features + features implied by registered appliances."""
+    """Union of user-declared features + features implied by registered
+    appliances + features implied by real rooms present in "My Home".
+
+    Sep 2026 refactor: "My Home" is now the source of truth for the real
+    structure of the house. A feature is considered active if ANY of the
+    following holds:
+      1. It's explicitly present in `preferences.home_features` (legacy /
+         retro-compat for users who set it before the refactor);
+      2. An appliance of a category implying that feature exists
+         (see APPLIANCE_TO_FEATURE — e.g. `barbecue`, `fireplace`,
+         `pool_pump`);
+      3. A room of a type implying that feature exists (see ROOM_TO_FEATURE
+         — e.g. a `garden` room implies the `garden` feature; a `pool`
+         room implies the `pool` feature).
+
+    STRICT policy: only semantically-certain inferences (no garden→hedges,
+    no garage→car). Callers that don't have the new `room_keys` argument
+    (backward-compatible signature) still work — the room-derived branch
+    is simply skipped.
+    """
     features = set([f for f in (declared or []) if isinstance(f, str)])
     for cat in (appliance_category_keys or []):
         implied = APPLIANCE_TO_FEATURE.get(cat)
+        if implied:
+            features.add(implied)
+    for rk in (room_keys or []):
+        implied = ROOM_TO_FEATURE.get(rk)
         if implied:
             features.add(implied)
     return features
@@ -2819,7 +2867,16 @@ async def onboarding_apply(payload: OnboardingApply):
     home_features = list({
         *(payload.home_features or []),
     })
-    effective_features = compute_effective_features(home_features, payload.appliance_keys or [])
+    # Sep 2026 refactor — "My Home" as source of truth:
+    # if the user declared a `pool` feature during onboarding, promote it to
+    # a real room (idempotently). This ensures the pool is visible and
+    # editable from "La mia casa" instead of being a hidden flag.
+    if "pool" in home_features:
+        room_counts_in["pool"] = max(1, int(room_counts_in.get("pool", 0)))
+
+    # NOTE: effective_features is computed LATER (after rooms + appliances
+    # are actually created), so any room-derived or appliance-derived
+    # feature is picked up by the ROOM_TASK_PRESETS `requires:` gate.
 
     # 3. Persist preferences.
     await db.preferences.update_one(
@@ -2863,6 +2920,42 @@ async def onboarding_apply(payload: OnboardingApply):
             )
             await db.rooms.insert_one(room.model_dump())
             rooms_by_key.setdefault(key, []).append(room.id)
+
+    # 4b. Auto-create real appliances for feature flags that map to a
+    # concrete maintainable device (Sep 2026 refactor):
+    #   `barbecue`  → appliance category "barbecue"
+    #   `fireplace` → appliance category "fireplace"
+    # Idempotent: skip if an appliance of that category already exists.
+    # These appliances then show up in "La mia casa" → Appliances and can
+    # be edited / deleted like any other device.
+    FEATURE_TO_APPLIANCE_SEED = {
+        "barbecue": {"category_key": "barbecue", "name": "Barbecue"},
+        "fireplace": {"category_key": "fireplace", "name": "Fireplace"},
+    }
+    for feat, seed in FEATURE_TO_APPLIANCE_SEED.items():
+        if feat in home_features:
+            existing = await db.appliances.find_one(
+                {"category_key": seed["category_key"]}, {"_id": 0, "id": 1}
+            )
+            if not existing:
+                app_doc = Appliance(
+                    name=seed["name"],
+                    category_key=seed["category_key"],
+                )
+                await db.appliances.insert_one(app_doc.model_dump())
+
+    # 4c. Now that rooms and appliances are in DB, compute the effective
+    # feature set from the REAL structure (not the UI-declared flags only).
+    # This is what drives the ROOM_TASK_PRESETS `requires:` gate below.
+    all_appliances_after = await db.appliances.find(
+        {}, {"_id": 0, "category_key": 1}
+    ).to_list(500)
+    all_rooms_after = await db.rooms.find({}, {"_id": 0, "key": 1}).to_list(500)
+    effective_features = compute_effective_features(
+        home_features,
+        [a.get("category_key") for a in all_appliances_after if a.get("category_key")],
+        [r.get("key") for r in all_rooms_after if r.get("key")],
+    )
 
     # 5. Compute duration & frequency bumps from household + pets.
     hh_bump = 1.0 + 0.15 * max(0, payload.household_size - 1)
@@ -3144,9 +3237,11 @@ async def regenerate_plan():
         if rk:
             rooms_by_key.setdefault(rk, []).append(r["id"])
 
-    # Effective features = declared + implied by registered appliances.
+    # Effective features = declared + implied by registered appliances +
+    # implied by real rooms (Sep 2026 refactor).
     appliance_cats = [a.get("category_key") for a in appliances_docs if a.get("category_key")]
-    effective_features = compute_effective_features(home_features, appliance_cats)
+    all_room_keys = [r.get("key") for r in rooms_docs if r.get("key")]
+    effective_features = compute_effective_features(home_features, appliance_cats, all_room_keys)
 
     # 3. Duration & frequency bumps (same math as onboarding).
     hh_bump = 1.0 + 0.15 * max(0, household_size - 1)
