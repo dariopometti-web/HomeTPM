@@ -286,9 +286,40 @@ async def apple_login(body: AppleLoginBody, request: Request):
         is_new_account = True
     else:
         if account.get("status") == "deleted":
-            # Reactivate soft-deleted account by regenerating clean state.
-            raise HTTPException(410, "Account deleted")
-        await db.accounts.update_one({"id": account["id"]}, {"$set": {"last_login_at": now_utc()}})
+            # Reactivation flow (Sep 2026 fix): when the same Apple ID
+            # signs in again after Delete Account, we reactivate the
+            # existing account row instead of blocking the user.
+            #
+            # Safety: `delete_account` already HARD-deleted every piece of
+            # user-scoped data (homes, memberships, rooms, tasks,
+            # appliances, completions, ai_chats, consumables, ai_tip_states,
+            # preferences, subscriptions) and REVOKED every session. The
+            # only thing left in Mongo is this `accounts` row kept for a
+            # 30-day audit retention window. Reactivating it therefore
+            # cannot resurface any of the previously deleted content —
+            # the caller starts from a clean slate exactly like a brand
+            # new user, and the client is instructed via
+            # `is_new_account=True` to route to onboarding.
+            #
+            # We preserve the original account_id on purpose so any audit
+            # log entries referencing it remain traceable, but from the
+            # client's perspective this behaves as a fresh account.
+            await db.accounts.update_one(
+                {"id": account["id"]},
+                {
+                    "$set": {
+                        "status": "active",
+                        "reactivated_at": now_utc(),
+                        "last_login_at": now_utc(),
+                    },
+                    "$unset": {"deleted_at": ""},
+                },
+            )
+            is_new_account = True
+            _dlog("apple_login: reactivated soft-deleted account",
+                  account_id=account["id"])
+        else:
+            await db.accounts.update_one({"id": account["id"]}, {"$set": {"last_login_at": now_utc()}})
 
     account_id = account["id"]
 

@@ -42,6 +42,7 @@ import {
   Pressable,
   Linking,
   Platform,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -136,8 +137,67 @@ export default function SignInScreen() {
         router.replace(hasHome ? '/(tabs)/home' : '/onboarding');
       }, 220);
     } catch (e: any) {
-      if (e?.code === 'ERR_REQUEST_CANCELED') { /* user cancelled */ }
-      else console.warn('Apple sign-in failed', e);
+      // ── Silent-failure fix (Sep 2026) ────────────────────────────
+      // Previously ANY error other than the Apple-sheet cancellation
+      // was only console.warn'd, leaving the user on the sign-in
+      // screen with no feedback (indistinguishable from a hang).
+      //
+      // New rules:
+      //   • User cancelled the native Apple sheet → silent (expected UX).
+      //   • Anything else (network, backend 4xx/5xx, malformed token,
+      //     Apple SDK error, etc.) → localized Alert + diagnostic log.
+      //
+      // Diagnostic log NEVER echoes tokens or the raw response body — we
+      // only emit status code, backend error message and the SDK error
+      // code/name.
+      const appleCode: string | undefined = e?.code;
+      const userCancelled =
+        appleCode === 'ERR_REQUEST_CANCELED' ||
+        appleCode === 'ERR_CANCELED' ||
+        appleCode === 'ERR_REQUEST_CANCELED_BY_USER';
+
+      if (!userCancelled) {
+        const status: number | undefined = e?.response?.status;
+        const backendDetail: string | undefined =
+          typeof e?.response?.data?.detail === 'string'
+            ? e.response.data.detail
+            : undefined;
+        console.warn('[sign-in] Apple sign-in failed', {
+          appleCode,
+          status,
+          backendDetail,
+          message: e?.message,
+        });
+
+        const isIT = (i18n.language || 'it').toLowerCase().startsWith('it');
+        const title = isIT ? 'Accesso non riuscito' : 'Sign-in failed';
+        // Localized message per error class.
+        let body: string;
+        if (typeof status === 'number') {
+          if (status >= 500) {
+            body = isIT
+              ? 'Il server HomeTPM non è al momento raggiungibile. Riprova tra qualche istante.'
+              : 'The HomeTPM server is temporarily unavailable. Please try again in a moment.';
+          } else if (status === 401) {
+            body = isIT
+              ? 'Impossibile verificare l\'identità Apple. Riprova.'
+              : 'Could not verify your Apple identity. Please try again.';
+          } else {
+            body = isIT
+              ? `Accesso rifiutato dal server (codice ${status}). Riprova o contatta il supporto se il problema persiste.`
+              : `Sign-in was rejected by the server (code ${status}). Please try again or contact support if the issue persists.`;
+          }
+        } else if (e?.message && /network|timeout|ECONN|Network Error/i.test(String(e.message))) {
+          body = isIT
+            ? 'Connessione assente o instabile. Controlla la rete e riprova.'
+            : 'No connection or unstable network. Check your connection and try again.';
+        } else {
+          body = isIT
+            ? 'Si è verificato un errore imprevisto durante l\'accesso. Riprova.'
+            : 'An unexpected error occurred during sign-in. Please try again.';
+        }
+        Alert.alert(title, body);
+      }
       setBusy(false);
     }
   };
