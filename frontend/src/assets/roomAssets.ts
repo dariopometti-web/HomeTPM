@@ -1,75 +1,31 @@
-import { ImageSourcePropType } from 'react-native';
+/**
+ * Room asset registry.
+ *
+ * Sep 2026 refactor:
+ *   The former per-room 3D-render assets (`kitchen_large.webp`,
+ *   `living_room_large.webp`, …) shipped a baked-in checkerboard
+ *   background that couldn't be cleanly removed without leaving stray
+ *   white pixels around the render. We therefore deleted them from the
+ *   bundle and replaced the Room-detail Hero with a native
+ *   icon+name+health header (see app/room/[id].tsx).
+ *
+ *   The only asset still referenced from the app is `HERO_AMBIENT`,
+ *   used as the background behind the Home tab greeting (HeroHome).
+ *
+ *   Kept exports:
+ *     • `HERO_AMBIENT` — required by src/components/premium/HeroHome.tsx.
+ *
+ *   Removed exports (dead code — see PR history if you need the previous
+ *   API):
+ *     • `LARGE` room→asset map
+ *     • `roomAsset()` lookup function
+ *     • `RoomAssetScale`, `CanonicalRoom` types
+ *     • `CANONICAL_ROOMS` list
+ *     • `canonicalRoom()` normaliser
+ */
+import type { ImageSourcePropType } from 'react-native';
 
-// -----------------------------------------------------------------------
-// Room asset resolver — post Digital Twin pivot.
-//
-// The isometric room illustrations (`rooms_iso/*_iso.webp`) that used to
-// power the Digital Twin have been removed from the build to shave ~27 MB.
-// The active app now uses Ionicons everywhere it previously showed a
-// per-room iso illustration (my-home cards, appliance placement, etc.).
-//
-// The remaining `rooms/*.webp` set is still shipped for the room-detail
-// hero image (single-room screen) and the ambient hero on the Home tab.
-// Nothing else in the app depends on this module now.
-// -----------------------------------------------------------------------
-
-export type CanonicalRoom =
-  | 'kitchen' | 'living_room' | 'bedroom' | 'bathroom'
-  | 'laundry' | 'garage' | 'garden' | 'balcony' | 'office';
-
-export type RoomAssetScale = 'micro' | 'large';
-
-const LARGE: Record<CanonicalRoom, ImageSourcePropType> = {
-  kitchen:     require('@/assets/rooms/kitchen_large.webp'),
-  living_room: require('@/assets/rooms/living_room_large.webp'),
-  bedroom:     require('@/assets/rooms/bedroom_large.webp'),
-  bathroom:    require('@/assets/rooms/bathroom_large.webp'),
-  laundry:     require('@/assets/rooms/laundry_large.webp'),
-  garage:      require('@/assets/rooms/garage_large.webp'),
-  garden:      require('@/assets/rooms/garden_large.webp'),
-  balcony:     require('@/assets/rooms/balcony_large.webp'),
-  office:      require('@/assets/rooms/office_large.webp'),
-};
-
+// Ambient render used behind the Home-tab greeting. This is the only
+// _large.webp still present in /assets/rooms/.
 export const HERO_AMBIENT: ImageSourcePropType =
   require('@/assets/rooms/_hero_ambient_large.webp');
-
-export const CANONICAL_ROOMS: CanonicalRoom[] = [
-  'kitchen', 'living_room', 'bedroom', 'bathroom',
-  'laundry', 'office', 'garage', 'garden', 'balcony',
-];
-
-/**
- * Normalise any backend room descriptor (key or localised name) to one of
- * the 9 canonical keys. Falls back to 'living_room'.
- */
-export function canonicalRoom(input?: string | null): CanonicalRoom {
-  const s = String(input || '').toLowerCase();
-  if (!s) return 'living_room';
-  if (s.includes('kitchen') || s.includes('cucina') || s.includes('cuisine') || s.includes('küche') || s.includes('cocina')) return 'kitchen';
-  if (s.includes('dining') || s.includes('sala da pranzo') || s.includes('comedor') || s.includes('salle à manger') || s.includes('esszimmer')) return 'kitchen';
-  if (s.includes('living') || s.includes('soggiorno') || s.includes('salón') || s.includes('salon') || s.includes('lounge') || s.includes('wohnzimmer')) return 'living_room';
-  if (s.includes('entryway') || s.includes('entrata') || s.includes('ingresso') || s.includes('vestíbulo') || s.includes('entrée') || s.includes('flur')) return 'living_room';
-  if (s.includes('bedroom') || s.includes('camera') || s.includes('dormitorio') || s.includes('chambre') || s.includes('schlaf')) return 'bedroom';
-  if (s.includes('bath') || s.includes('bagno') || s.includes('baño') || s.includes('bad') || s.includes('salle de bain')) return 'bathroom';
-  if (s.includes('laundry') || s.includes('lavan') || s.includes('wäsch')) return 'laundry';
-  if (s.includes('garage') || s.includes('garaje')) return 'garage';
-  if (s.includes('cellar') || s.includes('cantina') || s.includes('bodega') || s.includes('cave') || s.includes('keller')) return 'garage';
-  if (s.includes('attic') || s.includes('soffitta') || s.includes('desván') || s.includes('grenier') || s.includes('dachboden')) return 'garage';
-  if (s.includes('storage') || s.includes('ripostiglio') || s.includes('trastero') || s.includes('rangement') || s.includes('abstellraum')) return 'garage';
-  if (s.includes('garden') || s.includes('giardino') || s.includes('jardin') || s.includes('jardín') || s.includes('garten')) return 'garden';
-  if (s.includes('terrace') || s.includes('terrazz') || s.includes('terraza') || s.includes('terrasse')) return 'balcony';
-  if (s.includes('balcony') || s.includes('balcone') || s.includes('balcón') || s.includes('balkon') || s.includes('varanda')) return 'balcony';
-  if (s.includes('office') || s.includes('ufficio') || s.includes('studio') || s.includes('bureau') || s.includes('büro') || s.includes('escritorio')) return 'office';
-  return 'living_room';
-}
-
-/**
- * Get the appropriate raster image for a given room key.
- * `micro` is now the same as `large` since the iso variant was removed;
- * kept as an API alias so existing callers don't have to change.
- */
-export function roomAsset(input: string | null | undefined, _scale: RoomAssetScale = 'large'): ImageSourcePropType {
-  const key = canonicalRoom(input);
-  return LARGE[key];
-}

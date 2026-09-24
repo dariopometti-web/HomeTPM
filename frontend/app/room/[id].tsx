@@ -14,8 +14,9 @@ import TaskRow from '@/src/components/TaskRow';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import ApplianceIllustration from '@/src/components/illustrations/ApplianceIllustration';
-import { Image } from 'expo-image';
-import { roomAsset } from '@/src/assets/roomAssets';
+// `expo-image` + `roomAsset` were used only by the 3D-render Hero, which
+// has been removed (Sep 2026). Nothing else on this screen renders a
+// raster, so both imports are gone.
 
 // Curated icons for the edit-room picker.
 const ICON_CHOICES: { icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
@@ -180,34 +181,38 @@ export default function RoomDetail() {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-        {/* Hero — raster diorama integrated directly on the ivory canvas.
-            No card frame, no PNG rectangle feel: just a soft radial glow
-            behind the room and an elliptic ground-shadow below it. */}
-        <Animated.View entering={FadeIn.duration(320)} style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
-          <View style={{ alignItems: 'center', paddingVertical: spacing.md }}>
-            {/* Ambient glow behind */}
-            <View pointerEvents="none" style={[styles.heroGlow, { backgroundColor: accent + '18' }]} />
-            {/* Room raster */}
-            <View style={{ width: '100%', aspectRatio: 4 / 3, alignItems: 'center', justifyContent: 'center' }}>
-              <Image
-                source={roomAsset(room.key, 'large')}
-                style={{ width: '100%', height: '100%' }}
-                contentFit="contain"
-                transition={220}
+        {/* Room header — compact, native (Sep 2026).
+            Replaces the previous 3D-render Hero (which shipped a
+            baked-in checkerboard background) with an icon+name+health
+            row. Preserves the exact same data (accent color, room icon,
+            health score, overdue count, task/appliance counts) — just
+            renders it as a first-class UI instead of a raster asset.
+            The 4:3 hero area is gone, so users see the tabs and content
+            immediately without scrolling. */}
+        <Animated.View entering={FadeIn.duration(280)} style={{ paddingHorizontal: spacing.xl, marginTop: spacing.md }}>
+          <View style={styles.roomHeaderRow}>
+            {/* Big rounded icon square using the room's own accent color. */}
+            <View style={[styles.roomIconTile, { backgroundColor: accent + '1F', borderColor: accent + '33' }]}>
+              <Ionicons
+                name={(room.icon as any) || 'home-outline'}
+                size={30}
+                color={accent}
               />
             </View>
-            {/* Elliptic ground shadow */}
-            <View pointerEvents="none" style={styles.heroShadow} />
-          </View>
-
-          {/* Room health strip — inline, no card */}
-          <View style={styles.roomHealthRow}>
-            <HealthMini value={healthScore} accent={accent} colors={colors} />
+            {/* Name + status text. Occupies the middle. */}
             <View style={{ flex: 1, marginLeft: spacing.md }}>
-              <Text style={[typography.eyebrow, { color: accent }]}>
-                {t('room.health_eyebrow', { defaultValue: 'Room health' })}
+              <Text
+                style={[typography.title, { color: colors.onSurface, fontSize: 22 }]}
+                numberOfLines={1}
+                accessibilityRole="header"
+              >
+                {translateRoomName(room)}
               </Text>
-              <Text style={[typography.emphasized, { color: colors.onSurface, marginTop: 2 }]}>
+              <Text style={[typography.body, {
+                color: overdueCount === 0 ? colors.onSurfaceSecondary : colors.error,
+                marginTop: 2,
+                fontSize: 14,
+              }]}>
                 {overdueCount === 0
                   ? t('room.health_all_good', { defaultValue: 'All good' })
                   : t('room.health_overdue', { count: overdueCount, defaultValue: `${overdueCount} overdue` })}
@@ -215,6 +220,14 @@ export default function RoomDetail() {
               <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]}>
                 {t('room.tasks_count', { count: tasks.length, defaultValue: `${tasks.length} tasks` })}
                 {appliances.length > 0 ? ` · ${t('room.appliances_count', { count: appliances.length, defaultValue: `${appliances.length} devices` })}` : ''}
+              </Text>
+            </View>
+            {/* Right-hand health mini-ring — same component used before,
+                just placed inline with the header. */}
+            <View style={{ marginLeft: spacing.md, alignItems: 'center' }}>
+              <HealthMini value={healthScore} accent={accent} colors={colors} />
+              <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 4, fontSize: 11 }]}>
+                {t('room.health_eyebrow', { defaultValue: 'Room health' })}
               </Text>
             </View>
           </View>
@@ -493,27 +506,22 @@ const styles = StyleSheet.create({
   },
   suggestedIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   addBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  heroGlow: {
-    position: 'absolute',
-    top: 20, left: '15%', right: '15%', height: 220,
-    borderRadius: 220,
-    opacity: 0.7,
+  // Compact room header (Sep 2026 — replaces the 3D-render Hero).
+  roomHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
   },
-  heroShadow: {
-    marginTop: -18,
-    width: '55%',
-    height: 22,
-    borderRadius: 22,
-    backgroundColor: '#14281A',
-    opacity: 0.12,
-    // Soft blurred oval — RN has no filter blur so we fake it with radius+opacity
-    transform: [{ scaleY: 0.35 }],
+  roomIconTile: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  roomHealthRow: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    marginTop: spacing.md,
-  },
+  // roomHealthRow removed Sep 2026 — the room health block now lives
+  // inline inside roomHeaderRow.
   tabPill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 10,
