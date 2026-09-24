@@ -5426,6 +5426,13 @@ async def on_startup():
         except Exception as _e2:
             logger.warning("home_configurations unique index failed: %s", _e2)
         # Digital Home V3 — same singleton-per-home guarantee.
+        # NOTE (Sep 2026 pivot): the Digital Twin feature has been archived
+        # to /app/_archive_digital_twin. The `twin_v3_scenes` collection is
+        # no longer written or read by the active code. The index below is
+        # kept purely as an idempotent safety net for any legacy records
+        # (create_index is a no-op if the index already exists and never
+        # deletes data). NO destructive purge/delete runs at startup —
+        # any legacy documents remain untouched and inert.
         try:
             await _raw_db.twin_v3_scenes.create_index(
                 "home_id", unique=True, name="home_id_unique_1",
@@ -5433,15 +5440,6 @@ async def on_startup():
             )
         except Exception as _e3:
             logger.warning("twin_v3_scenes unique index failed: %s", _e3)
-        # One-time purge of any pre-scope-fix documents that lack `home_id`
-        # (they would be readable by every user because the proxy filter is
-        # `{"home_id": <caller>}` and legacy docs have no such field).
-        try:
-            purge = await _raw_db.twin_v3_scenes.delete_many({"home_id": {"$exists": False}})
-            if getattr(purge, "deleted_count", 0):
-                logger.warning("purged %s pre-scope twin_v3_scenes documents", purge.deleted_count)
-        except Exception as _e4:
-            logger.warning("twin_v3_scenes purge failed: %s", _e4)
     except Exception as _e:
         logger.warning("index setup failed: %s", _e)
 
