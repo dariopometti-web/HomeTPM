@@ -208,7 +208,7 @@ export default function ApplianceDetail() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.surface }}>
         <SafeAreaView edges={['top']}>
-          <View style={styles.header}>
+          <View style={styles.appBar}>
             <Pressable testID="back-btn" onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
               <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
             </Pressable>
@@ -454,7 +454,7 @@ export default function ApplianceDetail() {
               <Pressable
                 testID="qr-print-btn"
                 onPress={onPrintQr}
-                disabled={qrActionBusy || !appliance.qr_token}
+                disabled={!!qrActionBusy || !appliance.qr_token}
                 style={({ pressed }) => [
                   styles.qrPrimaryBtn,
                   { backgroundColor: colors.brandPrimary, opacity: pressed || qrActionBusy ? 0.85 : 1 },
@@ -468,7 +468,7 @@ export default function ApplianceDetail() {
               <Pressable
                 testID="qr-share-btn"
                 onPress={onShareQr}
-                disabled={qrActionBusy || !appliance.qr_token}
+                disabled={!!qrActionBusy || !appliance.qr_token}
                 style={({ pressed }) => [
                   styles.qrPrimaryBtn,
                   {

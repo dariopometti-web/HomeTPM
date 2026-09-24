@@ -60,7 +60,7 @@ function isWebRuntime(): boolean {
 
 export async function initI18n(): Promise<void> {
   let stored: string | null = null;
-  try { stored = await storage.getItem(LANG_STORAGE_KEY); } catch {}
+  try { stored = await storage.getItem<string>(LANG_STORAGE_KEY, ''); } catch {}
   // Priority: stored user choice > web-marketing default (Italian) > device locale.
   let lng: SupportedLang;
   if (stored && SUPPORTED_LANGS.includes(stored as SupportedLang)) {

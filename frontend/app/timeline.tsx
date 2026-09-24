@@ -81,7 +81,7 @@ function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors:
   const time = new Date(entry.date);
   // Localise `appliance_added` rows: `entry.appliance_name` may still be a
   // raw category key ("washer") for legacy events — translate before render.
-  const applianceLabel = isApp ? translateApplianceCategory(entry.appliance_name || '', t) : '';
+  const applianceLabel = isApp ? translateApplianceCategory(entry.appliance_name || '') : '';
   return (
     <Pressable onPress={onPress} style={[styles.row, { backgroundColor: colors.surfaceSecondary }]}>
       <View style={[styles.dot, { backgroundColor: tone }]} />

@@ -41,12 +41,42 @@ import { WebPublicLayout } from '@/src/web-layout';
 const STARTUP_MIN_MS = 1600;
 
 export default function Index() {
-  // Route selection: on WEB always show the public landing (never redirect to
-  // onboarding/tabs), because "/" is the URL we advertise on App Store Connect
-  // and must be a stable public marketing page. On native the historical
-  // app-gate logic runs.
-  if (Platform.OS === 'web') return <WebLanding />;
+  // Route selection:
+  //   • WEB — the marketing site now lives outside the Expo project at
+  //     hometpm-website/ (deployed on GitHub Pages). If someone opens the
+  //     dev preview on web, show a minimal placeholder pointing them to
+  //     the mobile app. The public marketing URL for App Store Connect
+  //     will be the standalone site.
+  //   • NATIVE — historical app-gate logic (session/onboarding/tabs).
+  if (Platform.OS === 'web') return <WebPlaceholder />;
   return <NativeGate />;
+}
+
+// ---------------------------------------------------------------------------
+// Web placeholder (post-standalone-site pivot).
+// ---------------------------------------------------------------------------
+// The full landing has been extracted to `/hometpm-website/` and will be
+// served on GitHub Pages. Here we only show a minimal card explaining that
+// HomeTPM is a mobile app — the public marketing URL is the standalone
+// site (configured in App Store Connect once live).
+function WebPlaceholder() {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const isIT = (t('lang', { defaultValue: 'it' }) || 'it').toLowerCase().startsWith('it');
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <View style={{ maxWidth: 460, alignItems: 'center' }}>
+        <Text style={{ fontSize: 34, fontWeight: '800', color: colors.onSurface, textAlign: 'center', letterSpacing: -0.8 }}>
+          HomeTPM
+        </Text>
+        <Text style={{ fontSize: 15, color: colors.onSurfaceSecondary, marginTop: 10, textAlign: 'center', lineHeight: 22 }}>
+          {isIT
+            ? 'HomeTPM è un\'app iOS per la gestione produttiva della casa. La versione web di questa preview è dedicata allo sviluppo — il sito ufficiale è pubblicato separatamente.'
+            : 'HomeTPM is an iOS app for productive home management. This web preview is for development — the public website is deployed separately.'}
+        </Text>
+      </View>
+    </View>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -212,181 +242,6 @@ function PremiumStartupScreen() {
         {isIT ? 'La tua casa, sempre con te.' : 'Your home, always with you.'}
       </Animated.Text>
     </Animated.View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Web landing page — marketing surface. Lightweight, no backend calls, no
-// tab bar, no onboarding redirect.
-// ---------------------------------------------------------------------------
-function WebLanding() {
-  const { colors } = useTheme();
-  const { i18n } = useTranslation();
-  const { width } = useWindowDimensions();
-  const isIT = (i18n.language || 'it').toLowerCase().startsWith('it');
-  const isWide = width >= 720;
-
-  const t = (it: string, en: string) => (isIT ? it : en);
-
-  const features = [
-    {
-      icon: 'home-outline' as const,
-      title: t('La tua casa, sempre in ordine', 'Your home, always in order'),
-      desc: t(
-        'Organizza stanze, elettrodomestici, consumabili e attività in un\'unica app pensata per la gestione quotidiana.',
-        'Organise rooms, appliances, consumables and tasks in one app built for everyday home management.'
-      ),
-    },
-    {
-      icon: 'calendar-outline' as const,
-      title: t('Pianificazione intelligente', 'Smart planning'),
-      desc: t(
-        'Task giornaliere, settimanali e stagionali generate automaticamente in base alla tua casa reale.',
-        'Daily, weekly and seasonal tasks generated automatically based on your real home.'
-      ),
-    },
-    {
-      icon: 'sparkles-outline' as const,
-      title: t('AI Assistant + AI Vision', 'AI Assistant + AI Vision'),
-      desc: t(
-        'Consigli su misura via chat e riconoscimento degli elettrodomestici tramite foto, con Claude Sonnet 4.5.',
-        'Tailored chat advice and appliance recognition from photos, powered by Claude Sonnet 4.5.'
-      ),
-    },
-    {
-      icon: 'pulse-outline' as const,
-      title: t('Home Health Score', 'Home Health Score'),
-      desc: t(
-        'Uno score dinamico che valorizza la costanza. Le attività opzionali non ti penalizzano.',
-        'A dynamic score that rewards consistency. Optional tasks never penalise you.'
-      ),
-    },
-  ];
-
-  return (
-    <>
-      <Stack.Screen options={{ title: 'HomeTPM · Manutenzione domestica intelligente', headerShown: false }} />
-      <WebPublicLayout activeRoute="landing">
-        {/* Hero */}
-        <View style={styles.hero}>
-          <View style={[styles.logoBubble, { backgroundColor: colors.brandPrimary }]}>
-            <Ionicons name="home" size={30} color={colors.onBrandPrimary} />
-          </View>
-          <Text style={[styles.h1, { color: colors.onSurface }]}>HomeTPM</Text>
-          <Text style={[styles.tagline, { color: colors.brandPrimary }]}>
-            {t('Manutenzione domestica intelligente', 'Smart home maintenance')}
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.onSurfaceSecondary }]}>
-            {t(
-              'HomeTPM applica il metodo Total Productive Maintenance alla tua casa: pianifica le attività giuste al momento giusto, ' +
-              'con un AI Assistant che risponde con contesto reale e un Home Health Score che valorizza le tue abitudini.',
-              'HomeTPM brings Total Productive Maintenance to your home: the right task at the right time, ' +
-              'an AI Assistant that answers with real context, and a Home Health Score that rewards your habits.'
-            )}
-          </Text>
-
-          {/* App Store CTA — intentionally disabled until the app is live. */}
-          <View style={styles.ctaRow}>
-            <View style={[styles.storeBadge, { borderColor: colors.border, backgroundColor: colors.surfaceSecondary }]}>
-              <Ionicons name="logo-apple" size={22} color={colors.onSurface} />
-              <View style={{ marginLeft: 10 }}>
-                <Text style={[styles.storeBadgeTop, { color: colors.onSurfaceTertiary }]}>
-                  {t('Presto disponibile su', 'Coming soon to')}
-                </Text>
-                <Text style={[styles.storeBadgeBottom, { color: colors.onSurface }]}>App Store</Text>
-              </View>
-            </View>
-          </View>
-          <Text style={[styles.disabledHint, { color: colors.onSurfaceTertiary }]}>
-            {t(
-              'Il link diretto sarà attivo alla pubblicazione dell\'app.',
-              'The direct link will be active once the app is published.'
-            )}
-          </Text>
-        </View>
-
-        {/* Ambient hero visual — landing marketing image. Uses the
-            existing hero ambient asset kept in the bundle. */}
-        <View style={[styles.twinVisual, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-          <Image
-            source={require('../assets/rooms/_hero_ambient_large.webp')}
-            style={{
-              width: '100%',
-              height: isWide ? 360 : 220,
-              resizeMode: 'contain',
-            }}
-            accessibilityLabel="HomeTPM preview"
-          />
-        </View>
-
-        {/* Features grid */}
-        <Text style={[styles.h2, { color: colors.onSurface }]}>
-          {t('Funzioni principali', 'Key features')}
-        </Text>
-        <View style={[styles.featuresGrid, isWide && styles.featuresGridWide]}>
-          {features.map((f, i) => (
-            <View
-              key={i}
-              style={[
-                styles.featureCard,
-                { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-                isWide && { width: '48%' },
-              ]}
-            >
-              <View style={[styles.featureIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
-                <Ionicons name={f.icon} size={22} color={colors.brandPrimary} />
-              </View>
-              <Text style={[styles.featureTitle, { color: colors.onSurface }]}>{f.title}</Text>
-              <Text style={[styles.featureDesc, { color: colors.onSurfaceSecondary }]}>{f.desc}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Secondary note on multilingual + Premium */}
-        <View style={[styles.footnote, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
-          <Ionicons name="language-outline" size={18} color={colors.onSurfaceSecondary} />
-          <Text style={[styles.footnoteText, { color: colors.onSurfaceSecondary }]}>
-            {t(
-              'Interfaccia in italiano, inglese e altre lingue europee. Alcune funzioni avanzate (AI Assistant, AI Vision, funzionalità Premium) richiedono un abbonamento HomeTPM Pro.',
-              'Available in Italian, English and other European languages. Some advanced features (AI Assistant, AI Vision, Premium features) require a HomeTPM Pro subscription.'
-            )}
-          </Text>
-        </View>
-
-        {/* Quick support / legal links — repeated here for scanability. */}
-        <View style={[styles.linksRow, isWide && { flexDirection: 'row', justifyContent: 'space-between' }]}>
-          <QuickLink label={t('Assistenza', 'Support')} desc={t('Domande frequenti + contatto email', 'FAQs + email contact')} href="/support" icon="help-circle-outline" colors={colors} />
-          <QuickLink label={t('Privacy', 'Privacy')} desc={t('Come trattiamo i tuoi dati', 'How we handle your data')} href="/privacy" icon="shield-checkmark-outline" colors={colors} />
-          <QuickLink label={t('Termini', 'Terms')} desc={t('Condizioni d\'uso e abbonamento', 'Usage and subscription terms')} href="/terms" icon="document-text-outline" colors={colors} />
-        </View>
-      </WebPublicLayout>
-    </>
-  );
-}
-
-function QuickLink({ label, desc, href, icon, colors }: {
-  label: string; desc: string; href: string;
-  icon: keyof typeof Ionicons.glyphMap; colors: any;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="link"
-      onPress={() => { if (Platform.OS === 'web') (globalThis as any).location.assign(href); }}
-      style={({ pressed }) => [
-        styles.quickLink,
-        { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
-        pressed && { opacity: 0.85 },
-      ]}
-    >
-      <View style={[styles.quickLinkIcon, { backgroundColor: colors.brandPrimary + '18' }]}>
-        <Ionicons name={icon} size={18} color={colors.brandPrimary} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.quickLinkLabel, { color: colors.onSurface }]}>{label}</Text>
-        <Text style={[styles.quickLinkDesc, { color: colors.onSurfaceTertiary }]}>{desc}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.onSurfaceTertiary} />
-    </Pressable>
   );
 }
 

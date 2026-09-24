@@ -252,15 +252,22 @@ export default function SubscriptionManageScreen() {
       await refreshRcSnapshot();
       await refresh();
       if (r.status === 'restored') {
-        Alert.alert(
-          t('sub_manage.restore_success_title', { defaultValue: 'Acquisto ripristinato' }),
-          t('sub_manage.restore_success_body', { defaultValue: 'Premium è ora attivo su questo dispositivo.' }),
-        );
-      } else if (r.status === 'no_purchases') {
-        Alert.alert(
-          t('sub_manage.restore_none_title', { defaultValue: 'Nessun acquisto trovato' }),
-          t('sub_manage.restore_none_body', { defaultValue: 'Non sono stati trovati acquisti attivi con questo Apple ID.' }),
-        );
+        // RC's `restorePurchases` always returns 'restored' after
+        // refreshing CustomerInfo — even when no active subscription is
+        // linked to this Apple ID. Distinguish real restores from the
+        // "nothing to restore" case by inspecting the entitlements list
+        // returned by the SDK (source of truth on the device).
+        if (r.entitlements.length === 0) {
+          Alert.alert(
+            t('sub_manage.restore_none_title', { defaultValue: 'Nessun acquisto trovato' }),
+            t('sub_manage.restore_none_body', { defaultValue: 'Non sono stati trovati acquisti attivi con questo Apple ID.' }),
+          );
+        } else {
+          Alert.alert(
+            t('sub_manage.restore_success_title', { defaultValue: 'Acquisto ripristinato' }),
+            t('sub_manage.restore_success_body', { defaultValue: 'Premium è ora attivo su questo dispositivo.' }),
+          );
+        }
       } else if (r.status === 'error') {
         Alert.alert(t('sub_manage.restore_error_title', { defaultValue: 'Errore' }),
           r.message || t('common.retry'));
@@ -279,20 +286,16 @@ export default function SubscriptionManageScreen() {
         ? t('sub_manage.status_expired', { defaultValue: 'Scaduto' })
         : t('sub_manage.status_free', { defaultValue: 'Piano gratuito' }));
 
-  // Localised period label (RevenueCat's `period_label` isn't always set).
+  // Localised period label. `PricedPackage.period` is an ENUM
+  // ('MONTHLY'|'ANNUAL'|'WEEKLY'|'LIFETIME'|'UNKNOWN') derived from RC
+  // package type, so we can bucket cleanly without heuristics.
   const periodLabel = (() => {
     if (!currentPackage) return '';
-    const raw = (currentPackage.period_label || currentPackage.period || '').toString().toLowerCase();
-    if (['monthly', 'p1m', 'month'].some(x => raw.includes(x))) {
-      return t('sub_manage.period_monthly', { defaultValue: 'mese' });
-    }
-    if (['annual', 'yearly', 'p1y', 'year'].some(x => raw.includes(x))) {
-      return t('sub_manage.period_yearly', { defaultValue: 'anno' });
-    }
-    if (['weekly', 'p1w', 'week'].some(x => raw.includes(x))) {
-      return t('sub_manage.period_weekly', { defaultValue: 'settimana' });
-    }
-    return currentPackage.period_label || currentPackage.period || '';
+    const raw = String(currentPackage.period || '').toUpperCase();
+    if (raw === 'MONTHLY') return t('sub_manage.period_monthly', { defaultValue: 'mese' });
+    if (raw === 'ANNUAL')  return t('sub_manage.period_yearly',  { defaultValue: 'anno' });
+    if (raw === 'WEEKLY')  return t('sub_manage.period_weekly',  { defaultValue: 'settimana' });
+    return currentPackage.period || '';
   })();
 
   return (
@@ -513,13 +516,13 @@ const styles = StyleSheet.create({
 
 // ---------------------------------------------------------------------
 // classifyPeriod — Best-effort period bucket from a RevenueCat package.
-// RC exposes `period_label` or `period` (e.g. "P1M", "P1Y", "MONTHLY"),
-// so we accept both spellings without hard-coding the exact identifier.
+// `PricedPackage.period` is an ENUM derived from RC packageType at
+// `normalisePackage` time — we accept unknown shapes too for safety.
 // Returns 'unknown' when we can't tell — the UI then hides the switch CTA.
 // ---------------------------------------------------------------------
 function classifyPeriod(pkg: any): 'monthly' | 'annual' | 'weekly' | 'unknown' {
   if (!pkg) return 'unknown';
-  const raw = String(pkg.period_label || pkg.period || pkg.identifier || '').toLowerCase();
+  const raw = String(pkg.period || pkg.identifier || '').toLowerCase();
   if (raw.includes('annual') || raw.includes('year') || raw.includes('p1y')) return 'annual';
   if (raw.includes('month') || raw.includes('p1m')) return 'monthly';
   if (raw.includes('week') || raw.includes('p1w')) return 'weekly';
