@@ -22,7 +22,7 @@
  */
 
 export const LEGAL = {
-  updatedISO: '2026-08-14',
+  updatedISO: '2026-09-24',
   contactEmail: 'hometpm.app@outlook.com',
   controllerName: 'Dario Pometti',
   productName: 'HomeTPM',
@@ -53,7 +53,6 @@ export const LEGAL = {
 // PRIVACY POLICY — Italian + English.
 // The content mirrors exactly what the app processes today:
 //   - Local preferences, rooms, tasks, appliances, home features
-//   - Digital Twin composition (grid coordinates)
 //   - Optional location (Open-Meteo) for weather
 //   - Prompts + images sent to Anthropic Claude (AI Assistant + AI Vision)
 //   - Subscription state via Apple + RevenueCat
@@ -78,7 +77,6 @@ export const PRIVACY_IT: LegalSection[] = [
       '• Sessione: sul tuo dispositivo memorizziamo un access token e un refresh token nel Keychain di iOS. Nessuno dei due token viene mai condiviso al di fuori del tuo dispositivo o dei nostri server.\n' +
       '• Configurazione della tua casa: stanze, elettrodomestici (marca/modello facoltativi), attività di manutenzione, cronologia dei completamenti.\n' +
       '• Preferenze personali: profilo casa, ritmo giornaliero, presenza di robot, animali domestici, caratteristiche opzionali (piante, giardino, camino, barbecue, piscina, ecc.).\n' +
-      '• Composizione del Digital Twin (posizione delle stanze sulla griglia interna).\n' +
       '• Località approssimativa scelta dall\'utente in onboarding o da geolocalizzazione, usata unicamente per la previsione meteo.\n' +
       '• Contenuti inviati all\'AI Assistant: il testo dei tuoi messaggi e il contesto della conversazione (stanza, elettrodomestico, attività di riferimento).\n' +
       '• Immagini scattate all\'interno della funzione AI Vision (riconoscimento elettrodomestici).\n' +
@@ -171,7 +169,6 @@ export const PRIVACY_EN: LegalSection[] = [
       '• Session: your device stores an access token and a refresh token in the iOS Keychain. Neither token is ever shared outside your device or our servers.\n' +
       '• Your home configuration: rooms, appliances (optional brand/model), maintenance tasks, completion history.\n' +
       '• Personal preferences: house profile, daily pace, robot presence, pets, optional home features (plants, garden, fireplace, barbecue, pool, etc.).\n' +
-      '• Digital Twin composition (room positions on the internal grid).\n' +
       '• Approximate location chosen at onboarding or via geolocation, used solely for the weather forecast.\n' +
       '• Content sent to the AI Assistant: the text of your messages and the conversation context (room, appliance, task).\n' +
       '• Photos taken via the AI Vision function (appliance recognition).\n' +
@@ -288,7 +285,7 @@ export const TERMS_IT: LegalSection[] = [
     title: '3. Funzionalità e limitazioni',
     body:
       'HomeTPM offre strumenti di gestione domestica basati sul metodo Total Productive Maintenance: pianificazione delle attività, ' +
-      'Digital Twin, AI Assistant, AI Vision, Home Health Score e altre funzionalità mostrate nell\'app. ' +
+      'AI Assistant, AI Vision, Home Health Score e altre funzionalità mostrate nell\'app. ' +
       'Alcune funzionalità (AI Assistant, AI Vision, funzionalità Premium) richiedono un abbonamento HomeTPM Pro attivo. ' +
       'Il Titolare si riserva il diritto di modificare, sospendere o interrompere singole funzionalità dandone comunicazione ragionevole.',
   },
@@ -399,7 +396,7 @@ export const TERMS_EN: LegalSection[] = [
   {
     title: '3. Features and limitations',
     body:
-      'HomeTPM offers home management tools based on the Total Productive Maintenance method: task planning, Digital Twin, ' +
+      'HomeTPM offers home management tools based on the Total Productive Maintenance method: task planning, ' +
       'AI Assistant, AI Vision, Home Health Score and other features presented in the app. ' +
       'Some features (AI Assistant, AI Vision, Premium features) require an active HomeTPM Pro subscription. ' +
       'The Provider reserves the right to change, suspend or discontinue individual features with reasonable notice.',
@@ -512,7 +509,7 @@ export const SUPPORT_IT: {
       q: 'Posso usare HomeTPM senza posizione?',
       a:
         'Sì. La posizione è facoltativa e serve solo per la previsione meteo. Se preferisci non condividerla, tutte le altre funzioni ' +
-        '(stanze, task, Digital Twin, AI Assistant) restano pienamente disponibili.',
+        '(stanze, task, AI Assistant) restano pienamente disponibili.',
     },
     {
       q: 'Come esporto o cancello i miei dati?',
@@ -559,7 +556,7 @@ export const SUPPORT_EN: typeof SUPPORT_IT = {
       q: 'Can I use HomeTPM without location?',
       a:
         'Yes. Location is optional and only used for the weather forecast. If you prefer not to share it, all other features ' +
-        '(rooms, tasks, Digital Twin, AI Assistant) remain fully available.',
+        '(rooms, tasks, AI Assistant) remain fully available.',
     },
     {
       q: 'How do I export or delete my data?',
