@@ -11,7 +11,8 @@
     "assetBundlePatterns": [
       "assets/images/**",
       "assets/fonts/**",
-      "assets/2d/production/**"
+      "assets/rooms/**",
+      "assets/heroes/**"
     ],
     "ios": {
       "supportsTablet": true,

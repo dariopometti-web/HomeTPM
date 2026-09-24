@@ -398,35 +398,15 @@ export const HomeTPM = {
   subscriptionDevToggle: (opts: { premium?: boolean; tier?: SubscriptionTier }) =>
     api.post<SubscriptionStatus>('/subscription/dev-toggle', opts).then(r => r.data),
 
-  // Digital Twin — house layout (Twin Editor v1, June 2026)
-  houseLayout: () =>
-    api.get<HouseLayoutResponse>('/house-layout').then(r => r.data),
-  updateHouseLayout: (placements: HouseLayoutPlacement[]) =>
-    api.put<HouseLayoutResponse>('/house-layout', { placements }).then(r => r.data),
-
-  // Digital Home V3 — hybrid scene persistence (single-source-of-truth).
-  // GET returns the last scene the user saved on any device; PUT upserts
-  // last-write-wins. See backend twin_module.py `/api/twin/v3/scene`.
-  twinSceneGet: () =>
-    api.get<{ scene: any }>('/twin/v3/scene').then(r => r.data.scene).catch(() => null),
-  twinScenePut: (scene: any) =>
-    api.put<{ scene: any }>('/twin/v3/scene', scene).then(r => r.data.scene),
-};
-
-// ---- Digital Twin ----------------------------------------------------------
-export type HouseLayoutPlacement = {
-  room_id: string;
-  gx: number;
-  gy: number;
-  w: number;
-  h: number;
-  rotation?: number;
-};
-
-export type HouseLayoutResponse = {
-  placements: HouseLayoutPlacement[];
-  bbox: { min_x: number; min_y: number; max_x: number; max_y: number };
-  updated_at: string | null;
+  // ---- House type visual (2026 pivot from Digital Twin) ------------
+  // The current user's chosen house typology (monolocale, bilocale, etc.)
+  // drives which Hero image is shown on the "La tua casa" tab. It has
+  // NO relation to the real rooms configured by the user — those are
+  // still returned by `rooms()` above and drive all business logic.
+  houseType: () =>
+    api.get<{ house_type: string | null }>('/user/house-type').then(r => r.data.house_type),
+  updateHouseType: (house_type: string) =>
+    api.put<{ house_type: string }>('/user/house-type', { house_type }).then(r => r.data.house_type),
 };
 
 export type SubscriptionTier = 'free' | 'premium' | 'lifetime' | 'family' | 'business';

@@ -412,6 +412,32 @@ export default function SettingsScreen() {
           </View>
         )}
 
+        {/* House type — decorative Hero image on the "La tua casa" tab.
+            Independent from real rooms; drives visual only. */}
+        <Pressable
+          testID="settings-house-type"
+          onPress={() => router.push('/settings/house-type')}
+          style={[styles.card, {
+            backgroundColor: colors.surfaceSecondary,
+            flexDirection: 'row',
+            alignItems: 'center',
+            marginTop: spacing.sm,
+            padding: spacing.md,
+            borderRadius: radius.md,
+          }]}
+        >
+          <Ionicons name="home-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }}>
+              {t('settings.house_type', { defaultValue: 'La tua casa' })}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {t('settings.house_type_hint', { defaultValue: 'Scegli la tipologia visualizzata sulla Home (monolocale, villa…)' })}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
         {/* Regenerate plan — respects the ACTIVE rooms, appliances and profile.
             Only auto-generated tasks are recycled; user-created ones stay. */}
         <Pressable

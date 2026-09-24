@@ -230,11 +230,11 @@ function WebLanding() {
 
   const features = [
     {
-      icon: 'cube-outline' as const,
-      title: t('Digital Twin della casa', 'Home Digital Twin'),
+      icon: 'home-outline' as const,
+      title: t('La tua casa, sempre in ordine', 'Your home, always in order'),
       desc: t(
-        'Ricrea la planimetria in 2.5D isometrico. Ogni stanza diventa un modulo interattivo con le sue attività.',
-        'Recreate your floor plan in 2.5D isometric. Every room becomes an interactive module with its own tasks.'
+        'Organizza stanze, elettrodomestici, consumabili e attività in un\'unica app pensata per la gestione quotidiana.',
+        'Organise rooms, appliances, consumables and tasks in one app built for everyday home management.'
       ),
     },
     {
@@ -279,9 +279,9 @@ function WebLanding() {
           <Text style={[styles.subtitle, { color: colors.onSurfaceSecondary }]}>
             {t(
               'HomeTPM applica il metodo Total Productive Maintenance alla tua casa: pianifica le attività giuste al momento giusto, ' +
-              'con un Digital Twin in 2.5D, un AI Assistant che risponde con contesto reale e un Home Health Score che valorizza le tue abitudini.',
+              'con un AI Assistant che risponde con contesto reale e un Home Health Score che valorizza le tue abitudini.',
               'HomeTPM brings Total Productive Maintenance to your home: the right task at the right time, ' +
-              'a 2.5D Digital Twin, an AI Assistant that answers with real context, and a Home Health Score that rewards your habits.'
+              'an AI Assistant that answers with real context, and a Home Health Score that rewards your habits.'
             )}
           </Text>
 
@@ -305,8 +305,8 @@ function WebLanding() {
           </Text>
         </View>
 
-        {/* Digital Twin hero visual — the app's key differentiator. Loaded
-            from the same asset bundle used by the mobile app. */}
+        {/* Ambient hero visual — landing marketing image. Uses the
+            existing hero ambient asset kept in the bundle. */}
         <View style={[styles.twinVisual, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
           <Image
             source={require('../assets/rooms/_hero_ambient_large.webp')}
@@ -315,7 +315,7 @@ function WebLanding() {
               height: isWide ? 360 : 220,
               resizeMode: 'contain',
             }}
-            accessibilityLabel="HomeTPM Digital Twin preview"
+            accessibilityLabel="HomeTPM preview"
           />
         </View>
 

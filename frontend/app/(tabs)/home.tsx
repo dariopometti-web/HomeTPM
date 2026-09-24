@@ -9,12 +9,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Dashboard, Room, Task, HouseLayoutPlacement, translateRoomName, translateTaskName } from '@/src/api';
+import { HomeTPM, Dashboard, Room, Task, translateRoomName, translateTaskName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
+import HouseTypeHero from '@/src/components/HouseTypeHero';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // -----------------------------------------------------------------------
@@ -36,7 +37,6 @@ export default function HomeScreen() {
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [houseLayout, setHouseLayout] = useState<HouseLayoutPlacement[] | null>(null);
   const [locationLabel, setLocationLabel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,10 +47,6 @@ export default function HomeScreen() {
       const [d, r] = await Promise.all([HomeTPM.dashboard(), HomeTPM.rooms()]);
       setData(d);
       setRooms(r);
-      try {
-        const layout = await HomeTPM.houseLayout();
-        setHouseLayout(layout.placements);
-      } catch { /* ignore — HouseTwin falls back to auto-layout */ }
       try { const p = await HomeTPM.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
       (async () => {
         try {
@@ -159,74 +155,11 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* ② DIGITAL HOME — V3 entry point (unified Twin) */}
+        {/* ② LA TUA CASA — decorative Hero (post Digital Twin pivot).
+            Static image based on the user-selected house type. Not a
+            representation of the real floor plan. Tap → Settings pickup. */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.xs }}>
-            <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
-              {t('home.your_home_eyebrow', { defaultValue: 'LA TUA CASA' })}
-            </Text>
-            <Pressable
-              testID="edit-twin-btn"
-              onPress={() => { Haptics.selectionAsync(); router.push('/twin'); }}
-              hitSlop={12}
-              style={({ pressed }) => ({
-                opacity: pressed ? 0.55 : 1,
-                flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 10, paddingVertical: 5,
-                borderRadius: 999,
-                backgroundColor: colors.brandPrimary + '14',
-              })}
-            >
-              <Ionicons name="create-outline" size={12} color={colors.brandPrimary} />
-              <Text style={[typography.caption, { color: colors.brandPrimary, fontWeight: '700' }]}>
-                {t('twin.edit', { defaultValue: 'Edit' })}
-              </Text>
-            </Pressable>
-          </View>
-          <Pressable
-            testID="twin-v2-entry"
-            onPress={() => { Haptics.selectionAsync(); router.push('/twin-overview'); }}
-            style={({ pressed }) => [
-              styles.twinV2Card,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.divider,
-                opacity: pressed ? 0.85 : 1,
-                transform: [{ scale: pressed ? 0.985 : 1 }],
-              },
-            ]}
-          >
-            {/* Premium gradient overlay */}
-            <LinearGradient
-              pointerEvents="none"
-              colors={[colors.brandPrimary + '18', colors.brandPrimary + '08', 'transparent']}
-              style={StyleSheet.absoluteFill}
-              start={{ x: 0.2, y: 0.2 }}
-              end={{ x: 1, y: 1 }}
-            />
-            <View style={styles.twinV2Left}>
-              <View style={[styles.twinV2IconWrap, { backgroundColor: colors.brandPrimary + '22' }]}>
-                <Ionicons name="cube-outline" size={30} color={colors.brandPrimary} />
-              </View>
-            </View>
-            <View style={{ flex: 1, marginLeft: spacing.md }}>
-              <Text style={[typography.body, { color: colors.onSurface, fontWeight: '800', fontSize: 16 }]}>
-                {t('twin.entry_title', { defaultValue: 'Casa 3D' })}
-              </Text>
-              <Text style={[typography.caption, { color: colors.onSurfaceSecondary, marginTop: 2 }]}>
-                {rooms.length > 0
-                  ? t('twin.entry_subtitle', {
-                      defaultValue: '{{count}} stanze · pianta interattiva',
-                      count: rooms.length,
-                    })
-                  : t('twin.entry_subtitle_empty', { defaultValue: 'Configura le stanze per iniziare' })}
-              </Text>
-              <Text style={[typography.caption, { color: colors.brandPrimary, marginTop: 6, fontWeight: '700' }]}>
-                {t('twin.entry_cta', { defaultValue: 'Tocca per esplorare in 3D →' })}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={22} color={colors.onSurfaceSecondary} />
-          </Pressable>
+          <HouseTypeHero />
         </View>
 
         {/* ③ FOCUS DI OGGI */}

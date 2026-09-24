@@ -1,15 +1,16 @@
 import { ImageSourcePropType } from 'react-native';
 
 // -----------------------------------------------------------------------
-// House Object System — asset resolver.
+// Room asset resolver — post Digital Twin pivot.
 //
-// All 9 rooms + hero ambient are shipped as WebP assets produced by
-// nano banana with a locked style prompt. This module is the ONLY place
-// in the app that knows about the file names — every screen must go
-// through here.
+// The isometric room illustrations (`rooms_iso/*_iso.webp`) that used to
+// power the Digital Twin have been removed from the build to shave ~27 MB.
+// The active app now uses Ionicons everywhere it previously showed a
+// per-room iso illustration (my-home cards, appliance placement, etc.).
 //
-// Normalises whatever the backend calls the room (r.key or r.name in
-// various languages) into one of the canonical keys we have art for.
+// The remaining `rooms/*.webp` set is still shipped for the room-detail
+// hero image (single-room screen) and the ambient hero on the Home tab.
+// Nothing else in the app depends on this module now.
 // -----------------------------------------------------------------------
 
 export type CanonicalRoom =
@@ -18,42 +19,21 @@ export type CanonicalRoom =
 
 export type RoomAssetScale = 'micro' | 'large';
 
-// Static requires so Metro can bundle them.
-// NOTE: The `_large.webp` originals shipped by nano banana embed a
-// checkerboard/gray rasterized background because the source model
-// couldn't produce true alpha. The `_iso.webp` variants are the
-// alpha-extracted versions (RGBA, tightly cropped to opaque bounds)
-// used everywhere in the app — including the room-detail hero — so
-// the room floats on the app surface with no bounding-box residue.
-// The room CONTENT is identical: only the transparent margin was
-// promoted from baked gray to a real alpha channel.
-const MICRO: Record<CanonicalRoom, ImageSourcePropType> = {
-  kitchen:     require('@/assets/rooms_iso/kitchen_iso.webp'),
-  living_room: require('@/assets/rooms_iso/living_room_iso.webp'),
-  bedroom:     require('@/assets/rooms_iso/bedroom_iso.webp'),
-  bathroom:    require('@/assets/rooms_iso/bathroom_iso.webp'),
-  laundry:     require('@/assets/rooms_iso/laundry_iso.webp'),
-  garage:      require('@/assets/rooms_iso/garage_iso.webp'),
-  garden:      require('@/assets/rooms_iso/garden_iso.webp'),
-  balcony:     require('@/assets/rooms_iso/balcony_iso.webp'),
-  office:      require('@/assets/rooms_iso/office_iso.webp'),
-};
 const LARGE: Record<CanonicalRoom, ImageSourcePropType> = {
-  kitchen:     require('@/assets/rooms_iso/kitchen_iso.webp'),
-  living_room: require('@/assets/rooms_iso/living_room_iso.webp'),
-  bedroom:     require('@/assets/rooms_iso/bedroom_iso.webp'),
-  bathroom:    require('@/assets/rooms_iso/bathroom_iso.webp'),
-  laundry:     require('@/assets/rooms_iso/laundry_iso.webp'),
-  garage:      require('@/assets/rooms_iso/garage_iso.webp'),
-  garden:      require('@/assets/rooms_iso/garden_iso.webp'),
-  balcony:     require('@/assets/rooms_iso/balcony_iso.webp'),
-  office:      require('@/assets/rooms_iso/office_iso.webp'),
+  kitchen:     require('@/assets/rooms/kitchen_large.webp'),
+  living_room: require('@/assets/rooms/living_room_large.webp'),
+  bedroom:     require('@/assets/rooms/bedroom_large.webp'),
+  bathroom:    require('@/assets/rooms/bathroom_large.webp'),
+  laundry:     require('@/assets/rooms/laundry_large.webp'),
+  garage:      require('@/assets/rooms/garage_large.webp'),
+  garden:      require('@/assets/rooms/garden_large.webp'),
+  balcony:     require('@/assets/rooms/balcony_large.webp'),
+  office:      require('@/assets/rooms/office_large.webp'),
 };
 
 export const HERO_AMBIENT: ImageSourcePropType =
   require('@/assets/rooms/_hero_ambient_large.webp');
 
-// Ordered list — used by HouseTwin when arranging tiles.
 export const CANONICAL_ROOMS: CanonicalRoom[] = [
   'kitchen', 'living_room', 'bedroom', 'bathroom',
   'laundry', 'office', 'garage', 'garden', 'balcony',
@@ -61,8 +41,7 @@ export const CANONICAL_ROOMS: CanonicalRoom[] = [
 
 /**
  * Normalise any backend room descriptor (key or localised name) to one of
- * the 9 canonical keys. Falls back to 'living_room' — the most generic
- * indoor scene we have art for.
+ * the 9 canonical keys. Falls back to 'living_room'.
  */
 export function canonicalRoom(input?: string | null): CanonicalRoom {
   const s = String(input || '').toLowerCase();
@@ -86,10 +65,11 @@ export function canonicalRoom(input?: string | null): CanonicalRoom {
 }
 
 /**
- * Get the appropriate raster image for a given room key at the requested
- * detail scale. Never throws — always returns a usable asset.
+ * Get the appropriate raster image for a given room key.
+ * `micro` is now the same as `large` since the iso variant was removed;
+ * kept as an API alias so existing callers don't have to change.
  */
-export function roomAsset(input: string | null | undefined, scale: RoomAssetScale): ImageSourcePropType {
+export function roomAsset(input: string | null | undefined, _scale: RoomAssetScale = 'large'): ImageSourcePropType {
   const key = canonicalRoom(input);
-  return scale === 'micro' ? MICRO[key] : LARGE[key];
+  return LARGE[key];
 }

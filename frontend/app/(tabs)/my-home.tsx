@@ -9,10 +9,9 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius, elevation, accentForRoom, typography } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Room, Task, Appliance, HouseLayoutPlacement, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
+import { HomeTPM, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
-import { isoAsset } from '@/src/assets/roomIsoAssets';
-import { canonicalRoom } from '@/src/assets/roomAssets';
+import HouseTypeHero from '@/src/components/HouseTypeHero';
 
 type Segment = 'rooms' | 'appliances';
 
@@ -76,7 +75,6 @@ export default function MyHomeScreen() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [appliances, setAppliances] = useState<Appliance[]>([]);
-  const [houseLayout, setHouseLayout] = useState<HouseLayoutPlacement[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   // Room CRUD modal state
@@ -91,10 +89,6 @@ export default function MyHomeScreen() {
     try {
       const [r, ts, a] = await Promise.all([HomeTPM.rooms(), HomeTPM.tasks(), HomeTPM.appliances()]);
       setRooms(r); setTasks(ts); setAppliances(a);
-      try {
-        const layout = await HomeTPM.houseLayout();
-        setHouseLayout(layout.placements);
-      } catch { /* twin falls back to auto-layout */ }
     } catch (e) { console.log(e); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
@@ -205,6 +199,14 @@ export default function MyHomeScreen() {
         contentContainerStyle={{ padding: spacing.xl, paddingBottom: 140 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brandPrimary} />}
       >
+        {/* Hero visuale della casa — mostra un'illustrazione statica in
+            base alla tipologia scelta dall'utente (monolocale, bilocale,
+            villa, etc.). NON rappresenta la planimetria reale: è solo
+            un elemento grafico/emozionale. La logica reale usa i dati
+            in `rooms` (sotto). Se non c'è tipologia impostata, l'utente
+            può sceglierla tappando la Hero → Settings → La tua casa. */}
+        <HouseTypeHero style={{ marginBottom: spacing.lg }} />
+
         {/* Cross-cut shortcut to the flat Consumables inventory. Placed
             above both segments because refills logically span rooms +
             appliances (a laundry pod isn't tied to just one place). */}
@@ -235,8 +237,10 @@ export default function MyHomeScreen() {
 
         {segment === 'rooms' && (
           <>
-            {/* Digital Home V3 · unica entry Twin. La pill "Casa" apre
-                l'Overview 2.5D, la pill "Edit" apre l'editor V3. */}
+            {/* Post-pivot: room grid header. The old Digital Twin
+                entry buttons have been removed; the "La tua casa"
+                visual is delegated to the HouseTypeHero component
+                rendered above (based on the user-selected house type). */}
             <View style={{
               flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
               marginBottom: spacing.md,
@@ -244,44 +248,6 @@ export default function MyHomeScreen() {
               <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
                 {t('my_home.segment_rooms', { defaultValue: 'ROOMS' }).toUpperCase()}
               </Text>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Pressable
-                  testID="my-home-twin-overview"
-                  onPress={() => { Haptics.selectionAsync(); router.push('/twin-overview'); }}
-                  hitSlop={12}
-                  style={({ pressed }) => ({
-                    opacity: pressed ? 0.55 : 1,
-                    flexDirection: 'row', alignItems: 'center', gap: 6,
-                    paddingHorizontal: 10, paddingVertical: 5,
-                    borderRadius: 999,
-                    backgroundColor: colors.brandPrimary,
-                  })}
-                >
-                  <Ionicons name="cube-outline" size={12} color="#FFF" />
-                  <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 12 }}>
-                    {t('twin.entry_title', { defaultValue: 'Digital Home' })}
-                  </Text>
-                </Pressable>
-                {rooms.length > 0 && (
-                  <Pressable
-                    testID="my-home-twin"
-                    onPress={() => { Haptics.selectionAsync(); router.push("/twin"); }}
-                    hitSlop={12}
-                    style={({ pressed }) => ({
-                      opacity: pressed ? 0.55 : 1,
-                      flexDirection: 'row', alignItems: 'center', gap: 6,
-                      paddingHorizontal: 10, paddingVertical: 5,
-                      borderRadius: 999,
-                      backgroundColor: colors.brandPrimary + '14',
-                    })}
-                  >
-                    <Ionicons name="grid-outline" size={12} color={colors.brandPrimary} />
-                    <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 12 }}>
-                      {t('twin.edit', { defaultValue: 'Edit' })}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
             </View>
 
             <View style={styles.grid}>
@@ -289,7 +255,7 @@ export default function MyHomeScreen() {
                 const s = roomStats(r.id);
                 const overdueLabel = s.overdue > 0 ? t('my_home.overdue_count', { count: s.overdue }) : '';
                 const accent = accentForRoom(r.key, dark);
-                const key = canonicalRoom(r.key || r.name);
+                const roomIconSpec = ROOM_TYPE_OPTIONS.find(o => o.key === (r.key || 'custom')) ?? ROOM_TYPE_OPTIONS[ROOM_TYPE_OPTIONS.length - 1];
                 return (
                   <Pressable
                     key={r.id} testID={`room-card-${r.id}`}
@@ -304,17 +270,11 @@ export default function MyHomeScreen() {
                     }}
                     style={({ pressed }) => [styles.card, { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.85 : 1 }]}
                   >
-                    {/* 3D room thumbnail — reuses the existing alpha
-                        iso asset (no new artwork generated). A soft
-                        accent halo behind adds depth without a hard
-                        rectangle. */}
-                    <View style={[styles.roomThumb, { backgroundColor: accent.bg }]}>
-                      <Image
-                        source={isoAsset(key)}
-                        style={StyleSheet.absoluteFill as any}
-                        contentFit="contain"
-                        contentPosition="center"
-                      />
+                    {/* Post-pivot: room card thumbnail is now a coloured
+                        surface with the room-type icon centred — no more
+                        27 MB of isometric renders. Same accent halo. */}
+                    <View style={[styles.roomThumb, { backgroundColor: accent.bg, alignItems: 'center', justifyContent: 'center' }]}>
+                      <Ionicons name={roomIconSpec.icon} size={44} color={accent.fg} />
                     </View>
                     <Text style={[styles.name, { color: colors.onSurface, marginTop: spacing.sm }]} numberOfLines={1}>
                       {translateRoomName(r)}

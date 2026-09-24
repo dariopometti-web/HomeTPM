@@ -21,6 +21,10 @@ import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, HouseProfile, DailyPace, RobotType } from '@/src/api';
 import { storage } from '@/src/utils/storage';
+import {
+  HouseType, HOUSE_TYPES, houseHero,
+  HOUSE_TYPE_LABEL_IT, HOUSE_TYPE_LABEL_EN,
+} from '@/src/assets/houseHeroes';
 
 const ONBOARDING_KEY = 'homeflow.onboarding.completed.v1';
 
@@ -148,6 +152,7 @@ export default function OnboardingScreen() {
   const [homeFeatures, setHomeFeatures] = useState<Set<string>>(new Set());
   const [robotType, setRobotType] = useState<RobotType>('none');
   const [profile, setProfile] = useState<'minimalist' | 'relaxed' | 'balanced' | 'impeccable'>('balanced');
+  const [houseType, setHouseType] = useState<HouseType | null>(null);
   const [pace, setPace] = useState<DailyPace>('light');
   const [locationQuery, setLocationQuery] = useState<string>('');
   const [locationResults, setLocationResults] = useState<any[]>([]);
@@ -195,6 +200,12 @@ export default function OnboardingScreen() {
         language: i18n.language,
         location: locationPicked ?? undefined,
       });
+      // Persist decorative house type separately (independent from real
+      // rooms/tasks/appliances). Fire-and-forget so a network hiccup on
+      // this optional endpoint doesn't block onboarding completion.
+      if (houseType) {
+        try { await HomeTPM.updateHouseType(houseType); } catch (e) { console.warn('house_type save failed:', e); }
+      }
       try { await storage.setItem(ONBOARDING_KEY, 'true'); } catch {}
       setGenApiDone(true);
     } catch (e) {
@@ -506,6 +517,43 @@ export default function OnboardingScreen() {
                   />
                 ))}
               </View>
+
+              {/* House type picker — chooses the decorative Hero image
+                  shown on the "La tua casa" tab. Purely visual; does
+                  NOT affect real rooms/tasks/appliances. */}
+              <View style={{ marginTop: spacing.xl }}>
+                <Text style={[typography.title, { color: colors.onSurface, fontSize: 18 }]}>
+                  {t('onboarding.house_type.title', { defaultValue: (i18n.language || 'it').startsWith('it') ? 'Che tipologia di casa hai?' : 'What type of home is yours?' })}
+                </Text>
+                <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.xs, fontSize: 13 }]}>
+                  {t('onboarding.house_type.body', { defaultValue: (i18n.language || 'it').startsWith('it') ? 'Serve solo come immagine grafica sulla Home. Puoi cambiarla in seguito.' : 'Just a decorative Home image. You can change it later.' })}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md }}>
+                  {HOUSE_TYPES.map(h => {
+                    const active = houseType === h;
+                    const isIT = (i18n.language || 'it').startsWith('it');
+                    return (
+                      <Pressable
+                        key={h}
+                        testID={`house-type-${h}`}
+                        onPress={() => { Haptics.selectionAsync(); setHouseType(h); }}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 999,
+                          borderWidth: active ? 2 : StyleSheet.hairlineWidth,
+                          borderColor: active ? colors.brandPrimary : colors.border,
+                          backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
+                        }}
+                      >
+                        <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '600', fontSize: 13 }}>
+                          {isIT ? HOUSE_TYPE_LABEL_IT[h] : HOUSE_TYPE_LABEL_EN[h]}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
             </>
           )}
 
@@ -744,9 +792,8 @@ export default function OnboardingScreen() {
         apiFinished={genApiDone}
         onDone={() => {
           setGenVisible(false);
-          // Optional final step: give the user a chance to compose their
-          // Digital Twin. They can skip and jump straight to home.
-          router.replace('/twin?from=onboarding');
+          // Post Digital Twin pivot: jump directly to the main home.
+          router.replace('/(tabs)/home');
         }}
       />
     </View>

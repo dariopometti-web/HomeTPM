@@ -385,6 +385,14 @@ class PreferencesUpdate(BaseModel):
     # Home features (June 2026). Full replace semantics — client sends the
     # complete list. Used by "Impostazioni → La mia casa → Caratteristiche".
     home_features: Optional[List[str]] = None
+    # House type visual (2026 pivot from Digital Twin). Purely decorative,
+    # drives which Hero image is shown on the "La tua casa" tab. Independent
+    # from the real rooms configured by the user.
+    house_type: Optional[str] = None
+
+
+class HouseTypeUpdate(BaseModel):
+    house_type: str
 
 
 # ---- Digital Twin layout ----------------------------------------------------
@@ -2501,6 +2509,11 @@ async def update_preferences(payload: PreferencesUpdate):
     # stores one of the 4 canonical values.
     if "house_profile" in update and update["house_profile"]:
         update["house_profile"] = normalize_house_profile(update["house_profile"])
+    # Normalise house_type to a supported slug.
+    if "house_type" in update and update["house_type"]:
+        v = str(update["house_type"]).lower().strip()
+        allowed = {"monolocale","bilocale","trilocale","quadrilocale","casa","villa","villa_giardino","villa_piscina"}
+        update["house_type"] = v if v in allowed else None
     # If the caller passed a legacy daily_time_budget_min without a pace,
     # auto-derive the pace so both fields stay in sync.
     if "daily_time_budget_min" in update and "daily_pace" not in update:
@@ -2513,6 +2526,29 @@ async def update_preferences(payload: PreferencesUpdate):
     await db.preferences.update_one({"id": PREFS_ID}, {"$set": update}, upsert=True)
     current.update(update)
     return _serialize_prefs(current)
+
+
+# ---------- House type (2026 pivot from Digital Twin) ----------
+# A single string on the user's preferences document. Drives the Hero
+# image on the "La tua casa" tab. Has NO relation to real rooms.
+@api_router.get("/user/house-type")
+async def read_house_type():
+    prefs = await get_prefs()
+    return {"house_type": prefs.get("house_type")}
+
+
+@api_router.put("/user/house-type")
+async def update_house_type(payload: HouseTypeUpdate):
+    v = str(payload.house_type or "").lower().strip()
+    allowed = {"monolocale","bilocale","trilocale","quadrilocale","casa","villa","villa_giardino","villa_piscina"}
+    if v not in allowed:
+        raise HTTPException(status_code=422, detail=f"invalid house_type: {payload.house_type}")
+    await db.preferences.update_one(
+        {"id": PREFS_ID},
+        {"$set": {"house_type": v, "updated_at": now_utc()}},
+        upsert=True,
+    )
+    return {"house_type": v}
 
 
 # ---------- Digital Twin — house layout (Twin Editor v1, June 2026) ----------
@@ -5243,8 +5279,9 @@ app.include_router(auth_router, prefix="/api")
 # ── Digital Twin V2 (Session 3, June 2026) ─────────────────────────────────
 # HomeConfiguration persistence. Mounted UNDER /api so it inherits the auth
 # middleware (bearer + home membership) and the scoped-DB proxy above.
-from twin_module import router as twin_router  # noqa: E402
-app.include_router(twin_router, prefix="/api")
+# Digital Twin router archived on 2026 pivot — see /app/_archive_digital_twin/.
+# from twin_module import router as twin_router  # noqa: E402
+# app.include_router(twin_router, prefix="/api")
 
 # Public HTML legal pages served at the root of the production domain
 # (homepm-pro.emergent.host). These bypass /api/* and the auth middleware
@@ -5256,8 +5293,9 @@ app.include_router(legal_router)
 # Digital Home V3 · Canonical Contract downloads (raw file downloads for the
 # CANONICAL_ASSET_GENERATION_CONTRACT.md and canonical_template.png so the
 # user can pull the exact briefing material to feed Gemini externally).
-from dhv3_downloads import router as dhv3_router  # noqa: E402
-app.include_router(dhv3_router)
+# DHV3 downloads archived on 2026 pivot — see /app/_archive_digital_twin/.
+# from dhv3_downloads import router as dhv3_router  # noqa: E402
+# app.include_router(dhv3_router)
 
 
 # NOTE (Aug 2026 iter 36): the migrate-legacy-singleton endpoint was removed
@@ -5289,7 +5327,6 @@ app.include_router(dhv3_router)
 LEGACY_UNAUTHENTICATED_PREFIXES = (
     "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
     "/api/health", "/api/weather/search",
-    "/api/dhv3",  # canonical contract downloads (public briefing material)
 )
 
 
