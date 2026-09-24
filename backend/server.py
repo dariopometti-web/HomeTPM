@@ -5298,6 +5298,30 @@ app.include_router(legal_router)
 # app.include_router(dhv3_router)
 
 
+# ---------------------------------------------------------------------------
+# Public download for the standalone marketing website (2026 pivot).
+# The website lives at /app/hometpm-website/ and is packaged as a ZIP so the
+# user can grab it without needing filesystem access. NO auth so it works
+# even from a browser that can't reach the Expo preview root.
+# ---------------------------------------------------------------------------
+from fastapi.responses import FileResponse as _FileResponse  # noqa: E402
+import os as _os  # noqa: E402
+
+_WEBSITE_ZIP_PATH = "/app/HomeTPM-Website.zip"
+
+
+@app.get("/api/download/hometpm-website.zip")
+async def download_hometpm_website_zip():
+    if not _os.path.exists(_WEBSITE_ZIP_PATH):
+        raise HTTPException(status_code=404, detail="website zip not found")
+    return _FileResponse(
+        _WEBSITE_ZIP_PATH,
+        media_type="application/zip",
+        filename="HomeTPM-Website.zip",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 # NOTE (Aug 2026 iter 36): the migrate-legacy-singleton endpoint was removed
 # after user confirmation. Legacy single-tenant data was never migrated and
 # is not associated with any SIWA account — see /app/db_backups/pre-siwa-*
@@ -5327,6 +5351,7 @@ app.include_router(legal_router)
 LEGACY_UNAUTHENTICATED_PREFIXES = (
     "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
     "/api/health", "/api/weather/search",
+    "/api/download",  # public downloads (marketing website zip)
 )
 
 
