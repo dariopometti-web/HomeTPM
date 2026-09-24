@@ -56,8 +56,37 @@ export default function HouseTypeScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: t('house_type.screen_title', { defaultValue: isIT ? 'La tua casa' : 'Your home' }) }} />
-      <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      {/*
+        Sep 2026 safe-area fix — the Stack root disables the native header
+        (`screenOptions.headerShown = false`), so this screen must render
+        its OWN safe-area-aware header. Previously we used
+        `SafeAreaView edges={['bottom']}` alone, which let the ScrollView
+        content pass under the Dynamic Island / status bar. The pattern
+        below mirrors app/settings.tsx (custom back arrow + title in a
+        header inside `edges=['top']`, then a plain ScrollView underneath
+        it) so behaviour is consistent across the app.
+      */}
+      <View style={{ flex: 1, backgroundColor: colors.surface }}>
+        <SafeAreaView edges={['top']}>
+          <View style={styles.header}>
+            <Pressable
+              testID="house-type-back-btn"
+              onPress={() => { Haptics.selectionAsync(); router.back(); }}
+              hitSlop={12}
+              style={{ padding: spacing.sm }}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.back', { defaultValue: isIT ? 'Indietro' : 'Back' })}
+            >
+              <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
+            </Pressable>
+            <Text style={[styles.headerTitle, { color: colors.onSurface }]}>
+              {t('house_type.screen_title', { defaultValue: isIT ? 'La tua casa' : 'Your home' })}
+            </Text>
+            <View style={{ width: 40 }} />
+          </View>
+        </SafeAreaView>
+
         <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: 40 + insets.bottom }}>
           <Text style={[typography.eyebrow, { color: colors.brandPrimary, letterSpacing: 1.4 }]}>
             {t('house_type.eyebrow', { defaultValue: 'LA TUA CASA' })}
@@ -119,12 +148,28 @@ export default function HouseTypeScreen() {
             </View>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  // Header row — mirrors the one in app/settings.tsx so the two screens
+  // feel identical when navigating between them.
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+  },
   card: {
     borderRadius: radius.lg,
     overflow: 'hidden',

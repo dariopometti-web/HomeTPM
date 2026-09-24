@@ -254,7 +254,11 @@ export default function OnboardingScreen() {
 
   // Debounced city search.
   React.useEffect(() => {
-    if (step !== 8) return;
+    // Location step index — this MUST stay in sync with the step layout
+    // above (Sep 2026 refactor: house_type carousel was inserted at
+    // step 6, shifting location from 8 → 9). If the location step is
+    // ever moved again, update this constant.
+    if (step !== 9) return;
     const q = locationQuery.trim();
     if (q.length < 2) { setLocationResults([]); return; }
     let cancelled = false;
@@ -309,11 +313,33 @@ export default function OnboardingScreen() {
       {!showWelcome && (<>
       <SafeAreaView edges={['top']} style={{ paddingTop: 4 }}>
         <View style={styles.header}>
+          {/* Left cluster: Back arrow (step > 0) + brand mark.
+              Sep 2026: an explicit Back is now surfaced next to the brand
+              so users don't have to rely on the OS swipe gesture. The
+              gesture still works — this only adds visual affordance. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            {step > 0 && (
+              <Pressable
+                testID="onboarding-back"
+                onPress={goBack}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={t('onboarding.back_a11y', { defaultValue: (i18n.language || 'it').startsWith('it') ? 'Torna allo step precedente' : 'Go back to previous step' })}
+                style={{ padding: spacing.xs, marginLeft: -spacing.xs }}
+              >
+                <Ionicons name="chevron-back" size={24} color={colors.onSurface} />
+              </Pressable>
+            )}
             <View style={[styles.brandDot, { backgroundColor: colors.brandPrimary }]} />
             <Text style={[typography.emphasized, { color: colors.onSurface, letterSpacing: -0.2 }]}>HomeTPM</Text>
           </View>
-          {step > 0 && step < TOTAL_STEPS - 1 && (
+          {/* Right cluster: global "Skip onboarding" — intentionally
+              HIDDEN on the location step (step 9) so it isn't confused
+              with "skip only the city". The location step has its own
+              inline "Configura più tardi" secondary CTA below the
+              search field. Also hidden on step 0 (welcome) and the
+              final summary. */}
+          {step > 0 && step < TOTAL_STEPS - 1 && step !== 9 && (
             <Pressable testID="onboarding-skip" onPress={skip} hitSlop={12}>
               <Text style={[typography.caption, { color: colors.onSurfaceTertiary }]}>{t('onboarding.skip')}</Text>
             </Pressable>
@@ -700,6 +726,51 @@ export default function OnboardingScreen() {
                       </PremiumCard>
                     ))}
                   </View>
+                )}
+
+                {/* Inline "Configure later" — Sep 2026 UX fix. This
+                    replaces the ambiguous global "Skip" on the location
+                    step. It ONLY skips the city selection: all previous
+                    step inputs are preserved, the flow advances to the
+                    summary, and the Home + task plan are generated
+                    normally. Location can be added later from
+                    Settings → Location. */}
+                {!locationPicked && (
+                  <Pressable
+                    testID="onboarding-location-skip"
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setLocationPicked(null);
+                      setLocationQuery('');
+                      setLocationResults([]);
+                      goNext();
+                    }}
+                    style={{
+                      alignSelf: 'center',
+                      marginTop: spacing.xl,
+                      paddingHorizontal: spacing.lg,
+                      paddingVertical: 10,
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('onboarding.location.skip_a11y', {
+                      defaultValue: (i18n.language || 'it').startsWith('it')
+                        ? 'Salta solo questo passo e configura la posizione più tardi'
+                        : 'Skip just this step and configure location later',
+                    })}
+                  >
+                    <Text style={[typography.body, {
+                      color: colors.brandPrimary,
+                      textDecorationLine: 'underline',
+                      fontWeight: '600',
+                    }]}>
+                      {t('onboarding.location.skip_cta', {
+                        defaultValue: (i18n.language || 'it').startsWith('it')
+                          ? 'Configura più tardi'
+                          : 'Configure later',
+                      })}
+                    </Text>
+                  </Pressable>
                 )}
               </View>
             </>

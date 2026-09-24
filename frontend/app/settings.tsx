@@ -210,7 +210,35 @@ export default function SettingsScreen() {
   // (Apple 5.1.1(v) requires in-app account deletion for subscription apps).
   // Note: does NOT cancel Apple subscription — the user must do that from
   // Settings → Apple ID → Subscriptions. We surface this in the confirm text.
-  const onDeleteAccount = async () => {
+  //
+  // Sep 2026 UX enhancement — subscription-aware pre-check: if the caller
+  // has an ACTIVE Apple subscription linked to their Apple ID, we show a
+  // dedicated dialog making the account/subscription decoupling explicit
+  // ("Deleting your HomeTPM account does NOT cancel your App Store
+  // subscription") with two CTAs:
+  //   • Manage subscription → opens iOS Settings → Apple ID → Subscriptions
+  //   • Delete anyway      → falls through to the classic delete confirm
+  // If no active subscription, we go straight to the classic confirm.
+  // This is a UX-only change — RevenueCat / StoreKit / subscription
+  // flow / entitlement restoration behaviour are UNMODIFIED.
+  const openManageSubscription = async () => {
+    // Prefer the RevenueCat-provided management URL (points to the exact
+    // Apple ID that owns this subscription). Fall back to the generic
+    // apps.apple.com subscriptions page if the SDK doesn't return one.
+    try {
+      const rc = await import('@/src/billing/revenuecat');
+      const url = await rc.getManagementURL();
+      if (url) {
+        await Linking.openURL(url);
+        return;
+      }
+    } catch { /* fall through */ }
+    try {
+      await Linking.openURL('https://apps.apple.com/account/subscriptions');
+    } catch { /* nothing else we can do */ }
+  };
+
+  const performClassicDeleteConfirmAndRun = async () => {
     const ok = await confirm({
       title: t('settings.delete_account'),
       message: t('settings.delete_account_confirm'),
@@ -220,8 +248,6 @@ export default function SettingsScreen() {
     if (!ok) return;
     try {
       setDeleting(true);
-      // New Nov 2026 flow: hits /api/auth/account which cascades sessions +
-      // home data + memberships. RC logOut() detaches the account on-device.
       const { deleteAccount } = await import('@/src/auth/store');
       const { unlinkRevenueCatAccount } = await import('@/src/billing/revenuecat');
       await deleteAccount();
@@ -234,6 +260,61 @@ export default function SettingsScreen() {
     } finally {
       setDeleting(false);
     }
+  };
+
+  const onDeleteAccount = async () => {
+    // Step 1: quickly check whether the Apple ID currently paying for this
+    // device has an ACTIVE HomeTPM subscription. This does NOT hit our
+    // backend — it queries the RevenueCat SDK cache/StoreKit — and stays
+    // read-only. If the check fails for any reason (network, RC not
+    // configured, sandbox weirdness) we default to the classic flow so we
+    // never block the user from deleting their account.
+    let hasActiveSubscription = false;
+    try {
+      const rc = await import('@/src/billing/revenuecat');
+      const entitlements = await rc.getActiveEntitlements();
+      // Active if the user currently has ANY entitlement. Cancelled-but-
+      // still-valid counts as active until expiration_date, which is the
+      // correct UX behaviour (the user is still paying / still has access).
+      hasActiveSubscription = Array.isArray(entitlements) && entitlements.length > 0;
+    } catch {
+      // Silent fallback — classic confirm follows below.
+    }
+
+    if (hasActiveSubscription) {
+      const isIT = (i18n.language || 'it').toLowerCase().startsWith('it');
+      Alert.alert(
+        t('settings.delete_account_sub_warn_title', {
+          defaultValue: isIT ? 'Hai un abbonamento attivo' : 'You have an active subscription',
+        }),
+        t('settings.delete_account_sub_warn_body', {
+          defaultValue: isIT
+            ? "L'eliminazione dell'account HomeTPM non annulla il tuo abbonamento App Store. Se vuoi disdirlo, gestiscilo da Apple prima di procedere."
+            : 'Deleting your HomeTPM account does not cancel your App Store subscription. If you want to cancel it, please manage it via Apple before proceeding.',
+        }),
+        [
+          { text: t('common.cancel', { defaultValue: 'Annulla' }), style: 'cancel' },
+          {
+            text: t('settings.manage_subscription', {
+              defaultValue: isIT ? 'Gestisci abbonamento' : 'Manage subscription',
+            }),
+            onPress: () => { openManageSubscription(); },
+          },
+          {
+            text: t('settings.delete_anyway', {
+              defaultValue: isIT ? 'Elimina comunque' : 'Delete anyway',
+            }),
+            style: 'destructive',
+            onPress: () => { performClassicDeleteConfirmAndRun(); },
+          },
+        ],
+        { cancelable: true },
+      );
+      return;
+    }
+
+    // No active subscription → classic flow, unchanged.
+    performClassicDeleteConfirmAndRun();
   };
 
   // Logout — end the current session, keep home data intact server-side so
