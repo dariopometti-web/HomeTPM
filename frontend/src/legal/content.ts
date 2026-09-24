@@ -31,18 +31,21 @@ export const LEGAL = {
   // (Apple 3.1.2(c) compliance — subscription apps must expose Privacy Policy
   // and EULA links from within the app itself).
   //
-  // - PRIVACY_URL is the public HomeTPM Privacy Policy hosted at /privacy on
-  //   the deployed production domain (homepm-pro.emergent.host). This URL
-  //   MUST match the "Privacy Policy URL" field in App Store Connect →
-  //   App Information, and it MUST be the production domain — not the
-  //   preview/dev URL — otherwise Apple Review 3.1.2(c) will reject the
-  //   submission with "no functional link to the privacy policy".
+  // - PRIVACY_URL / TERMS_URL / SUPPORT_URL point to the official HomeTPM
+  //   public website hosted on GitHub Pages (repository:
+  //   github.com/dariopometti-web/HomeTPM, published at
+  //   https://dariopometti-web.github.io/HomeTPM/). This site is the
+  //   canonical public surface for App Store Connect metadata and Apple
+  //   3.1.2(c) subscription compliance. These URLs MUST match the
+  //   "Privacy Policy URL" / "EULA URL" / "Support URL" fields configured
+  //   in App Store Connect → App Information; using the preview/dev host
+  //   would trigger a "no functional link" rejection.
   // - EULA_URL is Apple's Standard End User License Agreement, as required
   //   for auto-renewable subscriptions unless the app ships a custom EULA
   //   accepted by App Review.
-  privacyUrl: 'https://homepm-pro.emergent.host/privacy',
-  termsUrl: 'https://homepm-pro.emergent.host/terms',
-  supportUrl: 'https://homepm-pro.emergent.host/support',
+  privacyUrl: 'https://dariopometti-web.github.io/HomeTPM/privacy.html',
+  termsUrl: 'https://dariopometti-web.github.io/HomeTPM/terms.html',
+  supportUrl: 'https://dariopometti-web.github.io/HomeTPM/support.html',
   eulaUrl: 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
 };
 
