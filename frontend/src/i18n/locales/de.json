@@ -43,7 +43,8 @@
     "reset_hint": "Zurückgesetzt am {{date}}",
     "near_limit": "Du näherst dich dem Monatslimit",
     "exhausted_title": "KI-Limit erreicht",
-    "exhausted_body": "Du hast alle KI-Antworten für diesen Monat verbraucht. Sie stehen wieder ab dem {{date}} zur Verfügung."
+    "exhausted_body": "Du hast alle KI-Antworten für diesen Monat verbraucht. Sie stehen wieder ab dem {{date}} zur Verfügung.",
+    "temporarily_unavailable": "Der KI-Dienst ist vorübergehend nicht verfügbar. Bitte versuche es später erneut."
   },
   "home": {
     "greeting": "Guten Tag",
@@ -180,7 +181,7 @@
     "ai_assistant_body": "Erhalte intelligente Tipps zu dieser Aufgabe, unterstützt von Claude.",
     "ai_get_tips": "Tipps holen",
     "ai_refresh_tips": "Tipps aktualisieren",
-    "ai_budget_error": "Dein Emergent Universal Key ist aufgebraucht. Lade unter Profil → Universal Key auf, um KI-Tipps freizuschalten.",
+    "ai_budget_error": "Der KI-Dienst ist vorübergehend nicht verfügbar. Bitte versuche es später erneut.",
     "ai_generic_error": "Tipps konnten nicht abgerufen werden. Bitte erneut versuchen.",
     "ai_key_error": "KI-Dienst nicht konfiguriert. Bitte kontaktiere den Support.",
     "completion_photo": "Abschluss-Foto",

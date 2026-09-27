@@ -171,10 +171,16 @@ export default function TaskDetail() {
       const data = await HomeTPM.aiTips({ task_id: task.id });
       setTips(data);
     } catch (e: any) {
-      const detail = String(e?.response?.data?.detail || '').toLowerCase();
+      const raw = e?.response?.data?.detail;
+      const detail = typeof raw === 'string' ? raw.toLowerCase() : String(raw?.code || '').toLowerCase();
       const status = e?.response?.status;
-      if (status === 402 || detail.includes('budget')) {
-        setTipsError(t('tasks.ai_budget_error'));
+      // 503 ai_temporarily_unavailable → provider budget out (never surfaced
+      // as "personal quota exceeded" — the user hasn't spent anything).
+      if (status === 503 && detail === 'ai_temporarily_unavailable') {
+        setTipsError(t('ai_quota.temporarily_unavailable'));
+      } else if (status === 429 && detail === 'quota_exceeded') {
+        // Personal monthly quota — show the reset date.
+        setTipsError(t('ai_quota.exhausted_body', { date: '' }));
       } else if (status === 401 || detail.includes('key')) {
         setTipsError(t('tasks.ai_key_error'));
       } else {

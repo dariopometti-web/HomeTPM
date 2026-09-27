@@ -43,7 +43,8 @@
     "reset_hint": "Renouvellement le {{date}}",
     "near_limit": "Vous approchez de la limite mensuelle",
     "exhausted_title": "Limite IA atteinte",
-    "exhausted_body": "Vous avez utilisé toutes les réponses IA de ce mois. Elles seront à nouveau disponibles le {{date}}."
+    "exhausted_body": "Vous avez utilisé toutes les réponses IA de ce mois. Elles seront à nouveau disponibles le {{date}}.",
+    "temporarily_unavailable": "Le service IA est temporairement indisponible. Réessayez plus tard."
   },
   "home": {
     "greeting": "Bonne journée",
@@ -180,7 +181,7 @@
     "ai_assistant_body": "Des conseils intelligents pour cette tâche, propulsés par Claude.",
     "ai_get_tips": "Obtenir des conseils",
     "ai_refresh_tips": "Actualiser",
-    "ai_budget_error": "Le crédit Emergent Universal Key est épuisé. Rechargez depuis Profil → Universal Key pour activer les conseils IA.",
+    "ai_budget_error": "Le service IA est temporairement indisponible. Réessayez plus tard.",
     "ai_generic_error": "Impossible d'obtenir les conseils. Réessayez plus tard.",
     "ai_key_error": "Le service IA n'est pas configuré. Contactez le support.",
     "completion_photo": "Photo de réalisation",

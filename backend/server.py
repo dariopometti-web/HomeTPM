@@ -3538,7 +3538,7 @@ async def ai_tips(payload: AiTipsRequest, request: Request):
     except _aip.AIBudgetExhaustedError:
         await _ai_gate_rollback(ctx)  # never billed for a rejected call
         await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
-        raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=503, detail={"code": "ai_temporarily_unavailable"})
     except _aip.AIRateLimitedError:
         await _ai_gate_rollback(ctx)
         raise HTTPException(status_code=429, detail="ai_rate_limited")
@@ -5482,7 +5482,7 @@ async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...), reque
     except _aip.AIBudgetExhaustedError:
         await _ai_gate_rollback(ctx)
         await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
-        raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=503, detail={"code": "ai_temporarily_unavailable"})
     except _aip.AIRateLimitedError:
         await _ai_gate_rollback(ctx)
         raise HTTPException(status_code=429, detail="ai_rate_limited")
@@ -5556,7 +5556,7 @@ async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...), request:
     except _aip.AIBudgetExhaustedError:
         await _ai_gate_rollback(ctx)
         await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
-        raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=503, detail={"code": "ai_temporarily_unavailable"})
     except _aip.AIRateLimitedError:
         await _ai_gate_rollback(ctx)
         raise HTTPException(status_code=429, detail="ai_rate_limited")
@@ -5693,7 +5693,7 @@ async def _get_or_generate_advice(*, language: str, force_refresh: bool,
         if ctx is not None:
             await _ai_gate_rollback(ctx)
             await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
-        raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=503, detail={"code": "ai_temporarily_unavailable"})
     except _aip.AIRateLimitedError:
         if ctx is not None:
             await _ai_gate_rollback(ctx)
@@ -5894,7 +5894,7 @@ async def ai_chat(payload: AiChatMessage, request: Request):
     except _aip.AIBudgetExhaustedError:
         await _ai_gate_rollback(gate_ctx)
         await _ai_gate_log(gate_ctx, status="budget", error="key_budget_exhausted")
-        raise HTTPException(status_code=402, detail="budget_exhausted")
+        raise HTTPException(status_code=503, detail={"code": "ai_temporarily_unavailable"})
     except _aip.AIRateLimitedError:
         await _ai_gate_rollback(gate_ctx)
         raise HTTPException(status_code=429, detail="ai_rate_limited")

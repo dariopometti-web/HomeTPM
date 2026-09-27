@@ -159,7 +159,7 @@
     "chat_cta": "Chat",
     "generating": "L'AI sta pensando ai consigli di oggi…",
     "empty": "Nessun consiglio disponibile al momento.",
-    "budget_exhausted": "Il credito AI è esaurito. Ricaricalo dalle impostazioni Emergent.",
+    "budget_exhausted": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi.",
     "premium_pill": "Premium · AI Assistant",
     "teaser_title": "Consigli AI su misura per la tua casa",
     "teaser_body": "Sblocca 3 suggerimenti quotidiani basati su meteo, attività e dispositivi.",
@@ -196,7 +196,7 @@
     "suggest_energy": "Come posso ridurre i consumi energetici in estate?",
     "suggest_mold": "C'è rischio muffa questa settimana?",
     "budget_title": "Credito AI esaurito",
-    "budget_body": "Il credito Emergent è esaurito. Ricaricalo dalle impostazioni per continuare a usare l'assistente.",
+    "budget_body": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi.",
     "error": "Non sono riuscito a rispondere. Riprova tra poco.",
     "paywall_title": "Sblocca l'Assistente AI",
     "paywall_body": "L'AI Assistant è la funzionalità principale di HomeTPM Premium. Attivalo per ricevere consigli intelligenti su misura per la tua casa.",
@@ -274,7 +274,8 @@
     "reset_hint": "Si rinnovano il {{date}}",
     "near_limit": "Stai per raggiungere il limite mensile",
     "exhausted_title": "Limite AI raggiunto",
-    "exhausted_body": "Hai utilizzato le risposte AI disponibili per questo mese. Saranno nuovamente disponibili dal {{date}}."
+    "exhausted_body": "Hai utilizzato le risposte AI disponibili per questo mese. Saranno nuovamente disponibili dal {{date}}.",
+    "temporarily_unavailable": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi."
   },
   "home": {
     "greeting": "Buona giornata",
@@ -420,7 +421,7 @@
     "ai_unlock_cta": "Sblocca con Premium",
     "ai_get_tips": "Ottieni consigli",
     "ai_refresh_tips": "Aggiorna consigli",
-    "ai_budget_error": "Il credito Emergent Universal Key è esaurito. Ricarica da Profilo → Universal Key per attivare i consigli AI.",
+    "ai_budget_error": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi.",
     "ai_generic_error": "Impossibile ottenere i consigli ora. Riprova più tardi.",
     "ai_key_error": "Il servizio AI non è configurato. Contatta l'assistenza.",
     "completion_photo": "Foto di completamento",

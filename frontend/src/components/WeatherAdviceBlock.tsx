@@ -81,7 +81,8 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
       // On refresh errors (rate-limit, network), keep the previously visible
       // advice — only reset on the *first* load so we still show a fallback UI.
       if (!force) setAdvice(null);
-      const detail = e?.response?.data?.detail || 'advice_unavailable';
+      const raw = e?.response?.data?.detail;
+      const detail = typeof raw === 'string' ? raw : (raw?.code || 'advice_unavailable');
       setErrorA(detail);
       if (String(detail).startsWith('rate_limited')) {
         const parts = String(detail).split(':');
@@ -338,7 +339,11 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
           ) : (
             <View style={[styles.adviceCard, { backgroundColor: colors.surfaceSecondary, minHeight: 100, justifyContent: 'center' }]}>
               <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, textAlign: 'center' }}>
-                {errorA === 'budget_exhausted' ? t('advice.budget_exhausted') : t('advice.empty')}
+                {errorA === 'ai_temporarily_unavailable'
+                  ? t('ai_quota.temporarily_unavailable')
+                  : errorA === 'quota_exceeded'
+                    ? t('ai_quota.exhausted_body', { date: '' })
+                    : t('advice.empty')}
               </Text>
             </View>
           )}

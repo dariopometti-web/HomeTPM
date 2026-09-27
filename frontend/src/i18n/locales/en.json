@@ -159,7 +159,7 @@
     "chat_cta": "Chat",
     "generating": "The AI is thinking about today's tips…",
     "empty": "No tips available right now.",
-    "budget_exhausted": "AI budget exhausted. Top up from Emergent settings.",
+    "budget_exhausted": "The AI service is temporarily unavailable. Please try again later.",
     "premium_pill": "Premium · AI Assistant",
     "teaser_title": "AI advice tailored to your home",
     "teaser_body": "Unlock 3 daily tips based on weather, tasks and appliances.",
@@ -196,7 +196,7 @@
     "suggest_energy": "How can I reduce energy use in summer?",
     "suggest_mold": "Is there a mold risk this week?",
     "budget_title": "AI budget exhausted",
-    "budget_body": "The Emergent budget is exhausted. Top it up from settings to keep using the assistant.",
+    "budget_body": "The AI service is temporarily unavailable. Please try again later.",
     "error": "Couldn't answer right now. Please retry.",
     "paywall_title": "Unlock the AI Assistant",
     "paywall_body": "The AI Assistant is the main feature of HomeTPM Premium. Enable it to get smart advice tailored to your home.",
@@ -274,7 +274,8 @@
     "reset_hint": "Renews on {{date}}",
     "near_limit": "You are close to the monthly limit",
     "exhausted_title": "AI limit reached",
-    "exhausted_body": "You have used all AI answers for this month. They will be available again from {{date}}."
+    "exhausted_body": "You have used all AI answers for this month. They will be available again from {{date}}.",
+    "temporarily_unavailable": "The AI service is temporarily unavailable. Please try again later."
   },
   "home": {
     "greeting": "Good day",
@@ -420,7 +421,7 @@
     "ai_unlock_cta": "Unlock with Premium",
     "ai_get_tips": "Get tips",
     "ai_refresh_tips": "Refresh tips",
-    "ai_budget_error": "Your Emergent Universal Key balance is empty. Add balance in Profile → Universal Key to enable AI tips.",
+    "ai_budget_error": "The AI service is temporarily unavailable. Please try again later.",
     "ai_generic_error": "Could not fetch tips right now. Please try again.",
     "ai_key_error": "AI service is not configured. Please contact support.",
     "completion_photo": "Completion photo",

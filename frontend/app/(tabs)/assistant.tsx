@@ -74,9 +74,26 @@ export default function AssistantScreen() {
         created_at: new Date().toISOString(),
       }]);
     } catch (e: any) {
-      const detail = e?.response?.data?.detail || 'chat_error';
-      if (detail === 'budget_exhausted') {
-        Alert.alert(t('assistant.budget_title'), t('assistant.budget_body'));
+      const status = e?.response?.status;
+      const raw = e?.response?.data?.detail;
+      const detail = typeof raw === 'string' ? raw : (raw?.code || 'chat_error');
+      // 429 quota_exceeded → the user has personally used up their monthly
+      // allowance (Free 10 / Premium 300). Show the reset-date message.
+      if (status === 429 && detail === 'quota_exceeded') {
+        const resetAt = raw?.reset_at;
+        const dateStr = resetAt
+          ? new Intl.DateTimeFormat(i18n.language || 'en', { day: 'numeric', month: 'short' })
+              .format(new Date(resetAt))
+          : '';
+        Alert.alert(
+          t('ai_quota.exhausted_title'),
+          t('ai_quota.exhausted_body', { date: dateStr }),
+        );
+      } else if (status === 503 && detail === 'ai_temporarily_unavailable') {
+        // 503 = provider budget out / kill switch / network outage. This
+        // must NEVER be confused with the personal quota. The client is
+        // NOT told about Emergent, Universal Key, USD, or HTTP 402.
+        Alert.alert(t('common.retry'), t('ai_quota.temporarily_unavailable'));
       } else if (detail === 'ai_timeout') {
         Alert.alert(t('common.retry'), t('assistant.error_timeout', { defaultValue: t('assistant.error') }));
       } else if (detail === 'ai_rate_limited') {

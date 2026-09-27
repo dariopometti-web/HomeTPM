@@ -456,13 +456,20 @@ async function toJpegBase64(uri: string): Promise<string> {
 // Map backend / axios errors to a short user-friendly message. Never expose
 // LiteLLM / Anthropic raw errors — the tech detail stays in server logs.
 function friendlyVisionError(e: any, t: (k: string, o?: any) => string): string {
-  const detail = e?.response?.data?.detail || '';
+  const raw = e?.response?.data?.detail;
+  const detail = typeof raw === 'string' ? raw : String(raw?.code || '');
   const status = e?.response?.status;
   if (detail === 'image_too_large' || status === 413) {
     return t('scan.error_too_large', { defaultValue: 'Image too large. Try a smaller photo.' });
   }
-  if (detail === 'budget_exhausted' || status === 402) {
-    return t('scan.error_budget', { defaultValue: 'AI budget exhausted. Please try later.' });
+  // 429 quota_exceeded → personal HomeTPM quota (Free 10 / Premium 300).
+  if (status === 429 && detail === 'quota_exceeded') {
+    return t('ai_quota.exhausted_body', { date: '' });
+  }
+  // 503 ai_temporarily_unavailable → provider budget out / kill switch.
+  // Never surface "personal quota exceeded" wording.
+  if (status === 503 && detail === 'ai_temporarily_unavailable') {
+    return t('ai_quota.temporarily_unavailable');
   }
   if (status === 504 || detail === 'ai_timeout') {
     return t('scan.error_timeout', { defaultValue: 'The AI is taking too long. Please try again.' });
