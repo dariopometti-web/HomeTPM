@@ -15,12 +15,15 @@ import { LegalLinksRow } from '@/src/legal/LegalLinksRow';
 
 type PlanKey = 'monthly' | 'yearly';
 
-// Placeholder prices used when the RevenueCat SDK isn't available (web
-// preview, Expo Go). Once you deploy a native build these get replaced by
-// real store prices via `pkg.price_string`.
-const FALLBACK_PRICES: Record<PlanKey, { price: string; per: string }> = {
-  monthly: { price: '€ 3,99', per: 'per_month' },
-  yearly:  { price: '€ 29,99', per: 'per_year' },
+// Fallback period label derived from the plan KEY, used ONLY when the
+// RevenueCat package is not yet loaded so the two plan cards still show
+// something readable ("al mese" / "all'anno") while the numeric price is
+// skeletoned out. Once the pkg loads we switch to `pkg.period` (same
+// pattern used in subscription-manage.tsx) so weekly / non-standard
+// periods stay correct.
+const FALLBACK_PER_I18N: Record<PlanKey, string> = {
+  monthly: 'per_month',
+  yearly: 'per_year',
 };
 
 function pickPackage(packages: PricedPackage[], key: PlanKey): PricedPackage | null {
@@ -29,6 +32,21 @@ function pickPackage(packages: PricedPackage[], key: PlanKey): PricedPackage | n
   return packages.find(p => p.period === period)
       || packages.find(p => p.product_id.includes(key))
       || null;
+}
+
+// Derive the period suffix (e.g. "al mese", "all'anno", "a settimana")
+// from the RC package's `period` ENUM — same approach as
+// subscription-manage.tsx. Returns null when the pkg is not yet loaded
+// so callers can render a skeleton or fall back to the plan-key label.
+function periodLabelFromPkg(pkg: PricedPackage | null, t: (k: string, o?: any) => string): string | null {
+  if (!pkg) return null;
+  const raw = String(pkg.period || '').toUpperCase();
+  if (raw === 'MONTHLY') return t('premium.per_month');
+  if (raw === 'ANNUAL')  return t('premium.per_year');
+  if (raw === 'WEEKLY')  return t('premium.per_week', { defaultValue: t('premium.per_month') });
+  // Non-standard period (lifetime, semi-annual, etc.) — surface the raw
+  // value rather than silently mislabeling it.
+  return pkg.period || null;
 }
 
 export default function PremiumScreen() {
@@ -50,19 +68,37 @@ export default function PremiumScreen() {
 
   const pickedPkg = picked === 'yearly' ? yearlyPkg : monthlyPkg;
 
-  const priceOf = (key: PlanKey) => {
+  const priceOf = (key: PlanKey): string | null => {
     const pkg = key === 'yearly' ? yearlyPkg : monthlyPkg;
-    return pkg?.price_string || FALLBACK_PRICES[key].price;
+    // Return null (never a hardcoded fallback) when the RC price_string
+    // is missing/empty. The PlanCard renders a skeleton in that case so
+    // no invented number is ever shown to the user, and the store's
+    // localized currency + amount are the single source of truth.
+    const ps = pkg?.price_string?.trim();
+    return ps ? ps : null;
   };
 
-  const perOf = (key: PlanKey) => t(`premium.${FALLBACK_PRICES[key].per}`);
+  const perOf = (key: PlanKey): string => {
+    const pkg = key === 'yearly' ? yearlyPkg : monthlyPkg;
+    // Prefer the period derived from the RC package (same pattern as
+    // subscription-manage.tsx). Only fall back to the plan-key label
+    // when the pkg is not yet loaded, so the card layout doesn't shift
+    // once the SDK response arrives.
+    const fromPkg = periodLabelFromPkg(pkg, t);
+    if (fromPkg) return fromPkg;
+    return t(`premium.${FALLBACK_PER_I18N[key]}`);
+  };
 
-  // Compute yearly savings dynamically from real prices when available.
-  const yearlySavings = useMemo(() => {
-    if (!monthlyPkg || !yearlyPkg) return 37;
+  // Compute yearly savings ONLY when both real prices are available.
+  // Returns null otherwise — the badge is hidden in that case, no
+  // hardcoded percentage is ever displayed.
+  const yearlySavings = useMemo((): number | null => {
+    if (!monthlyPkg || !yearlyPkg) return null;
+    if (monthlyPkg.price <= 0 || yearlyPkg.price <= 0) return null;
     const monthlyAnnualised = monthlyPkg.price * 12;
-    if (monthlyAnnualised <= 0) return 37;
-    return Math.max(0, Math.round(100 - (yearlyPkg.price / monthlyAnnualised) * 100));
+    if (monthlyAnnualised <= 0) return null;
+    const pct = Math.round(100 - (yearlyPkg.price / monthlyAnnualised) * 100);
+    return pct > 0 ? pct : null;
   }, [monthlyPkg, yearlyPkg]);
 
   const subscribe = async () => {
@@ -221,7 +257,7 @@ export default function PremiumScreen() {
                 price={priceOf('yearly')}
                 per={perOf('yearly')}
                 sub={t('premium.plan_yearly_sub')}
-                badge={t('premium.plan_save_badge', { pct: yearlySavings })}
+                badge={yearlySavings != null ? t('premium.plan_save_badge', { pct: yearlySavings }) : null}
                 active={picked === 'yearly'}
                 onPress={() => setPicked('yearly')}
                 colors={colors}
@@ -248,8 +284,8 @@ export default function PremiumScreen() {
               <Pressable
                 testID="subscribe-btn"
                 onPress={subscribe}
-                disabled={busy}
-                style={[styles.cta, { backgroundColor: colors.brandPrimary, opacity: busy ? 0.6 : 1, marginTop: spacing.md }]}
+                disabled={busy || !pickedPkg}
+                style={[styles.cta, { backgroundColor: colors.brandPrimary, opacity: (busy || !pickedPkg) ? 0.6 : 1, marginTop: spacing.md }]}
               >
                 {busy ? (
                   <ActivityIndicator size="small" color={colors.onBrandPrimary} />
@@ -342,7 +378,17 @@ function CompareRow({ label, free, premium, colors }: { label: string; free: boo
   );
 }
 
-function PlanCard({ title, price, per, sub, active, badge, onPress, testID, colors }: any) {
+function PlanCard({ title, price, per, sub, active, badge, onPress, testID, colors }: {
+  title: string;
+  price: string | null;
+  per: string;
+  sub: string;
+  active: boolean;
+  badge?: string | null;
+  onPress: () => void;
+  testID?: string;
+  colors: any;
+}) {
   return (
     <Pressable
       testID={testID}
@@ -355,16 +401,33 @@ function PlanCard({ title, price, per, sub, active, badge, onPress, testID, colo
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }}>{title}</Text>
-          {badge && (
+          {badge ? (
             <View style={[styles.badge, { backgroundColor: '#34C759' }]}>
               <Text style={{ color: 'white', fontSize: 10, fontWeight: '800' }}>{badge}</Text>
             </View>
-          )}
+          ) : null}
         </View>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>{sub}</Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
-        <Text style={{ color: colors.onSurface, fontSize: 20, fontWeight: '800' }}>{price}</Text>
+        {price ? (
+          <Text style={{ color: colors.onSurface, fontSize: 20, fontWeight: '800' }}>{price}</Text>
+        ) : (
+          // Skeleton bar shown while the RC price_string is being fetched
+          // — NEVER a hardcoded fallback like "€ 3,99". Same width as a
+          // typical price so the layout doesn't shift when the real
+          // number arrives.
+          <View
+            testID={`${testID}-price-skeleton`}
+            style={{
+              width: 68,
+              height: 20,
+              borderRadius: 6,
+              backgroundColor: colors.onSurfaceTertiary + '20',
+              marginBottom: 2,
+            }}
+          />
+        )}
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 11 }}>{per}</Text>
       </View>
       {active && (
