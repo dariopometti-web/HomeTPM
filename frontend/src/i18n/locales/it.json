@@ -324,7 +324,49 @@
     "schedule_confirm": "Conferma",
     "schedule_error": "Non è stato possibile programmare l'attività. Riprova.",
     "smart_suggestions_dismiss_error_title": "Non è stato possibile ignorare",
-    "smart_suggestions_dismiss_error_body": "Riprova tra un istante."
+    "smart_suggestions_dismiss_error_body": "Riprova tra un istante.",
+    "brief": {
+      "eyebrow": "Casa oggi",
+      "today_clean_title": "Casa in ordine",
+      "today_clean_body": "Nessuna manutenzione urgente. Goditi la giornata.",
+      "today_clean_next_body": "Nessuna manutenzione urgente. Prossima tra {{count}} giorni.",
+      "overdue_title": "Manutenzioni in ritardo",
+      "overdue_body": "{{count}} attività da recuperare.",
+      "rhythm_title": "Il tuo ritmo",
+      "rhythm_body": "Hai completato {{count}} attività nell'ultima settimana.",
+      "didyouknow_title": "Lo sapevi?",
+      "season": {
+        "spring": {
+          "title": "Primavera",
+          "tip_0": "Aria in casa: giornate perfette per arieggiare e cambiare l'aria.",
+          "tip_1": "È il momento di curare piante e balconi.",
+          "tip_2": "Controlla filtri e guarnizioni dopo l'inverno."
+        },
+        "summer": {
+          "title": "Estate",
+          "tip_0": "Pulisci i filtri del climatizzatore per un'aria più fresca.",
+          "tip_1": "Idrata bene la casa: pulisci umidificatori e filtri.",
+          "tip_2": "Barbecue o piscina: controlli e pulizia settimanale."
+        },
+        "fall": {
+          "title": "Autunno",
+          "tip_0": "Prepara la casa: guarnizioni, filtri e cassetti del detersivo.",
+          "tip_1": "Controlla la caldaia prima dei primi freddi.",
+          "tip_2": "Verifica grondaie e finestre."
+        },
+        "winter": {
+          "title": "Inverno",
+          "tip_0": "Un controllo alla caldaia previene sorprese nelle giornate fredde.",
+          "tip_1": "Areggia brevemente ma spesso per evitare umidità.",
+          "tip_2": "Manutenzione radiatori: sfiato e pulizia."
+        }
+      },
+      "didyouknow": {
+        "0": "Pulire regolarmente i filtri del climatizzatore ne aumenta efficienza e durata.",
+        "1": "Un frigorifero pulito consuma meno: pulisci la guarnizione ogni 3 mesi.",
+        "2": "Le guarnizioni della lavatrice trattengono umidità: asciugale dopo ogni lavaggio."
+      }
+    }
   },
   "tasks": {
     "title": "Attività",
@@ -1316,6 +1358,9 @@
         "products": [],
         "tools": [],
         "safety_tips": []
+      },
+      "cat_litter_full_maintenance": {
+        "name": "Pulizia completa lettiera del gatto"
       }
     },
     "checklist": {
@@ -1671,6 +1716,12 @@
       },
       "clean_vacuum_brush": {
         "name": "Pulire la spazzola dell'aspirapolvere"
+      },
+      "clean_washer_gasket": {
+        "name": "Pulire la guarnizione della lavatrice"
+      },
+      "clean_detergent_drawer": {
+        "name": "Pulire la vaschetta del detersivo"
       }
     }
   },
@@ -1881,7 +1932,8 @@
       "place": "Dove sei",
       "ready": "Quasi pronto",
       "details": "La tua casa",
-      "where": "Dove stanno"
+      "where": "Dove stanno",
+      "history": "Storia"
     },
     "features": {
       "title": "Raccontaci qualcosa in più della tua casa",
@@ -1926,6 +1978,15 @@
       "empty": "Non hai selezionato dispositivi. Puoi aggiungerli in seguito da La mia casa.",
       "no_rooms_hint": "Non hai selezionato nessuna stanza. Torna indietro per aggiungerne almeno una.",
       "none": "Non specificato"
+    },
+    "appliance_baseline": {
+      "title": "Quando hai fatto l'ultima manutenzione?",
+      "body": "Ci aiuta a calcolare la prima scadenza reale. Non falsifichiamo lo storico.",
+      "empty": "Nessun elettrodomestico selezionato.",
+      "recent": "Di recente",
+      "never": "Mai / Non ricordo",
+      "date": "Scegli data",
+      "skip": "Salta"
     }
   },
   "twin": {

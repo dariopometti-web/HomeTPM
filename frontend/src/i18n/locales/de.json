@@ -86,7 +86,49 @@
     "schedule_freq_weekly": "Wöchentlich",
     "schedule_freq_biweekly": "Alle zwei Wochen",
     "schedule_freq_monthly": "Monatlich",
-    "schedule_freq_quarterly": "Vierteljährlich"
+    "schedule_freq_quarterly": "Vierteljährlich",
+    "brief": {
+      "eyebrow": "Zuhause heute",
+      "today_clean_title": "Alles im Griff",
+      "today_clean_body": "Keine dringende Wartung. Genieße den Tag.",
+      "today_clean_next_body": "Nichts Dringendes. Nächste in {{count}} Tagen.",
+      "overdue_title": "Überfällige Aufgaben",
+      "overdue_body": "{{count}} nachzuholen.",
+      "rhythm_title": "Dein Rhythmus",
+      "rhythm_body": "Du hast diese Woche {{count}} Aufgaben erledigt.",
+      "didyouknow_title": "Wusstest du?",
+      "season": {
+        "spring": {
+          "title": "Frühling",
+          "tip_0": "Perfekter Tag zum Lüften.",
+          "tip_1": "Kümmere dich um Pflanzen und Balkone.",
+          "tip_2": "Prüfe Filter und Dichtungen nach dem Winter."
+        },
+        "summer": {
+          "title": "Sommer",
+          "tip_0": "Klima-Filter reinigen für frischere Luft.",
+          "tip_1": "Luftbefeuchter und Filter pflegen.",
+          "tip_2": "Grill oder Pool: wöchentliche Reinigung."
+        },
+        "fall": {
+          "title": "Herbst",
+          "tip_0": "Haus vorbereiten: Dichtungen, Filter, Waschmittelfächer.",
+          "tip_1": "Heizung vor der Kälte prüfen.",
+          "tip_2": "Regenrinnen und Fenster prüfen."
+        },
+        "winter": {
+          "title": "Winter",
+          "tip_0": "Ein Heizungs-Check verhindert Überraschungen an kalten Tagen.",
+          "tip_1": "Kurz aber häufig lüften gegen Feuchtigkeit.",
+          "tip_2": "Heizkörper entlüften und reinigen."
+        }
+      },
+      "didyouknow": {
+        "0": "Saubere Klima-Filter = mehr Effizienz und Lebensdauer.",
+        "1": "Ein sauberer Kühlschrank spart Energie: Dichtung alle 3 Monate reinigen.",
+        "2": "Waschmaschinen-Dichtungen halten Feuchtigkeit: nach jedem Waschgang trocken wischen."
+      }
+    }
   },
   "tasks": {
     "title": "Aufgaben",
@@ -472,6 +514,9 @@
           "Mikrofasertuch"
         ],
         "safety_tips": []
+      },
+      "cat_litter_full_maintenance": {
+        "name": "Katzentoilette gründlich reinigen"
       }
     },
     "checklist": {
@@ -625,6 +670,12 @@
           "Wartung durchführen lassen",
           "Zertifikat aufbewahren"
         ]
+      },
+      "clean_washer_gasket": {
+        "name": "Waschmaschinen-Manschette reinigen"
+      },
+      "clean_detergent_drawer": {
+        "name": "Waschmittelfach reinigen"
       }
     }
   },
@@ -667,7 +718,8 @@
       "place": "Wo du bist",
       "ready": "Fast fertig",
       "details": "Dein Zuhause",
-      "where": "Wo sie stehen"
+      "where": "Wo sie stehen",
+      "history": "Verlauf"
     },
     "welcome": {
       "chip_1": "Wir starten mit deinen Räumen",
@@ -727,6 +779,15 @@
       "empty": "Du hast keine Geräte ausgewählt. Du kannst sie später in Mein Zuhause hinzufügen.",
       "no_rooms_hint": "Du hast keinen Raum ausgewählt. Gehe zurück und wähle mindestens einen.",
       "none": "Nicht angegeben"
+    },
+    "appliance_baseline": {
+      "title": "Wann war die letzte Wartung?",
+      "body": "Hilft uns, die erste echte Fälligkeit zu berechnen. Wir erfinden nichts.",
+      "empty": "Kein Gerät ausgewählt.",
+      "recent": "Kürzlich",
+      "never": "Nie / Ich erinnere mich nicht",
+      "date": "Datum wählen",
+      "skip": "Überspringen"
     }
   },
   "plan": {

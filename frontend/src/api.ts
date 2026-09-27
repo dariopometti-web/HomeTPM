@@ -247,13 +247,20 @@ export type OnboardingApplyPayload = {
   room_counts?: Record<string, number>;
   room_keys?: string[];
   appliance_keys: string[];
-  /** BLOCCO F — explicit appliance→room mapping produced by the
-   *  "Where do you keep your devices?" onboarding step. Key is the
-   *  appliance category key (e.g. "washer"), value is the room_key
-   *  the user assigned. Empty string signals "unassigned". Missing
-   *  key (or missing whole map) → backend falls back to its legacy
-   *  heuristic. */
+  /** BLOCCO F — legacy appliance→room mapping (one room per whole
+   *  category). Deprecated in favour of `appliance_instances` when the
+   *  user has multiple instances of the same category. Kept for BC. */
   appliance_rooms?: Record<string, string>;
+  /** NEO iter 44 — multi-instance appliance model. When set, drives
+   *  `appliance_instances` interpretation. */
+  appliance_counts?: Record<string, number>;
+  appliance_instances?: Array<{
+    category_key: string;
+    index: number;
+    room_key?: string;
+    last_maintenance_choice?: 'recent' | 'never' | 'date' | 'skip';
+    last_maintenance_date?: string;   // ISO-8601 when choice='date'
+  }>;
   // Home features (June 2026, "Racconta la tua casa"). Optional; empty
   // list = no extras declared.
   home_features?: string[];

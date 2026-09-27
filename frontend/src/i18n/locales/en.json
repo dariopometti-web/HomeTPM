@@ -324,7 +324,49 @@
     "schedule_confirm": "Confirm",
     "schedule_error": "Couldn't schedule this. Please try again.",
     "smart_suggestions_dismiss_error_title": "Couldn't dismiss",
-    "smart_suggestions_dismiss_error_body": "Please try again in a moment."
+    "smart_suggestions_dismiss_error_body": "Please try again in a moment.",
+    "brief": {
+      "eyebrow": "Home today",
+      "today_clean_title": "All clear",
+      "today_clean_body": "No maintenance due. Enjoy the day.",
+      "today_clean_next_body": "No urgent maintenance. Next one in {{count}} days.",
+      "overdue_title": "Overdue tasks",
+      "overdue_body": "{{count}} to catch up on.",
+      "rhythm_title": "Your rhythm",
+      "rhythm_body": "You completed {{count}} tasks this week.",
+      "didyouknow_title": "Did you know?",
+      "season": {
+        "spring": {
+          "title": "Spring",
+          "tip_0": "Perfect time to air out the house.",
+          "tip_1": "Care for plants and balconies.",
+          "tip_2": "Check filters and seals after winter."
+        },
+        "summer": {
+          "title": "Summer",
+          "tip_0": "Clean your AC filters for cooler, healthier air.",
+          "tip_1": "Care for humidifiers and their filters.",
+          "tip_2": "Barbecue or pool: weekly clean-up matters."
+        },
+        "fall": {
+          "title": "Fall",
+          "tip_0": "Prep the house: seals, filters, detergent drawers.",
+          "tip_1": "Service your boiler before the first cold days.",
+          "tip_2": "Check gutters and window seals."
+        },
+        "winter": {
+          "title": "Winter",
+          "tip_0": "A quick boiler check prevents surprises on cold days.",
+          "tip_1": "Air out briefly but often to avoid dampness.",
+          "tip_2": "Radiator maintenance: bleed and clean."
+        }
+      },
+      "didyouknow": {
+        "0": "Clean AC filters regularly for better efficiency and longer life.",
+        "1": "A clean fridge uses less energy: wipe the gasket every 3 months.",
+        "2": "Washer gaskets hold moisture: dry them after every wash."
+      }
+    }
   },
   "tasks": {
     "title": "Tasks",
@@ -1316,6 +1358,9 @@
         "products": [],
         "tools": [],
         "safety_tips": []
+      },
+      "cat_litter_full_maintenance": {
+        "name": "Full cat litter box maintenance"
       }
     },
     "checklist": {
@@ -1671,6 +1716,12 @@
       },
       "clean_vacuum_brush": {
         "name": "Clean vacuum brush roll"
+      },
+      "clean_washer_gasket": {
+        "name": "Wipe the washer gasket"
+      },
+      "clean_detergent_drawer": {
+        "name": "Clean the detergent drawer"
       }
     }
   },
@@ -1881,7 +1932,8 @@
       "place": "Where you are",
       "ready": "Almost ready",
       "details": "Your home",
-      "where": "Where things live"
+      "where": "Where things live",
+      "history": "History"
     },
     "features": {
       "title": "Tell us a little more about your home",
@@ -1926,6 +1978,15 @@
       "empty": "You didn't select any appliances. You can add them later from My home.",
       "no_rooms_hint": "You haven't selected any rooms. Go back to add at least one.",
       "none": "Unspecified"
+    },
+    "appliance_baseline": {
+      "title": "When did you last service them?",
+      "body": "Helps us compute the real first due date. We never fabricate history.",
+      "empty": "No appliance selected.",
+      "recent": "Recently",
+      "never": "Never / Don't remember",
+      "date": "Pick date",
+      "skip": "Skip"
     }
   },
   "twin": {

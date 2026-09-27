@@ -86,7 +86,49 @@
     "schedule_freq_weekly": "Cada semana",
     "schedule_freq_biweekly": "Cada dos semanas",
     "schedule_freq_monthly": "Cada mes",
-    "schedule_freq_quarterly": "Cada trimestre"
+    "schedule_freq_quarterly": "Cada trimestre",
+    "brief": {
+      "eyebrow": "Casa hoy",
+      "today_clean_title": "Todo en orden",
+      "today_clean_body": "Ningún mantenimiento urgente. Disfruta el día.",
+      "today_clean_next_body": "Nada urgente. Próxima tarea en {{count}} días.",
+      "overdue_title": "Mantenimiento pendiente",
+      "overdue_body": "{{count}} tareas por recuperar.",
+      "rhythm_title": "Tu ritmo",
+      "rhythm_body": "Has completado {{count}} tareas esta semana.",
+      "didyouknow_title": "¿Sabías que?",
+      "season": {
+        "spring": {
+          "title": "Primavera",
+          "tip_0": "Aire fresco: momento perfecto para ventilar.",
+          "tip_1": "Cuida plantas y balcones.",
+          "tip_2": "Revisa filtros y juntas tras el invierno."
+        },
+        "summer": {
+          "title": "Verano",
+          "tip_0": "Limpia los filtros del aire para un aire más limpio.",
+          "tip_1": "Cuida humidificadores y filtros.",
+          "tip_2": "Barbacoa o piscina: limpieza semanal."
+        },
+        "fall": {
+          "title": "Otoño",
+          "tip_0": "Prepara la casa: juntas, filtros y cajones del detergente.",
+          "tip_1": "Revisa la caldera antes del frío.",
+          "tip_2": "Comprueba canalones y ventanas."
+        },
+        "winter": {
+          "title": "Invierno",
+          "tip_0": "Una revisión de la caldera evita sorpresas en días fríos.",
+          "tip_1": "Ventila corto pero frecuente para evitar humedad.",
+          "tip_2": "Radiadores: purga y limpieza."
+        }
+      },
+      "didyouknow": {
+        "0": "Filtros de aire limpios = más eficiencia y vida útil.",
+        "1": "Un frigorífico limpio consume menos: limpia la goma cada 3 meses.",
+        "2": "La goma de la lavadora retiene humedad: sécala tras cada lavado."
+      }
+    }
   },
   "tasks": {
     "title": "Tareas",
@@ -472,6 +514,9 @@
           "Paño microfibra"
         ],
         "safety_tips": []
+      },
+      "cat_litter_full_maintenance": {
+        "name": "Mantenimiento completo del arenero del gato"
       }
     },
     "checklist": {
@@ -625,6 +670,12 @@
           "Realiza el servicio",
           "Guarda el certificado"
         ]
+      },
+      "clean_washer_gasket": {
+        "name": "Limpiar la goma de la lavadora"
+      },
+      "clean_detergent_drawer": {
+        "name": "Limpiar el cajón del detergente"
       }
     }
   },
@@ -667,7 +718,8 @@
       "place": "Dónde estás",
       "ready": "Casi listo",
       "details": "Tu casa",
-      "where": "Dónde están"
+      "where": "Dónde están",
+      "history": "Historia"
     },
     "welcome": {
       "chip_1": "Empezamos por tus habitaciones",
@@ -727,6 +779,15 @@
       "empty": "No has seleccionado dispositivos. Puedes añadirlos más tarde desde Mi casa.",
       "no_rooms_hint": "No has seleccionado ninguna habitación. Vuelve atrás para añadir al menos una.",
       "none": "Sin especificar"
+    },
+    "appliance_baseline": {
+      "title": "¿Cuándo fue el último mantenimiento?",
+      "body": "Nos ayuda a calcular la primera fecha real. No inventamos histórico.",
+      "empty": "Ningún electrodoméstico seleccionado.",
+      "recent": "Reciente",
+      "never": "Nunca / No lo recuerdo",
+      "date": "Elegir fecha",
+      "skip": "Omitir"
     }
   },
   "plan": {

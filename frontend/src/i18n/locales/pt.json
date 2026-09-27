@@ -86,7 +86,49 @@
     "schedule_freq_weekly": "Semanal",
     "schedule_freq_biweekly": "A cada duas semanas",
     "schedule_freq_monthly": "Mensal",
-    "schedule_freq_quarterly": "Trimestral"
+    "schedule_freq_quarterly": "Trimestral",
+    "brief": {
+      "eyebrow": "Casa hoje",
+      "today_clean_title": "Tudo em ordem",
+      "today_clean_body": "Nenhuma manutenção urgente. Aproveita o dia.",
+      "today_clean_next_body": "Nada urgente. Próxima tarefa em {{count}} dias.",
+      "overdue_title": "Manutenções em atraso",
+      "overdue_body": "{{count}} tarefas para recuperar.",
+      "rhythm_title": "O teu ritmo",
+      "rhythm_body": "Concluiste {{count}} tarefas esta semana.",
+      "didyouknow_title": "Sabias?",
+      "season": {
+        "spring": {
+          "title": "Primavera",
+          "tip_0": "Dia perfeito para arejar a casa.",
+          "tip_1": "Cuida das plantas e varandas.",
+          "tip_2": "Verifica filtros e vedantes após o inverno."
+        },
+        "summer": {
+          "title": "Verão",
+          "tip_0": "Limpa os filtros do ar condicionado para ar mais saudável.",
+          "tip_1": "Cuida dos humidificadores e filtros.",
+          "tip_2": "Churrasqueira ou piscina: limpeza semanal."
+        },
+        "fall": {
+          "title": "Outono",
+          "tip_0": "Prepara a casa: vedantes, filtros e gavetas do detergente.",
+          "tip_1": "Verifica a caldeira antes do frio.",
+          "tip_2": "Confere caleiras e janelas."
+        },
+        "winter": {
+          "title": "Inverno",
+          "tip_0": "Uma revisão à caldeira evita surpresas em dias frios.",
+          "tip_1": "Areja pouco mas frequente para evitar humidade.",
+          "tip_2": "Radiadores: purga e limpeza."
+        }
+      },
+      "didyouknow": {
+        "0": "Filtros de ar limpos = mais eficiência e vida útil.",
+        "1": "Um frigorífico limpo consome menos: limpa a borracha a cada 3 meses.",
+        "2": "Borrachas da máquina retêm humidade: sequem-nas após cada lavagem."
+      }
+    }
   },
   "tasks": {
     "title": "Tarefas",
@@ -472,6 +514,9 @@
           "Pano microfibra"
         ],
         "safety_tips": []
+      },
+      "cat_litter_full_maintenance": {
+        "name": "Manutenção completa da caixa de areia"
       }
     },
     "checklist": {
@@ -625,6 +670,12 @@
           "Faça a manutenção",
           "Guarde o certificado"
         ]
+      },
+      "clean_washer_gasket": {
+        "name": "Limpar a borracha da máquina de lavar"
+      },
+      "clean_detergent_drawer": {
+        "name": "Limpar a gaveta do detergente"
       }
     }
   },
@@ -667,7 +718,8 @@
       "place": "Onde está",
       "ready": "Quase pronto",
       "details": "A sua casa",
-      "where": "Onde ficam"
+      "where": "Onde ficam",
+      "history": "Histórico"
     },
     "welcome": {
       "chip_1": "Começamos pelos seus quartos",
@@ -727,6 +779,15 @@
       "empty": "Não selecionou nenhum dispositivo. Pode adicioná-los depois em A minha casa.",
       "no_rooms_hint": "Não selecionou nenhuma divisão. Volte para adicionar pelo menos uma.",
       "none": "Não especificado"
+    },
+    "appliance_baseline": {
+      "title": "Quando foi a última manutenção?",
+      "body": "Ajuda-nos a calcular a próxima data real. Nunca inventamos histórico.",
+      "empty": "Nenhum aparelho selecionado.",
+      "recent": "Recentemente",
+      "never": "Nunca / Não me lembro",
+      "date": "Escolher data",
+      "skip": "Ignorar"
     }
   },
   "plan": {

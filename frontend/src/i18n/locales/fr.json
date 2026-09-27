@@ -86,7 +86,49 @@
     "schedule_freq_weekly": "Chaque semaine",
     "schedule_freq_biweekly": "Toutes les deux semaines",
     "schedule_freq_monthly": "Chaque mois",
-    "schedule_freq_quarterly": "Chaque trimestre"
+    "schedule_freq_quarterly": "Chaque trimestre",
+    "brief": {
+      "eyebrow": "Chez soi aujourd'hui",
+      "today_clean_title": "Tout est en ordre",
+      "today_clean_body": "Aucun entretien à faire. Profitez de la journée.",
+      "today_clean_next_body": "Rien d'urgent. Prochaine tâche dans {{count}} jours.",
+      "overdue_title": "Tâches en retard",
+      "overdue_body": "{{count}} à rattraper.",
+      "rhythm_title": "Votre rythme",
+      "rhythm_body": "Vous avez terminé {{count}} tâches cette semaine.",
+      "didyouknow_title": "Le saviez-vous ?",
+      "season": {
+        "spring": {
+          "title": "Printemps",
+          "tip_0": "Journée parfaite pour aérer la maison.",
+          "tip_1": "Prenez soin des plantes et balcons.",
+          "tip_2": "Vérifiez filtres et joints après l'hiver."
+        },
+        "summer": {
+          "title": "Été",
+          "tip_0": "Nettoyez les filtres de la climatisation pour un air plus sain.",
+          "tip_1": "Entretenez humidificateurs et filtres.",
+          "tip_2": "Barbecue ou piscine : nettoyage hebdo."
+        },
+        "fall": {
+          "title": "Automne",
+          "tip_0": "Préparez la maison : joints, filtres, bacs à lessive.",
+          "tip_1": "Faites contrôler la chaudière avant le froid.",
+          "tip_2": "Vérifiez gouttières et joints de fenêtres."
+        },
+        "winter": {
+          "title": "Hiver",
+          "tip_0": "Un contrôle chaudière évite les surprises par grand froid.",
+          "tip_1": "Aérez brièvement mais souvent pour éviter l'humidité.",
+          "tip_2": "Radiateurs : purge et nettoyage."
+        }
+      },
+      "didyouknow": {
+        "0": "Filtres clim propres = plus d'efficacité et de durée de vie.",
+        "1": "Un frigo propre consomme moins : essuyez le joint tous les 3 mois.",
+        "2": "Les joints de lave-linge retiennent l'humidité : essuyez-les après chaque lavage."
+      }
+    }
   },
   "tasks": {
     "title": "Tâches",
@@ -472,6 +514,9 @@
           "Chiffon microfibre"
         ],
         "safety_tips": []
+      },
+      "cat_litter_full_maintenance": {
+        "name": "Entretien complet du bac à litière"
       }
     },
     "checklist": {
@@ -625,6 +670,12 @@
           "Faire l'entretien",
           "Conserver le certificat"
         ]
+      },
+      "clean_washer_gasket": {
+        "name": "Nettoyer le joint de la machine à laver"
+      },
+      "clean_detergent_drawer": {
+        "name": "Nettoyer le bac à lessive"
       }
     }
   },
@@ -667,7 +718,8 @@
       "place": "Où vous êtes",
       "ready": "Presque prêt",
       "details": "Votre maison",
-      "where": "Où ils vivent"
+      "where": "Où ils vivent",
+      "history": "Historique"
     },
     "welcome": {
       "chip_1": "Nous partons de vos pièces",
@@ -727,6 +779,15 @@
       "empty": "Vous n'avez sélectionné aucun appareil. Vous pouvez les ajouter plus tard depuis Ma maison.",
       "no_rooms_hint": "Vous n'avez sélectionné aucune pièce. Revenez en arrière pour en ajouter au moins une.",
       "none": "Non spécifié"
+    },
+    "appliance_baseline": {
+      "title": "Quand a eu lieu le dernier entretien ?",
+      "body": "Nous permet de calculer la première échéance réelle. Aucun historique inventé.",
+      "empty": "Aucun appareil sélectionné.",
+      "recent": "Récemment",
+      "never": "Jamais / Ne sais plus",
+      "date": "Choisir une date",
+      "skip": "Ignorer"
     }
   },
   "plan": {

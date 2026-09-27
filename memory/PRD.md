@@ -123,3 +123,111 @@ Prima della pubblicazione, ristrutturazione strutturale del modello dati:
   - `home.smart_suggestions_{title,subtitle,dismiss,schedule,dismiss_error_title,dismiss_error_body}`
   - `home.schedule_{title,subtitle,frequency,confirm,error,freq_daily,freq_weekly,freq_biweekly,freq_monthly,freq_quarterly}`
 - Nessuna stringa hardcoded introdotta in questo blocco.
+
+## NEO iter 44 — Duplicati / Multi-appliance / Baseline / Translations / HomeBrief (June 2026)
+
+### 1. Fix duplicati Smart Suggestions (root cause)
+- Bug: due doc `heating_pre_winter_check` attivi contemporaneamente su Home.
+- Root cause: `_persist_drafts` faceva `find + insert` non-atomici; due refresh concorrenti passavano entrambi il "no match" e inserivano.
+- Fix a strati:
+  - **Async lock per-home** (`_SUGGESTIONS_REFRESH_LOCKS`): serializza `POST /suggestions/refresh` nello stesso processo.
+  - **Partial unique index** su `(home_id, key, room_id, appliance_id)` con `partialFilterExpression: state ∈ {active, scheduled}`.
+  - **`DuplicateKeyError` catch** al momento dell'insert: se un altro coroutine ha vinto la corsa, contiamo `skipped_dup_race` invece di crashare.
+  - **Startup dedupe** (`_dedupe_active_suggestions`): pulisce eventuali duplicati legacy e retry-index-creation.
+- Query di lookup ora include SEMPRE `room_id` e `appliance_id` (anche None) per evitare cross-contamination.
+- Suite `test_neo_dup_suggestions.py`: 3/3 verdi (10-way concurrent + DB-level rejection + dedupe helper).
+
+### 2. Multi-appliance model
+- `Appliance` model già supportava istanze individuali con ID proprio; ora l'onboarding le usa.
+- Nuovi campi in `OnboardingApply`:
+  - `appliance_counts: Dict[str, int]` (quantità per tipo)
+  - `appliance_instances: List[{category_key, index, room_key?, last_maintenance_choice?, last_maintenance_date?}]`
+- Ordine risoluzione `room_id` per ciascuna istanza: per-instance override > shared `appliance_rooms` (BLOCCO F, categoria intera) > heuristic.
+- Frontend: `applianceCounts` (StepperCounter), `applianceInstanceRooms` (array), `applianceInstanceBaselines` (array). Riduzione quantità → truncate arrays → nessun mapping orfano.
+- Backward compat: `appliance_keys` continua a funzionare identico.
+
+### 3. Baseline manutenzione
+- Nuovo step onboarding `appliance_baseline` (chapter "history"), inserito tra `appliance_rooms` e `robot`.
+- Choice: `recent | never | date | skip`. Per-instance.
+- Modello Task esteso con `baseline_last_maintenance_at: Optional[datetime]` — **DISTINTO** da `last_completed_at`.
+- Se baseline set → `next_due = baseline + recurrence_interval` (clamped ≥ domani).
+- **Nessuna completion fittizia** creata (verificato da test). Streaks, Health Score, statistiche non toccati.
+
+### 4. Audit traduzioni
+- Root cause "Litter box full maintenance" / "Wipe washer gasket" in italiano: entries in bucket sbagliato (`presets.tasks.*` invece di `presets.maintenance.*`) o mancanti nei locale es/fr/pt/de.
+- Fix: aggiunte 3 chiavi × 6 locale (`clean_washer_gasket`, `clean_detergent_drawer`, `cat_litter_full_maintenance`).
+
+### 5. Statistiche
+- Audit read-only: gli endpoint stats/insights leggono da `db.completions` e `db.tasks` reali. Empty states già gestiti (`is_new_user`). Nessuna modifica necessaria — grafici sono coerenti col nuovo modello (`task_type`, `impact`).
+
+### 6. HomeBrief (empty state)
+- Nuovo componente `HomeBrief.tsx`: carousel swipeable + auto-advance (7s) con 2–4 pill deterministiche.
+- Fonti: `dashboard`, stagione corrente, catalogo statico di tips localizzati.
+- **Zero LLM**, zero nuove API, zero costi runtime. NON duplica SmartSuggestions.
+- 4 tipi di pillole: `today-clean`/`overdue`/`season-tip`/`rhythm`/`didyouknow`. i18n completa in 6 locale.
+
+### Vincoli confermati non toccati
+RevenueCat · StoreKit · pricing · EAS build/publish · deploy prod · AI Daily Advice/Claude · billing · DB reset distruttivo.
+
+## NEO Verification Pass — Final QA (June 2026)
+
+Verifica finale eseguita prima del test su device fisico. Nessuna nuova feature, solo hardening + report.
+
+### Modifiche di questa iterazione
+- **Fix TypeScript blocker (`app/onboarding.tsx:335`)**: `applianceInstancesPayload` era tipizzato come `Array<Record<string, unknown>>`, incompatibile con `ApplianceInstance` sull'`apply` payload. Introdotto `type ApplianceInstancePayload = { … }` locale allineato a `src/api.ts`. Compilazione `tsc --noEmit` ora ✅.
+- **Cleanup lint onboarding.tsx**: rimossi 2 warning (`Array<T>` deprecato → `T[]`; funzione `ApplianceTile` dead code, 37 righe eliminate). Onboarding ora 0 warning, 0 errori.
+- **Seed script QA (`tests/qa_seed_stats_home.py`)**: genera un home multi-appliance realistico (3 AC in 3 stanze, 5 elettrodomestici totali, 2 pet, 6 stanze, 16 completions distribuite su 60 giorni). Usato per validare Statistics con dati reali.
+- **Seed script QA empty state (`tests/qa_seed_empty_home.py`)**: home post-signup senza onboarding per validare HomeBrief empty carousel.
+
+### Risultati suite (finali)
+| Suite | Esito |
+|---|---|
+| `test_blocco_e_suggestion_schedule` | ✅ 17/17 (routine/maintenance/inspection · idempotenza · concurrency · overrides · 400/404) |
+| `test_blocco_e_adversarial` | ✅ 3/3 (empty body, 10-way concurrent /schedule, rollback su insert fail) |
+| `test_blocco_f_appliance_rooms` | ✅ 6/6 (per-instance override, unspecified, invalid fallback, semantic step IDs) |
+| `test_blocco_gj_regression` | ✅ Scenario A/B/C (kitchen+pet, 5 rooms + appliance mix, outdoor + optional exclusion) |
+| `test_neo_dup_suggestions` | ✅ 3/3 (concurrent refresh no-dup, partial unique index, dedupe helper) |
+| `test_neo_multi_appliance` | ✅ 5/5 (`counts={ac:3}` → 3 istanze distinte, per-instance room, baseline yearly next_due, `never` skip, no fake completions) |
+| `smoke_iter43` | ✅ Sort priority/schedulable/freshness · full BLOCCO F payload · dashboard non contiene suggestions |
+| `test_iter53_security` | ✅ 18/18 |
+| `test_iter34_weather_search_and_lifecycle` | ✅ 8/8 |
+| `test_p0_siwa_regressions` | ✅ 30/30 (SIWA lifecycle, cross-tenant, refresh rotation, delete-account) |
+| **TypeScript `tsc --noEmit`** | ✅ 0 errori |
+| **Lint app/onboarding.tsx** | ✅ 0 problemi |
+| **Metro bundler `/`** | ✅ Bundled 1791 moduli, 0 errori |
+
+### Statistics Tab · QA con dati reali (validato via curl + screenshot)
+Endpoint verificati end-to-end contro `home_id` seedato:
+- `GET /api/stats` → HS=100, completed_30d=9, completed_7d=4, consistency_pct=8, is_new_user=false ✅
+- `GET /api/insights/timeseries?period=7d` → 7 daily buckets, 4 completions, streak 1/1, top_rooms per room_id ✅
+- `GET /api/insights/timeseries?period=30d` → 30 daily buckets, 9 completions, streak 1/3, top 4 stanze ✅
+- `GET /api/insights/timeseries?period=1y` → 53 **weekly** buckets (bucket_size_days=7), 16 completions, streak 1/3 ✅
+Il cambio di periodo produce dataset numericamente distinti; la Statistics screen renderizza correttamente (Salute Casa 100, streak 1/3, 9 attività totali, bar chart con date localizzate `29 ago…23 set`, line chart cumulativa, "STANZE PIÙ CURATE" con `Soggiorno/Camera/Bagno` localizzate dal key i18n). Nessun dato falso generato.
+
+### HomeBrief · Empty state
+Verificato su seed `qa_seed_empty_home` (home creato ma nessun onboarding applicato):
+- 3 pillole renderizzate: "Casa in ordine" (deterministico da counts=0), "Autunno" (season fall computed on-device), "Lo sapevi?" (rotation deterministica su `day_of_year`).
+- Zero chiamate LLM, zero endpoint aggiuntivi (`/api/home-brief` non esiste — HomeBrief è puramente client-side; deriva da `dashboard` + `Date`).
+- SmartSuggestions mostrata contemporaneamente NON è duplicata (`aqi_stay_indoors` deterministica, non-schedulable).
+
+### BLOCCO E · Verifica E2E in produzione (via curl)
+- `POST /api/suggestions/{cat_litter_scoop_id}/schedule` body `{}` → Task creato `key=suggestion.cat_litter_scoop`, `task_type=routine`, `recurrence=daily x1`, `next_due=+2d 09:00`.
+- Chiamata ripetuta idempotente: stesso `task_id`, `created=false` ✅.
+- `POST /schedule` su suggestion `schedulable=false` (`aqi_stay_indoors`) → 400 `suggestion_not_schedulable` ✅.
+
+### Documentation drift (non-blocker)
+- Handoff dichiarava `Appliance.instance_id` e `Task.instance_id` come campi persistiti. In realtà **non esistono nei modelli Pydantic**: l'identità di ciascuna istanza è garantita dal proprio `id: uuid4()` unique, e i Task linkano l'istanza specifica tramite `appliance_id`. Funzionalmente identico — 3 AC → 3 documenti appliances distinti → tasks distinti. Nessun impatto utente. Aggiornata questa PRD per rispecchiare l'implementazione reale.
+
+### Legacy test files (non NEO, non rappresentano più la specifica corrente)
+`test_i18n_keys.py`, `test_iter21_crash_fix.py`, `test_iter25_day0_scheduling.py`, `test_iter26_27_postpone_suggestions.py`, `test_iter31_home_features.py` — pre-SIWA, si aspettano `/api/rooms` senza auth, seeded fixed room names ("Bathroom"), reset-demo endpoint. La spec attuale richiede SIWA auth. **Non touched**: rappresentano vecchie iterazioni; non-blocker per la release. Da archiviare o riscrivere sotto la nuova auth in una futura pulizia (out of scope di questo pass).
+
+### Test/QA che richiedono iPhone reale (`QA DEVICE REQUIRED`)
+- Multi-appliance StepperCounter + per-instance room selectors: sensibilità touch, momentum scroll, haptics.
+- Baseline "Scegli data" date picker: comportamento nativo iOS spinner.
+- Consumables `KeyboardAvoidingView` + `InputAccessoryView` iOS-native.
+- Sign In with Apple: `expo-apple-authentication` non disponibile su web/simulator.
+- RevenueCat StoreKit paywall.
+
+### Ora del pass finale
+Backend + Frontend sono verdi. Nessun blocker aperto. In attesa di user manual test su iPhone.
+

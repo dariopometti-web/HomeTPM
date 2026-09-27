@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 import os
 import logging
 import uuid
@@ -176,6 +177,16 @@ class Task(BaseModel):
     # docs; presets tagged with `impact: "optional"` (piante, siepi, arredo
     # esterno, garage extras, camino, barbecue, piscina) are excluded from
     # score penalties.
+    # NEO iter 44 (June 2026) — Maintenance baseline. When the user
+    # tells us during onboarding when the previous maintenance was
+    # performed on the physical appliance (e.g. "last serviced 3 months
+    # ago" for a boiler), we store that date HERE — distinct from
+    # `last_completed_at`, which only tracks completions logged inside
+    # HomeTPM. `next_due` is computed as `baseline + recurrence_interval`
+    # so the first reminder respects real-world history. Baselines DO
+    # NOT create fake completions, do NOT touch streaks, and do NOT
+    # move the Health Score.
+    baseline_last_maintenance_at: Optional[datetime] = None
     impact: TaskImpact = "core"
     # Feature requirements (June 2026). If set, the task is only surfaced /
     # activated when ALL listed features are present in `preferences.home_features`.
@@ -531,7 +542,19 @@ class OnboardingApply(BaseModel):
     pet_counts: Optional[Dict[str, int]] = None  # {cats: N, dogs: N}
     room_keys: List[str] = []            # deprecated (kept for backward compat)
     room_counts: Optional[Dict[str, int]] = None  # {kitchen: 1, bedroom: 2, bathroom: 2, ...}
-    appliance_keys: List[str] = []       # subset of PRESET_MAINTENANCE keys
+    appliance_keys: List[str] = []       # DEPRECATED — subset of PRESET_MAINTENANCE keys
+                                         # (kept for backward-compat; still accepted for
+                                         # legacy 1-per-type onboarding payloads)
+    # NEO iter 44 (June 2026) — Multi-appliance support:
+    #   `appliance_counts`  — how many instances of each category the user
+    #                          has (e.g. {"ac": 3, "tv": 2}). Overrides
+    #                          `appliance_keys` when present.
+    #   `appliance_instances` — per-instance metadata: room mapping and
+    #                          optional maintenance baseline.
+    # Both fields are optional and additive; a client that hasn't been
+    # updated for BLOCCO F+multi-instance still works via appliance_keys.
+    appliance_counts: Optional[Dict[str, int]] = None
+    appliance_instances: Optional[List[Dict[str, Any]]] = None
     # BLOCCO F (June 2026) — explicit appliance→room mapping produced by
     # the "Where do you keep your devices?" onboarding step. Key is the
     # appliance category key (e.g. "washer"), value is the room_key the
@@ -540,6 +563,9 @@ class OnboardingApply(BaseModel):
     # Value may be an empty string / None to signal "unassigned" — the
     # appliance is then created without a room binding, exactly as if
     # the user hadn't gone through the step (backward compatible).
+    # DEPRECATED in favour of `appliance_instances` for multi-instance
+    # scenarios; still honoured when there's exactly one instance per
+    # category_key.
     appliance_rooms: Optional[Dict[str, Optional[str]]] = None
     language: Optional[str] = None
     # Location for weather/AI features. Mandatory in new onboarding but optional
@@ -647,7 +673,7 @@ def _serialize(doc: Dict[str, Any], keys: List[str]) -> Dict[str, Any]:
     return doc
 
 
-def serialize_task(d): return _serialize(d, ["next_due", "last_completed_at", "created_at", "last_postponed_at"])
+def serialize_task(d): return _serialize(d, ["next_due", "last_completed_at", "created_at", "last_postponed_at", "baseline_last_maintenance_at"])
 def serialize_completion(d): return _serialize(d, ["completed_at"])
 def serialize_room(d): return _serialize(d, ["created_at"])
 def serialize_appliance(d): return _serialize(d, ["purchase_date", "warranty_expiry", "created_at"])
@@ -2879,86 +2905,173 @@ async def onboarding_apply(payload: OnboardingApply):
 
     # 9. Create appliances + maintenance tasks (all suggestions, profile-scaled).
     #
-    # BLOCCO F (June 2026): the resolution order for the appliance's
-    # room is now:
-    #   1. User's explicit mapping in `payload.appliance_rooms` (if any)
-    #   2. Legacy `default_room_key` heuristic (kept for backward compat
-    #      when the client didn't collect the mapping)
-    #   3. None — the appliance is created without a room binding
-    # We resolve to a real room_id by looking up `rooms_by_key[room_key]`
-    # and taking the first match. If the user picked a room_key that
-    # doesn't correspond to any actually-created room (edge case: they
-    # went back, deselected the room, but the mapping stayed) we fall
-    # back to the legacy default so we never persist a broken pointer.
+    # NEO iter 44 (June 2026) — multi-instance appliance model:
+    #   - Legacy `appliance_keys=[...]` → 1 instance per category.
+    #   - New `appliance_counts={cat: N}` → N instances per category
+    #     (overrides `appliance_keys` when present).
+    #   - `appliance_instances=[{category_key, index, room_key?, last_maint?}]`
+    #     carries per-instance metadata (room + baseline). Missing entries
+    #     fall back to the shared `appliance_rooms` map (BLOCCO F, one
+    #     room per whole category) or the heuristic below.
+    DEFAULT_APPLIANCE_ROOM = {
+        "washer": "laundry", "dryer": "laundry", "steam_iron": "laundry",
+        "fridge": "kitchen", "oven": "kitchen", "dishwasher": "kitchen",
+        "coffee": "kitchen", "hood": "kitchen", "microwave": "kitchen",
+        "kettle": "kitchen", "induction_hob": "kitchen", "toaster": "kitchen",
+        "blender": "kitchen", "wine_cellar": "kitchen",
+        "robot_vacuum": "living_room", "robot_mop": "living_room",
+        "vacuum_cleaner": "storage", "window_bot": "storage",
+        "ac": "living_room", "tv": "living_room", "boiler": "laundry",
+        "air_purifier": "living_room", "humidifier": "living_room",
+        "dehumidifier": "living_room", "fan": "living_room", "heat_pump": "laundry",
+        "sound_system": "living_room", "gaming_console": "living_room",
+    }
+
+    # Build the effective count map (category_key → N instances).
+    effective_counts: Dict[str, int] = {}
+    if payload.appliance_counts:
+        for k, n in payload.appliance_counts.items():
+            try:
+                v = int(n)
+                if v >= 1:
+                    effective_counts[k] = v
+            except Exception:
+                continue
+    else:
+        for cat in (payload.appliance_keys or []):
+            effective_counts[cat] = effective_counts.get(cat, 0) + 1
+
+    # Index the instance metadata by (category_key, index) for fast lookup.
+    instances_meta: Dict[tuple, Dict[str, Any]] = {}
+    for entry in (payload.appliance_instances or []):
+        if not isinstance(entry, dict):
+            continue
+        ck = entry.get("category_key")
+        try:
+            idx = int(entry.get("index", 0))
+        except Exception:
+            idx = 0
+        if ck:
+            instances_meta[(ck, idx)] = entry
+
     explicit_appliance_rooms: Dict[str, Optional[str]] = payload.appliance_rooms or {}
-    for cat_key in payload.appliance_keys or []:
-        default_room_key = {
-            "washer": "laundry", "dryer": "laundry", "steam_iron": "laundry",
-            "fridge": "kitchen", "oven": "kitchen", "dishwasher": "kitchen",
-            "coffee": "kitchen", "hood": "kitchen", "microwave": "kitchen",
-            "kettle": "kitchen", "induction_hob": "kitchen", "toaster": "kitchen",
-            "blender": "kitchen", "wine_cellar": "kitchen",
-            "robot_vacuum": "living_room", "robot_mop": "living_room",
-            "vacuum_cleaner": "storage", "window_bot": "storage",
-            "ac": "living_room", "tv": "living_room", "boiler": "laundry",
-            "air_purifier": "living_room", "humidifier": "living_room",
-            "dehumidifier": "living_room", "fan": "living_room", "heat_pump": "laundry",
-            "sound_system": "living_room", "gaming_console": "living_room",
-        }.get(cat_key)
-        # Resolve user override first — but only if the room_key actually
-        # exists in `rooms_by_key` (the user might have gone back and
-        # deselected the room after mapping it).
-        user_choice = explicit_appliance_rooms.get(cat_key)
-        room_id: Optional[str] = None
-        if user_choice and rooms_by_key.get(user_choice):
-            room_id = rooms_by_key[user_choice][0]
-        elif user_choice == "":
-            # Explicit "no room" from the user — respect it, skip the
-            # legacy fallback. `None` (missing key) means "user didn't
-            # pass through the step" → use the default heuristic.
-            room_id = None
-        else:
-            room_ids_for_cat = rooms_by_key.get(default_room_key, []) if default_room_key else []
-            room_id = room_ids_for_cat[0] if room_ids_for_cat else None
-        # We deliberately use the CATEGORY KEY itself as the name for now — the client
-        # will translate it via `appliance.categories.<key>` so it appears localized.
-        appliance = Appliance(name=cat_key, category_key=cat_key, room_id=room_id)
-        await db.appliances.insert_one(appliance.model_dump())
-        for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
-            recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
-            checklist_items = [
-                ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
-                for i, x in enumerate(s.get("checklist", []))
-            ]
-            # Apply the same ramp-up floor used for room tasks so rare
-            # appliance maintenance (biannual coils, yearly boiler service)
-            # doesn't cluster in month 1.
-            base_offset = initial_next_due_offset(recurrence)
-            freq = recurrence.get("frequency")
-            interval = max(1, int(recurrence.get("interval", 1)))
-            if freq == "monthly":
-                base_offset = max(base_offset, min(365, 30 + 15 * max(0, interval - 1)))
-            elif freq == "yearly":
-                base_offset = max(base_offset, min(365, 120 * interval))
-            offset_days = base_offset + (hash(s["name_key"]) % 5)
-            task = Task(
-                key=f"maintenance.{s['name_key']}",
-                name=s["default_name"],
+
+    def _resolve_room_id(cat_key: str, per_instance_room_key: Optional[str]) -> Optional[str]:
+        # 1. per-instance override wins
+        if per_instance_room_key is not None:
+            if per_instance_room_key == "":
+                return None  # explicit unspecified
+            if rooms_by_key.get(per_instance_room_key):
+                return rooms_by_key[per_instance_room_key][0]
+            # invalid key — fall through to shared map / heuristic
+        # 2. shared (BLOCCO F) category-wide mapping
+        if cat_key in explicit_appliance_rooms:
+            uc = explicit_appliance_rooms.get(cat_key)
+            if uc and rooms_by_key.get(uc):
+                return rooms_by_key[uc][0]
+            if uc == "":
+                return None
+        # 3. heuristic
+        default_room_key = DEFAULT_APPLIANCE_ROOM.get(cat_key)
+        room_ids_for_cat = rooms_by_key.get(default_room_key, []) if default_room_key else []
+        return room_ids_for_cat[0] if room_ids_for_cat else None
+
+    def _resolve_baseline(meta: Optional[Dict[str, Any]]) -> Optional[datetime]:
+        """Convert an onboarding baseline entry into a datetime, or None
+        when the user chose 'never' / 'skip' / didn't respond. Choices:
+          - 'recent'     → today - 7d (rough anchor; recurrence still
+                            applies so a monthly task lands ~23 days out)
+          - 'never'      → None (use standard ramp-up)
+          - 'skip'       → None
+          - 'date' + iso → parse the iso date, clamped between 5 years
+                            ago and today (defensive against user typos)
+        """
+        if not meta or not isinstance(meta, dict):
+            return None
+        choice = (meta.get("last_maintenance_choice") or "").strip().lower()
+        if choice in ("", "never", "skip", "dont_remember", "dont-remember", "none"):
+            return None
+        if choice == "recent":
+            return today - timedelta(days=7)
+        if choice == "date":
+            raw = meta.get("last_maintenance_date")
+            if not raw:
+                return None
+            dt = parse_dt(raw) if isinstance(raw, str) else raw
+            if not dt:
+                return None
+            floor = today - timedelta(days=365 * 5)
+            if dt < floor:
+                return floor
+            if dt > today:
+                return today
+            return dt
+        return None
+
+    for cat_key, count in effective_counts.items():
+        for i in range(count):
+            meta = instances_meta.get((cat_key, i)) or {}
+            per_inst_room = meta.get("room_key")
+            room_id = _resolve_room_id(cat_key, per_inst_room)
+            baseline_dt = _resolve_baseline(meta)
+            display_suffix = f" {i + 1}" if count > 1 else ""
+            appliance = Appliance(
+                name=f"{cat_key}{display_suffix}",
+                category_key=cat_key,
                 room_id=room_id,
-                appliance_id=appliance.id,
-                category="maintenance",
-                icon="cog-outline",
-                frequency_label=f"{recurrence['frequency']} x{recurrence['interval']}",
-                recurrence=RecurrenceRule(**recurrence),
-                estimated_duration_min=int(s.get("duration", 15)),
-                difficulty=s.get("difficulty", "easy"),
-                checklist=checklist_items,
-                next_due=today + timedelta(days=offset_days),
-                auto_generated=True,
-                task_type=_preset_task_type(s),
-                impact=s.get("impact", "core"),
             )
-            await db.tasks.insert_one(task.model_dump())
+            await db.appliances.insert_one(appliance.model_dump())
+            for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
+                recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
+                checklist_items = [
+                    ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
+                    for i, x in enumerate(s.get("checklist", []))
+                ]
+                # Baseline-aware first `next_due`:
+                #   - if we have a baseline, first_due = baseline + one full
+                #     recurrence interval (clamped to at least tomorrow).
+                #   - else keep the standard ramp-up.
+                interval = max(1, int(recurrence.get("interval", 1)))
+                freq = recurrence.get("frequency")
+                if baseline_dt is not None:
+                    if freq == "yearly":
+                        first_due = baseline_dt + timedelta(days=365 * interval)
+                    elif freq == "monthly":
+                        first_due = baseline_dt + timedelta(days=30 * interval)
+                    elif freq == "weekly":
+                        first_due = baseline_dt + timedelta(weeks=interval)
+                    else:
+                        first_due = baseline_dt + timedelta(days=interval)
+                    if first_due <= today:
+                        # Baseline older than the interval → task is due tomorrow.
+                        first_due = today + timedelta(days=1)
+                else:
+                    base_offset = initial_next_due_offset(recurrence)
+                    if freq == "monthly":
+                        base_offset = max(base_offset, min(365, 30 + 15 * max(0, interval - 1)))
+                    elif freq == "yearly":
+                        base_offset = max(base_offset, min(365, 120 * interval))
+                    offset_days = base_offset + (hash(s["name_key"]) % 5)
+                    first_due = today + timedelta(days=offset_days)
+                task = Task(
+                    key=f"maintenance.{s['name_key']}",
+                    name=s["default_name"],
+                    room_id=room_id,
+                    appliance_id=appliance.id,
+                    category="maintenance",
+                    icon="cog-outline",
+                    frequency_label=f"{recurrence['frequency']} x{recurrence['interval']}",
+                    recurrence=RecurrenceRule(**recurrence),
+                    estimated_duration_min=int(s.get("duration", 15)),
+                    difficulty=s.get("difficulty", "easy"),
+                    checklist=checklist_items,
+                    next_due=first_due,
+                    auto_generated=True,
+                    task_type=_preset_task_type(s),
+                    impact=s.get("impact", "core"),
+                    baseline_last_maintenance_at=baseline_dt,
+                )
+                await db.tasks.insert_one(task.model_dump())
 
     # 10. Return final snapshot for the client.
     prefs = await get_prefs()
@@ -3584,10 +3697,29 @@ def _draft_matches_task(draft: SuggestionDraft, tasks: List[Dict[str, Any]]) -> 
 async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
     """Apply dedup + cooldown and upsert into `db.suggestions`.
 
+    NEO iter 44 (June 2026) — Duplicate root-cause fix:
+    Previous implementation was `find → decide → insert`, non-atomic. Two
+    concurrent `POST /suggestions/refresh` requests could both fall into
+    the "no match" branch and both create a new doc — producing the
+    "same suggestion shown twice on Home" bug we saw for
+    `heating_pre_winter_check`.
+
+    New behaviour:
+      1. Serialise refreshes per-home via an in-process asyncio.Lock
+         (`_SUGGESTIONS_REFRESH_LOCKS`). Multiple processes still race,
+         so we also …
+      2. Enforce a compound unique index at the DB level on
+         (home_id, key, room_id, appliance_id) filtered to
+         state ∈ {active, scheduled} — see startup handler. A duplicate
+         insert now raises `DuplicateKeyError` which we swallow (it
+         means another request just persisted the same suggestion).
+      3. On startup, one-shot cleanup pass removes any pre-existing
+         duplicates keeping the earliest doc per identity tuple.
+
     Returns a counters dict:
       {"created": N, "refreshed": N, "skipped_active": N,
        "skipped_dismissed": N, "skipped_scheduled": N,
-       "skipped_task_dup": N}
+       "skipped_task_dup": N, "skipped_dup_race": N}
     """
     now = now_utc()
     tasks = await db.tasks.find({}, {"_id": 0, "id": 1, "key": 1}).to_list(500)
@@ -3595,6 +3727,7 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
         "created": 0, "refreshed": 0,
         "skipped_active": 0, "skipped_dismissed": 0,
         "skipped_scheduled": 0, "skipped_task_dup": 0,
+        "skipped_dup_race": 0,
     }
 
     for d in drafts:
@@ -3605,10 +3738,11 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
 
         # 2. Look up any existing suggestion with the same identity
         query: Dict[str, Any] = {"key": d.key}
-        if d.room_id is not None:
-            query["room_id"] = d.room_id
-        if d.appliance_id is not None:
-            query["appliance_id"] = d.appliance_id
+        # Include ALL identity fields even when None so `room_id=None` docs
+        # don't match `room_id="abc"` docs. Previous version used
+        # `if is not None` which skipped None and caused cross-contamination.
+        query["room_id"] = d.room_id
+        query["appliance_id"] = d.appliance_id
         # Find the most recent match (any state) for cooldown decision
         matches = await db.suggestions.find(query, {"_id": 0}).sort("created_at", -1).to_list(5)
 
@@ -3627,23 +3761,13 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
             #
             # BLOCCO B FIX #C (June 2026) — Write amplification:
             # if the cooldown has NOT expired, we DO NOTHING here. No
-            # DB update, no timestamp bump. Repeatedly calling
-            # /api/suggestions/refresh for an unchanged home no longer
-            # produces any Mongo write for these entries.
-            #
-            # NB: `last_shown_at` in this codebase is really
-            # "last_generated_at" — it tracks when the engine LAST
-            # emitted this suggestion, not when the UI actually showed
-            # it to the user. When BLOCCO D adds real UI impression
-            # tracking we can introduce a distinct `last_seen_at`
-            # field if needed.
+            # DB update, no timestamp bump.
             last_shown = parse_dt(active.get("last_shown_at") or active.get("created_at"))
             if last_shown and (now - last_shown) < timedelta(days=d.cooldown_days):
                 counters["skipped_active"] += 1
                 continue
             # Cooldown expired: refresh title/body/priority/context so
-            # template updates propagate. This is the ONLY case where
-            # an active-suggestion write happens.
+            # template updates propagate.
             await db.suggestions.update_one(
                 {"id": active["id"]},
                 {"$set": {
@@ -3665,7 +3789,9 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
             # Dismiss cooldown expired — allow creation of a fresh
             # suggestion. The old dismissed record stays for history.
 
-        # 3. Create a brand-new Suggestion
+        # 3. Create a brand-new Suggestion. DuplicateKeyError = another
+        # process/coroutine raced us to the same identity; treat as a
+        # skip instead of a hard error.
         doc = Suggestion(
             source="algorithm",
             key=d.key,
@@ -3684,13 +3810,62 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
             state="active",
             last_shown_at=now,
         ).model_dump()
-        await db.suggestions.insert_one(doc)
-        counters["created"] += 1
+        try:
+            await db.suggestions.insert_one(doc)
+            counters["created"] += 1
+        except DuplicateKeyError:
+            counters["skipped_dup_race"] += 1
 
     return counters
 
 
 _PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
+
+
+# NEO iter 44 — In-process per-home mutex so two concurrent
+# `POST /api/suggestions/refresh` requests from the same home cannot
+# race on the find+insert path. Different homes still refresh in
+# parallel. Combined with the DB-level partial unique index
+# `sug_identity_active_unique_v1`, this eliminates the duplicate-
+# Suggestion regression.
+_SUGGESTIONS_REFRESH_LOCKS: Dict[str, asyncio.Lock] = {}
+
+
+async def _dedupe_active_suggestions(raw_db) -> int:
+    """One-shot cleanup: for any (home_id, key, room_id, appliance_id)
+    tuple that has multiple active/scheduled docs, keep the earliest
+    (by created_at) and drop the rest. Called from startup when the
+    partial-unique index build fails because pre-existing duplicates
+    violate it, and also usable as a manual admin operation.
+
+    Returns the number of duplicate rows removed. Non-destructive to
+    dismissed docs and to unique docs.
+    """
+    pipeline = [
+        {"$match": {"state": {"$in": ["active", "scheduled"]}}},
+        {"$sort": {"created_at": 1}},
+        {"$group": {
+            "_id": {
+                "home_id": "$home_id",
+                "key": "$key",
+                "room_id": "$room_id",
+                "appliance_id": "$appliance_id",
+            },
+            "ids": {"$push": "$id"},
+            "count": {"$sum": 1},
+        }},
+        {"$match": {"count": {"$gt": 1}}},
+    ]
+    removed = 0
+    async for grp in raw_db.suggestions.aggregate(pipeline):
+        ids = grp["ids"][1:]  # keep the first (earliest) doc
+        if not ids:
+            continue
+        r = await raw_db.suggestions.delete_many({"id": {"$in": ids}})
+        removed += r.deleted_count
+    if removed:
+        logger.info("dedupe_active_suggestions: removed %d duplicate rows", removed)
+    return removed
 
 
 def _sort_suggestions_for_display(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -3729,13 +3904,23 @@ async def suggestions_refresh():
 
     Available to every authenticated user (Free + Premium). The engine
     NEVER calls an LLM.
+
+    NEO iter 44: refresh is serialised per-home via an in-process
+    asyncio.Lock. Two concurrent refreshes for the same home now execute
+    sequentially — combined with the DB-level partial unique index, this
+    fully eliminates the duplicate-Suggestion regression we saw for
+    `heating_pre_winter_check` on Home. Refreshes across different homes
+    still run in parallel.
     """
-    ctx = await _build_suggestions_context()
-    drafts = run_engine(ctx)
-    counters = await _persist_drafts(drafts)
-    active = await db.suggestions.find(
-        {"state": "active"}, {"_id": 0}
-    ).to_list(200)
+    hid = _current_home_id.get() or "_default_"
+    lock = _SUGGESTIONS_REFRESH_LOCKS.setdefault(hid, asyncio.Lock())
+    async with lock:
+        ctx = await _build_suggestions_context()
+        drafts = run_engine(ctx)
+        counters = await _persist_drafts(drafts)
+        active = await db.suggestions.find(
+            {"state": "active"}, {"_id": 0}
+        ).to_list(200)
     active = _sort_suggestions_for_display(active)[:50]
     return {
         "engine": {
@@ -5913,6 +6098,38 @@ async def on_startup():
             await _raw_db.suggestions.create_index([("home_id", 1), ("state", 1), ("created_at", -1)])
             await _raw_db.suggestions.create_index([("home_id", 1), ("key", 1)])
             await _raw_db.suggestions.create_index("last_shown_at")
+            # NEO iter 44 — Always dedupe first (cheap when there are no
+            # duplicates; corrective when there are legacy dupes from
+            # the pre-index code path).
+            try:
+                await _dedupe_active_suggestions(_raw_db)
+            except Exception as _ded:
+                logger.warning("initial suggestions dedupe failed: %s", _ded)
+            # NEO iter 44 — Partial unique index that prevents two ACTIVE (or
+            # SCHEDULED) suggestions from sharing the identity tuple
+            # (home_id, key, room_id, appliance_id). Dismissed docs are
+            # excluded so historical duplicates from a previous version of
+            # the engine never block new inserts. When the index cannot be
+            # created because pre-existing duplicates violate it, we
+            # dedupe first and then retry.
+            uniq_name = "sug_identity_active_unique_v1"
+            uniq_key = [("home_id", 1), ("key", 1), ("room_id", 1), ("appliance_id", 1)]
+            partial = {"state": {"$in": ["active", "scheduled"]}}
+            try:
+                await _raw_db.suggestions.create_index(
+                    uniq_key, unique=True, name=uniq_name,
+                    partialFilterExpression=partial,
+                )
+            except Exception as _dup_err:
+                logger.warning("suggestions unique index failed, running dedup: %s", _dup_err)
+                await _dedupe_active_suggestions(_raw_db)
+                try:
+                    await _raw_db.suggestions.create_index(
+                        uniq_key, unique=True, name=uniq_name,
+                        partialFilterExpression=partial,
+                    )
+                except Exception as _dup2:
+                    logger.warning("suggestions unique index still failing after dedup: %s", _dup2)
         except Exception as _es:
             logger.warning("suggestions index setup failed: %s", _es)
         # Twin V2: unique index on home_id for home_configurations

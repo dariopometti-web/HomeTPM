@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import { HomeTPM, Dashboard, Room, Task, translateRoomName, translateTaskName } 
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import SmartSuggestionsBlock from '@/src/components/SmartSuggestionsBlock';
+import HomeBrief from '@/src/components/HomeBrief';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
@@ -33,6 +34,7 @@ import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/
 
 export default function HomeScreen() {
   const { colors } = useTheme();
+  const { width: winWidth } = useWindowDimensions();
   const { t } = useTranslation();
   const router = useRouter();
 
@@ -210,6 +212,12 @@ export default function HomeScreen() {
             never notifications. Rendered as a compact horizontal carousel
             so the Home stays scannable even with many active items. */}
         <SmartSuggestionsBlock />
+
+        {/* NEO iter 44 — HomeBrief: 2–4 informational pills for empty
+            Today. Deterministic (season/dashboard/tips catalog), zero
+            LLM. Rendered AFTER Suggestions so actionable nudges retain
+            visual priority. Hidden by the component when no pill fires. */}
+        <HomeBrief dashboard={data} screenWidth={winWidth} />
 
         {/* ⑤ SECONDARY — Overdue / Today / Upcoming */}
         {data && data.overdue.length > 0 && (

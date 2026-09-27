@@ -141,6 +141,7 @@ type StepId =
   | 'rooms'
   | 'appliances'
   | 'appliance_rooms'    // BLOCCO F — new
+  | 'appliance_baseline' // NEO iter 44 — new
   | 'robot'
   | 'profile'
   | 'house_type'
@@ -150,18 +151,19 @@ type StepId =
   | 'summary';
 
 const STEPS: { id: StepId; chapterKey: string }[] = [
-  { id: 'welcome',         chapterKey: 'onboarding.chapter.begin' },
-  { id: 'household',       chapterKey: 'onboarding.chapter.who' },
-  { id: 'rooms',           chapterKey: 'onboarding.chapter.space' },
-  { id: 'appliances',      chapterKey: 'onboarding.chapter.things' },
-  { id: 'appliance_rooms', chapterKey: 'onboarding.chapter.where' },  // BLOCCO F
-  { id: 'robot',           chapterKey: 'onboarding.chapter.helpers' },
-  { id: 'profile',         chapterKey: 'onboarding.chapter.style' },
-  { id: 'house_type',      chapterKey: 'onboarding.chapter.identity' },
-  { id: 'pace',            chapterKey: 'onboarding.chapter.rhythm' },
-  { id: 'features',        chapterKey: 'onboarding.chapter.details' },
-  { id: 'location',        chapterKey: 'onboarding.chapter.place' },
-  { id: 'summary',         chapterKey: 'onboarding.chapter.ready' },
+  { id: 'welcome',             chapterKey: 'onboarding.chapter.begin' },
+  { id: 'household',           chapterKey: 'onboarding.chapter.who' },
+  { id: 'rooms',               chapterKey: 'onboarding.chapter.space' },
+  { id: 'appliances',          chapterKey: 'onboarding.chapter.things' },
+  { id: 'appliance_rooms',     chapterKey: 'onboarding.chapter.where' },   // BLOCCO F
+  { id: 'appliance_baseline',  chapterKey: 'onboarding.chapter.history' }, // NEO iter 44
+  { id: 'robot',               chapterKey: 'onboarding.chapter.helpers' },
+  { id: 'profile',             chapterKey: 'onboarding.chapter.style' },
+  { id: 'house_type',          chapterKey: 'onboarding.chapter.identity' },
+  { id: 'pace',                chapterKey: 'onboarding.chapter.rhythm' },
+  { id: 'features',            chapterKey: 'onboarding.chapter.details' },
+  { id: 'location',            chapterKey: 'onboarding.chapter.place' },
+  { id: 'summary',             chapterKey: 'onboarding.chapter.ready' },
 ];
 
 const TOTAL_STEPS = STEPS.length;
@@ -239,11 +241,23 @@ export default function OnboardingScreen() {
     dining: 0, studio: 0, laundry: 0, entryway: 0, storage: 0,
     cellar: 0, attic: 0, loft: 0, garage: 0, garden: 0, terrace: 0, balcony: 0,
   });
-  const [applianceKeys, setApplianceKeys] = useState<Set<string>>(new Set());
-  // BLOCCO F — explicit appliance→room mapping. Key = applianceKey,
-  // value = room_key (from ROOM_OPTIONS). Empty string signals
-  // "unassigned by the user" (they explicitly declined to pick a room).
-  const [applianceRooms, setApplianceRooms] = useState<Record<string, string>>({});
+  // NEO iter 44 — multi-appliance model: category → instance count.
+  // Also keeps a legacy Set of currently-non-zero categories for callers
+  // that only need to know "is this category selected?".
+  const [applianceCounts, setApplianceCounts] = useState<Record<string, number>>({});
+  const applianceKeys = useMemo(
+    () => new Set(Object.entries(applianceCounts).filter(([, n]) => n > 0).map(([k]) => k)),
+    [applianceCounts],
+  );
+  // Per-instance room mapping: `applianceInstanceRooms["ac"] = ["living_room", "bedroom"]`.
+  // Length always mirrors applianceCounts[cat]. Empty string = "unspecified".
+  const [applianceInstanceRooms, setApplianceInstanceRooms] = useState<Record<string, string[]>>({});
+  // Per-instance maintenance baseline. Same shape as instance rooms.
+  //   BaselineChoice = 'recent' | 'never' | 'date' | 'skip'
+  //   date is only meaningful when choice='date' (ISO string).
+  type BaselineChoice = 'recent' | 'never' | 'date' | 'skip';
+  type Baseline = { choice: BaselineChoice; date?: string };
+  const [applianceInstanceBaselines, setApplianceInstanceBaselines] = useState<Record<string, Baseline[]>>({});
   const [homeFeatures, setHomeFeatures] = useState<Set<string>>(new Set());
   const [robotType, setRobotType] = useState<RobotType>('none');
   const [profile, setProfile] = useState<'minimalist' | 'relaxed' | 'balanced' | 'impeccable'>('balanced');
@@ -282,6 +296,37 @@ export default function OnboardingScreen() {
       // server, this returns the existing one and rotates our access token.
       const { ensureHome } = await import('@/src/auth/store');
       await ensureHome('Casa');
+      // NEO iter 44 — build appliance_counts + appliance_instances arrays.
+      // The backend also accepts legacy `appliance_keys` for backward
+      // compatibility, but we now emit the richer shape.
+      const compactApplianceCounts: Record<string, number> = {};
+      type ApplianceInstancePayload = {
+        category_key: string;
+        index: number;
+        room_key?: string;
+        last_maintenance_choice?: 'recent' | 'never' | 'date' | 'skip';
+        last_maintenance_date?: string;
+      };
+      const applianceInstancesPayload: ApplianceInstancePayload[] = [];
+      for (const [cat, n] of Object.entries(applianceCounts)) {
+        if (n <= 0) continue;
+        compactApplianceCounts[cat] = n;
+        const rooms = applianceInstanceRooms[cat] || [];
+        const baselines = applianceInstanceBaselines[cat] || [];
+        for (let i = 0; i < n; i++) {
+          const b = baselines[i];
+          const entry: ApplianceInstancePayload = {
+            category_key: cat,
+            index: i,
+            room_key: rooms[i] ?? '',
+          };
+          if (b && b.choice && b.choice !== 'skip') {
+            entry.last_maintenance_choice = b.choice;
+            if (b.choice === 'date' && b.date) entry.last_maintenance_date = b.date;
+          }
+          applianceInstancesPayload.push(entry);
+        }
+      }
       await HomeTPM.applyOnboarding({
         house_profile: profile,
         daily_pace: pace,
@@ -290,14 +335,11 @@ export default function OnboardingScreen() {
         pet_counts: { cats, dogs },
         has_pets: (cats + dogs) > 0,
         room_counts: compactRoomCounts,
+        // Legacy field, kept for backward compat with any older client.
         appliance_keys: Array.from(applianceKeys),
-        // BLOCCO F — send only mappings for CURRENTLY selected appliances.
-        // If the user selected 3 appliances but deselected one after
-        // mapping, we drop the stale entry so the backend never persists
-        // an orphan pointer. Compact object; empty means "step skipped".
-        appliance_rooms: Object.fromEntries(
-          Object.entries(applianceRooms).filter(([k]) => applianceKeys.has(k)),
-        ),
+        // New multi-instance model (NEO iter 44).
+        appliance_counts: compactApplianceCounts,
+        appliance_instances: applianceInstancesPayload,
         home_features: Array.from(homeFeatures),
         language: i18n.language,
         location: locationPicked ?? undefined,
@@ -373,26 +415,24 @@ export default function OnboardingScreen() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [locationQuery, step, i18n.language]);
 
-  const toggleAppliance = (key: string) => {
+  const setApplianceCount = (key: string, n: number) => {
     Haptics.selectionAsync();
-    setApplianceKeys(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-        // BLOCCO F — clean up the mapping when the user deselects. This
-        // prevents the "orphan mapping" bug where a user maps
-        // appliance → room, goes back, deselects the appliance, and
-        // the stale mapping would otherwise get sent to the backend.
-        setApplianceRooms(rp => {
-          if (!(key in rp)) return rp;
-          const nextR = { ...rp };
-          delete nextR[key];
-          return nextR;
-        });
-      } else {
-        next.add(key);
-      }
-      return next;
+    const next = Math.max(0, Math.min(9, n));
+    setApplianceCounts(prev => ({ ...prev, [key]: next }));
+    // Truncate/extend the per-instance metadata arrays to match.
+    setApplianceInstanceRooms(prev => {
+      const cur = prev[key] || [];
+      if (cur.length === next) return prev;
+      const grown = cur.slice(0, next);
+      while (grown.length < next) grown.push(pickDefaultRoomForAppliance(key, availableRoomKeys));
+      return { ...prev, [key]: grown };
+    });
+    setApplianceInstanceBaselines(prev => {
+      const cur = prev[key] || [];
+      if (cur.length === next) return prev;
+      const grown: Baseline[] = cur.slice(0, next);
+      while (grown.length < next) grown.push({ choice: 'never' });
+      return { ...prev, [key]: grown };
     });
   };
 
@@ -402,28 +442,41 @@ export default function OnboardingScreen() {
     return ROOM_OPTIONS.map(r => r.key).filter(k => (roomCounts[k] || 0) >= 1);
   }, [roomCounts]);
 
-  // Auto-propose a default room the first time an appliance enters the
-  // "appliance_rooms" step. We DON'T overwrite explicit user choices —
-  // only fill in the blanks. Runs on every entry to the step so if the
-  // user goes back, changes rooms, and returns, new appliances get sensible
-  // proposals without clobbering already-set mappings.
+  // On entering appliance_rooms/appliance_baseline: fill any blanks so
+  // the user always sees a sensible default and can just tap Next.
   useEffect(() => {
-    if (stepIdAt(step) !== 'appliance_rooms') return;
-    setApplianceRooms(prev => {
+    const id = stepIdAt(step);
+    if (id !== 'appliance_rooms' && id !== 'appliance_baseline') return;
+    setApplianceInstanceRooms(prev => {
       const next = { ...prev };
       let changed = false;
       applianceKeys.forEach(ak => {
-        if (next[ak] === undefined) {
-          const suggested = pickDefaultRoomForAppliance(ak, availableRoomKeys);
-          if (suggested !== '') {
-            next[ak] = suggested;
-            changed = true;
-          }
+        const count = applianceCounts[ak] || 0;
+        if (count === 0) return;
+        const arr = next[ak] ? next[ak].slice() : [];
+        while (arr.length < count) {
+          arr.push(pickDefaultRoomForAppliance(ak, availableRoomKeys));
+          changed = true;
         }
+        if (arr.length > count) { arr.length = count; changed = true; }
+        next[ak] = arr;
       });
       return changed ? next : prev;
     });
-  }, [step, applianceKeys, availableRoomKeys]);
+    setApplianceInstanceBaselines(prev => {
+      const next = { ...prev };
+      let changed = false;
+      applianceKeys.forEach(ak => {
+        const count = applianceCounts[ak] || 0;
+        if (count === 0) return;
+        const arr: Baseline[] = next[ak] ? next[ak].slice() : [];
+        while (arr.length < count) { arr.push({ choice: 'never' }); changed = true; }
+        if (arr.length > count) { arr.length = count; changed = true; }
+        next[ak] = arr;
+      });
+      return changed ? next : prev;
+    });
+  }, [step, applianceKeys, applianceCounts, availableRoomKeys]);
 
   const toggleFeature = (key: string) => {
     Haptics.selectionAsync();
@@ -593,7 +646,10 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP · appliances ---------------- */}
+          {/* ---------------- STEP · appliances ----------------
+              NEO iter 44 — multi-instance selector: StepperCounter per
+              category so a user with 3 climatizzatori isn't forced to
+              model them as a single Appliance. */}
           {stepIdAt(step) === 'appliances' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
@@ -602,26 +658,22 @@ export default function OnboardingScreen() {
               <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.sm }]}>
                 {t('onboarding.appliances.body')}
               </Text>
-              <View style={styles.applianceGrid}>
-                {APPLIANCE_OPTIONS.map(a => {
-                  const active = applianceKeys.has(a.key);
-                  return (
-                    <ApplianceTile
-                      key={a.key}
-                      testID={`appliance-chip-${a.key}`}
-                      icon={a.icon}
-                      label={t(a.nameKey)}
-                      accent={a.accent}
-                      selected={active}
-                      onPress={() => toggleAppliance(a.key)}
-                      colors={colors}
-                    />
-                  );
-                })}
+              <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                {APPLIANCE_OPTIONS.map(a => (
+                  <StepperCounter
+                    key={a.key}
+                    testID={`appliance-count-${a.key}`}
+                    icon={a.icon}
+                    label={t(a.nameKey)}
+                    accent={a.accent}
+                    value={applianceCounts[a.key] || 0}
+                    onChange={(n) => setApplianceCount(a.key, n)}
+                    min={0}
+                    max={9}
+                    compact
+                  />
+                ))}
               </View>
-              {/* Discreet reassurance so users understand this list isn't
-                  exhaustive and won't lock them out of future extras
-                  (barbecue, camino, stufa, robot, depuratore, piscina, …). */}
               <View style={[styles.appliancesHint, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
                 <Ionicons name="information-circle-outline" size={16} color={colors.onSurfaceTertiary} />
                 <Text style={[typography.caption, { color: colors.onSurfaceSecondary, marginLeft: spacing.sm, flex: 1 }]}>
@@ -675,86 +727,209 @@ export default function OnboardingScreen() {
                 </View>
               ) : (
                 <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
-                  {Array.from(applianceKeys).map(ak => {
+                  {Array.from(applianceKeys).flatMap(ak => {
                     const meta = APPLIANCE_OPTIONS.find(a => a.key === ak);
-                    if (!meta) return null;
-                    const currentRoom = applianceRooms[ak] ?? '';
-                    return (
-                      <View
-                        key={ak}
-                        testID={`appliance-room-row-${ak}`}
-                        style={[styles.applianceRoomRow, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
-                      >
-                        <View style={styles.applianceRoomHeader}>
-                          <View style={[styles.applianceRoomIcon, { backgroundColor: meta.accent + '22' }]}>
-                            <Ionicons name={meta.icon} size={20} color={meta.accent} />
-                          </View>
-                          <Text style={[typography.emphasized, { color: colors.onSurface, marginLeft: spacing.md, flex: 1 }]} numberOfLines={1}>
-                            {t(meta.nameKey)}
-                          </Text>
-                        </View>
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={{ paddingVertical: spacing.sm, paddingRight: spacing.md, gap: spacing.sm }}
-                          style={{ marginTop: spacing.sm, marginHorizontal: -spacing.md }}
+                    if (!meta) return [];
+                    const count = applianceCounts[ak] || 0;
+                    const rooms = applianceInstanceRooms[ak] || [];
+                    return Array.from({ length: count }).map((_, i) => {
+                      const currentRoom = rooms[i] ?? '';
+                      const label = count > 1 ? `${t(meta.nameKey)} ${i + 1}` : t(meta.nameKey);
+                      return (
+                        <View
+                          key={`${ak}-${i}`}
+                          testID={`appliance-room-row-${ak}-${i}`}
+                          style={[styles.applianceRoomRow, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
                         >
-                          <Pressable
-                            testID={`appliance-room-choice-${ak}-none`}
-                            onPress={() => {
-                              Haptics.selectionAsync();
-                              setApplianceRooms(prev => ({ ...prev, [ak]: '' }));
-                            }}
-                            style={[
-                              styles.applianceRoomChip,
-                              {
-                                marginLeft: spacing.md,
-                                backgroundColor: currentRoom === '' ? colors.brandPrimary + '18' : colors.surface,
-                                borderColor: currentRoom === '' ? colors.brandPrimary : colors.border,
-                              },
-                            ]}
-                          >
-                            <Ionicons
-                              name={currentRoom === '' ? 'radio-button-on' : 'radio-button-off'}
-                              size={14}
-                              color={currentRoom === '' ? colors.brandPrimary : colors.onSurfaceTertiary}
-                            />
-                            <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
-                              {t('onboarding.appliance_rooms.none', {
-                                defaultValue: (i18n.language || 'it').startsWith('it') ? 'Non specificato' : 'Unspecified',
-                              })}
+                          <View style={styles.applianceRoomHeader}>
+                            <View style={[styles.applianceRoomIcon, { backgroundColor: meta.accent + '22' }]}>
+                              <Ionicons name={meta.icon} size={20} color={meta.accent} />
+                            </View>
+                            <Text style={[typography.emphasized, { color: colors.onSurface, marginLeft: spacing.md, flex: 1 }]} numberOfLines={1}>
+                              {label}
                             </Text>
-                          </Pressable>
-                          {availableRoomKeys.map(rk => {
-                            const roomMeta = ROOM_OPTIONS.find(r => r.key === rk);
-                            if (!roomMeta) return null;
-                            const selected = currentRoom === rk;
-                            return (
-                              <Pressable
-                                key={rk}
-                                testID={`appliance-room-choice-${ak}-${rk}`}
-                                onPress={() => {
-                                  Haptics.selectionAsync();
-                                  setApplianceRooms(prev => ({ ...prev, [ak]: rk }));
-                                }}
-                                style={[
-                                  styles.applianceRoomChip,
-                                  {
-                                    backgroundColor: selected ? colors.brandPrimary + '18' : colors.surface,
-                                    borderColor: selected ? colors.brandPrimary : colors.border,
-                                  },
-                                ]}
-                              >
-                                <Ionicons name={roomMeta.icon} size={14} color={selected ? colors.brandPrimary : roomMeta.accent} />
-                                <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
-                                  {t(roomMeta.nameKey)}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </ScrollView>
-                      </View>
-                    );
+                          </View>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={{ paddingVertical: spacing.sm, paddingRight: spacing.md, gap: spacing.sm }}
+                            style={{ marginTop: spacing.sm, marginHorizontal: -spacing.md }}
+                          >
+                            <Pressable
+                              testID={`appliance-room-choice-${ak}-${i}-none`}
+                              onPress={() => {
+                                Haptics.selectionAsync();
+                                setApplianceInstanceRooms(prev => {
+                                  const arr = (prev[ak] || []).slice();
+                                  arr[i] = '';
+                                  return { ...prev, [ak]: arr };
+                                });
+                              }}
+                              style={[
+                                styles.applianceRoomChip,
+                                {
+                                  marginLeft: spacing.md,
+                                  backgroundColor: currentRoom === '' ? colors.brandPrimary + '18' : colors.surface,
+                                  borderColor: currentRoom === '' ? colors.brandPrimary : colors.border,
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name={currentRoom === '' ? 'radio-button-on' : 'radio-button-off'}
+                                size={14}
+                                color={currentRoom === '' ? colors.brandPrimary : colors.onSurfaceTertiary}
+                              />
+                              <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
+                                {t('onboarding.appliance_rooms.none', {
+                                  defaultValue: (i18n.language || 'it').startsWith('it') ? 'Non specificato' : 'Unspecified',
+                                })}
+                              </Text>
+                            </Pressable>
+                            {availableRoomKeys.map(rk => {
+                              const roomMeta = ROOM_OPTIONS.find(r => r.key === rk);
+                              if (!roomMeta) return null;
+                              const selected = currentRoom === rk;
+                              return (
+                                <Pressable
+                                  key={rk}
+                                  testID={`appliance-room-choice-${ak}-${i}-${rk}`}
+                                  onPress={() => {
+                                    Haptics.selectionAsync();
+                                    setApplianceInstanceRooms(prev => {
+                                      const arr = (prev[ak] || []).slice();
+                                      arr[i] = rk;
+                                      return { ...prev, [ak]: arr };
+                                    });
+                                  }}
+                                  style={[
+                                    styles.applianceRoomChip,
+                                    {
+                                      backgroundColor: selected ? colors.brandPrimary + '18' : colors.surface,
+                                      borderColor: selected ? colors.brandPrimary : colors.border,
+                                    },
+                                  ]}
+                                >
+                                  <Ionicons name={roomMeta.icon} size={14} color={selected ? colors.brandPrimary : roomMeta.accent} />
+                                  <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
+                                    {t(roomMeta.nameKey)}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
+                      );
+                    });
+                  })}
+                </View>
+              )}
+            </>
+          )}
+
+          {/* ---------------- STEP · appliance_baseline (NEO iter 44) ----
+              Compact chip picker per appliance instance. 4 choices:
+              recent · never · date · skip. Zero LLM, zero external
+              service. If the user picks 'date' we show a native-like
+              DatePicker via `Alert.prompt` fallback on iOS — for now
+              we accept a minimal chip UI and defer the exact date
+              picker to a follow-up (baseline = today by default). */}
+          {stepIdAt(step) === 'appliance_baseline' && (
+            <>
+              <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
+                {t('onboarding.appliance_baseline.title', {
+                  defaultValue: (i18n.language || 'it').startsWith('it')
+                    ? "Quando hai fatto l'ultima manutenzione?"
+                    : 'When did you last service them?',
+                })}
+              </Text>
+              <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.sm }]}>
+                {t('onboarding.appliance_baseline.body', {
+                  defaultValue: (i18n.language || 'it').startsWith('it')
+                    ? 'Questo ci aiuta a calcolare la prima scadenza reale. Non falsifichiamo lo storico.'
+                    : 'This helps us compute the real first due date. We never fabricate history.',
+                })}
+              </Text>
+              {applianceKeys.size === 0 ? (
+                <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: spacing.xl, textAlign: 'center' }]}>
+                  {t('onboarding.appliance_baseline.empty', {
+                    defaultValue: (i18n.language || 'it').startsWith('it')
+                      ? 'Nessun elettrodomestico selezionato.'
+                      : 'No appliance selected.',
+                  })}
+                </Text>
+              ) : (
+                <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                  {Array.from(applianceKeys).flatMap(ak => {
+                    const meta = APPLIANCE_OPTIONS.find(a => a.key === ak);
+                    if (!meta) return [];
+                    const count = applianceCounts[ak] || 0;
+                    const baselines = applianceInstanceBaselines[ak] || [];
+                    const CHOICES: { key: BaselineChoice; i18n: string; defaultLabel: string }[] = [
+                      { key: 'recent', i18n: 'onboarding.appliance_baseline.recent', defaultLabel: 'Di recente' },
+                      { key: 'never', i18n: 'onboarding.appliance_baseline.never', defaultLabel: 'Mai / Non ricordo' },
+                      { key: 'skip', i18n: 'onboarding.appliance_baseline.skip', defaultLabel: 'Salta' },
+                    ];
+                    return Array.from({ length: count }).map((_, i) => {
+                      const current = baselines[i]?.choice || 'never';
+                      const label = count > 1 ? `${t(meta.nameKey)} ${i + 1}` : t(meta.nameKey);
+                      return (
+                        <View
+                          key={`${ak}-bl-${i}`}
+                          testID={`appliance-baseline-row-${ak}-${i}`}
+                          style={[styles.applianceRoomRow, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
+                        >
+                          <View style={styles.applianceRoomHeader}>
+                            <View style={[styles.applianceRoomIcon, { backgroundColor: meta.accent + '22' }]}>
+                              <Ionicons name={meta.icon} size={20} color={meta.accent} />
+                            </View>
+                            <Text style={[typography.emphasized, { color: colors.onSurface, marginLeft: spacing.md, flex: 1 }]} numberOfLines={1}>
+                              {label}
+                            </Text>
+                          </View>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={{ paddingVertical: spacing.sm, paddingRight: spacing.md, gap: spacing.sm }}
+                            style={{ marginTop: spacing.sm, marginHorizontal: -spacing.md }}
+                          >
+                            {CHOICES.map(c => {
+                              const selected = current === c.key;
+                              return (
+                                <Pressable
+                                  key={c.key}
+                                  testID={`appliance-baseline-${ak}-${i}-${c.key}`}
+                                  onPress={() => {
+                                    Haptics.selectionAsync();
+                                    setApplianceInstanceBaselines(prev => {
+                                      const arr = (prev[ak] || []).slice();
+                                      arr[i] = { choice: c.key };
+                                      return { ...prev, [ak]: arr };
+                                    });
+                                  }}
+                                  style={[
+                                    styles.applianceRoomChip,
+                                    {
+                                      marginLeft: c.key === CHOICES[0].key ? spacing.md : 0,
+                                      backgroundColor: selected ? colors.brandPrimary + '18' : colors.surface,
+                                      borderColor: selected ? colors.brandPrimary : colors.border,
+                                    },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name={selected ? 'radio-button-on' : 'radio-button-off'}
+                                    size={14}
+                                    color={selected ? colors.brandPrimary : colors.onSurfaceTertiary}
+                                  />
+                                  <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
+                                    {t(c.i18n, { defaultValue: c.defaultLabel })}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
+                      );
+                    });
                   })}
                 </View>
               )}
@@ -1164,44 +1339,6 @@ function SummaryLine({ icon, label, colors }: { icon: keyof typeof Ionicons.glyp
       </View>
       <Text style={[typography.body, { color: colors.onSurface, flex: 1, marginLeft: spacing.md }]}>{label}</Text>
     </View>
-  );
-}
-
-function ApplianceTile({
-  icon, label, accent, selected, onPress, colors, testID,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  accent: string;
-  selected: boolean;
-  onPress: () => void;
-  colors: any;
-  testID?: string;
-}) {
-  return (
-    <PremiumCard
-      onPress={onPress}
-      testID={testID}
-      elevated={selected ? 'floating' : 'soft'}
-      bordered
-      padded={false}
-      style={{
-        width: '31%',
-        aspectRatio: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderColor: selected ? accent : colors.border,
-        borderWidth: selected ? 1.5 : StyleSheet.hairlineWidth,
-        backgroundColor: selected ? accent + '14' : colors.surfaceSecondary,
-      }}
-    >
-      <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? accent : accent + '18' }}>
-        <Ionicons name={icon} size={22} color={selected ? colors.onBrandPrimary : accent} />
-      </View>
-      <Text style={[typography.caption, { color: colors.onSurface, marginTop: 8, textAlign: 'center', paddingHorizontal: 4 }]} numberOfLines={2}>
-        {label}
-      </Text>
-    </PremiumCard>
   );
 }
 
