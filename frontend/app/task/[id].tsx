@@ -236,24 +236,11 @@ export default function TaskDetail() {
     );
   };
 
-  // FASE 3 — a "Plan it" action turns a suggestion-task into a live task
-  // (is_suggestion=False). The user is telling us "yes, keep tracking this
-  // one for real from now on". Health score starts counting it.
-  const [planBusy, setPlanBusy] = useState(false);
-  const onPlanSuggestion = async () => {
-    if (!task || planBusy) return;
-    setPlanBusy(true);
-    Haptics.selectionAsync();
-    try {
-      const updated = await HomeTPM.updateTask(task.id, { is_suggestion: false });
-      setTask(updated);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      Alert.alert(t('common.retry'));
-    } finally {
-      setPlanBusy(false);
-    }
-  };
+  // FASE 3 (deprecato dopo Opzione 2 refactor, June 2026) — il flusso
+  // "Plan it" per convertire una Task-suggestion in una Task reale è stato
+  // rimosso: le vecchie Task con `is_suggestion=True` non esistono più. Le
+  // raccomandazioni vivono nella collezione `suggestions` con un flusso
+  // dedicato "Programma attività" (Suggestion → Task).
 
   if (!task) {
     // Graceful 404 empty state: a stale deep-link or a task that has been
@@ -304,44 +291,9 @@ export default function TaskDetail() {
           {localizedFrequencyLabel(task.recurrence, task.frequency_label)} · {task.estimated_duration_min} min · {t(`tasks.difficulty_${task.difficulty}`)}
         </Text>
 
-        {/* FASE 3 — Suggestion banner. Visible only for is_suggestion tasks.
-            Tapping "Plan it" flips is_suggestion=false and starts counting it
-            against the health score. */}
-        {task.is_suggestion && (
-          <View style={[styles.suggestionBanner, { backgroundColor: colors.brandSecondary, borderColor: colors.brandPrimary + '40' }]}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Ionicons name="bulb-outline" size={14} color={colors.brandPrimary} />
-                <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' }}>
-                  {t('appliance.suggestion_badge', { defaultValue: 'Suggested' })}
-                </Text>
-              </View>
-              <Text style={{ color: colors.onBrandSecondary, fontSize: 13 }}>
-                {t('tasks.suggestion_body', { defaultValue: 'Not tracked in your Health score yet. Add it to plan when it makes sense for you.' })}
-              </Text>
-            </View>
-            <Pressable
-              testID="plan-it-btn"
-              onPress={onPlanSuggestion}
-              disabled={planBusy}
-              style={({ pressed }) => [
-                styles.planCta,
-                { backgroundColor: colors.brandPrimary, opacity: pressed || planBusy ? 0.85 : 1 },
-              ]}
-            >
-              {planBusy ? (
-                <ActivityIndicator size="small" color={colors.onBrandPrimary} />
-              ) : (
-                <>
-                  <Ionicons name="calendar" size={14} color={colors.onBrandPrimary} />
-                  <Text style={{ color: colors.onBrandPrimary, fontWeight: '700', fontSize: 13 }}>
-                    {t('appliance.plan_it_cta', { defaultValue: 'Plan it' })}
-                  </Text>
-                </>
-              )}
-            </Pressable>
-          </View>
-        )}
+        {/* Opzione 2 refactor (June 2026): il banner Suggestion è stato
+            rimosso — le raccomandazioni non sono più Task con flag, ma
+            entità dedicate della collezione `suggestions`. */}
 
         {/* Postpone / Reschedule row — soft rescheduling that doesn't hurt the
             health score. Three quick chips + one custom. */}

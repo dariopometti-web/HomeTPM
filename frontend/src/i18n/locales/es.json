@@ -27,7 +27,8 @@
     "all": "Todas",
     "optional": "opcional",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "done": "Hecho"
   },
   "tabs": {
     "home": "Inicio",

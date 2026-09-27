@@ -27,7 +27,8 @@
     "all": "Toutes",
     "optional": "facultatif",
     "yes": "Oui",
-    "no": "Non"
+    "no": "Non",
+    "done": "OK"
   },
   "tabs": {
     "home": "Accueil",

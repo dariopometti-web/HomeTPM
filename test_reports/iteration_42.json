@@ -1,0 +1,56 @@
+{
+  "summary": "BLOCCO E · Suggestion→Task scheduling regression PASSED end-to-end. Ran the full canonical suite (T1–T14, all green), the SIWA multi-tenant diagnostic (all P0 auth invariants green), and 3 additional adversarial regressions targeting the two bugs fixed this iteration (silent maintenance→routine downgrade + non-atomic transition). Zero LLM invocations observed during the /schedule flow (verified via backend log timestamps).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_blocco_e_suggestion_schedule.py",
+    "/app/backend/tests/test_blocco_e_adversarial.py",
+    "/app/backend/tests/diag_siwa_flow.py"
+  ],
+  "test_results": {
+    "test_blocco_e_suggestion_schedule.py": "14/14 passed (T1–T14)",
+    "test_blocco_e_adversarial.py": "3/3 passed (4a empty-body maintenance, 4b 10-concurrent, 4c atomic rollback)",
+    "diag_siwa_flow.py": "All P0 SIWA checks passed (multi-tenant isolation, refresh rotation single-flight, cold-start recovery, account deletion cascade)"
+  },
+  "adversarial_findings": {
+    "4a_empty_body_maintenance": "PASS — POST with {} on maintenance suggestion yields Task.task_type=maintenance, impact=core, category=maintenance. Confirms Bug #1 fix (defaults were removed from SuggestionScheduleRequest so payload.task_type is None, fallback correctly picks doc.suggested_task_type).",
+    "4b_10_concurrent_gather": "PASS — 10 parallel POSTs via asyncio.gather → all 10 return 200 but EXACTLY ONE has created=True, MongoDB tasks count for that key == 1, and all successful responses share the same task.id. Confirms atomic claim via find_one_and_update({state:'active'}) prevents duplicates under race.",
+    "4c_atomic_rollback": "PASS — Simulated task-insert failure by adding a temporary unique index on tasks.key and pre-seeding a colliding row (with a room_id the suggestion does NOT carry, so dedup misses). Endpoint returned 500 task_creation_failed; Suggestion.state remained 'active' and scheduled_task_id was reverted to None; retry after dropping the index succeeded with created=True. Confirms Bug #2 fix (rollback in the except branch)."
+  },
+  "invariant_verification": {
+    "1_no_auto_task": "verified (endpoint is the only path)",
+    "2_explicit_task_type": "verified (T2/T3/4a)",
+    "3_routine_optional_default": "verified (T1)",
+    "4_maintenance_inspection_mapping": "verified (T2/T3/4a — no downgrade)",
+    "5_scheduling_hint_precompile_with_override": "verified (T1/T4)",
+    "6_room_appliance_preserved": "verified (T5)",
+    "7_state_scheduled_and_link": "verified (T1)",
+    "8_double_tap_single_task": "verified (T6)",
+    "9_already_scheduled_returns_linked": "verified (T6 second call)",
+    "10_semantic_dedup_no_duplicate": "verified (T8)",
+    "11_rollback_on_task_insert_failure": "verified (4c)",
+    "12_no_dashboard_leak": "verified (T11)",
+    "13_zero_llm_invocations": "verified (grep of backend.err.log — LiteLLM entries only present at lines <4200, well before iteration-42 test run at line 7018+; /schedule flow made zero LLM calls)"
+  },
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is 5859 lines — well over the 700-line guideline. Consider modularization (auth, suggestions, tasks, dashboard) in a future refactor. Non-blocking for BLOCCO E."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_blocco_e_adversarial.py (new — 3 adversarial scenarios per the review request)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "n/a (frontend not tested — SIWA auth cannot run in web preview per review request)"},
+  "seed_data_creation": "Tests self-bootstrap fake SIWA accounts, sessions, homes, memberships via direct DB inserts; all seeds are cleaned up in the teardown phase.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "BLOCCO E scheduling endpoint is fully covered. Run `cd /app/backend && python -m tests.test_blocco_e_suggestion_schedule` + `python -m tests.test_blocco_e_adversarial` for regression. If the frontend is ever exposed in web preview, the /schedule flow can be smoke-tested via the Suggestions screen (schedule button on maintenance rows must yield Task.task_type=maintenance).",
+  "rca_of_issue": "N/A — bugs already fixed by main agent this iteration; validated by 14 canonical + 3 adversarial tests, all green."
+}

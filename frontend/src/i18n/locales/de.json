@@ -27,7 +27,8 @@
     "all": "Alle",
     "optional": "optional",
     "yes": "Ja",
-    "no": "Nein"
+    "no": "Nein",
+    "done": "Fertig"
   },
   "tabs": {
     "home": "Start",

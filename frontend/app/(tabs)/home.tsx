@@ -12,6 +12,7 @@ import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Dashboard, Room, Task, translateRoomName, translateTaskName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
+import SmartSuggestionsBlock from '@/src/components/SmartSuggestionsBlock';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
@@ -203,6 +204,12 @@ export default function HomeScreen() {
         <View style={{ marginTop: spacing.xxl, paddingHorizontal: spacing.xl }}>
           <WeatherAdviceBlock locationLabel={locationLabel} />
         </View>
+
+        {/* ④bis SMART SUGGESTIONS — deterministic rule engine (BLOCCO D).
+            Free-tier contextual hints. Never Tasks, never Health Score,
+            never notifications. Rendered as a compact horizontal carousel
+            so the Home stays scannable even with many active items. */}
+        <SmartSuggestionsBlock />
 
         {/* ⑤ SECONDARY — Overdue / Today / Upcoming */}
         {data && data.overdue.length > 0 && (

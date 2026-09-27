@@ -131,7 +131,8 @@
     "optional": "opzionale",
     "yes": "Sì",
     "no": "No",
-    "skip": "Salta"
+    "skip": "Salta",
+    "done": "Fine"
   },
   "tabs": {
     "home": "Home",
@@ -305,7 +306,23 @@
     "status_all_good": "Tutto in ordine.",
     "n_overdue": "{{count}} in ritardo",
     "n_today": "{{count}} oggi",
-    "n_upcoming": "{{count}} in arrivo"
+    "n_upcoming": "{{count}} in arrivo",
+    "smart_suggestions_title": "Consigli intelligenti",
+    "smart_suggestions_subtitle": "Piccoli suggerimenti di HomeTPM — non attività.",
+    "smart_suggestions_dismiss": "Ignora",
+    "smart_suggestions_priority_high": "Prioritario",
+    "smart_suggestions_view_all": "Vedi tutti",
+    "smart_suggestions_schedule": "Programma",
+    "schedule_title": "Programma questo consiglio",
+    "schedule_subtitle": "Aggiungilo alle tue attività con la frequenza che preferisci.",
+    "schedule_frequency": "Frequenza",
+    "schedule_freq_daily": "Ogni giorno",
+    "schedule_freq_weekly": "Ogni settimana",
+    "schedule_freq_biweekly": "Ogni 2 settimane",
+    "schedule_freq_monthly": "Ogni mese",
+    "schedule_freq_quarterly": "Ogni 3 mesi",
+    "schedule_confirm": "Conferma",
+    "schedule_error": "Impossibile programmare. Riprova."
   },
   "tasks": {
     "title": "Attività",
@@ -1983,5 +2000,67 @@
     "tagline": "La tua casa, sempre con te.",
     "desc": "Accedi per proteggere e sincronizzare la configurazione della tua casa.",
     "ios_only": "Sign in with Apple è disponibile solo su iPhone/iPad. Google verrà aggiunto in una release successiva."
+  },
+  "suggestions": {
+    "clean_windows": {
+      "title": "Buon momento per pulire i vetri",
+      "body": "Le condizioni sembrano giuste: niente pioggia e temperatura mite."
+    },
+    "air_out_home": {
+      "title": "Un po’ d’aria fresca farebbe bene oggi",
+      "body": "Apri le finestre 10–15 minuti per rinfrescare l’aria interna."
+    },
+    "mattress_care": {
+      "title": "Potrebbe essere un buon momento per prenderti cura del materasso",
+      "body": "Ruotalo, aspira la superficie e fallo respirare vicino alla finestra."
+    },
+    "shower_head_descale": {
+      "title": "Decalcifica il soffione della doccia",
+      "body": "Un breve ammollo in un decalcificante delicato ripristina il flusso e previene i depositi."
+    },
+    "wipe_kitchen_counters": {
+      "title": "Un rapido passaggio sui piani mantiene la cucina fresca",
+      "body": "Un minuto adesso può risparmiarti una pulizia più profonda domani."
+    },
+    "cat_litter_scoop": {
+      "title": "È ora di pulire la lettiera",
+      "body": "Una rapida rimozione oggi mantiene tutto fresco per te e il tuo gatto."
+    },
+    "dishwasher_salt_check": {
+      "title": "Controlla il sale della lavastoviglie",
+      "body": "Ricarica il sale se la spia è accesa."
+    },
+    "dishwasher_rinse_aid_check": {
+      "title": "Ricarica il brillantante",
+      "body": "Il brillantante aiuta l’asciugatura senza aloni — controlla il serbatoio questa settimana."
+    },
+    "robot_water_tank_check": {
+      "title": "Ricarica il serbatoio del robot",
+      "body": "Un rifornimento mantiene efficace il ciclo di lavaggio."
+    },
+    "ac_pre_summer_check": {
+      "title": "Prepara il condizionatore per l’estate",
+      "body": "Una rapida pulizia del filtro e un ciclo di prova ora ti risparmiano guai a luglio."
+    },
+    "heating_pre_winter_check": {
+      "title": "Controlla il riscaldamento prima del freddo",
+      "body": "Testa i termosifoni, sfiatali se serve e verifica la manutenzione della caldaia."
+    },
+    "terrace_furniture_clean": {
+      "title": "Rinfresca l’arredo esterno",
+      "body": "Passa un panno e controlla i cuscini per le giornate di sole in arrivo."
+    },
+    "bbq_clean": {
+      "title": "Pulizia profonda del barbecue",
+      "body": "Una griglia pulita cuoce meglio e dura di più — circa 20 minuti."
+    },
+    "pool_water_test": {
+      "title": "Analizza l’acqua della piscina",
+      "body": "Controlla pH e cloro — le strisce reattive danno un quadro chiaro."
+    },
+    "aqi_stay_indoors": {
+      "title": "La qualità dell’aria oggi è scarsa",
+      "body": "Meglio tenere le finestre chiuse e usare il purificatore d’aria se ne hai uno."
+    }
   }
 }

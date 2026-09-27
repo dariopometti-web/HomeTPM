@@ -131,7 +131,8 @@
     "optional": "optional",
     "yes": "Yes",
     "no": "No",
-    "skip": "Skip"
+    "skip": "Skip",
+    "done": "Done"
   },
   "tabs": {
     "home": "Home",
@@ -305,7 +306,23 @@
     "status_all_good": "Everything on track.",
     "n_overdue": "{{count}} overdue",
     "n_today": "{{count}} today",
-    "n_upcoming": "{{count}} upcoming"
+    "n_upcoming": "{{count}} upcoming",
+    "smart_suggestions_title": "Smart suggestions",
+    "smart_suggestions_subtitle": "Little nudges from HomeTPM — not tasks.",
+    "smart_suggestions_dismiss": "Dismiss",
+    "smart_suggestions_priority_high": "Priority",
+    "smart_suggestions_view_all": "See all",
+    "smart_suggestions_schedule": "Schedule",
+    "schedule_title": "Schedule this suggestion",
+    "schedule_subtitle": "Add it to your tasks with your preferred frequency.",
+    "schedule_frequency": "Frequency",
+    "schedule_freq_daily": "Daily",
+    "schedule_freq_weekly": "Weekly",
+    "schedule_freq_biweekly": "Every 2 weeks",
+    "schedule_freq_monthly": "Monthly",
+    "schedule_freq_quarterly": "Every 3 months",
+    "schedule_confirm": "Confirm",
+    "schedule_error": "Couldn't schedule this. Please try again."
   },
   "tasks": {
     "title": "Tasks",
@@ -1982,5 +1999,67 @@
     "tagline": "Your home, always with you.",
     "desc": "Sign in to protect and sync your home configuration.",
     "ios_only": "Sign in with Apple is only available on iPhone/iPad. Google will be added in a future release."
+  },
+  "suggestions": {
+    "clean_windows": {
+      "title": "Great weather for cleaning your windows",
+      "body": "Conditions look right today — no rain expected and mild temperature."
+    },
+    "air_out_home": {
+      "title": "A quick airing-out would do good today",
+      "body": "Open the windows for 10–15 minutes to refresh the indoor air."
+    },
+    "mattress_care": {
+      "title": "It might be a good time to care for your mattress",
+      "body": "Rotate it, vacuum the surface and let it breathe by the window."
+    },
+    "shower_head_descale": {
+      "title": "Descale your shower head",
+      "body": "A short soak in a mild descaler restores water flow and prevents buildup."
+    },
+    "wipe_kitchen_counters": {
+      "title": "A quick counter wipe keeps the kitchen fresh",
+      "body": "One minute now can save you a deeper clean tomorrow."
+    },
+    "cat_litter_scoop": {
+      "title": "Time to scoop the litter box",
+      "body": "A quick scoop today keeps things fresh for you and your cat."
+    },
+    "dishwasher_salt_check": {
+      "title": "Check your dishwasher salt level",
+      "body": "Refill the salt if the indicator light is on."
+    },
+    "dishwasher_rinse_aid_check": {
+      "title": "Top up the rinse aid",
+      "body": "Rinse aid helps dishes dry spot-free — check the reservoir this week."
+    },
+    "robot_water_tank_check": {
+      "title": "Refill your robot's water tank",
+      "body": "A refill keeps the mopping cycle running clean."
+    },
+    "ac_pre_summer_check": {
+      "title": "Prep your air conditioner for summer",
+      "body": "A quick filter clean and a test cycle now save trouble in July."
+    },
+    "heating_pre_winter_check": {
+      "title": "Check your heating before it gets cold",
+      "body": "Test each radiator, bleed if needed, and confirm the boiler is due for service."
+    },
+    "terrace_furniture_clean": {
+      "title": "Give your outdoor furniture a refresh",
+      "body": "Wipe down and check cushions for the sunny days ahead."
+    },
+    "bbq_clean": {
+      "title": "Deep-clean the barbecue",
+      "body": "A clean grill cooks better and lasts longer — takes about 20 minutes."
+    },
+    "pool_water_test": {
+      "title": "Test your pool water",
+      "body": "Check pH and chlorine — quick strips give you a clear picture."
+    },
+    "aqi_stay_indoors": {
+      "title": "Air quality is poor today",
+      "body": "Consider keeping windows closed and running the air purifier if you have one."
+    }
   }
 }

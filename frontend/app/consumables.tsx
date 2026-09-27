@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Alert, Modal, KeyboardAvoidingView, Platform, Keyboard, InputAccessoryView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -221,6 +221,9 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
   const [threshold, setThreshold] = useState('1');
   const [freqDays, setFreqDays] = useState('');
   const [busy, setBusy] = useState(false);
+  // Stable nativeID for the iOS numeric InputAccessoryView. All three
+  // number-pad inputs share the same toolbar (single "Done" button).
+  const NUMERIC_ACCESSORY_ID = 'consumable-numeric-accessory';
 
   const reset = () => { setName(''); setCategory('filter'); setQuantity('2'); setThreshold('1'); setFreqDays(''); };
 
@@ -247,11 +250,38 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {/*
+        Keyboard bug fix (June 2026):
+        - `KeyboardAvoidingView` wraps the modalCard only (NOT the backdrop
+          Pressable) so the backdrop dismisses the modal identically to
+          before.
+        - iOS uses behavior="padding" which pushes the modalCard up as the
+          keyboard rises. Android is left with `behavior={undefined}` so
+          the system default `adjustResize` (already declared in AndroidManifest)
+          keeps handling things without double-avoidance.
+        - `keyboardVerticalOffset={0}` is intentional: the modal is already
+          anchored to the bottom of the screen via `justifyContent: flex-end`,
+          so no additional offset is needed.
+        - `maxHeight: 90%` was removed from `modalCard`: with KAV pushing
+          the card up, a fixed % of the FULL screen makes the ScrollView
+          taller than the visible area above the keyboard. The card now
+          sizes to its content and the inner ScrollView handles the rest.
+      */}
       <View style={styles.modalBackdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
-          <View style={styles.grabber} />
-          <ScrollView contentContainerStyle={{ padding: spacing.xl }} keyboardShouldPersistTaps="handled">
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} testID="consumable-modal-backdrop" />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={0}
+          style={styles.kavWrapper}
+          pointerEvents="box-none"
+        >
+          <View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+            <View style={styles.grabber} />
+            <ScrollView
+              contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.xl * 2 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
+            >
             <Text style={{ color: colors.onSurface, fontSize: 20, fontWeight: '800' }}>{t('consumables.new_title')}</Text>
             <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13, marginTop: 4 }}>{t('consumables.new_sub')}</Text>
 
@@ -262,6 +292,7 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
               onChangeText={setName}
               placeholder={t('consumables.name_placeholder')}
               placeholderTextColor={colors.onSurfaceTertiary}
+              returnKeyType="next"
               style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
             />
 
@@ -296,6 +327,7 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
                   value={quantity}
                   onChangeText={setQuantity}
                   keyboardType="number-pad"
+                  inputAccessoryViewID={Platform.OS === 'ios' ? NUMERIC_ACCESSORY_ID : undefined}
                   style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
                 />
               </View>
@@ -305,6 +337,7 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
                   value={threshold}
                   onChangeText={setThreshold}
                   keyboardType="number-pad"
+                  inputAccessoryViewID={Platform.OS === 'ios' ? NUMERIC_ACCESSORY_ID : undefined}
                   style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
                 />
               </View>
@@ -315,6 +348,7 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
               value={freqDays}
               onChangeText={setFreqDays}
               keyboardType="number-pad"
+              inputAccessoryViewID={Platform.OS === 'ios' ? NUMERIC_ACCESSORY_ID : undefined}
               placeholder={t('consumables.freq_placeholder')}
               placeholderTextColor={colors.onSurfaceTertiary}
               style={[styles.input, { backgroundColor: colors.surfaceSecondary, color: colors.onSurface }]}
@@ -340,9 +374,32 @@ function AddConsumableModal({ visible, onClose, onCreated }: { visible: boolean;
             <Pressable onPress={onClose} style={{ alignItems: 'center', padding: spacing.md }}>
               <Text style={{ color: colors.onSurfaceSecondary, fontWeight: '600' }}>{t('common.cancel')}</Text>
             </Pressable>
-          </ScrollView>
-        </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
       </View>
+
+      {/*
+        iOS-only toolbar with a localized "Done" button that dismisses the
+        numeric keyboard. iOS's number-pad has no built-in return key so
+        without this the user could get stuck with the keyboard open.
+        `InputAccessoryView` renders NOTHING on Android — the native
+        `Keyboard` component there already has an OK button on the IME.
+      */}
+      {Platform.OS === 'ios' && (
+        <InputAccessoryView nativeID={NUMERIC_ACCESSORY_ID}>
+          <View style={[styles.numericToolbar, { backgroundColor: colors.surfaceSecondary, borderTopColor: colors.divider }]}>
+            <Pressable
+              testID="consumable-numeric-done"
+              onPress={() => Keyboard.dismiss()}
+              hitSlop={12}
+              style={styles.numericDoneBtn}
+            >
+              <Text style={{ color: colors.brandPrimary, fontSize: 16, fontWeight: '700' }}>{t('common.done')}</Text>
+            </Pressable>
+          </View>
+        </InputAccessoryView>
+      )}
     </Modal>
   );
 }
@@ -357,9 +414,26 @@ const styles = StyleSheet.create({
   primaryBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 999 },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalCard: { borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%', ...elevation.card },
+  // KAV wrapper — must NOT stretch the whole backdrop or it would swallow
+  // taps meant for the absoluteFill dismiss Pressable behind it.
+  kavWrapper: { width: '100%' },
+  // Keyboard-fix (June 2026): `maxHeight: 90%` was removed. The modalCard
+  // now sizes to its content; when the keyboard rises, KeyboardAvoidingView
+  // pushes the card up and the inner ScrollView takes care of overflow.
+  modalCard: { borderTopLeftRadius: 24, borderTopRightRadius: 24, ...elevation.card },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.15)', marginTop: 8 },
   fieldLabel: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, color: '#8E8E93', marginTop: 14, marginBottom: 6 },
   input: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: radius.md, fontSize: 15 },
   catChip: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5 },
+  // iOS numeric-keyboard accessory toolbar. Sits directly above the
+  // system keyboard; a single "Done" button dismisses the keyboard.
+  numericToolbar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  numericDoneBtn: { paddingHorizontal: 12, paddingVertical: 6 },
 });

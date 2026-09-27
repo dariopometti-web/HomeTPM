@@ -66,6 +66,11 @@ export default function NewTask() {
         estimated_duration_min: parseInt(duration || '15', 10),
         difficulty,
         checklist,
+        // BLOCCO C (June 2026): task_type is REQUIRED by the backend.
+        // A manually-created task from this screen is a user-scheduled
+        // routine by default; if the user picked the "maintenance"
+        // category we honour that semantic.
+        task_type: category === 'maintenance' ? 'maintenance' : 'routine',
       });
       router.back();
     } catch (e) {
