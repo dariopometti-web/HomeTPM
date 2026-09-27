@@ -267,6 +267,15 @@
     "purchase_error_title": "Acquisto non riuscito",
     "loading_packages": "Caricamento prezzi…"
   },
+  "ai_quota": {
+    "title": "Risposte AI questo mese",
+    "used_of": "{{used}} di {{limit}}",
+    "remaining": "{{remaining}} disponibili",
+    "reset_hint": "Si rinnovano il {{date}}",
+    "near_limit": "Stai per raggiungere il limite mensile",
+    "exhausted_title": "Limite AI raggiunto",
+    "exhausted_body": "Hai utilizzato le risposte AI disponibili per questo mese. Saranno nuovamente disponibili dal {{date}}."
+  },
   "home": {
     "greeting": "Buona giornata",
     "tagline": "La tua casa,\nche si prende cura di sé.",

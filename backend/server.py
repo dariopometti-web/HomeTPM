@@ -1066,6 +1066,13 @@ async def seed_if_empty():
     await db.suggestions.create_index("appliance_id")
     await db.suggestions.create_index("last_shown_at")
 
+    # AI quota/usage collections (Sept 2026).
+    try:
+        import ai_quota as _aiq_boot
+        await _aiq_boot.ensure_indexes(db)
+    except Exception:
+        logging.exception("ai_quota.ensure_indexes failed (non-fatal)")
+
 
 # ---------- Maintenance suggestions catalog ----------
 MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
@@ -3355,10 +3362,137 @@ class AiTipsRequest(BaseModel):
 LANG_NAMES = {"en": "English", "it": "Italian", "de": "German", "fr": "French", "es": "Spanish", "pt": "Portuguese"}
 
 
+# ─────────────────────────────────────────────────────────────────────
+# AI Gate (Sept 2026) — unified auth + quota + logging for every AI flow.
+# See /app/backend/ai_provider.py and /app/backend/ai_quota.py.
+# ─────────────────────────────────────────────────────────────────────
+import ai_provider as _aip  # noqa: E402
+import ai_quota as _aiq     # noqa: E402
+
+
+async def _ai_gate_reserve(
+    request: Request, flow: str, *, idempotency_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Auth + quota reserve. Runs BEFORE calling the provider.
+
+    - Requires a valid SIWA-authenticated home scope (blocks anonymous).
+    - Reads the account's current tier from `subscriptions`.
+    - Reserves `weight_for(flow)` credits atomically.
+    - Raises 401 if unauthenticated, 402 if abuse_rate, 429 if quota_exceeded.
+    - Returns a context dict the caller passes to _ai_gate_log().
+    """
+    from auth_module import require_home_scope as _rhs
+    scope = await _rhs(request)  # 401 if missing/expired
+    account_id = str(scope.get("account_id") or "").strip()
+    if not account_id:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+    sub = await get_subscription()
+    tier = str(sub.get("tier") or sub.get("plan") or "free").lower()
+    res = await _aiq.reserve(
+        db, account_id=account_id, tier=tier, flow=flow,
+        idempotency_key=idempotency_key,
+    )
+    if not res.ok:
+        snap = res.snapshot
+        if res.reason == "abuse_rate":
+            raise HTTPException(status_code=429, detail={
+                "code": "abuse_rate_limited",
+                "message": "Too many AI calls in a short window.",
+            })
+        # quota_exceeded → HTTP 429 with structured payload
+        raise HTTPException(status_code=429, detail={
+            "code": "quota_exceeded",
+            "used": snap.used, "limit": snap.limit,
+            "remaining": snap.remaining,
+            "reset_at": snap.reset_at.isoformat(),
+            "period": snap.period,
+        })
+    return {
+        "account_id": account_id, "tier": tier, "flow": flow,
+        "idempotency_key": idempotency_key,
+        "idempotent_hit": res.idempotent_hit,
+        "prior_event": res.prior_event,
+        "snapshot": res.snapshot,
+        "started_at": datetime.now(timezone.utc),
+    }
+
+
+async def _ai_gate_log(
+    ctx: Dict[str, Any], resp: Optional["_aip.AIResponse"] = None,
+    *, status: str = "ok", error: Optional[str] = None,
+) -> None:
+    """Log a completed (or failed-with-cost) AI call. Idempotent-safe."""
+    if not ctx:
+        return
+    if resp is not None:
+        await _aiq.log_event(
+            db, account_id=ctx["account_id"], tier=ctx["tier"],
+            flow=ctx["flow"], model=resp.model, provider=resp.provider,
+            input_tokens=resp.usage.input_tokens,
+            output_tokens=resp.usage.output_tokens,
+            total_tokens=resp.usage.total_tokens,
+            cost_usd=resp.cost_usd, latency_ms=resp.latency_ms,
+            status=status, idempotency_key=ctx.get("idempotency_key"),
+            extra={"error": error} if error else None,
+        )
+    else:
+        # No response object (pre-provider failure). Log a bare event so we
+        # keep audit trace.
+        await _aiq.log_event(
+            db, account_id=ctx["account_id"], tier=ctx["tier"],
+            flow=ctx["flow"], model="?", provider="?",
+            input_tokens=0, output_tokens=0, total_tokens=0,
+            cost_usd=0.0, latency_ms=0,
+            status=status, idempotency_key=ctx.get("idempotency_key"),
+            extra={"error": error} if error else None,
+        )
+
+
+async def _ai_gate_rollback(ctx: Dict[str, Any]) -> None:
+    """Refund the reserved credits — ONLY safe when the provider was
+    never invoked or failed with no upstream cost (network error /
+    kill switch / auth 401). Never call this after a 200 response."""
+    if not ctx:
+        return
+    try:
+        await _aiq.rollback(db, account_id=ctx["account_id"], flow=ctx["flow"])
+    except Exception:
+        logging.exception("ai_quota rollback failed for %s", ctx.get("flow"))
+
+
+@api_router.get("/ai/quota")
+async def ai_quota_snapshot(request: Request):
+    """Return the caller's current monthly AI quota snapshot."""
+    from auth_module import require_home_scope as _rhs
+    scope = await _rhs(request)
+    account_id = str(scope.get("account_id") or "").strip()
+    if not account_id:
+        raise HTTPException(status_code=401, detail="unauthenticated")
+    sub = await get_subscription()
+    tier = str(sub.get("tier") or sub.get("plan") or "free").lower()
+    snap = await _aiq.get_snapshot(db, account_id, tier)
+    return {
+        "tier": snap.tier,
+        "used": snap.used,
+        "limit": snap.limit,
+        "remaining": snap.remaining,
+        "reset_at": snap.reset_at.isoformat(),
+        "period": snap.period,
+    }
+
+
 @api_router.post("/ai/tips")
-async def ai_tips(payload: AiTipsRequest):
-    if not EMERGENT_LLM_KEY:
-        raise HTTPException(status_code=500, detail="AI key not configured")
+async def ai_tips(payload: AiTipsRequest, request: Request):
+    # AUTH + QUOTA (Sept 2026): every AI call goes through the gate. This
+    # endpoint was previously anonymous — now requires a valid SIWA session
+    # so Free/Premium quota is correctly attributed and abuse is blocked.
+    idem = request.headers.get("Idempotency-Key")
+    ctx = await _ai_gate_reserve(request, "tips", idempotency_key=idem)
+    if ctx.get("idempotent_hit") and ctx.get("prior_event"):
+        # Replayed within 15 min — return an empty stub result (client
+        # already has the previous answer). Never re-hit the provider.
+        return {"detergent": "", "equipment": "", "estimated_time": "",
+                "tips": [], "mistakes": [], "idempotent": True}
 
     task_desc = payload.task_name or "a household cleaning task"
     if payload.task_id:
@@ -3382,21 +3516,15 @@ async def ai_tips(payload: AiTipsRequest):
     user_text += " Provide the JSON only."
 
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"homeflow-{uuid.uuid4()}",
-            system_message=system,
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-        response = await chat.send_message(UserMessage(text=user_text))
-        text = str(response).strip()
-        import json
-        import re
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.MULTILINE)
-        try:
-            data = json.loads(text)
-        except Exception:
-            data = {"detergent": "", "equipment": "", "estimated_time": "", "tips": [text[:200]], "mistakes": []}
+        resp = await _aip.chat_json(
+            flow="tips", system=system, user=user_text,
+            max_tokens=500, timeout_s=25.0,
+        )
+        await _ai_gate_log(ctx, resp, status="ok")
+        data = resp.parsed if isinstance(resp.parsed, dict) else {}
+        if not data:
+            data = {"detergent": "", "equipment": "", "estimated_time": "",
+                    "tips": [resp.text[:200]] if resp.text else [], "mistakes": []}
         return {
             "detergent": str(data.get("detergent", "")),
             "equipment": str(data.get("equipment", "")),
@@ -3404,16 +3532,20 @@ async def ai_tips(payload: AiTipsRequest):
             "tips": [str(x) for x in (data.get("tips") or [])][:6],
             "mistakes": [str(x) for x in (data.get("mistakes") or [])][:6],
         }
-    except Exception as e:
-        logging.exception("AI tips error")
-        msg = str(e)
-        low = msg.lower()
-        # Detect budget exhaustion from Emergent Universal Key
-        if any(x in low for x in ("budget", "insufficient", "quota", "credit")):
-            raise HTTPException(status_code=402, detail="budget_exhausted")
-        # Detect network/auth issues distinctly
-        if "unauthorized" in low or "invalid api key" in low or "api key" in low:
-            raise HTTPException(status_code=401, detail="ai_key_invalid")
+    except _aip.AIDisabledError:
+        await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=503, detail="ai_disabled")
+    except _aip.AIBudgetExhaustedError:
+        await _ai_gate_rollback(ctx)  # never billed for a rejected call
+        await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
+        raise HTTPException(status_code=402, detail="budget_exhausted")
+    except _aip.AIRateLimitedError:
+        await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=429, detail="ai_rate_limited")
+    except (_aip.AITimeoutError, _aip.AIProviderError) as e:
+        # Timeouts/network errors: no cost incurred → refund. Log for observability.
+        await _ai_gate_rollback(ctx)
+        await _ai_gate_log(ctx, status="provider_error", error=str(e)[:200])
         raise HTTPException(status_code=503, detail="ai_unavailable")
 
 
@@ -5125,16 +5257,29 @@ def _weather_brief(w: Dict[str, Any]) -> str:
 
 
 @api_router.get("/ai/daily-advice")
-async def ai_daily_advice(language: str = "en"):
-    """Return today's cached advice (or generate + persist if missing)."""
+async def ai_daily_advice(request: Request, language: str = "en"):
+    """Return today's cached advice (or generate + persist if missing).
+
+    QUOTA SEMANTICS: cached reads are FREE (0 credits). Only a genuine
+    generation (cache miss OR forced refresh) reserves a credit."""
     await require_premium("ai_advice")
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="AI key not configured")
-    return await _get_or_generate_advice(language=language, force_refresh=False)
+    # Fast-path: try cache first, no quota reserved.
+    date_key = now_utc().strftime("%Y-%m-%d")
+    cached = await db.ai_daily_advice.find_one(
+        {"date_key": date_key, "language": language}, {"_id": 0},
+    )
+    if cached and cached.get("tips"):
+        return await _enrich_advice_doc(cached)
+    # Miss → reserve + generate.
+    return await _get_or_generate_advice(
+        language=language, force_refresh=False, request=request,
+    )
 
 
 @api_router.post("/ai/daily-advice/refresh")
-async def ai_daily_advice_refresh(payload: Dict[str, Any] = Body(default={})):
+async def ai_daily_advice_refresh(request: Request, payload: Dict[str, Any] = Body(default={})):
     """Manually regenerate today's tips. Rate-limited to 1 refresh per 2 hours."""
     await require_premium("ai_advice")
     if not EMERGENT_LLM_KEY:
@@ -5148,14 +5293,15 @@ async def ai_daily_advice_refresh(payload: Dict[str, Any] = Body(default={})):
     if existing:
         last = existing.get("last_refresh_at") or existing.get("created_at")
         if last:
-            # Mongo returns naive datetimes; normalize to UTC-aware for arithmetic.
             if isinstance(last, datetime) and last.tzinfo is None:
                 last = last.replace(tzinfo=timezone.utc)
             elapsed = (now_utc() - last).total_seconds()
             if elapsed < 7200:  # 2 hours
                 remaining_min = int((7200 - elapsed) / 60) + 1
                 raise HTTPException(status_code=429, detail=f"rate_limited:{remaining_min}")
-    return await _get_or_generate_advice(language=language, force_refresh=True)
+    return await _get_or_generate_advice(
+        language=language, force_refresh=True, request=request,
+    )
 
 
 @api_router.post("/ai/advice/{tip_id}/dismiss")
@@ -5237,14 +5383,21 @@ APPLIANCE_CATEGORIES_HINT = (
 
 
 @api_router.post("/ai/vision/analyze-appliance")
-async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
+async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...), request: Request = None):
     """Accept a base64-encoded photo of an appliance and return a structured
     guess: category, brand, model, plus a rough confidence and hints.
     """
-    if not EMERGENT_LLM_KEY:
-        raise HTTPException(status_code=500, detail="AI key not configured")
+    # AUTH + QUOTA (Sept 2026): vision is the most expensive flow — weight 2.
+    idem = request.headers.get("Idempotency-Key") if request else None
+    ctx = await _ai_gate_reserve(request, "vision", idempotency_key=idem)
+    if ctx.get("idempotent_hit"):
+        # Replayed within 15 min — return an empty stub. The client already
+        # has the previous answer cached.
+        return {"detected": False, "category": "other", "brand": "", "model": "",
+                "name_suggestion": "", "confidence": 0.0, "hints": [], "idempotent": True}
     b64 = str(payload.get("image_base64") or "").strip()
     if not b64:
+        await _ai_gate_rollback(ctx)
         raise HTTPException(status_code=400, detail="missing_image_base64")
     # Strip a possible "data:image/...;base64," prefix.
     if "," in b64 and b64.startswith("data:"):
@@ -5306,33 +5459,13 @@ async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
     )
 
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"homeflow-vision-{uuid.uuid4()}",
-            system_message=system,
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-
-        response = await chat.send_message(
-            UserMessage(
-                text="Identify this home appliance. Return ONLY the JSON.",
-                file_contents=[ImageContent(image_base64=b64)],
-            )
+        resp = await _aip.vision_json(
+            flow="vision", system=system,
+            user_text="Identify this home appliance. Return ONLY the JSON.",
+            image_b64=b64, max_tokens=500, timeout_s=30.0,
         )
-        raw = str(response).strip()
-
-        # Robust JSON extraction — the model sometimes wraps output in fences.
-        import json as _json
-        import re as _re
-        raw = _re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=_re.MULTILINE).strip()
-        m = _re.search(r"\{.*\}", raw, flags=_re.DOTALL)
-        if m:
-            raw = m.group(0)
-        try:
-            data = _json.loads(raw)
-        except Exception:
-            data = {}
-
+        await _ai_gate_log(ctx, resp, status="ok")
+        data = resp.parsed if isinstance(resp.parsed, dict) else {}
         detected = bool(data.get("detected", True))
         return {
             "detected": detected,
@@ -5343,31 +5476,46 @@ async def ai_vision_analyze_appliance(payload: Dict[str, Any] = Body(...)):
             "confidence": float(data.get("confidence") or 0.0),
             "hints": [str(h)[:140] for h in (data.get("hints") or [])[:3]],
         }
-    except Exception as e:
-        logging.exception("AI vision error")
-        msg = str(e).lower()
-        if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
-            raise HTTPException(status_code=402, detail="budget_exhausted")
-        if "could not process image" in msg or "invalid image" in msg or "unsupported image" in msg:
-            # We should never get here after the magic-byte guard, but keep it
-            # as a safety net (e.g. corrupt JPEG). Never leak Anthropic error
-            # text to the client.
+    except _aip.AIDisabledError:
+        await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=503, detail="ai_disabled")
+    except _aip.AIBudgetExhaustedError:
+        await _ai_gate_rollback(ctx)
+        await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
+        raise HTTPException(status_code=402, detail="budget_exhausted")
+    except _aip.AIRateLimitedError:
+        await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=429, detail="ai_rate_limited")
+    except _aip.AITimeoutError as e:
+        await _ai_gate_rollback(ctx)
+        await _ai_gate_log(ctx, status="timeout", error=str(e)[:200])
+        raise HTTPException(status_code=504, detail="ai_timeout")
+    except _aip.AIProviderError as e:
+        await _ai_gate_rollback(ctx)
+        low = str(e).lower()
+        if "could not process image" in low or "invalid image" in low or "unsupported image" in low:
             raise HTTPException(status_code=415, detail="image_format_unsupported")
-        if "rate limit" in msg or "429" in msg:
-            raise HTTPException(status_code=429, detail="ai_rate_limited")
+        await _ai_gate_log(ctx, status="provider_error", error=str(e)[:200])
         raise HTTPException(status_code=502, detail="ai_provider_error")
 
 
 @api_router.post("/ai/vision/lookup-barcode")
-async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...)):
-    """Given a scanned barcode / QR value, ask Claude to guess the product.
+async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...), request: Request = None):
+    """Given a scanned barcode / QR value, ask the AI to guess the product.
     Cheap + fast — the model has broad knowledge of consumer appliances by
     EAN/UPC prefixes and brand codes. When it doesn't know, returns
     detected=false with a suggestion to fall back to photo."""
-    if not EMERGENT_LLM_KEY:
-        raise HTTPException(status_code=500, detail="AI key not configured")
+    idem = request.headers.get("Idempotency-Key") if request else None
+    ctx = await _ai_gate_reserve(request, "barcode", idempotency_key=idem)
+    if ctx.get("idempotent_hit"):
+        return {"detected": False, "category": "other", "brand": "",
+                "model": "", "name_suggestion": "", "confidence": 0.0,
+                "hints": [], "code": str(payload.get("code") or ""),
+                "symbology": str(payload.get("symbology") or ""),
+                "idempotent": True}
     code = str(payload.get("code") or "").strip()
     if not code:
+        await _ai_gate_rollback(ctx)
         raise HTTPException(status_code=400, detail="missing_code")
     symbology = str(payload.get("symbology") or "").strip() or "unknown"
     language = str(payload.get("language") or "en").lower()
@@ -5385,24 +5533,12 @@ async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...)):
     user_prompt = f"BARCODE: {code}\nSYMBOLOGY: {symbology}\n\nReturn ONLY the JSON."
 
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"homeflow-barcode-{uuid.uuid4()}",
-            system_message=system,
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-        response = await chat.send_message(UserMessage(text=user_prompt))
-        raw = str(response).strip()
-        import json as _json
-        import re as _re
-        raw = _re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=_re.MULTILINE).strip()
-        m = _re.search(r"\{.*\}", raw, flags=_re.DOTALL)
-        if m:
-            raw = m.group(0)
-        try:
-            data = _json.loads(raw)
-        except Exception:
-            data = {}
+        resp = await _aip.chat_json(
+            flow="barcode", system=system, user=user_prompt,
+            max_tokens=350, timeout_s=20.0,
+        )
+        await _ai_gate_log(ctx, resp, status="ok")
+        data = resp.parsed if isinstance(resp.parsed, dict) else {}
         return {
             "detected": bool(data.get("detected", False)),
             "category": str(data.get("category") or "other")[:40],
@@ -5414,12 +5550,20 @@ async def ai_vision_lookup_barcode(payload: Dict[str, Any] = Body(...)):
             "code": code,
             "symbology": symbology,
         }
-    except Exception as e:
-        logging.exception("AI barcode lookup error")
-        msg = str(e).lower()
-        if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
-            raise HTTPException(status_code=402, detail="budget_exhausted")
-        raise HTTPException(status_code=500, detail=str(e))
+    except _aip.AIDisabledError:
+        await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=503, detail="ai_disabled")
+    except _aip.AIBudgetExhaustedError:
+        await _ai_gate_rollback(ctx)
+        await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
+        raise HTTPException(status_code=402, detail="budget_exhausted")
+    except _aip.AIRateLimitedError:
+        await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=429, detail="ai_rate_limited")
+    except (_aip.AITimeoutError, _aip.AIProviderError) as e:
+        await _ai_gate_rollback(ctx)
+        await _ai_gate_log(ctx, status="provider_error", error=str(e)[:200])
+        raise HTTPException(status_code=503, detail="ai_unavailable")
 
 
 async def _recently_dismissed_titles(days: int = 30, limit: int = 20) -> List[str]:
@@ -5433,9 +5577,12 @@ async def _recently_dismissed_titles(days: int = 30, limit: int = 20) -> List[st
     return [d.get("title", "") for d in docs if d.get("title")]
 
 
-async def _get_or_generate_advice(*, language: str, force_refresh: bool) -> Dict[str, Any]:
+async def _get_or_generate_advice(*, language: str, force_refresh: bool,
+                                    request: Optional[Request] = None) -> Dict[str, Any]:
     """Cache-first advice: today's tips are generated once, then read from DB.
-    force_refresh=True bypasses the cache (rate-limit is enforced by the caller)."""
+    force_refresh=True bypasses the cache (rate-limit is enforced by the caller).
+
+    QUOTA: only a real generation reserves credits. Cached reads are free."""
     date_key = now_utc().strftime("%Y-%m-%d")
 
     if not force_refresh:
@@ -5444,6 +5591,11 @@ async def _get_or_generate_advice(*, language: str, force_refresh: bool) -> Dict
         )
         if cached and cached.get("tips"):
             return await _enrich_advice_doc(cached)
+
+    # Reserve quota BEFORE calling the provider — will 429 if over budget.
+    ctx = None
+    if request is not None:
+        ctx = await _ai_gate_reserve(request, "advice")
 
     # Generate fresh — build home context, weather brief, no-repeat history.
     ctx = await _build_home_context()
@@ -5499,24 +5651,11 @@ async def _get_or_generate_advice(*, language: str, force_refresh: bool) -> Dict
     )
 
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"homeflow-advice-{uuid.uuid4()}",
-            system_message=system,
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-        response = await chat.send_message(UserMessage(text=user_prompt))
-        text = str(response).strip()
-        import json as _json
-        import re as _re
-        text = _re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=_re.MULTILINE).strip()
-        m = _re.search(r"\[.*\]", text, flags=_re.DOTALL)
-        if m:
-            text = m.group(0)
-        try:
-            arr = _json.loads(text)
-        except Exception:
-            arr = []
+        resp = await _aip.chat_json(
+            flow="advice", system=system, user=user_prompt,
+            max_tokens=800, timeout_s=30.0,
+        )
+        arr = resp.parsed if isinstance(resp.parsed, list) else []
         out: List[Dict[str, Any]] = []
         for it in arr[:3]:
             if not isinstance(it, dict):
@@ -5543,13 +5682,27 @@ async def _get_or_generate_advice(*, language: str, force_refresh: bool) -> Dict
             {"$set": doc},
             upsert=True,
         )
+        if ctx is not None:
+            await _ai_gate_log(ctx, resp, status="ok")
         return await _enrich_advice_doc(doc)
-    except Exception as e:
-        logging.exception("AI daily-advice error")
-        msg = str(e).lower()
-        if any(x in msg for x in ("budget", "insufficient", "quota", "credit")):
-            raise HTTPException(status_code=402, detail="budget_exhausted")
-        raise HTTPException(status_code=500, detail=str(e))
+    except _aip.AIDisabledError:
+        if ctx is not None:
+            await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=503, detail="ai_disabled")
+    except _aip.AIBudgetExhaustedError:
+        if ctx is not None:
+            await _ai_gate_rollback(ctx)
+            await _ai_gate_log(ctx, status="budget", error="key_budget_exhausted")
+        raise HTTPException(status_code=402, detail="budget_exhausted")
+    except _aip.AIRateLimitedError:
+        if ctx is not None:
+            await _ai_gate_rollback(ctx)
+        raise HTTPException(status_code=429, detail="ai_rate_limited")
+    except (_aip.AITimeoutError, _aip.AIProviderError) as e:
+        if ctx is not None:
+            await _ai_gate_rollback(ctx)
+            await _ai_gate_log(ctx, status="provider_error", error=str(e)[:200])
+        raise HTTPException(status_code=503, detail="ai_unavailable")
 
 
 async def _enrich_advice_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
@@ -5658,7 +5811,7 @@ async def ai_chat_delete_session(session_id: str):
 
 
 @api_router.post("/ai/chat")
-async def ai_chat(payload: AiChatMessage):
+async def ai_chat(payload: AiChatMessage, request: Request):
     """Send a user message. Persists the conversation per session."""
     await require_premium("ai_chat")
     if not EMERGENT_LLM_KEY:
@@ -5668,14 +5821,27 @@ async def ai_chat(payload: AiChatMessage):
         raise HTTPException(status_code=400, detail="empty_message")
     session_id = payload.session_id or str(uuid.uuid4())
 
-    ctx = await _build_home_context()
-    loc = (ctx.get("prefs") or {}).get("location") or {}
+    # QUOTA gate (Sept 2026). Idempotency-Key optional — client sends a
+    # per-message UUID so a network retry doesn't double-consume.
+    idem = request.headers.get("Idempotency-Key")
+    gate_ctx = await _ai_gate_reserve(request, "chat", idempotency_key=idem)
+    if gate_ctx.get("idempotent_hit") and gate_ctx.get("prior_event"):
+        # Replayed → look up the assistant reply from the most recent
+        # message pair in this session. Never re-hit the provider.
+        prior_asst = await db.ai_chats.find_one(
+            {"session_id": session_id, "role": "assistant"},
+            {"_id": 0, "content": 1},
+            sort=[("created_at", -1)],
+        )
+        return {"session_id": session_id,
+                "reply": (prior_asst or {}).get("content", ""),
+                "idempotent": True}
+
+    home_ctx = await _build_home_context()
+    loc = (home_ctx.get("prefs") or {}).get("location") or {}
     weather_summary = "not configured"
     if loc.get("lat") is not None and loc.get("lon") is not None:
         try:
-            # Cap weather to 4s so it can never dominate the request budget.
-            # If it times out we fall back to "unavailable" — the LLM will
-            # still get every OTHER piece of context.
             wr = await asyncio.wait_for(
                 fetch_weather(float(loc["lat"]), float(loc["lon"]), lang=payload.language or "en"),
                 timeout=4.0,
@@ -5696,53 +5862,49 @@ async def ai_chat(payload: AiChatMessage):
         "bullet points when useful. If the user's question needs data you don't have, ask a clarifying "
         "question instead of guessing. Keep it under 220 words.\n\n"
         "HOME DATA:\n"
-        f"- Profile: {ctx['prefs']['house_profile']} · Pace: {ctx['prefs']['daily_pace']} · Robot: {ctx['prefs']['robot_type']}\n"
-        f"- Household: {ctx['prefs']['household_size']} people · Pets: cats {ctx['prefs']['pet_counts'].get('cats',0)}, dogs {ctx['prefs']['pet_counts'].get('dogs',0)}\n"
-        f"- Rooms: {ctx['counts']['rooms']} · Appliances: {ctx['counts']['appliances']} · Overdue tasks: {ctx['counts']['overdue']}\n"
-        f"- Overdue tasks (top 8): {[t['name'] for t in ctx['overdue_tasks']]}\n"
-        f"- Upcoming tasks (7d): {[t['name'] for t in ctx['upcoming_tasks']]}\n"
-        f"- Appliances: {[(a['name'], a.get('brand'), a.get('category')) for a in ctx['appliances']]}\n"
-        f"- Recent completions: {[c['task_name'] for c in ctx['recent_completions']]}\n"
+        f"- Profile: {home_ctx['prefs']['house_profile']} · Pace: {home_ctx['prefs']['daily_pace']} · Robot: {home_ctx['prefs']['robot_type']}\n"
+        f"- Household: {home_ctx['prefs']['household_size']} people · Pets: cats {home_ctx['prefs']['pet_counts'].get('cats',0)}, dogs {home_ctx['prefs']['pet_counts'].get('dogs',0)}\n"
+        f"- Rooms: {home_ctx['counts']['rooms']} · Appliances: {home_ctx['counts']['appliances']} · Overdue tasks: {home_ctx['counts']['overdue']}\n"
+        f"- Overdue tasks (top 8): {[t['name'] for t in home_ctx['overdue_tasks']]}\n"
+        f"- Upcoming tasks (7d): {[t['name'] for t in home_ctx['upcoming_tasks']]}\n"
+        f"- Appliances: {[(a['name'], a.get('brand'), a.get('category')) for a in home_ctx['appliances']]}\n"
+        f"- Recent completions: {[c['task_name'] for c in home_ctx['recent_completions']]}\n"
         f"WEATHER: {weather_summary}\n"
     )
 
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
         prior = await db.ai_chats.find({"session_id": session_id}, {"_id": 0}).sort("created_at", 1).to_list(24)
-        prior_text = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in prior[-12:])
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"homeflow-chat-{session_id}",
-            system_message=system + ("\n\nPRIOR CONVERSATION (for context):\n" + prior_text if prior_text else ""),
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-        # Overall cap so the whole call never blows past the client timeout.
-        response = await asyncio.wait_for(
-            chat.send_message(UserMessage(text=msg)),
-            timeout=45.0,
+        prior_msgs = [{"role": m["role"], "content": m["content"]} for m in prior[-12:]]
+        resp = await _aip.chat_text(
+            flow="chat", system=system, user=msg,
+            prior_messages=prior_msgs, max_tokens=600, timeout_s=45.0,
         )
-        reply = str(response).strip()
+        reply = resp.text.strip()
 
         now = now_utc()
         await db.ai_chats.insert_many([
             {"id": str(uuid.uuid4()), "session_id": session_id, "role": "user", "content": msg, "created_at": now},
             {"id": str(uuid.uuid4()), "session_id": session_id, "role": "assistant", "content": reply, "created_at": now + timedelta(milliseconds=1)},
         ])
+        await _ai_gate_log(gate_ctx, resp, status="ok")
         return {"session_id": session_id, "reply": reply}
-    except asyncio.TimeoutError:
-        logging.error("ai_chat: LLM call exceeded 45s (session=%s, msg_len=%d)", session_id, len(msg))
-        # Don't leak internals to the client — a friendly error the client
-        # already translates. HTTP 504 is more accurate for the UX than 500.
+    except _aip.AIDisabledError:
+        await _ai_gate_rollback(gate_ctx)
+        raise HTTPException(status_code=503, detail="ai_disabled")
+    except _aip.AIBudgetExhaustedError:
+        await _ai_gate_rollback(gate_ctx)
+        await _ai_gate_log(gate_ctx, status="budget", error="key_budget_exhausted")
+        raise HTTPException(status_code=402, detail="budget_exhausted")
+    except _aip.AIRateLimitedError:
+        await _ai_gate_rollback(gate_ctx)
+        raise HTTPException(status_code=429, detail="ai_rate_limited")
+    except _aip.AITimeoutError:
+        await _ai_gate_rollback(gate_ctx)
+        await _ai_gate_log(gate_ctx, status="timeout", error="45s timeout")
         raise HTTPException(status_code=504, detail="ai_timeout")
-    except Exception as e:
-        # Always log the FULL error server-side for RCA.
-        logging.exception("ai_chat: failure (session=%s)", session_id)
-        low = str(e).lower()
-        if any(x in low for x in ("budget", "insufficient", "quota", "credit")):
-            raise HTTPException(status_code=402, detail="budget_exhausted")
-        if any(x in low for x in ("rate limit", "429")):
-            raise HTTPException(status_code=429, detail="ai_rate_limited")
-        # Never bubble raw LiteLLM/Anthropic error text to the client — it
-        # leaks provider names and is confusing. Client shows a clean copy.
+    except _aip.AIProviderError as e:
+        await _ai_gate_rollback(gate_ctx)
+        await _ai_gate_log(gate_ctx, status="provider_error", error=str(e)[:200])
         raise HTTPException(status_code=502, detail="ai_provider_error")
 
 
@@ -6158,6 +6320,12 @@ async def on_startup():
             )
         except Exception as _e3:
             logger.warning("twin_v3_scenes unique index failed: %s", _e3)
+        # AI quota/usage indexes (Sept 2026 hardening).
+        try:
+            import ai_quota as _aiq_startup
+            await _aiq_startup.ensure_indexes(_raw_db)
+        except Exception as _eq:
+            logger.warning("ai_quota indexes failed: %s", _eq)
     except Exception as _e:
         logger.warning("index setup failed: %s", _e)
 

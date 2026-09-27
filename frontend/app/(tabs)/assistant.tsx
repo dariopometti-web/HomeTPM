@@ -10,6 +10,7 @@ import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
 import { HomeTPM, AiChatMsg } from '@/src/api';
+import { AiQuotaBadge } from '@/src/components/AiQuotaBadge';
 
 // ChatGPT-style AI Assistant page. Conversation is persisted server-side
 // (session_id) so switching tabs or reloading the app resumes seamlessly.
@@ -260,6 +261,10 @@ export default function AssistantScreen() {
         keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 64 : 0}
       >
         <View style={{ flex: 1, paddingHorizontal: spacing.md }}>
+          {/* AI Quota indicator (Sept 2026) — discreet monthly usage
+              badge. Shown only for authenticated users. Silently hidden
+              on error. */}
+          {isPremium ? <AiQuotaBadge /> : null}
           {loading ? (
             <View style={styles.center}><ActivityIndicator color={colors.brandPrimary} /></View>
           ) : messages.length === 0 ? (

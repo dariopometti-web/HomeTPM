@@ -267,6 +267,15 @@
     "purchase_error_title": "Purchase failed",
     "loading_packages": "Loading prices…"
   },
+  "ai_quota": {
+    "title": "AI answers this month",
+    "used_of": "{{used}} of {{limit}}",
+    "remaining": "{{remaining}} left",
+    "reset_hint": "Renews on {{date}}",
+    "near_limit": "You are close to the monthly limit",
+    "exhausted_title": "AI limit reached",
+    "exhausted_body": "You have used all AI answers for this month. They will be available again from {{date}}."
+  },
   "home": {
     "greeting": "Good day",
     "tagline": "Your home,\nlooking after itself.",

@@ -36,6 +36,15 @@
     "my_home": "Mein Zuhause",
     "insights": "Statistik"
   },
+  "ai_quota": {
+    "title": "KI-Antworten diesen Monat",
+    "used_of": "{{used}} von {{limit}}",
+    "remaining": "{{remaining}} übrig",
+    "reset_hint": "Zurückgesetzt am {{date}}",
+    "near_limit": "Du näherst dich dem Monatslimit",
+    "exhausted_title": "KI-Limit erreicht",
+    "exhausted_body": "Du hast alle KI-Antworten für diesen Monat verbraucht. Sie stehen wieder ab dem {{date}} zur Verfügung."
+  },
   "home": {
     "greeting": "Guten Tag",
     "tagline": "Dein Zuhause,\nkümmert sich um sich selbst.",

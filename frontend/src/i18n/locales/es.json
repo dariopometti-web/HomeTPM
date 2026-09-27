@@ -36,6 +36,15 @@
     "my_home": "Mi casa",
     "insights": "Estadísticas"
   },
+  "ai_quota": {
+    "title": "Respuestas de IA este mes",
+    "used_of": "{{used}} de {{limit}}",
+    "remaining": "{{remaining}} disponibles",
+    "reset_hint": "Se renueva el {{date}}",
+    "near_limit": "Estás cerca del límite mensual",
+    "exhausted_title": "Límite de IA alcanzado",
+    "exhausted_body": "Has usado todas las respuestas de IA de este mes. Estarán disponibles de nuevo el {{date}}."
+  },
   "home": {
     "greeting": "Buen día",
     "tagline": "Tu hogar,\nque se cuida solo.",

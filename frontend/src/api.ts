@@ -307,6 +307,17 @@ export const HomeTPM = {
   dashboard: () => api.get<Dashboard>('/dashboard').then(r => r.data),
   healthScore: () => api.get<HealthBreakdown>('/health-score').then(r => r.data),
   stats: () => api.get<Stats>('/stats').then(r => r.data),
+  // AI monthly quota (Sept 2026). Available to any authenticated user;
+  // the server returns { tier, used, limit, remaining, reset_at, period }.
+  // Callers show a discrete progress hint in the AI/settings area.
+  aiQuota: () => api.get<{
+    tier: 'free' | 'premium' | 'lifetime' | 'family' | 'business';
+    used: number;
+    limit: number;
+    remaining: number;
+    reset_at: string;    // ISO 8601 (first of next month, UTC)
+    period: string;      // 'YYYY-MM'
+  }>('/ai/quota').then(r => r.data),
   rooms: () => api.get<Room[]>('/rooms').then(r => r.data),
   createRoom: (data: Partial<Room>) => api.post<Room>('/rooms', data).then(r => r.data),
   updateRoom: (id: string, data: Partial<Room>) => api.patch<Room>(`/rooms/${id}`, data).then(r => r.data),
