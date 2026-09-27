@@ -308,21 +308,23 @@
     "n_today": "{{count}} oggi",
     "n_upcoming": "{{count}} in arrivo",
     "smart_suggestions_title": "Consigli intelligenti",
-    "smart_suggestions_subtitle": "Piccoli suggerimenti di HomeTPM — non attività.",
+    "smart_suggestions_subtitle": "Piccoli suggerimenti da HomeTPM — non sono attività.",
     "smart_suggestions_dismiss": "Ignora",
     "smart_suggestions_priority_high": "Prioritario",
     "smart_suggestions_view_all": "Vedi tutti",
     "smart_suggestions_schedule": "Programma",
-    "schedule_title": "Programma questo consiglio",
+    "schedule_title": "Programma questo suggerimento",
     "schedule_subtitle": "Aggiungilo alle tue attività con la frequenza che preferisci.",
     "schedule_frequency": "Frequenza",
     "schedule_freq_daily": "Ogni giorno",
     "schedule_freq_weekly": "Ogni settimana",
-    "schedule_freq_biweekly": "Ogni 2 settimane",
+    "schedule_freq_biweekly": "Ogni due settimane",
     "schedule_freq_monthly": "Ogni mese",
-    "schedule_freq_quarterly": "Ogni 3 mesi",
+    "schedule_freq_quarterly": "Ogni tre mesi",
     "schedule_confirm": "Conferma",
-    "schedule_error": "Impossibile programmare. Riprova."
+    "schedule_error": "Non è stato possibile programmare l'attività. Riprova.",
+    "smart_suggestions_dismiss_error_title": "Non è stato possibile ignorare",
+    "smart_suggestions_dismiss_error_body": "Riprova tra un istante."
   },
   "tasks": {
     "title": "Attività",
@@ -1878,7 +1880,8 @@
       "rhythm": "Il tuo ritmo",
       "place": "Dove sei",
       "ready": "Quasi pronto",
-      "details": "La tua casa"
+      "details": "La tua casa",
+      "where": "Dove stanno"
     },
     "features": {
       "title": "Raccontaci qualcosa in più della tua casa",
@@ -1916,6 +1919,13 @@
         "label": "Piscina",
         "desc": "Controlli acqua e pulizia periodica"
       }
+    },
+    "appliance_rooms": {
+      "title": "Dove si trovano i tuoi dispositivi?",
+      "body": "Ti proponiamo la stanza più probabile — puoi cambiarla o lasciare non specificato.",
+      "empty": "Non hai selezionato dispositivi. Puoi aggiungerli in seguito da La mia casa.",
+      "no_rooms_hint": "Non hai selezionato nessuna stanza. Torna indietro per aggiungerne almeno una.",
+      "none": "Non specificato"
     }
   },
   "twin": {

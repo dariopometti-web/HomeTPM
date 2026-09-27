@@ -92,7 +92,15 @@ class SuggestionDraft:
     appliance_id: Optional[str] = None
     context_snapshot: Dict[str, Any] = field(default_factory=dict)
     # Recurrence rule proposed to the user when they tap "Programma".
+    # None means the UI must ask the user directly (BLOCCO F hardening).
+    # NB: this field is a *proposal*, NOT a gate. Whether the user can
+    # convert a Suggestion into a Task is governed by `schedulable`.
     scheduling_hint: Optional[Dict[str, Any]] = None
+    # BLOCCO F (June 2026) — explicit "can this Suggestion become a Task?" flag.
+    # Ephemeral suggestions (air-out, AQI stay-indoors, weather alerts) set
+    # this to False; they are inspirational nudges that should never enter
+    # the Task lifecycle. All other rules default to True.
+    schedulable: bool = True
     # BLOCCO E (June 2026) — explicit `task_type` and `impact` that the
     # backend will use when the user converts this Suggestion into a Task.
     # Declared per-rule (never derived from `category`) so a routine
@@ -259,6 +267,7 @@ def rule_air_out_home(ctx: RuleContext) -> List[SuggestionDraft]:
             "code": ctx.weather.get("code") if ctx.weather else None,
         },
         scheduling_hint=None,
+        schedulable=False,   # Ephemeral micro-nudge; never becomes a Task.
         cooldown_days=5,
         dismiss_cooldown_days=10,
         task_dedup_keys=[],
@@ -591,6 +600,7 @@ def rule_bad_air_indoor(ctx: RuleContext) -> List[SuggestionDraft]:
             "pm2_5": ctx.weather.get("pm2_5") if ctx.weather else None,
         },
         scheduling_hint=None,
+        schedulable=False,   # Ephemeral safety nudge; never becomes a Task.
         cooldown_days=1,
         dismiss_cooldown_days=2,
         task_dedup_keys=[],

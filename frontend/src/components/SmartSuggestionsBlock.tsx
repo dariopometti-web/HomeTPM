@@ -113,21 +113,32 @@ export default function SmartSuggestionsBlock() {
   );
 
   const onDismiss = useCallback(async (suggestion: Suggestion) => {
-    // Optimistic: hide the card immediately, revert only on real failure.
+    // Optimistic dismiss with rollback on failure.
+    //
+    // BLOCCO F hardening: previously we hid the card optimistically and
+    // logged a silent error on failure — the card would then mysteriously
+    // reappear on the next engine refresh without any user-visible feedback.
+    // Now, on API error we roll the card back into view AND surface a
+    // discreet alert so the user knows the action didn't stick.
     Haptics.selectionAsync();
     setDismissingIds(prev => {
       const next = new Set(prev);
       next.add(suggestion.id);
       return next;
     });
-    // Also drop from the visible list right away so the layout collapses
-    // smoothly. If the API call fails, we log and let the next refresh
-    // re-populate — no user-visible error.
+    // Preserve the previous position so a rollback restores the same order.
+    const previousItems = items;
     setItems(prev => prev.filter(s => s.id !== suggestion.id));
     try {
       await HomeTPM.dismissSuggestion(suggestion.id);
     } catch (e) {
       console.log('[SmartSuggestions] dismiss error', e);
+      // Rollback: put the card back exactly where it was.
+      setItems(previousItems);
+      Alert.alert(
+        t('home.smart_suggestions_dismiss_error_title', { defaultValue: "Couldn't dismiss" }),
+        t('home.smart_suggestions_dismiss_error_body', { defaultValue: 'Please try again in a moment.' }),
+      );
     } finally {
       setDismissingIds(prev => {
         const next = new Set(prev);
@@ -135,7 +146,7 @@ export default function SmartSuggestionsBlock() {
         return next;
       });
     }
-  }, []);
+  }, [items, t]);
 
   const onSchedule = useCallback((suggestion: Suggestion) => {
     Haptics.selectionAsync();
@@ -256,9 +267,16 @@ function SuggestionCard({
 
       {/* BLOCCO E · discreet "Schedule" CTA that opens a bottom sheet where
           the user reviews & confirms the recurrence before the Task is
-          actually created. If `scheduling_hint` is null the CTA is hidden
-          — some suggestions (e.g. AQI stay-indoors) are ephemeral. */}
-      {suggestion.scheduling_hint ? (
+          actually created.
+
+          BLOCCO F hardening: the CTA is gated by the explicit
+          `schedulable` flag on the Suggestion, NOT by the presence of
+          `scheduling_hint`. `scheduling_hint` is only a *proposal* for
+          the pre-filled recurrence; if it's absent the modal still opens
+          with a weekly default the user can change. Ephemeral rules
+          (air-out, AQI stay-indoors) set schedulable=false and hide the
+          CTA entirely. Legacy docs without the field default to true. */}
+      {suggestion.schedulable !== false ? (
         <Pressable
           testID={`smart-suggestion-schedule-${suggestion.key}`}
           onPress={() => onSchedule(suggestion)}

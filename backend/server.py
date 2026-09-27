@@ -348,8 +348,15 @@ class Suggestion(BaseModel):
     # the frontend to render context-aware micro-copy without re-fetching.
     context: Dict[str, Any] = Field(default_factory=dict)
     # Default recurrence to propose when the user taps "Programma attività".
-    # None means the UI must ask the user directly.
+    # None means the UI must ask the user directly (weekly x1 default in
+    # the modal). NB: this field is a *proposal*, NOT a gate. Whether the
+    # user can convert a Suggestion into a Task is governed by `schedulable`.
     scheduling_hint: Optional[RecurrenceRule] = None
+    # BLOCCO F (June 2026) — explicit "can become a Task?" flag. Ephemeral
+    # suggestions (air-out, AQI stay-indoors, weather alerts) set this to
+    # False; they are inspirational nudges outside the Task lifecycle.
+    # Persisted so the frontend can decide independent of scheduling_hint.
+    schedulable: bool = True
     state: SuggestionState = "active"
     scheduled_task_id: Optional[str] = None
     created_at: datetime = Field(default_factory=now_utc)
@@ -525,6 +532,15 @@ class OnboardingApply(BaseModel):
     room_keys: List[str] = []            # deprecated (kept for backward compat)
     room_counts: Optional[Dict[str, int]] = None  # {kitchen: 1, bedroom: 2, bathroom: 2, ...}
     appliance_keys: List[str] = []       # subset of PRESET_MAINTENANCE keys
+    # BLOCCO F (June 2026) — explicit appliance→room mapping produced by
+    # the "Where do you keep your devices?" onboarding step. Key is the
+    # appliance category key (e.g. "washer"), value is the room_key the
+    # user assigned it to (e.g. "laundry", "bathroom"). When present,
+    # this override wins over the legacy `default_room_key` heuristic.
+    # Value may be an empty string / None to signal "unassigned" — the
+    # appliance is then created without a room binding, exactly as if
+    # the user hadn't gone through the step (backward compatible).
+    appliance_rooms: Optional[Dict[str, Optional[str]]] = None
     language: Optional[str] = None
     # Location for weather/AI features. Mandatory in new onboarding but optional
     # in this payload so pre-Block 8 clients still work.
@@ -2862,6 +2878,19 @@ async def onboarding_apply(payload: OnboardingApply):
         await db.tasks.insert_one(task.model_dump())
 
     # 9. Create appliances + maintenance tasks (all suggestions, profile-scaled).
+    #
+    # BLOCCO F (June 2026): the resolution order for the appliance's
+    # room is now:
+    #   1. User's explicit mapping in `payload.appliance_rooms` (if any)
+    #   2. Legacy `default_room_key` heuristic (kept for backward compat
+    #      when the client didn't collect the mapping)
+    #   3. None — the appliance is created without a room binding
+    # We resolve to a real room_id by looking up `rooms_by_key[room_key]`
+    # and taking the first match. If the user picked a room_key that
+    # doesn't correspond to any actually-created room (edge case: they
+    # went back, deselected the room, but the mapping stayed) we fall
+    # back to the legacy default so we never persist a broken pointer.
+    explicit_appliance_rooms: Dict[str, Optional[str]] = payload.appliance_rooms or {}
     for cat_key in payload.appliance_keys or []:
         default_room_key = {
             "washer": "laundry", "dryer": "laundry", "steam_iron": "laundry",
@@ -2876,8 +2905,21 @@ async def onboarding_apply(payload: OnboardingApply):
             "dehumidifier": "living_room", "fan": "living_room", "heat_pump": "laundry",
             "sound_system": "living_room", "gaming_console": "living_room",
         }.get(cat_key)
-        room_ids_for_cat = rooms_by_key.get(default_room_key, []) if default_room_key else []
-        room_id = room_ids_for_cat[0] if room_ids_for_cat else None
+        # Resolve user override first — but only if the room_key actually
+        # exists in `rooms_by_key` (the user might have gone back and
+        # deselected the room after mapping it).
+        user_choice = explicit_appliance_rooms.get(cat_key)
+        room_id: Optional[str] = None
+        if user_choice and rooms_by_key.get(user_choice):
+            room_id = rooms_by_key[user_choice][0]
+        elif user_choice == "":
+            # Explicit "no room" from the user — respect it, skip the
+            # legacy fallback. `None` (missing key) means "user didn't
+            # pass through the step" → use the default heuristic.
+            room_id = None
+        else:
+            room_ids_for_cat = rooms_by_key.get(default_room_key, []) if default_room_key else []
+            room_id = room_ids_for_cat[0] if room_ids_for_cat else None
         # We deliberately use the CATEGORY KEY itself as the name for now — the client
         # will translate it via `appliance.categories.<key>` so it appears localized.
         appliance = Appliance(name=cat_key, category_key=cat_key, room_id=room_id)
@@ -3638,6 +3680,7 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
             suggested_impact=d.suggested_impact,
             context=d.context_snapshot,
             scheduling_hint=RecurrenceRule(**d.scheduling_hint) if d.scheduling_hint else None,
+            schedulable=d.schedulable,
             state="active",
             last_shown_at=now,
         ).model_dump()
@@ -3645,6 +3688,39 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
         counters["created"] += 1
 
     return counters
+
+
+_PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
+
+
+def _sort_suggestions_for_display(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Deterministic display sort for Smart Suggestions.
+
+    BLOCCO F hardening — the previous naive `last_shown_at DESC` sort
+    hid genuinely-relevant high-priority suggestions behind less-urgent
+    ones that just happened to be regenerated later. New ranking:
+
+      1. priority: high > medium > low
+      2. schedulable=True over schedulable=False (actionable first)
+      3. freshness: last_shown_at DESC as tie-breaker
+
+    Pure function, no I/O. Stable — ties preserve insertion order.
+    """
+    def _key(d: Dict[str, Any]):
+        pr = _PRIORITY_RANK.get(d.get("priority") or "low", 2)
+        sched = 0 if d.get("schedulable", True) else 1
+        ts_raw = d.get("last_shown_at") or d.get("created_at")
+        if isinstance(ts_raw, datetime):
+            ts_neg = -ts_raw.timestamp()
+        elif isinstance(ts_raw, str):
+            try:
+                ts_neg = -datetime.fromisoformat(ts_raw.replace("Z", "+00:00")).timestamp()
+            except Exception:
+                ts_neg = 0.0
+        else:
+            ts_neg = 0.0
+        return (pr, sched, ts_neg)
+    return sorted(docs, key=_key)
 
 
 @api_router.post("/suggestions/refresh")
@@ -3659,7 +3735,8 @@ async def suggestions_refresh():
     counters = await _persist_drafts(drafts)
     active = await db.suggestions.find(
         {"state": "active"}, {"_id": 0}
-    ).sort("last_shown_at", -1).to_list(50)
+    ).to_list(200)
+    active = _sort_suggestions_for_display(active)[:50]
     return {
         "engine": {
             "rules_evaluated": suggestions_rule_count(),
@@ -3676,12 +3753,21 @@ async def suggestions_list(state: str = "active", limit: int = 40):
 
     Does NOT run the engine. Callers that want fresh suggestions must
     POST /api/suggestions/refresh first.
+
+    BLOCCO F: active-state queries are sorted by priority > schedulable
+    > freshness so the UI always surfaces the most relevant nudges first.
+    Non-active states keep the simple recency sort — history readers
+    don't need the ranking machinery.
     """
     if state not in ("active", "dismissed", "scheduled", "all"):
         raise HTTPException(status_code=400, detail="invalid_state")
     limit = max(1, min(int(limit), 200))
     query: Dict[str, Any] = {} if state == "all" else {"state": state}
-    docs = await db.suggestions.find(query, {"_id": 0}).sort("last_shown_at", -1).to_list(limit)
+    if state == "active":
+        docs = await db.suggestions.find(query, {"_id": 0}).to_list(200)
+        docs = _sort_suggestions_for_display(docs)[:limit]
+    else:
+        docs = await db.suggestions.find(query, {"_id": 0}).sort("last_shown_at", -1).to_list(limit)
     return {"suggestions": docs}
 
 
@@ -3742,6 +3828,12 @@ async def suggestions_schedule(suggestion_id: str, payload: Optional[SuggestionS
         raise HTTPException(status_code=404, detail="suggestion_not_found")
     if doc.get("state") == "dismissed":
         raise HTTPException(status_code=400, detail="suggestion_dismissed")
+    # BLOCCO F: `schedulable=False` blocks conversion. Ephemeral suggestions
+    # (air-out, AQI stay-indoors) live and die as UI nudges — they must
+    # never enter the Task lifecycle. Legacy docs without the field are
+    # treated as schedulable=True for backward compatibility.
+    if doc.get("schedulable") is False:
+        raise HTTPException(status_code=400, detail="suggestion_not_schedulable")
 
     # ── Idempotency short-circuit #1: already-scheduled → return linked Task. ──
     if doc.get("state") == "scheduled" and doc.get("scheduled_task_id"):

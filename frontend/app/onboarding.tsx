@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -118,23 +118,112 @@ const ROBOT_OPTIONS: { key: RobotType; accent: string }[] = [
   { key: 'vacuum_mop',  accent: '#248A59' },
 ];
 
-// Narrative arc — quiet chapter labels shown above each step title so the
-// flow feels editorial rather than clerical.
-const CHAPTERS: string[] = [
-  'onboarding.chapter.begin',      // 0 Welcome
-  'onboarding.chapter.who',        // 1 Household
-  'onboarding.chapter.space',      // 2 Rooms
-  'onboarding.chapter.things',     // 3 Appliances
-  'onboarding.chapter.helpers',    // 4 Robot
-  'onboarding.chapter.style',      // 5 Profile
-  'onboarding.chapter.identity',   // 6 House type (Sep 2026 — dedicated step)
-  'onboarding.chapter.rhythm',     // 7 Pace
-  'onboarding.chapter.details',    // 8 Home Features
-  'onboarding.chapter.place',      // 9 Location
-  'onboarding.chapter.ready',      // 10 Summary
+// ---------------------------------------------------------------------------
+// Onboarding step layout — Sep 2026 semantic refactor (BLOCCO F guardrail)
+// ---------------------------------------------------------------------------
+// Historical bug we're insulating against: this file used to compare the
+// current step to raw numeric constants (`step === 9`, `step !== 9`, etc.)
+// When a new step was inserted (house_type carousel in Sep 2026), some
+// side-effects stayed pinned to the old number and broke the following
+// step. Adding the appliance→room step for BLOCCO F would multiply that
+// class of bug.
+//
+// Fix: every step now has a semantic `id`. All conditional logic reads
+// `stepIdAt(step)`, not the raw index. The only pieces that still use
+// the numeric index are the ones that ARE genuinely positional:
+//   - progress bar (`step / total`),
+//   - Back/Next arrow visibility (`step > 0`, `step < total-1`).
+// Everything else — validations, side-effects, per-step rendering, skip
+// button visibility, submit-vs-next CTA choice — reads a stable `id`.
+type StepId =
+  | 'welcome'
+  | 'household'
+  | 'rooms'
+  | 'appliances'
+  | 'appliance_rooms'    // BLOCCO F — new
+  | 'robot'
+  | 'profile'
+  | 'house_type'
+  | 'pace'
+  | 'features'
+  | 'location'
+  | 'summary';
+
+const STEPS: { id: StepId; chapterKey: string }[] = [
+  { id: 'welcome',         chapterKey: 'onboarding.chapter.begin' },
+  { id: 'household',       chapterKey: 'onboarding.chapter.who' },
+  { id: 'rooms',           chapterKey: 'onboarding.chapter.space' },
+  { id: 'appliances',      chapterKey: 'onboarding.chapter.things' },
+  { id: 'appliance_rooms', chapterKey: 'onboarding.chapter.where' },  // BLOCCO F
+  { id: 'robot',           chapterKey: 'onboarding.chapter.helpers' },
+  { id: 'profile',         chapterKey: 'onboarding.chapter.style' },
+  { id: 'house_type',      chapterKey: 'onboarding.chapter.identity' },
+  { id: 'pace',            chapterKey: 'onboarding.chapter.rhythm' },
+  { id: 'features',        chapterKey: 'onboarding.chapter.details' },
+  { id: 'location',        chapterKey: 'onboarding.chapter.place' },
+  { id: 'summary',         chapterKey: 'onboarding.chapter.ready' },
 ];
 
-const TOTAL_STEPS = CHAPTERS.length;
+const TOTAL_STEPS = STEPS.length;
+
+/** Semantic lookup — returns the step id at a given index, or undefined
+ *  if out of bounds. Prefer this over `step === N` comparisons. */
+const stepIdAt = (index: number): StepId | undefined => STEPS[index]?.id;
+
+/** Convenience for the appliance→room default heuristic. Kept in sync
+ *  with the backend fallback in server.py (BLOCCO F). If the mapping
+ *  changes there, mirror it here — or rip both out and drive from a
+ *  single source of truth via the API. For now the redundancy is fine:
+ *  the FE mapping is just a *proposal*; the backend enforces its own
+ *  when the client didn't send `appliance_rooms`. */
+const APPLIANCE_DEFAULT_ROOM: Record<string, string> = {
+  washer: 'laundry', dryer: 'laundry', steam_iron: 'laundry',
+  fridge: 'kitchen', oven: 'kitchen', dishwasher: 'kitchen',
+  coffee: 'kitchen', hood: 'kitchen', microwave: 'kitchen',
+  kettle: 'kitchen', induction_hob: 'kitchen', toaster: 'kitchen',
+  blender: 'kitchen', wine_cellar: 'kitchen',
+  robot_vacuum: 'living_room', robot_mop: 'living_room',
+  vacuum_cleaner: 'storage', window_bot: 'storage',
+  ac: 'living_room', tv: 'living_room', boiler: 'laundry',
+  air_purifier: 'living_room', humidifier: 'living_room',
+  dehumidifier: 'living_room', fan: 'living_room', heat_pump: 'laundry',
+  sound_system: 'living_room', gaming_console: 'living_room',
+};
+
+/** Pick the best default room for an appliance given the rooms the
+ *  user actually selected. Cascade:
+ *    1. Explicit heuristic mapping (APPLIANCE_DEFAULT_ROOM)
+ *    2. If that room wasn't selected, fall back to laundry (for washing
+ *       hardware) → bathroom → kitchen → living_room → first available
+ *    3. Empty string when the user has no rooms at all (unassigned) */
+const pickDefaultRoomForAppliance = (
+  applianceKey: string,
+  availableRoomKeys: string[],
+): string => {
+  const preferred = APPLIANCE_DEFAULT_ROOM[applianceKey];
+  if (preferred && availableRoomKeys.includes(preferred)) return preferred;
+  // Domain-specific fallbacks per appliance family.
+  const fallbackChain: string[] = (() => {
+    if (['washer', 'dryer', 'steam_iron'].includes(applianceKey)) {
+      return ['laundry', 'bathroom', 'kitchen'];
+    }
+    if (['fridge', 'oven', 'dishwasher', 'coffee', 'hood', 'microwave',
+         'kettle', 'induction_hob', 'toaster', 'blender', 'wine_cellar'].includes(applianceKey)) {
+      return ['kitchen', 'dining', 'living_room'];
+    }
+    if (['tv', 'sound_system', 'gaming_console'].includes(applianceKey)) {
+      return ['living_room', 'bedroom', 'studio'];
+    }
+    if (applianceKey === 'ac') return ['living_room', 'bedroom', 'studio'];
+    if (applianceKey === 'boiler') return ['laundry', 'bathroom', 'storage', 'cellar'];
+    if (['robot_vacuum', 'robot_mop', 'vacuum_cleaner', 'window_bot'].includes(applianceKey)) {
+      return ['living_room', 'storage', 'entryway'];
+    }
+    return ['living_room', 'bedroom', 'kitchen'];
+  })();
+  for (const rk of fallbackChain) if (availableRoomKeys.includes(rk)) return rk;
+  return availableRoomKeys[0] || '';
+};
 
 export default function OnboardingScreen() {
   const router = useRouter();
@@ -151,6 +240,10 @@ export default function OnboardingScreen() {
     cellar: 0, attic: 0, loft: 0, garage: 0, garden: 0, terrace: 0, balcony: 0,
   });
   const [applianceKeys, setApplianceKeys] = useState<Set<string>>(new Set());
+  // BLOCCO F — explicit appliance→room mapping. Key = applianceKey,
+  // value = room_key (from ROOM_OPTIONS). Empty string signals
+  // "unassigned by the user" (they explicitly declined to pick a room).
+  const [applianceRooms, setApplianceRooms] = useState<Record<string, string>>({});
   const [homeFeatures, setHomeFeatures] = useState<Set<string>>(new Set());
   const [robotType, setRobotType] = useState<RobotType>('none');
   const [profile, setProfile] = useState<'minimalist' | 'relaxed' | 'balanced' | 'impeccable'>('balanced');
@@ -198,6 +291,13 @@ export default function OnboardingScreen() {
         has_pets: (cats + dogs) > 0,
         room_counts: compactRoomCounts,
         appliance_keys: Array.from(applianceKeys),
+        // BLOCCO F — send only mappings for CURRENTLY selected appliances.
+        // If the user selected 3 appliances but deselected one after
+        // mapping, we drop the stale entry so the backend never persists
+        // an orphan pointer. Compact object; empty means "step skipped".
+        appliance_rooms: Object.fromEntries(
+          Object.entries(applianceRooms).filter(([k]) => applianceKeys.has(k)),
+        ),
         home_features: Array.from(homeFeatures),
         language: i18n.language,
         location: locationPicked ?? undefined,
@@ -247,18 +347,17 @@ export default function OnboardingScreen() {
   }, [totalRooms, applianceKeys, profile, cats, dogs]);
 
   const canNext = (() => {
-    if (step === 2 && totalRooms === 0) return false;
-    if (step === 9 && !locationPicked) return false;
+    const id = stepIdAt(step);
+    if (id === 'rooms' && totalRooms === 0) return false;
+    if (id === 'location' && !locationPicked) return false;
     return true;
   })();
 
-  // Debounced city search.
+  // Debounced city search — semantic step id lookup so future step
+  // insertions don't break the effect. Guardrail against the pre-BLOCCO F
+  // regression where a numeric constant was left pinned to the old index.
   React.useEffect(() => {
-    // Location step index — this MUST stay in sync with the step layout
-    // above (Sep 2026 refactor: house_type carousel was inserted at
-    // step 6, shifting location from 8 → 9). If the location step is
-    // ever moved again, update this constant.
-    if (step !== 9) return;
+    if (stepIdAt(step) !== 'location') return;
     const q = locationQuery.trim();
     if (q.length < 2) { setLocationResults([]); return; }
     let cancelled = false;
@@ -278,10 +377,53 @@ export default function OnboardingScreen() {
     Haptics.selectionAsync();
     setApplianceKeys(prev => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key); else next.add(key);
+      if (next.has(key)) {
+        next.delete(key);
+        // BLOCCO F — clean up the mapping when the user deselects. This
+        // prevents the "orphan mapping" bug where a user maps
+        // appliance → room, goes back, deselects the appliance, and
+        // the stale mapping would otherwise get sent to the backend.
+        setApplianceRooms(rp => {
+          if (!(key in rp)) return rp;
+          const nextR = { ...rp };
+          delete nextR[key];
+          return nextR;
+        });
+      } else {
+        next.add(key);
+      }
       return next;
     });
   };
+
+  // ROOM_OPTIONS keys the user has selected at least one of. Recomputed
+  // whenever roomCounts changes; drives the appliance→room picker.
+  const availableRoomKeys = useMemo(() => {
+    return ROOM_OPTIONS.map(r => r.key).filter(k => (roomCounts[k] || 0) >= 1);
+  }, [roomCounts]);
+
+  // Auto-propose a default room the first time an appliance enters the
+  // "appliance_rooms" step. We DON'T overwrite explicit user choices —
+  // only fill in the blanks. Runs on every entry to the step so if the
+  // user goes back, changes rooms, and returns, new appliances get sensible
+  // proposals without clobbering already-set mappings.
+  useEffect(() => {
+    if (stepIdAt(step) !== 'appliance_rooms') return;
+    setApplianceRooms(prev => {
+      const next = { ...prev };
+      let changed = false;
+      applianceKeys.forEach(ak => {
+        if (next[ak] === undefined) {
+          const suggested = pickDefaultRoomForAppliance(ak, availableRoomKeys);
+          if (suggested !== '') {
+            next[ak] = suggested;
+            changed = true;
+          }
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [step, applianceKeys, availableRoomKeys]);
 
   const toggleFeature = (key: string) => {
     Haptics.selectionAsync();
@@ -334,12 +476,11 @@ export default function OnboardingScreen() {
             <Text style={[typography.emphasized, { color: colors.onSurface, letterSpacing: -0.2 }]}>HomeTPM</Text>
           </View>
           {/* Right cluster: global "Skip onboarding" — intentionally
-              HIDDEN on the location step (step 9) so it isn't confused
-              with "skip only the city". The location step has its own
-              inline "Configura più tardi" secondary CTA below the
-              search field. Also hidden on step 0 (welcome) and the
-              final summary. */}
-          {step > 0 && step < TOTAL_STEPS - 1 && step !== 9 && (
+              HIDDEN on the location step so it isn't confused with
+              "skip only the city". The location step has its own inline
+              "Configura più tardi" secondary CTA below the search
+              field. Also hidden on welcome and the final summary. */}
+          {step > 0 && step < TOTAL_STEPS - 1 && stepIdAt(step) !== 'location' && (
             <Pressable testID="onboarding-skip" onPress={skip} hitSlop={12}>
               <Text style={[typography.caption, { color: colors.onSurfaceTertiary }]}>{t('onboarding.skip')}</Text>
             </Pressable>
@@ -359,11 +500,11 @@ export default function OnboardingScreen() {
         <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
           {/* Chapter eyebrow — sets the editorial tone */}
           <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
-            {t(CHAPTERS[step], { defaultValue: '' })}
+            {t(STEPS[step]?.chapterKey || '', { defaultValue: '' })}
           </Text>
 
-          {/* ---------------- STEP 0 · Welcome ---------------- */}
-          {step === 0 && (
+          {/* ---------------- STEP · welcome ---------------- */}
+          {stepIdAt(step) === 'welcome' && (
             <Animated.View entering={FadeIn.duration(320)}>
               <Text style={[typography.display, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.welcome.title')}
@@ -379,8 +520,8 @@ export default function OnboardingScreen() {
             </Animated.View>
           )}
 
-          {/* ---------------- STEP 1 · Household ---------------- */}
-          {step === 1 && (
+          {/* ---------------- STEP · household ---------------- */}
+          {stepIdAt(step) === 'household' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.household.title')}
@@ -421,8 +562,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 2 · Rooms ---------------- */}
-          {step === 2 && (
+          {/* ---------------- STEP · rooms ---------------- */}
+          {stepIdAt(step) === 'rooms' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.rooms.title')}
@@ -452,8 +593,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 3 · Appliances ---------------- */}
-          {step === 3 && (
+          {/* ---------------- STEP · appliances ---------------- */}
+          {stepIdAt(step) === 'appliances' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.appliances.title')}
@@ -490,8 +631,139 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 4 · Robot ---------------- */}
-          {step === 4 && (
+          {/* ---------------- STEP · appliance_rooms (BLOCCO F) ----------
+              "Dove si trovano i tuoi dispositivi?" — appears immediately
+              after the appliance selection. Only rooms the user actually
+              selected are eligible; we never propose a room that isn't
+              part of their home. The auto-proposal is a *convenience*,
+              always overrideable and never persisted until submit. */}
+          {stepIdAt(step) === 'appliance_rooms' && (
+            <>
+              <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
+                {t('onboarding.appliance_rooms.title', {
+                  defaultValue: (i18n.language || 'it').startsWith('it')
+                    ? 'Dove si trovano i tuoi dispositivi?'
+                    : 'Where are your devices located?',
+                })}
+              </Text>
+              <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.sm }]}>
+                {t('onboarding.appliance_rooms.body', {
+                  defaultValue: (i18n.language || 'it').startsWith('it')
+                    ? "Ti proponiamo la stanza più probabile — puoi cambiarla o lasciare non specificato."
+                    : 'We propose the most likely room — you can change it or leave it unspecified.',
+                })}
+              </Text>
+
+              {applianceKeys.size === 0 ? (
+                <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: spacing.xl, textAlign: 'center' }]}>
+                  {t('onboarding.appliance_rooms.empty', {
+                    defaultValue: (i18n.language || 'it').startsWith('it')
+                      ? 'Non hai selezionato dispositivi. Puoi aggiungerli in seguito da La mia casa.'
+                      : "You didn't select any appliances. You can add them later from My home.",
+                  })}
+                </Text>
+              ) : availableRoomKeys.length === 0 ? (
+                <View style={[styles.appliancesHint, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border, marginTop: spacing.xl }]}>
+                  <Ionicons name="alert-circle-outline" size={16} color={colors.onSurfaceTertiary} />
+                  <Text style={[typography.caption, { color: colors.onSurfaceSecondary, marginLeft: spacing.sm, flex: 1 }]}>
+                    {t('onboarding.appliance_rooms.no_rooms_hint', {
+                      defaultValue: (i18n.language || 'it').startsWith('it')
+                        ? 'Non hai selezionato nessuna stanza. Torna indietro per aggiungerne almeno una.'
+                        : "You haven't selected any rooms. Go back to add at least one.",
+                    })}
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+                  {Array.from(applianceKeys).map(ak => {
+                    const meta = APPLIANCE_OPTIONS.find(a => a.key === ak);
+                    if (!meta) return null;
+                    const currentRoom = applianceRooms[ak] ?? '';
+                    return (
+                      <View
+                        key={ak}
+                        testID={`appliance-room-row-${ak}`}
+                        style={[styles.applianceRoomRow, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
+                      >
+                        <View style={styles.applianceRoomHeader}>
+                          <View style={[styles.applianceRoomIcon, { backgroundColor: meta.accent + '22' }]}>
+                            <Ionicons name={meta.icon} size={20} color={meta.accent} />
+                          </View>
+                          <Text style={[typography.emphasized, { color: colors.onSurface, marginLeft: spacing.md, flex: 1 }]} numberOfLines={1}>
+                            {t(meta.nameKey)}
+                          </Text>
+                        </View>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ paddingVertical: spacing.sm, paddingRight: spacing.md, gap: spacing.sm }}
+                          style={{ marginTop: spacing.sm, marginHorizontal: -spacing.md }}
+                        >
+                          <Pressable
+                            testID={`appliance-room-choice-${ak}-none`}
+                            onPress={() => {
+                              Haptics.selectionAsync();
+                              setApplianceRooms(prev => ({ ...prev, [ak]: '' }));
+                            }}
+                            style={[
+                              styles.applianceRoomChip,
+                              {
+                                marginLeft: spacing.md,
+                                backgroundColor: currentRoom === '' ? colors.brandPrimary + '18' : colors.surface,
+                                borderColor: currentRoom === '' ? colors.brandPrimary : colors.border,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name={currentRoom === '' ? 'radio-button-on' : 'radio-button-off'}
+                              size={14}
+                              color={currentRoom === '' ? colors.brandPrimary : colors.onSurfaceTertiary}
+                            />
+                            <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
+                              {t('onboarding.appliance_rooms.none', {
+                                defaultValue: (i18n.language || 'it').startsWith('it') ? 'Non specificato' : 'Unspecified',
+                              })}
+                            </Text>
+                          </Pressable>
+                          {availableRoomKeys.map(rk => {
+                            const roomMeta = ROOM_OPTIONS.find(r => r.key === rk);
+                            if (!roomMeta) return null;
+                            const selected = currentRoom === rk;
+                            return (
+                              <Pressable
+                                key={rk}
+                                testID={`appliance-room-choice-${ak}-${rk}`}
+                                onPress={() => {
+                                  Haptics.selectionAsync();
+                                  setApplianceRooms(prev => ({ ...prev, [ak]: rk }));
+                                }}
+                                style={[
+                                  styles.applianceRoomChip,
+                                  {
+                                    backgroundColor: selected ? colors.brandPrimary + '18' : colors.surface,
+                                    borderColor: selected ? colors.brandPrimary : colors.border,
+                                  },
+                                ]}
+                              >
+                                <Ionicons name={roomMeta.icon} size={14} color={selected ? colors.brandPrimary : roomMeta.accent} />
+                                <Text style={[typography.caption, { color: colors.onSurface, marginLeft: 6, fontWeight: '600' }]}>
+                                  {t(roomMeta.nameKey)}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          )}
+
+
+          {/* ---------------- STEP · robot ---------------- */}
+          {stepIdAt(step) === 'robot' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.robot.title')}
@@ -516,8 +788,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 5 · House style ---------------- */}
-          {step === 5 && (
+          {/* ---------------- STEP · profile (house style) ---------------- */}
+          {stepIdAt(step) === 'profile' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.profile.title')}
@@ -548,8 +820,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 6 · House type (dedicated carousel) ---------------- */}
-          {step === 6 && (
+          {/* ---------------- STEP · house_type (carousel) ---------------- */}
+          {stepIdAt(step) === 'house_type' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.house_type.title', {
@@ -579,8 +851,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 7 · Daily pace ---------------- */}
-          {step === 7 && (
+          {/* ---------------- STEP · pace ---------------- */}
+          {stepIdAt(step) === 'pace' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.pace.title')}
@@ -611,8 +883,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 8 · Home features (optional) ---------------- */}
-          {step === 8 && (
+          {/* ---------------- STEP · features (optional) ---------------- */}
+          {stepIdAt(step) === 'features' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.features.title')}
@@ -646,8 +918,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 9 · Location ---------------- */}
-          {step === 9 && (
+          {/* ---------------- STEP · location ---------------- */}
+          {stepIdAt(step) === 'location' && (
             <>
               <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.location.title')}
@@ -776,8 +1048,8 @@ export default function OnboardingScreen() {
             </>
           )}
 
-          {/* ---------------- STEP 10 · Ready ---------------- */}
-          {step === 10 && (
+          {/* ---------------- STEP · summary (ready) ---------------- */}
+          {stepIdAt(step) === 'summary' && (
             <>
               <Text style={[typography.display, { color: colors.onSurface, marginTop: spacing.md }]}>
                 {t('onboarding.summary.title')}
@@ -831,7 +1103,7 @@ export default function OnboardingScreen() {
         )}
         <Pressable
           testID="onboarding-next"
-          onPress={step === TOTAL_STEPS - 1 ? submit : goNext}
+          onPress={stepIdAt(step) === 'summary' ? submit : goNext}
           disabled={busy || !canNext}
           style={({ pressed }) => [
             styles.primaryBtn,
@@ -845,7 +1117,11 @@ export default function OnboardingScreen() {
           {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : (
             <>
               <Text style={[typography.emphasized, { color: canNext ? colors.onBrandPrimary : colors.onSurfaceTertiary }]}>
-                {step === 0 ? t('onboarding.welcome.cta') : step === TOTAL_STEPS - 1 ? t('onboarding.generate') : t('onboarding.next')}
+                {stepIdAt(step) === 'welcome'
+                  ? t('onboarding.welcome.cta')
+                  : stepIdAt(step) === 'summary'
+                  ? t('onboarding.generate')
+                  : t('onboarding.next')}
               </Text>
               <Ionicons name="arrow-forward" size={18} color={canNext ? colors.onBrandPrimary : colors.onSurfaceTertiary} />
             </>
@@ -1026,6 +1302,30 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  applianceRoomRow: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  applianceRoomHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  applianceRoomIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  applianceRoomChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   summaryRow: {
     flexDirection: 'row', alignItems: 'center',

@@ -70,7 +70,23 @@
     "status_all_good": "Tout est en ordre.",
     "n_overdue": "{{count}} en retard",
     "n_today": "{{count}} aujourd'hui",
-    "n_upcoming": "{{count}} à venir"
+    "n_upcoming": "{{count}} à venir",
+    "smart_suggestions_title": "Suggestions intelligentes",
+    "smart_suggestions_subtitle": "Petits conseils de HomeTPM — pas des tâches.",
+    "smart_suggestions_dismiss": "Ignorer",
+    "smart_suggestions_schedule": "Programmer",
+    "smart_suggestions_dismiss_error_title": "Impossible d'ignorer",
+    "smart_suggestions_dismiss_error_body": "Veuillez réessayer dans un instant.",
+    "schedule_title": "Programmer cette suggestion",
+    "schedule_subtitle": "Ajoutez-la à vos tâches avec la fréquence de votre choix.",
+    "schedule_frequency": "Fréquence",
+    "schedule_confirm": "Confirmer",
+    "schedule_error": "Impossible de programmer. Veuillez réessayer.",
+    "schedule_freq_daily": "Chaque jour",
+    "schedule_freq_weekly": "Chaque semaine",
+    "schedule_freq_biweekly": "Toutes les deux semaines",
+    "schedule_freq_monthly": "Chaque mois",
+    "schedule_freq_quarterly": "Chaque trimestre"
   },
   "tasks": {
     "title": "Tâches",
@@ -650,7 +666,8 @@
       "rhythm": "Votre rythme",
       "place": "Où vous êtes",
       "ready": "Presque prêt",
-      "details": "Votre maison"
+      "details": "Votre maison",
+      "where": "Où ils vivent"
     },
     "welcome": {
       "chip_1": "Nous partons de vos pièces",
@@ -703,6 +720,13 @@
     "summary": {
       "features_count_one": "1 caractéristique",
       "features_count_other": "{{count}} caractéristiques"
+    },
+    "appliance_rooms": {
+      "title": "Où se trouvent vos appareils ?",
+      "body": "Nous proposons la pièce la plus probable — vous pouvez la changer ou laisser non spécifié.",
+      "empty": "Vous n'avez sélectionné aucun appareil. Vous pouvez les ajouter plus tard depuis Ma maison.",
+      "no_rooms_hint": "Vous n'avez sélectionné aucune pièce. Revenez en arrière pour en ajouter au moins une.",
+      "none": "Non spécifié"
     }
   },
   "plan": {

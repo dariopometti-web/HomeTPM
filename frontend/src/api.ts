@@ -168,6 +168,11 @@ export type Suggestion = {
   appliance_id?: string | null;
   context?: Record<string, any>;
   scheduling_hint?: RecurrenceRule | null;
+  /** BLOCCO F — explicit "can be converted into a Task?" flag.
+   *  Ephemeral suggestions (air-out, AQI, weather alerts) set this to
+   *  false; the CTA "Programma" MUST be hidden for them. Legacy docs
+   *  without the field are treated as schedulable=true. */
+  schedulable?: boolean;
   state: SuggestionState;
   scheduled_task_id?: string | null;
   created_at: string;
@@ -242,6 +247,13 @@ export type OnboardingApplyPayload = {
   room_counts?: Record<string, number>;
   room_keys?: string[];
   appliance_keys: string[];
+  /** BLOCCO F — explicit appliance→room mapping produced by the
+   *  "Where do you keep your devices?" onboarding step. Key is the
+   *  appliance category key (e.g. "washer"), value is the room_key
+   *  the user assigned. Empty string signals "unassigned". Missing
+   *  key (or missing whole map) → backend falls back to its legacy
+   *  heuristic. */
+  appliance_rooms?: Record<string, string>;
   // Home features (June 2026, "Racconta la tua casa"). Optional; empty
   // list = no extras declared.
   home_features?: string[];

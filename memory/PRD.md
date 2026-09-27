@@ -87,3 +87,39 @@ Prima della pubblicazione, ristrutturazione strutturale del modello dati:
 - Test suite: `/app/backend/tests/test_blocco_e_suggestion_schedule.py` (14 scenari — happy paths, override, propagation room/appliance, idempotency seriale, 5-way concurrent double-tap, semantic dedup, dismissed, unknown id, dashboard isolation, invalid task_type). Adversarial suite `/app/backend/tests/test_blocco_e_adversarial.py` (3 scenari — empty-body regression, 10-way concurrent, atomic rollback on insert failure). Totale 17/17 green.
 - Verificata `ZERO LLM` invocations su tutto il flow /schedule (grep backend logs).
 - Frontend `ScheduleSuggestionModal` (in `SmartSuggestionsBlock.tsx`) invariato: precompila da `scheduling_hint`, radio-select 5 frequenze (daily/weekly/biweekly/monthly/quarterly), guard su doppio tap tramite `submittingRef`.
+
+## BLOCCO E hardening — schedulable flag + CTA decoupling (June 2026)
+- Nuova property esplicita `Suggestion.schedulable: bool = True` (backend + frontend + suggestions_engine.py).
+- 2/15 rule sono ora `schedulable=False`: `air_out_home` e `aqi_stay_indoors` (nudge effimeri).
+- Endpoint `/suggestions/{id}/schedule` restituisce `400 suggestion_not_schedulable` se `schedulable=False`; il campo `scheduling_hint` è **solo** una proposta della recurrence iniziale, non più un gate.
+- CTA "Programma" nel `SmartSuggestionsBlock` gated su `suggestion.schedulable !== false` (legacy docs → true per backward compat).
+- Sorting persistenza + refresh: nuova pura function `_sort_suggestions_for_display` (priority DESC → schedulable first → freshness DESC) applicata a `GET /api/suggestions?state=active` e a `POST /api/suggestions/refresh`.
+- Dismiss frontend: rollback ottimistico + alert se API fallisce (invece che silent divergence).
+- Fallback recurrence quando nessuna `scheduling_hint` e nessuna override utente → weekly x1.
+- Suite `test_blocco_e_suggestion_schedule.py` estesa a 17 scenari (T15 schedulable=false / T16 no-hint+override / T17 no-hint fallback). Tutti verdi.
+
+## BLOCCO F completed — Onboarding Appliance→Room (June 2026)
+- Nuovo step semantico `appliance_rooms` inserito **dopo** `appliances`. Chapter i18n key: `onboarding.chapter.where` (localizzato in it/en/es/fr/pt/de).
+- Guardrail architetturale: refactor completo di `onboarding.tsx` da magic-number index-based a semantic step IDs via `STEPS[]` + `stepIdAt(index)`. Zero letterali `step === N` / `step !== N` residui (verificato da test statico T6 in test_blocco_f_appliance_rooms.py).
+- UI: per ogni appliance selezionato, riga con icona + chip room orizzontale (opzione "Non specificato" sempre disponibile). Auto-proposta della stanza più probabile via `pickDefaultRoomForAppliance` (cascade heuristic → fallback per famiglia → prima room disponibile).
+- Cleanup automatico dello state: deselezionare un appliance rimuove il mapping orfano (prevenzione del bug "orphan mapping" al submit).
+- Backend `OnboardingApply.appliance_rooms: Optional[Dict[str, Optional[str]]]`. Order di risoluzione: user override valido > empty string ("non specificato") > legacy heuristic > None. Backward compatible: se il client non manda il map, il legacy `default_room_key` continua a funzionare identico.
+- Maintenance Task generati dall'appliance ereditano correttamente il `room_id` scelto dall'utente.
+
+## BLOCCO G/J completed — Regression scenarios A/B/C (June 2026)
+- Scenario A (kitchen+bathroom+bedroom+dishwasher+1cat): 7 Task auto-generati, 4 Suggestions attive, HS=100. Presenza confermata di `cat_litter_full_maintenance` (maintenance biweekly). Zero task banditi (`clean_litter_box`, `wipe_kitchen_counters`, `clean_windows`, `clean_dog_bed`, `wash_pet_bowls`).
+- Scenario B (5 rooms + laundry + washer+dishwasher+tv+robot_vacuum): 16 Task, ogni appliance con ≥1 task. HS=100.
+- Scenario C (impeccable + AC + terrace + garden + pool + barbecue + fireplace + 1 dog): 16 Task, `barbecue` e `fireplace` auto-created come appliance dalle feature flag. Zero `water_plants_terrace` / `water_garden`. HS=100.
+- Suite `test_blocco_gj_regression.py`. Tutti verdi.
+
+## Health Score audit (June 2026)
+- Nessuna modifica richiesta al calcolo: `compute_health_score()` legge solo da `db.tasks` (mai da `db.suggestions`), esclude `impact=optional`, applica penalità morbide ai soli `core` overdue, consistency bonus additivo, floor 40.
+- Dashboard verificato: `today/upcoming/overdue` non contengono mai documenti dalla collezione Suggestions.
+
+## Localization
+- Aggiunte 20 chiavi × 6 locale (it/en/es/fr/pt/de) per:
+  - `onboarding.chapter.where`
+  - `onboarding.appliance_rooms.{title,body,empty,no_rooms_hint,none}`
+  - `home.smart_suggestions_{title,subtitle,dismiss,schedule,dismiss_error_title,dismiss_error_body}`
+  - `home.schedule_{title,subtitle,frequency,confirm,error,freq_daily,freq_weekly,freq_biweekly,freq_monthly,freq_quarterly}`
+- Nessuna stringa hardcoded introdotta in questo blocco.

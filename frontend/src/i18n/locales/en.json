@@ -318,11 +318,13 @@
     "schedule_frequency": "Frequency",
     "schedule_freq_daily": "Daily",
     "schedule_freq_weekly": "Weekly",
-    "schedule_freq_biweekly": "Every 2 weeks",
+    "schedule_freq_biweekly": "Every two weeks",
     "schedule_freq_monthly": "Monthly",
-    "schedule_freq_quarterly": "Every 3 months",
+    "schedule_freq_quarterly": "Quarterly",
     "schedule_confirm": "Confirm",
-    "schedule_error": "Couldn't schedule this. Please try again."
+    "schedule_error": "Couldn't schedule this. Please try again.",
+    "smart_suggestions_dismiss_error_title": "Couldn't dismiss",
+    "smart_suggestions_dismiss_error_body": "Please try again in a moment."
   },
   "tasks": {
     "title": "Tasks",
@@ -1878,7 +1880,8 @@
       "rhythm": "Your rhythm",
       "place": "Where you are",
       "ready": "Almost ready",
-      "details": "Your home"
+      "details": "Your home",
+      "where": "Where things live"
     },
     "features": {
       "title": "Tell us a little more about your home",
@@ -1916,6 +1919,13 @@
         "label": "Pool",
         "desc": "Water checks and periodic cleaning"
       }
+    },
+    "appliance_rooms": {
+      "title": "Where are your devices located?",
+      "body": "We propose the most likely room — you can change it or leave it unspecified.",
+      "empty": "You didn't select any appliances. You can add them later from My home.",
+      "no_rooms_hint": "You haven't selected any rooms. Go back to add at least one.",
+      "none": "Unspecified"
     }
   },
   "twin": {

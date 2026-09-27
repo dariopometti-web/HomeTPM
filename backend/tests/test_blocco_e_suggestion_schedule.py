@@ -515,6 +515,72 @@ async def run() -> int:
         except AssertionError as e:
             fail("T14 failed", e); failures += 1
 
+        # ─────────────────────────────────────────────────────────────
+        # T15 · schedulable=False → 400 (ephemeral suggestion cannot become a Task)
+        # ─────────────────────────────────────────────────────────────
+        info("T15: schedulable=False suggestion → 400 suggestion_not_schedulable")
+        s15_id = str(uuid.uuid4())
+        await db.suggestions.insert_one({
+            "id": s15_id, "home_id": home_id, "source": "algorithm",
+            "key": "ephemeral_test", "title": "Ephemeral", "body": "b",
+            "category": "health", "icon": "leaf-outline", "priority": "low",
+            "room_id": None, "appliance_id": None,
+            "suggested_task_type": "routine", "suggested_impact": "optional",
+            "context": {}, "scheduling_hint": None, "schedulable": False,
+            "state": "active", "scheduled_task_id": None,
+            "created_at": datetime.now(timezone.utc),
+            "last_shown_at": datetime.now(timezone.utc), "dismissed_at": None,
+        })
+        r = await http.post(f"/api/suggestions/{s15_id}/schedule", headers=hdrs, json={})
+        try:
+            assert r.status_code == 400, f"expected 400, got {r.status_code}: {r.text}"
+            assert r.json().get("detail") == "suggestion_not_schedulable"
+            db_sug = await db.suggestions.find_one({"id": s15_id}, {"_id": 0})
+            assert db_sug["state"] == "active", "state must NOT change"
+            ok("T15 passed")
+        except AssertionError as e:
+            fail("T15 failed", e); failures += 1
+
+        # ─────────────────────────────────────────────────────────────
+        # T16 · Suggestion WITHOUT scheduling_hint but schedulable=True → OK
+        # ─────────────────────────────────────────────────────────────
+        info("T16: no scheduling_hint + schedulable=True → user recurrence wins")
+        s16 = await insert_suggestion(
+            db, home_id, key="no_hint_but_schedulable",
+            suggested_task_type="routine", scheduling_hint=None,
+        )
+        r = await http.post(f"/api/suggestions/{s16['id']}/schedule", headers=hdrs, json={
+            "recurrence": {"frequency": "monthly", "interval": 2}
+        })
+        try:
+            assert r.status_code == 200, f"http {r.status_code}: {r.text}"
+            t = r.json()["task"]
+            assert t["recurrence"]["frequency"] == "monthly"
+            assert t["recurrence"]["interval"] == 2
+            ok("T16 passed")
+        except AssertionError as e:
+            fail("T16 failed", e); failures += 1
+
+        # ─────────────────────────────────────────────────────────────
+        # T17 · No hint AND no client override → weekly x1 fallback
+        # ─────────────────────────────────────────────────────────────
+        info("T17: no hint + empty body → weekly x1 default recurrence")
+        s17 = await insert_suggestion(
+            db, home_id, key="no_hint_no_override",
+            suggested_task_type="routine", scheduling_hint=None,
+        )
+        r = await http.post(f"/api/suggestions/{s17['id']}/schedule", headers=hdrs, json={})
+        try:
+            assert r.status_code == 200
+            t = r.json()["task"]
+            assert t["recurrence"]["frequency"] == "weekly"
+            assert t["recurrence"]["interval"] == 1
+            ok("T17 passed")
+        except AssertionError as e:
+            fail("T17 failed", e); failures += 1
+
+
+
     # ── cleanup ──
     await cleanup(db, home_id, account_id, sub_hash)
     client.close()

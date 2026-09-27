@@ -70,7 +70,23 @@
     "status_all_good": "Todo en orden.",
     "n_overdue": "{{count}} atrasadas",
     "n_today": "{{count}} hoy",
-    "n_upcoming": "{{count}} próximas"
+    "n_upcoming": "{{count}} próximas",
+    "smart_suggestions_title": "Sugerencias inteligentes",
+    "smart_suggestions_subtitle": "Pequeños consejos de HomeTPM — no son tareas.",
+    "smart_suggestions_dismiss": "Ignorar",
+    "smart_suggestions_schedule": "Programar",
+    "smart_suggestions_dismiss_error_title": "No se pudo ignorar",
+    "smart_suggestions_dismiss_error_body": "Inténtalo de nuevo en un instante.",
+    "schedule_title": "Programa esta sugerencia",
+    "schedule_subtitle": "Añádela a tus tareas con la frecuencia que prefieras.",
+    "schedule_frequency": "Frecuencia",
+    "schedule_confirm": "Confirmar",
+    "schedule_error": "No ha sido posible programarla. Inténtalo de nuevo.",
+    "schedule_freq_daily": "Cada día",
+    "schedule_freq_weekly": "Cada semana",
+    "schedule_freq_biweekly": "Cada dos semanas",
+    "schedule_freq_monthly": "Cada mes",
+    "schedule_freq_quarterly": "Cada trimestre"
   },
   "tasks": {
     "title": "Tareas",
@@ -650,7 +666,8 @@
       "rhythm": "Tu ritmo",
       "place": "Dónde estás",
       "ready": "Casi listo",
-      "details": "Tu casa"
+      "details": "Tu casa",
+      "where": "Dónde están"
     },
     "welcome": {
       "chip_1": "Empezamos por tus habitaciones",
@@ -703,6 +720,13 @@
     "summary": {
       "features_count_one": "1 característica",
       "features_count_other": "{{count}} características"
+    },
+    "appliance_rooms": {
+      "title": "¿Dónde están tus dispositivos?",
+      "body": "Te proponemos la habitación más probable — puedes cambiarla o dejarla sin especificar.",
+      "empty": "No has seleccionado dispositivos. Puedes añadirlos más tarde desde Mi casa.",
+      "no_rooms_hint": "No has seleccionado ninguna habitación. Vuelve atrás para añadir al menos una.",
+      "none": "Sin especificar"
     }
   },
   "plan": {

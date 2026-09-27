@@ -70,7 +70,23 @@
     "status_all_good": "Alles im Griff.",
     "n_overdue": "{{count}} überfällig",
     "n_today": "{{count}} heute",
-    "n_upcoming": "{{count}} bald"
+    "n_upcoming": "{{count}} bald",
+    "smart_suggestions_title": "Intelligente Vorschläge",
+    "smart_suggestions_subtitle": "Kleine Impulse von HomeTPM — keine Aufgaben.",
+    "smart_suggestions_dismiss": "Ausblenden",
+    "smart_suggestions_schedule": "Planen",
+    "smart_suggestions_dismiss_error_title": "Konnte nicht ausgeblendet werden",
+    "smart_suggestions_dismiss_error_body": "Bitte gleich noch mal versuchen.",
+    "schedule_title": "Diesen Vorschlag planen",
+    "schedule_subtitle": "Füge ihn zu deinen Aufgaben in der gewünschten Häufigkeit hinzu.",
+    "schedule_frequency": "Häufigkeit",
+    "schedule_confirm": "Bestätigen",
+    "schedule_error": "Konnte nicht geplant werden. Bitte erneut versuchen.",
+    "schedule_freq_daily": "Täglich",
+    "schedule_freq_weekly": "Wöchentlich",
+    "schedule_freq_biweekly": "Alle zwei Wochen",
+    "schedule_freq_monthly": "Monatlich",
+    "schedule_freq_quarterly": "Vierteljährlich"
   },
   "tasks": {
     "title": "Aufgaben",
@@ -650,7 +666,8 @@
       "rhythm": "Dein Rhythmus",
       "place": "Wo du bist",
       "ready": "Fast fertig",
-      "details": "Dein Zuhause"
+      "details": "Dein Zuhause",
+      "where": "Wo sie stehen"
     },
     "welcome": {
       "chip_1": "Wir starten mit deinen Räumen",
@@ -703,6 +720,13 @@
     "summary": {
       "features_count_one": "1 Merkmal",
       "features_count_other": "{{count}} Merkmale"
+    },
+    "appliance_rooms": {
+      "title": "Wo befinden sich deine Geräte?",
+      "body": "Wir schlagen den wahrscheinlichsten Raum vor — du kannst ihn ändern oder unbestimmt lassen.",
+      "empty": "Du hast keine Geräte ausgewählt. Du kannst sie später in Mein Zuhause hinzufügen.",
+      "no_rooms_hint": "Du hast keinen Raum ausgewählt. Gehe zurück und wähle mindestens einen.",
+      "none": "Nicht angegeben"
     }
   },
   "plan": {

@@ -1,0 +1,51 @@
+{
+  "summary": "BLOCCO E + F + G/J final regression PASSED end-to-end. All 4 canonical test suites green (17+3+6+3 = 29/29 scenarios) plus the 3 additional smoke checks (7a/7b/7c). SIWA diagnostic all-green. Backend restarts cleanly with 'Application startup complete'. Zero LLM invocations observed since restart (grep of backend.err.log post-restart line: 0 hits on litellm/openai/anthropic). No new errors/tracebacks post-restart.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_blocco_e_suggestion_schedule.py",
+    "/app/backend/tests/test_blocco_e_adversarial.py",
+    "/app/backend/tests/test_blocco_f_appliance_rooms.py",
+    "/app/backend/tests/test_blocco_gj_regression.py",
+    "/app/backend/tests/diag_siwa_flow.py",
+    "/app/backend/tests/smoke_iter43.py"
+  ],
+  "test_results": {
+    "test_blocco_e_suggestion_schedule.py": "17/17 PASS (T1-T17). T15: schedulable=False -> 400 suggestion_not_schedulable; T16: no hint + schedulable=True with client recurrence -> OK; T17: no hint + empty body -> weekly x1 default; T1-T14 unchanged and green.",
+    "test_blocco_e_adversarial.py": "3/3 PASS (4a empty-body maintenance preserves maintenance/core, 4b 10-concurrent -> exactly 1 task with 10x200 OK, 4c atomic rollback preserves state='active' and retry succeeds).",
+    "test_blocco_f_appliance_rooms.py": "6/6 PASS. T1 legacy heuristic OK, T2 explicit override wins, T3 '' means explicit unspecified -> None (NO fallback), T4 invalid room_key -> heuristic fallback, T5 maintenance tasks inherit user-mapped room, T6 static guardrail on onboarding.tsx (STEPS + stepIdAt present, no `step === N` / `step !== N` literals surviving).",
+    "test_blocco_gj_regression.py": "3/3 PASS. A: 7 tasks + 4 suggestions + HS=100 (cat_litter_full_maintenance present, clean_litter_box absent). B: 16 tasks + 4 suggestions + HS=100 (every appliance >=1 task). C: 16 tasks + 2 suggestions + HS=100 (barbecue+fireplace auto-created, no water_plants_terrace/water_garden). Zero banned auto-generated cleaning routines across all scenarios.",
+    "diag_siwa_flow.py": "All P0 SIWA checks green: multi-tenant isolation, refresh single-flight (10 concurrent -> 1/9), 3-cycle rotation preserves account/home, cold-start recovery, logout invalidation, account deletion cascade, weather search (no bearer / bearer no-home).",
+    "smoke_iter43.py (7a/7b/7c)": "ALL PASS. 7a: GET /api/suggestions?state=active -> 200, 5 docs returned, sort (priority DESC, schedulable first, freshness DESC) verified. 7b: FULL BLOCCO F payload (5 room types + 5 appliance_keys + explicit appliance_rooms + home_features=[fireplace]) accepted; all 5 appliances bound to expected room ids. 7c: dashboard today/upcoming/overdue contain zero suggestion doc (title & key both absent)."
+  },
+  "invariant_verification": {
+    "1_suggested_task_type_honoured_no_downgrade": "verified (T2,T3,4a)",
+    "2_atomic_claim_and_rollback": "verified (T7,4b,4c)",
+    "3_schedulable_false_returns_400_no_mutation": "verified (T15)",
+    "4_no_hint_weekly_x1_fallback": "verified (T16,T17)",
+    "5_appliance_rooms_override_wins": "verified (F-T2,F-T3,F-T4)",
+    "6_maintenance_task_inherits_appliance_room": "verified (F-T5)",
+    "7_sort_priority_schedulable_freshness": "verified (7a)",
+    "8_scenarios_bounded_no_banned_keys": "verified (G/J A,B,C)",
+    "9_no_magic_number_step_in_onboarding_tsx": "verified (F-T6 static grep)",
+    "10_zero_llm_calls_in_suggestions": "verified (grep litellm/openai/anthropic in backend.err.log tail since last restart -> 0 hits)"
+  },
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py = 5951 lines, still well above the 700-line guideline. Non-blocking, but a future modularization (auth / suggestions / tasks / dashboard / onboarding) would help. Not a regression owner for this iteration."
+  ],
+  "updated_files": [
+    "/app/backend/tests/smoke_iter43.py (new — 7a/7b/7c smoke suite for the additional review-request checks)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "n/a (backend only per review request)"},
+  "seed_data_creation": "Each test file self-bootstraps SIWA accounts+homes+sessions via direct DB inserts and cleans up in teardown. No production data touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Full BLOCCO E+F+G/J regression suite: `cd /app/backend && python -m tests.test_blocco_e_suggestion_schedule && python -m tests.test_blocco_e_adversarial && python -m tests.test_blocco_f_appliance_rooms && python -m tests.test_blocco_gj_regression && python -m tests.diag_siwa_flow && python -m tests.smoke_iter43`. All 6 must return exit 0. schedulable=False path returns 400 suggestion_not_schedulable; sort helper is _sort_suggestions_for_display at ~L3670 in server.py.",
+  "rca_of_issue": "N/A — no bugs found. Main agent's Opzione-2 refactor (BLOCCO A-F) plus the schedulable/scheduling_hint decoupling and the appliance_rooms override are fully covered by the test matrix; all invariants stated in the review request are green."
+}
