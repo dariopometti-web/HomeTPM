@@ -527,6 +527,57 @@
       },
       "cat_litter_full_maintenance": {
         "name": "Entretien complet du bac à litière"
+      },
+      "robot_full_maintenance": {
+        "name": "Entretien complet du robot aspirateur"
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Aspirer le pré-filtre du purificateur d'air"
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Remplacer le filtre HEPA / au charbon"
+      },
+      "clean_humidifier_tank": {
+        "name": "Nettoyer le réservoir de l'humidificateur"
+      },
+      "descale_humidifier": {
+        "name": "Détartrer l'humidificateur"
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Vider le bac du déshumidificateur"
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Nettoyer le filtre du déshumidificateur"
+      },
+      "clean_heat_pump_filter": {
+        "name": "Nettoyer le filtre de la pompe à chaleur"
+      },
+      "heat_pump_pro_service": {
+        "name": "Entretien annuel de la pompe à chaleur"
+      },
+      "refill_water_softener_salt": {
+        "name": "Recharger le sel de l'adoucisseur"
+      },
+      "check_photovoltaic_output": {
+        "name": "Vérifier la production mensuelle du photovoltaïque"
+      },
+      "clean_robot_mop_pad": {
+        "name": "Nettoyer la lingette du robot laveur"
+      },
+      "descale_robot_water_tank": {
+        "name": "Détartrer le réservoir d'eau du robot"
+      },
+      "sharpen_mower_blade": {
+        "name": "Affûter la lame de la tondeuse"
+      },
+      "clean_mower_deck": {
+        "name": "Nettoyer le plateau de la tondeuse"
+      },
+      "oil_trimmer_blade": {
+        "name": "Huiler la lame du taille-haie"
+      },
+      "check_pantry_expiry": {
+        "name": "Vérifier les dates de péremption du garde-manger"
       }
     },
     "checklist": {
@@ -826,5 +877,19 @@
     "suggested_empty_title": "Tout est à jour",
     "suggested_empty_body": "Pas d'autres suggestions pour cette pièce.",
     "add_appliance": "Ajouter un appareil"
+  },
+  "paywall": {
+    "title": "Débloquez HomeTPM Premium",
+    "ai_locked_body": "L'Assistant IA est inclus dans Premium. Abonnez-vous pour continuer.",
+    "cta": "Passer à Premium"
+  },
+  "auth": {
+    "session_expired_title": "Session expirée",
+    "session_expired_body": "Veuillez vous reconnecter pour continuer."
+  },
+  "assistant": {
+    "error": "Je n'ai pas pu répondre. Réessayez plus tard.",
+    "error_timeout": "Aucune réponse à temps. Réessayez.",
+    "error_rate_limited": "Trop de requêtes en peu de temps. Attendez quelques secondes et réessayez."
   }
 }

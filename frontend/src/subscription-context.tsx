@@ -109,16 +109,40 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   // Read the current entitlement snapshot from the RC SDK. Fast (in-memory
   // cached by RC after the first call). Safe to call on cold start and
   // after every purchase/restore.
+  //
+  // Self-healing (Nov 2026): if the SDK says the user has an active premium
+  // entitlement AND the backend refresh returns tier=free, trigger a single
+  // server-verified rc-sync so `require_premium` on the backend starts
+  // returning 200 within 1-2s. This closes the "webhook lag" race that
+  // previously left the AI Assistant behind a silent 402 wall.
   const refreshClientEntitlement = useCallback(async () => {
     if (!purchasesSupportedRef.current) return;
     try {
       const active = await getActiveEntitlements();
-      setClientEntitlementActive(active.includes(ENTITLEMENT_PREMIUM));
+      const hasPremium = active.includes(ENTITLEMENT_PREMIUM);
+      setClientEntitlementActive(hasPremium);
+      if (hasPremium) {
+        // Wait for the backend refresh to settle before checking whether we
+        // need to reconcile. `status` may still be null at cold start, so
+        // give it one refresh() pass then decide.
+        await refresh();
+        // Read the FRESH status via a second call — closures capture the
+        // stale `status` from the previous render.
+        try {
+          const fresh = await HomeTPM.subscriptionStatus();
+          const backendPremium = (fresh?.tier || 'free') !== 'free';
+          if (!backendPremium) {
+            const { syncEntitlementIfNeeded } = await import('@/src/billing/revenuecat');
+            const synced = await syncEntitlementIfNeeded();
+            if (synced) await refresh();
+          }
+        } catch { /* backend transient — retry on next mount */ }
+      }
     } catch {
       // never override to false on error — a transient SDK hiccup must
       // NOT downgrade a user who already had Premium.
     }
-  }, []);
+  }, [refresh]);
 
   const loadPackages = useCallback(async () => {
     // On unsupported platforms we still return an empty list so the paywall

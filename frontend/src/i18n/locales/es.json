@@ -527,6 +527,57 @@
       },
       "cat_litter_full_maintenance": {
         "name": "Mantenimiento completo del arenero del gato"
+      },
+      "robot_full_maintenance": {
+        "name": "Mantenimiento completo del robot aspirador"
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Aspirar el prefiltro del purificador de aire"
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Reemplazar filtro HEPA / de carbón"
+      },
+      "clean_humidifier_tank": {
+        "name": "Limpiar el depósito del humidificador"
+      },
+      "descale_humidifier": {
+        "name": "Descalcificar humidificador"
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Vaciar el depósito del deshumidificador"
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Limpiar el filtro del deshumidificador"
+      },
+      "clean_heat_pump_filter": {
+        "name": "Limpiar el filtro de la bomba de calor"
+      },
+      "heat_pump_pro_service": {
+        "name": "Servicio anual de la bomba de calor"
+      },
+      "refill_water_softener_salt": {
+        "name": "Rellenar la sal del descalcificador"
+      },
+      "check_photovoltaic_output": {
+        "name": "Comprobar la producción mensual fotovoltaica"
+      },
+      "clean_robot_mop_pad": {
+        "name": "Limpiar la mopa del robot"
+      },
+      "descale_robot_water_tank": {
+        "name": "Descalcificar el depósito de agua del robot"
+      },
+      "sharpen_mower_blade": {
+        "name": "Afilar la cuchilla del cortacésped"
+      },
+      "clean_mower_deck": {
+        "name": "Limpiar la carcasa del cortacésped"
+      },
+      "oil_trimmer_blade": {
+        "name": "Aceitar la hoja del cortasetos"
+      },
+      "check_pantry_expiry": {
+        "name": "Revisar caducidades de la despensa"
       }
     },
     "checklist": {
@@ -826,5 +877,19 @@
     "suggested_empty_title": "Todo al día",
     "suggested_empty_body": "No hay más sugerencias para esta habitación.",
     "add_appliance": "Añadir electrodoméstico"
+  },
+  "paywall": {
+    "title": "Desbloquea HomeTPM Premium",
+    "ai_locked_body": "El Asistente IA está incluido en Premium. Suscríbete para continuar.",
+    "cta": "Obtener Premium"
+  },
+  "auth": {
+    "session_expired_title": "Sesión expirada",
+    "session_expired_body": "Vuelve a iniciar sesión para continuar."
+  },
+  "assistant": {
+    "error": "No he podido responder. Inténtalo de nuevo más tarde.",
+    "error_timeout": "No hubo respuesta a tiempo. Inténtalo de nuevo.",
+    "error_rate_limited": "Demasiadas solicitudes en poco tiempo. Espera unos segundos y reintenta."
   }
 }

@@ -11,6 +11,7 @@ import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
 import { HomeTPM, AiChatMsg } from '@/src/api';
 import { AiQuotaBadge } from '@/src/components/AiQuotaBadge';
+import { syncEntitlementIfNeeded } from '@/src/billing/revenuecat';
 
 // ChatGPT-style AI Assistant page. Conversation is persisted server-side
 // (session_id) so switching tabs or reloading the app resumes seamlessly.
@@ -18,6 +19,7 @@ export default function AssistantScreen() {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const { isPremium, loading: subLoading } = useSubscription();
+  const router = useRouter();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -63,8 +65,32 @@ export default function AssistantScreen() {
     setMessages(prev => [...prev, tempUser]);
     setInput('');
     setSending(true);
+
+    // Inner call factory so we can retry once after an rc-sync heal on 402.
+    const doCall = () => HomeTPM.aiChat(msg, sessionId ?? undefined, i18n.language);
+
     try {
-      const resp = await HomeTPM.aiChat(msg, sessionId ?? undefined, i18n.language);
+      let resp;
+      try {
+        resp = await doCall();
+      } catch (firstErr: any) {
+        // 402 insufficient_tier: the frontend RC SDK says Premium but the
+        // backend subscription doc still reports free (webhook lag). Trigger
+        // a server-verified rc-sync using the RC app_user_id and retry ONCE.
+        // We never bypass the Premium gate — we only self-heal an already
+        // authenticated purchase whose reconciliation is still in flight.
+        const firstStatus = firstErr?.response?.status;
+        if (firstStatus === 402) {
+          const healed = await syncEntitlementIfNeeded().catch(() => false);
+          if (healed) {
+            resp = await doCall();
+          } else {
+            throw firstErr;
+          }
+        } else {
+          throw firstErr;
+        }
+      }
       if (!sessionId) setSessionId(resp.session_id);
       setMessages(prev => [...prev, {
         id: `ai-${Date.now()}`,
@@ -76,10 +102,28 @@ export default function AssistantScreen() {
     } catch (e: any) {
       const status = e?.response?.status;
       const raw = e?.response?.data?.detail;
-      const detail = typeof raw === 'string' ? raw : (raw?.code || 'chat_error');
-      // 429 quota_exceeded → the user has personally used up their monthly
-      // allowance (Free 10 / Premium 300). Show the reset-date message.
-      if (status === 429 && detail === 'quota_exceeded') {
+      const detail = typeof raw === 'string' ? raw : (raw?.code || raw?.error || 'chat_error');
+      // ORDER MATTERS: match by status first so we don't confuse per-user
+      // quota (429) with global provider outage (503). The user never sees
+      // any Emergent/provider/USD/HTTP-402 leak.
+      if (status === 401) {
+        // Session expired — the axios interceptor already tried a refresh; if we
+        // still reach here, the user really needs to sign in again.
+        Alert.alert(t('auth.session_expired_title', { defaultValue: t('common.retry') }),
+                    t('auth.session_expired_body', { defaultValue: t('assistant.error') }));
+      } else if (status === 402) {
+        // Premium gate. rc-sync retry already failed (or unsupported): send
+        // the user to the paywall with a friendly explanation. NEVER leak
+        // "insufficient_tier"/provider names.
+        Alert.alert(
+          t('paywall.title', { defaultValue: t('common.retry') }),
+          t('paywall.ai_locked_body', { defaultValue: t('assistant.error') }),
+          [
+            { text: t('common.cancel', { defaultValue: 'Cancel' }), style: 'cancel' },
+            { text: t('paywall.cta', { defaultValue: 'Upgrade' }), onPress: () => router.push('/premium') },
+          ],
+        );
+      } else if (status === 429 && (detail === 'quota_exceeded' || detail === 'quota')) {
         const resetAt = raw?.reset_at;
         const dateStr = resetAt
           ? new Intl.DateTimeFormat(i18n.language || 'en', { day: 'numeric', month: 'short' })
@@ -89,16 +133,22 @@ export default function AssistantScreen() {
           t('ai_quota.exhausted_title'),
           t('ai_quota.exhausted_body', { date: dateStr }),
         );
-      } else if (status === 503 && detail === 'ai_temporarily_unavailable') {
-        // 503 = provider budget out / kill switch / network outage. This
-        // must NEVER be confused with the personal quota. The client is
-        // NOT told about Emergent, Universal Key, USD, or HTTP 402.
+      } else if (status === 429) {
+        // Generic 429 (proxy rate-limit): retry later.
+        Alert.alert(t('common.retry'), t('assistant.error_rate_limited', { defaultValue: t('assistant.error') }));
+      } else if (status === 503 || detail === 'ai_disabled' || detail === 'ai_temporarily_unavailable') {
+        // Global AI unavailability (provider budget out, kill switch, network
+        // outage). NEVER leak Emergent/Universal Key/USD/HTTP-402.
         Alert.alert(t('common.retry'), t('ai_quota.temporarily_unavailable'));
-      } else if (detail === 'ai_timeout') {
+      } else if (status === 504 || detail === 'ai_timeout') {
         Alert.alert(t('common.retry'), t('assistant.error_timeout', { defaultValue: t('assistant.error') }));
       } else if (detail === 'ai_rate_limited') {
         Alert.alert(t('common.retry'), t('assistant.error_rate_limited', { defaultValue: t('assistant.error') }));
+      } else if (status === 500 || status === 502) {
+        // Server / provider / config error. Treat as temporary unavailability.
+        Alert.alert(t('common.retry'), t('ai_quota.temporarily_unavailable'));
       } else {
+        // True network-layer / unknown failure.
         Alert.alert(t('common.retry'), t('assistant.error'));
       }
       // Revert: remove optimistic user message so user can retry
@@ -194,8 +244,6 @@ export default function AssistantScreen() {
     t('assistant.suggest_energy'),
     t('assistant.suggest_mold'),
   ];
-
-  const router = useRouter();
 
   // Paywall — Assistant is a Premium-only feature.
   if (!subLoading && !isPremium) {

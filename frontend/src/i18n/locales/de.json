@@ -527,6 +527,57 @@
       },
       "cat_litter_full_maintenance": {
         "name": "Katzentoilette gründlich reinigen"
+      },
+      "robot_full_maintenance": {
+        "name": "Vollständige Wartung des Saugroboters"
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Vorfilter des Luftreinigers absaugen"
+      },
+      "replace_air_purifier_hepa": {
+        "name": "HEPA- / Kohlefilter ersetzen"
+      },
+      "clean_humidifier_tank": {
+        "name": "Tank des Luftbefeuchters reinigen"
+      },
+      "descale_humidifier": {
+        "name": "Luftbefeuchter entkalken"
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Tank des Luftentfeuchters leeren"
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Filter des Luftentfeuchters reinigen"
+      },
+      "clean_heat_pump_filter": {
+        "name": "Filter der Wärmepumpe reinigen"
+      },
+      "heat_pump_pro_service": {
+        "name": "Jährliche Wartung der Wärmepumpe"
+      },
+      "refill_water_softener_salt": {
+        "name": "Salz im Enthärter nachfüllen"
+      },
+      "check_photovoltaic_output": {
+        "name": "Monatliche PV-Erzeugung prüfen"
+      },
+      "clean_robot_mop_pad": {
+        "name": "Wischpad des Wischroboters reinigen"
+      },
+      "descale_robot_water_tank": {
+        "name": "Wassertank des Wischroboters entkalken"
+      },
+      "sharpen_mower_blade": {
+        "name": "Rasenmähermesser schärfen"
+      },
+      "clean_mower_deck": {
+        "name": "Rasenmäher-Gehäuse reinigen"
+      },
+      "oil_trimmer_blade": {
+        "name": "Klinge der Heckenschere ölen"
+      },
+      "check_pantry_expiry": {
+        "name": "Vorrats-Ablaufdaten prüfen"
       }
     },
     "checklist": {
@@ -826,5 +877,19 @@
     "suggested_empty_title": "Alles aktuell",
     "suggested_empty_body": "Keine weiteren Vorschläge für diesen Raum.",
     "add_appliance": "Gerät hinzufügen"
+  },
+  "paywall": {
+    "title": "HomeTPM Premium freischalten",
+    "ai_locked_body": "Der KI-Assistent ist in Premium enthalten. Abonniere, um fortzufahren.",
+    "cta": "Zu Premium"
+  },
+  "auth": {
+    "session_expired_title": "Sitzung abgelaufen",
+    "session_expired_body": "Bitte melde dich erneut an."
+  },
+  "assistant": {
+    "error": "Ich konnte nicht antworten. Versuche es später erneut.",
+    "error_timeout": "Keine rechtzeitige Antwort. Versuche es erneut.",
+    "error_rate_limited": "Zu viele Anfragen kurz hintereinander. Warte kurz und versuche es erneut."
   }
 }

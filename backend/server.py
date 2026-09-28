@@ -748,6 +748,20 @@ ROOM_TO_FEATURE: Dict[str, str] = {
 # Le manutenzioni degli elettrodomestici NON stanno qui — vivono in
 # MAINTENANCE_SUGGESTIONS keyed by appliance category.
 ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
+    "kitchen": [
+        # Nov 2026 · 1.1 — Single high-value routine that prevents real waste.
+        # Marked `routine` + `optional` so it never penalises Health Score.
+        {"key": "check_pantry_expiry", "name": "Check pantry expiry dates",
+         "category": "maintenance", "task_type": "routine",
+         "icon": "cube-outline",
+         "recurrence": {"frequency": "monthly", "interval": 1},
+         "estimated_duration_min": 10, "difficulty": "easy",
+         "checklist": [
+             {"key": "pantry_rotate_stock", "label": "Bring older items to the front", "mandatory": False},
+             {"key": "pantry_discard_expired", "label": "Discard anything past its date", "mandatory": True},
+             {"key": "pantry_note_restock", "label": "Note what to restock", "mandatory": False},
+         ]},
+    ],
     "bathroom": [
         {"key": "descale_shower_head", "name": "Descale shower head & faucets",
          "category": "maintenance", "task_type": "maintenance",
@@ -1168,6 +1182,18 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
         {"name_key": "empty_robot_bin", "default_name": "Empty & wash dust bin", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
          "checklist": ["Remove dust bin", "Empty", "Rinse & dry", "Reinstall"]},
+        # Nov 2026 · 1.1 — Aggregated monthly full-maintenance so we don't spawn
+        # 5-6 separate weekly cards. Bundles all the small checks (side brush,
+        # sensors, wheels, contacts, bumper) in a single durable ritual.
+        {"name_key": "robot_full_maintenance", "default_name": "Robot vacuum full maintenance", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": [
+             "Clean side brush and cut tangled hair",
+             "Wipe drop / bumper / cliff sensors with dry cloth",
+             "Free the drive wheels from wound-up hair",
+             "Polish the charging contacts on the robot and dock",
+             "Give the main brush a final visual check",
+         ]},
     ],
     "tv": [
         {"name_key": "clean_tv_screen", "default_name": "Clean TV screen", "task_type": "maintenance",
@@ -1224,6 +1250,74 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
         {"name_key": "clean_vacuum_brush", "default_name": "Clean vacuum brush roll", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "medium",
          "checklist": ["Unplug", "Remove brush roll", "Cut away tangled hair", "Reinstall"]},
+    ],
+    # Nov 2026 · 1.1 — Coverage expansion for previously dead asset categories.
+    # Kept intentionally minimal (one or two tasks each) and conservative on
+    # frequency. Optional impact for anything that isn't safety-critical.
+    "air_purifier": [
+        {"name_key": "clean_air_purifier_prefilter", "default_name": "Vacuum air purifier pre-filter", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Turn off and unplug", "Remove pre-filter", "Vacuum both sides", "Reinstall"]},
+        {"name_key": "replace_air_purifier_hepa", "default_name": "Replace HEPA / carbon filter", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 12}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Order matching replacement", "Swap old filter for new", "Reset filter indicator"]},
+    ],
+    "humidifier": [
+        {"name_key": "clean_humidifier_tank", "default_name": "Clean humidifier tank", "task_type": "maintenance",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 8, "difficulty": "easy",
+         "checklist": ["Empty tank", "Wash with warm soapy water", "Rinse thoroughly", "Refill with fresh water"]},
+        {"name_key": "descale_humidifier", "default_name": "Descale humidifier", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 20, "difficulty": "easy",
+         "checklist": ["Fill with 50/50 water and white vinegar", "Let sit 30 min", "Scrub gently", "Rinse twice"]},
+    ],
+    "dehumidifier": [
+        {"name_key": "empty_dehumidifier_tank", "default_name": "Empty dehumidifier tank", "task_type": "routine",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 3, "difficulty": "easy",
+         "checklist": ["Slide tank out", "Empty into drain", "Wipe rim", "Reinsert until it clicks"]},
+        {"name_key": "clean_dehumidifier_filter", "default_name": "Clean dehumidifier filter", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 8, "difficulty": "easy",
+         "checklist": ["Remove filter", "Rinse under lukewarm water", "Let air-dry", "Reinstall"]},
+    ],
+    "heat_pump": [
+        {"name_key": "clean_heat_pump_filter", "default_name": "Clean heat pump filter", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Open front panel", "Slide filter out", "Rinse and dry", "Reinstall"]},
+        {"name_key": "heat_pump_pro_service", "default_name": "Annual heat pump service", "task_type": "maintenance",
+         "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 90, "difficulty": "hard",
+         "checklist": ["Book certified technician", "Confirm refrigerant charge", "Store service report"]},
+    ],
+    "water_softener": [
+        {"name_key": "refill_water_softener_salt", "default_name": "Refill softener salt", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Check salt level in the brine tank", "Add pellets up to the fill line", "Break up any salt bridge"]},
+    ],
+    "photovoltaic": [
+        {"name_key": "check_photovoltaic_output", "default_name": "Check PV monthly output", "task_type": "inspection",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Open installer app or inverter display", "Note total kWh for the month", "Compare with the same month last year"]},
+    ],
+    "robot_mop": [
+        # Only true for robots that ARE mops. Standalone category so we don't
+        # infer this capability on a dry-only robot_vacuum.
+        {"name_key": "clean_robot_mop_pad", "default_name": "Clean robot mop pad", "task_type": "maintenance",
+         "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Detach used pad", "Rinse or wash", "Air dry", "Reattach when fully dry"]},
+        {"name_key": "descale_robot_water_tank", "default_name": "Descale mop water tank", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
+         "checklist": ["Empty tank", "Fill with descaling solution", "Let sit 15 min", "Rinse twice"]},
+    ],
+    "lawn_mower": [
+        {"name_key": "sharpen_mower_blade", "default_name": "Sharpen mower blade", "task_type": "maintenance",
+         "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 30, "difficulty": "medium",
+         "checklist": ["Disconnect power/spark plug", "Remove blade safely", "Sharpen or replace", "Reinstall and torque"]},
+        {"name_key": "clean_mower_deck", "default_name": "Clean mower deck", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Tip the mower safely (fuel side up)", "Scrape dried grass from underside", "Wipe and let dry"]},
+    ],
+    "hedge_trimmer": [
+        {"name_key": "oil_trimmer_blade", "default_name": "Oil hedge trimmer blade", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 5, "difficulty": "easy",
+         "checklist": ["Wipe blade clean", "Apply light machine oil", "Wipe off excess"]},
     ],
     "other": [],
 }
@@ -3836,6 +3930,16 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
     "same suggestion shown twice on Home" bug we saw for
     `heating_pre_winter_check`.
 
+    Nov 2026 · 1.1 hardening — scope-aware identity:
+    Draft.scope ∈ {"appliance", "room", "house"} controls the identity
+    tuple used for both the cooldown lookup and the DB unique. When a
+    draft is house-scoped, we ALSO retire any legacy active/scheduled
+    records for the same key whose (room_id, appliance_id) is different
+    — those were emitted by a previous version of the rule and are
+    semantically the same suggestion. Retirement means moving them to
+    `state="superseded"` so history is preserved and Health Score
+    counters don't spike.
+
     New behaviour:
       1. Serialise refreshes per-home via an in-process asyncio.Lock
          (`_SUGGESTIONS_REFRESH_LOCKS`). Multiple processes still race,
@@ -3851,7 +3955,8 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
     Returns a counters dict:
       {"created": N, "refreshed": N, "skipped_active": N,
        "skipped_dismissed": N, "skipped_scheduled": N,
-       "skipped_task_dup": N, "skipped_dup_race": N}
+       "skipped_task_dup": N, "skipped_dup_race": N,
+       "retired_legacy": N}
     """
     now = now_utc()
     tasks = await db.tasks.find({}, {"_id": 0, "id": 1, "key": 1}).to_list(500)
@@ -3860,6 +3965,7 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
         "skipped_active": 0, "skipped_dismissed": 0,
         "skipped_scheduled": 0, "skipped_task_dup": 0,
         "skipped_dup_race": 0,
+        "retired_legacy": 0,
     }
 
     for d in drafts:
@@ -3867,6 +3973,38 @@ async def _persist_drafts(drafts: List[SuggestionDraft]) -> Dict[str, int]:
         if _draft_matches_task(d, tasks):
             counters["skipped_task_dup"] += 1
             continue
+
+        # 1b. Scope-based identity normalisation (Nov 2026).
+        # For house-scope, force room_id/appliance_id to None on this draft
+        # so both the lookup and the eventual insert use the canonical
+        # identity tuple.
+        scope = getattr(d, "scope", "appliance") or "appliance"
+        if scope == "house":
+            d.room_id = None
+            d.appliance_id = None
+        elif scope == "room":
+            d.appliance_id = None
+
+        # 1c. Legacy retirement: for house/room-scoped drafts, mark any
+        # active/scheduled record with the same key but a DIFFERENT identity
+        # as `state="superseded"` so it stops being served. This clears
+        # the duplicate rows that were created by earlier versions of the
+        # rule which attached the suggestion to a specific appliance.
+        if scope in ("house", "room"):
+            legacy_filter: Dict[str, Any] = {"key": d.key, "state": {"$in": ["active"]}}
+            if scope == "house":
+                legacy_filter["$or"] = [
+                    {"room_id": {"$ne": None}},
+                    {"appliance_id": {"$ne": None}},
+                ]
+            else:  # room
+                legacy_filter["appliance_id"] = {"$ne": None}
+            retired = await db.suggestions.update_many(
+                legacy_filter,
+                {"$set": {"state": "superseded", "superseded_at": now}},
+            )
+            if retired.modified_count:
+                counters["retired_legacy"] += retired.modified_count
 
         # 2. Look up any existing suggestion with the same identity
         query: Dict[str, Any] = {"key": d.key}
@@ -5943,6 +6081,7 @@ async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200)
             "task_category": t.get("category", "cleaning") if t else "cleaning",
             "appliance_id": t.get("appliance_id") if t else None,
             "appliance_name": appliances_map.get((t or {}).get("appliance_id") or "", {}).get("name"),
+            "appliance_category_key": appliances_map.get((t or {}).get("appliance_id") or "", {}).get("category_key"),
             "room_id": t.get("room_id") if t else None,
             "notes": c.get("notes"),
             "time_spent_min": c.get("time_spent_min"),
@@ -5957,6 +6096,7 @@ async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200)
                 "date": a["created_at"],
                 "appliance_id": a["id"],
                 "appliance_name": a["name"],
+                "appliance_category_key": a.get("category_key"),
                 "task_icon": "hardware-chip-outline",
                 "task_category": "maintenance",
                 "room_id": a.get("room_id"),
@@ -5976,6 +6116,7 @@ async def timeline(days_past: int = 60, days_future: int = 30, limit: int = 200)
                 "task_category": t.get("category", "cleaning"),
                 "appliance_id": t.get("appliance_id"),
                 "appliance_name": appliances_map.get(t.get("appliance_id") or "", {}).get("name"),
+                "appliance_category_key": appliances_map.get(t.get("appliance_id") or "", {}).get("category_key"),
                 "room_id": t.get("room_id"),
             })
 

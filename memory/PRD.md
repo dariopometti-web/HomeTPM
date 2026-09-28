@@ -1,5 +1,23 @@
 # HomeTPM · PRD
 
+## Nov 2026 · 1.1 hardening pass (post-physical-QA)
+- **AI error handling**: `assistant.tsx` mappatura esplicita di 401/402/429/503/504 + auto rc-sync retry al 402. No leak Emergent/provider.
+- **Appliance display names**: `getApplianceDisplayName` gestisce ora il pattern `${cat}(? \d+)?` — "ac 1" → "Climatizzatore 1", "tv 2" → "TV 2".
+- **Task localization**: `translateTaskName` gestisce prefix `pet_` (root cause "Litter box full maintenance" non tradotto).
+- **Timeline**: entrate serializzano `appliance_category_key` per rendering localizzato.
+- **Duplicate Smart Suggestions**: nuovo campo `SuggestionDraft.scope ∈ {"appliance","room","house"}`. `heating_pre_winter_check`, `clean_windows`, `air_out_home`, `terrace_furniture_clean`, `bbq_clean`, `pool_water_test`, `aqi_stay_indoors` → `scope="house"`. `_persist_drafts` retira legacy `active` duplicates → superseded.
+- **RevenueCat sync**: `syncEntitlementIfNeeded` auto-heal 402 tier mismatch (webhook lag).
+- **Task Coverage v1.1** (additive, conservativo):
+  - Nuove categorie maintenance: `air_purifier`, `humidifier`, `dehumidifier`, `heat_pump`, `water_softener`, `photovoltaic`, `robot_mop`, `lawn_mower`, `hedge_trimmer` (17 nuovi preset totali).
+  - Robot vacuum: aggiunto `robot_full_maintenance` (monthly, aggregata: spazzole laterali/sensori/ruote/contatti).
+  - Kitchen routine: `check_pantry_expiry` (task_type=routine, impact=optional, Health Score=NO).
+  - i18n IT/EN/ES/FR/DE/PT: 17 preset names + 5-8 nuove chiavi UI (paywall, auth).
+- **90-day simulation** (post-1.1):
+  - SMALL (3 rooms, 3 appl): 3.1/wk, gap 11d, 23/90 days ✓
+  - MEDIUM (5 rooms, 7 appl): 3.8/wk, gap 11d, 25/90 days ✓
+  - LARGE (physical QA config): 6.5/wk, gap 11d, 46/90 days ✓
+  - LARGE + 1.1 extras: 8.0/wk, gap 7d, 52/90 days ✓
+
 ## Product summary
 HomeTPM applica il metodo Total Productive Maintenance alla casa: pianifica task giornaliere/settimanali/stagionali, gestisce stanze, elettrodomestici, consumabili e manutenzione. AI Assistant (Claude) + AI Vision (foto elettrodomestici) + Home Health Score.
 

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, TimelineEntry, translateTaskName, translateApplianceCategory } from '@/src/api';
+import { HomeTPM, TimelineEntry, translateTaskName, translateApplianceCategory, getApplianceDisplayName } from '@/src/api';
 
 export default function Timeline() {
   const { colors } = useTheme();
@@ -79,9 +79,16 @@ function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors:
   const tone = isCompletion ? colors.brandPrimary : isScheduled ? colors.warning : colors.info;
   const label = isCompletion ? t('timeline.type_completion') : isScheduled ? t('timeline.type_scheduled') : t('timeline.type_appliance_added');
   const time = new Date(entry.date);
-  // Localise `appliance_added` rows: `entry.appliance_name` may still be a
-  // raw category key ("washer") for legacy events — translate before render.
-  const applianceLabel = isApp ? translateApplianceCategory(entry.appliance_name || '') : '';
+  // Localise `appliance_added` rows and any inline appliance mention:
+  // prefer `appliance_category_key` (June 2026), fall back to translating the
+  // stored `appliance_name` for legacy events.
+  const applianceDisplay = (entry.appliance_category_key || entry.appliance_name)
+    ? getApplianceDisplayName({
+        name: entry.appliance_name || '',
+        category_key: entry.appliance_category_key || entry.appliance_name || '',
+      } as any)
+    : '';
+  const applianceLabel = isApp ? (applianceDisplay || translateApplianceCategory(entry.appliance_name || '')) : '';
   return (
     <Pressable onPress={onPress} style={[styles.row, { backgroundColor: colors.surfaceSecondary }]}>
       <View style={[styles.dot, { backgroundColor: tone }]} />
@@ -94,7 +101,7 @@ function TimelineRow({ entry, colors, onPress }: { entry: TimelineEntry; colors:
         </Text>
         <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
           {label} · {time.toLocaleTimeString(i18n.language || undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}
-          {entry.appliance_name && !isApp ? ` · ${entry.appliance_name}` : ''}
+          {!isApp && applianceDisplay ? ` · ${applianceDisplay}` : ''}
           {entry.time_spent_min ? ` · ${entry.time_spent_min} min` : ''}
         </Text>
       </View>

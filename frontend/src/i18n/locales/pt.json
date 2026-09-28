@@ -527,6 +527,57 @@
       },
       "cat_litter_full_maintenance": {
         "name": "Manutenção completa da caixa de areia"
+      },
+      "robot_full_maintenance": {
+        "name": "Manutenção completa do robô aspirador"
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Aspirar o pré-filtro do purificador de ar"
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Substituir filtro HEPA / de carvão"
+      },
+      "clean_humidifier_tank": {
+        "name": "Limpar o depósito do umidificador"
+      },
+      "descale_humidifier": {
+        "name": "Descalcificar o umidificador"
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Esvaziar o tanque do desumidificador"
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Limpar o filtro do desumidificador"
+      },
+      "clean_heat_pump_filter": {
+        "name": "Limpar o filtro da bomba de calor"
+      },
+      "heat_pump_pro_service": {
+        "name": "Manutenção anual da bomba de calor"
+      },
+      "refill_water_softener_salt": {
+        "name": "Reabastecer o sal do abrandador"
+      },
+      "check_photovoltaic_output": {
+        "name": "Verificar a produção mensal fotovoltaica"
+      },
+      "clean_robot_mop_pad": {
+        "name": "Limpar o pano do robô esfregão"
+      },
+      "descale_robot_water_tank": {
+        "name": "Descalcificar o depósito de água do robô"
+      },
+      "sharpen_mower_blade": {
+        "name": "Afiar a lâmina do cortador de grama"
+      },
+      "clean_mower_deck": {
+        "name": "Limpar o chassi do cortador"
+      },
+      "oil_trimmer_blade": {
+        "name": "Lubrificar a lâmina do aparador de sebes"
+      },
+      "check_pantry_expiry": {
+        "name": "Verificar validades da despensa"
       }
     },
     "checklist": {
@@ -826,5 +877,19 @@
     "suggested_empty_title": "Tudo em dia",
     "suggested_empty_body": "Sem mais sugestões para este quarto.",
     "add_appliance": "Adicionar aparelho"
+  },
+  "paywall": {
+    "title": "Desbloqueie HomeTPM Premium",
+    "ai_locked_body": "O Assistente IA está incluído no Premium. Assine para continuar.",
+    "cta": "Obter Premium"
+  },
+  "auth": {
+    "session_expired_title": "Sessão expirada",
+    "session_expired_body": "Entre novamente para continuar."
+  },
+  "assistant": {
+    "error": "Não consegui responder. Tente novamente mais tarde.",
+    "error_timeout": "Sem resposta a tempo. Tente novamente.",
+    "error_rate_limited": "Muitas solicitações em pouco tempo. Aguarde e tente de novo."
   }
 }

@@ -190,6 +190,7 @@ export type TimelineEntry = {
   task_category?: 'cleaning' | 'maintenance';
   appliance_id?: string | null;
   appliance_name?: string | null;
+  appliance_category_key?: string | null;
   room_id?: string | null;
   notes?: string | null;
   time_spent_min?: number | null;
@@ -644,7 +645,13 @@ export function translateApplianceCategory(categoryKey: string | undefined | nul
 //   1. If the user set a custom name that differs from the raw category_key,   → use it verbatim
 //   2. Else if brand+model are known                                            → "Brand Model"
 //   3. Else if brand alone is known                                             → "Category · Brand"
-//   4. Else                                                                     → translated category
+//   4. Else                                                                     → translated category (+ numeric suffix if present)
+//
+// Multi-instance handling (June 2026 fix): the onboarding backend stores
+//   name = `${cat_key}${suffix}` for multi-instance appliances (e.g. "ac 1",
+//   "tv 2"). We must never let these raw category-prefixed names reach the UI
+//   — instead we detect the pattern and localise the base while preserving
+//   the numeric suffix. Backend UUIDs and category_keys are untouched.
 export function getApplianceDisplayName(a: Pick<Appliance, 'name' | 'category_key' | 'brand' | 'model'>): string {
   if (!a) return '';
   const brand = (a.brand || '').trim();
@@ -652,16 +659,24 @@ export function getApplianceDisplayName(a: Pick<Appliance, 'name' | 'category_ke
   const rawName = (a.name || '').trim();
   const cat = (a.category_key || '').trim();
 
-  // Onboarding stores name === category_key (e.g. "robot_vacuum"), so we treat those
-  // as "no custom name" and localise the category instead.
-  const looksLikeCategory = rawName && rawName === cat;
-  const hasCustomName = !!rawName && !looksLikeCategory;
+  // Detect onboarding-generated names: either `${cat}` or `${cat} N` (multi-instance).
+  // We treat any of these as "no user-authored name" and localise the category.
+  const looksLikeCategoryOrIndexed = !!rawName && !!cat && (
+    rawName === cat ||
+    new RegExp('^' + cat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\d+$').test(rawName)
+  );
+  const hasCustomName = !!rawName && !looksLikeCategoryOrIndexed;
 
   if (brand && model) return `${brand} ${model}`.trim();
   if (hasCustomName) return rawName;
+
   const localizedCategory = translateApplianceCategory(cat);
-  if (brand) return `${localizedCategory} · ${brand}`;
-  return localizedCategory || rawName;
+  // Preserve the numeric suffix ("1", "2", ...) if present in the stored name.
+  const suffixMatch = rawName.match(/\s+(\d+)$/);
+  const suffix = suffixMatch ? ` ${suffixMatch[1]}` : '';
+  const localizedWithSuffix = `${localizedCategory}${suffix}`;
+  if (brand) return `${localizedWithSuffix} · ${brand}`;
+  return localizedWithSuffix || rawName;
 }
 
 // Translate a room name: if room has an i18n `key`, use it; otherwise show the raw name.
@@ -711,6 +726,16 @@ export function translateTaskName(task: Pick<Task, 'name' | 'key'> | null | unde
   if (task.key.startsWith('maintenance.')) {
     const preset = task.key.slice('maintenance.'.length);
     return i18n.t(`presets.maintenance.${preset}.name`, { defaultValue: task.name });
+  }
+  // Pet tasks: backend prefixes semantic keys with "pet_" (e.g.
+  // "pet_cat_litter_full_maintenance"), but the localisation table lives at
+  // `presets.tasks.cat_litter_full_maintenance.name` (without the pet_ prefix).
+  // Try with the prefix stripped first, and fall back to the raw key so we
+  // never miss a translation that was authored under either convention.
+  if (task.key.startsWith('pet_')) {
+    const stripped = task.key.slice('pet_'.length);
+    const localized = i18n.t(`presets.tasks.${stripped}.name`, { defaultValue: '' });
+    if (localized) return localized;
   }
   return i18n.t(`presets.tasks.${task.key}.name`, { defaultValue: task.name });
 }

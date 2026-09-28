@@ -117,6 +117,14 @@ class SuggestionDraft:
     # Task keys whose presence in the tasks collection means the user is
     # already tracking this activity — skip generation.
     task_dedup_keys: List[str] = field(default_factory=list)
+    # Semantic scope for dedup (Nov 2026 — 1.1 hardening).
+    #   "appliance" (default): the identity is (home_id, key, room_id, appliance_id)
+    #   "room": the identity is (home_id, key, room_id, None)   → one per room
+    #   "house": the identity is (home_id, key, None, None)     → one per house
+    # House-level suggestions (heating pre-winter check, air out reminder,
+    # window cleaning, terrace furniture rotation, ...) MUST use "house" so
+    # they never duplicate across multiple heating/room/appliance instances.
+    scope: str = "appliance"
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +244,7 @@ def rule_clean_windows(ctx: RuleContext) -> List[SuggestionDraft]:
         category="cleaning",
         icon="sunny-outline",
         priority=priority,
+        scope="house",
         context_snapshot={
             "cleaning_level": ctx.cleaning_level,
             "temp": ctx.weather.get("temp") if ctx.weather else None,
@@ -262,6 +271,7 @@ def rule_air_out_home(ctx: RuleContext) -> List[SuggestionDraft]:
         category="health",
         icon="leaf-outline",
         priority="low",
+        scope="house",
         context_snapshot={
             "temp": ctx.weather.get("temp") if ctx.weather else None,
             "code": ctx.weather.get("code") if ctx.weather else None,
@@ -493,7 +503,10 @@ def rule_heating_pre_winter(ctx: RuleContext) -> List[SuggestionDraft]:
     heating_appliances = [a for a in ctx.appliances if a.get("category_key") in heating_cats]
     if not heating_appliances:
         return []
-    # Attach the suggestion to the primary heat source when available.
+    # Attach the suggestion to the primary heat source when available, but
+    # mark it as HOUSE-scoped so 2+ heating appliances (boiler + fireplace,
+    # two boilers, ...) never yield two "Check your heating" cards. The
+    # `primary` metadata is preserved in `context_snapshot` for the UI.
     primary = heating_appliances[0]
     return [SuggestionDraft(
         key="heating_pre_winter_check", suggested_task_type="maintenance", suggested_impact="core",
@@ -502,11 +515,16 @@ def rule_heating_pre_winter(ctx: RuleContext) -> List[SuggestionDraft]:
         category="seasonal",
         icon="flame-outline",
         priority="medium",
-        appliance_id=primary.get("id"),
-        room_id=primary.get("room_id"),
+        # scope="house" → identity = (home_id, key) → guaranteed unique
+        # regardless of appliance_id / room_id.
+        appliance_id=None,
+        room_id=None,
+        scope="house",
         context_snapshot={
             "season": "fall",
             "heat_source": primary.get("category_key"),
+            "primary_appliance_id": primary.get("id"),
+            "primary_room_id": primary.get("room_id"),
         },
         scheduling_hint={"frequency": "yearly", "interval": 1},
         cooldown_days=180,
@@ -531,6 +549,7 @@ def rule_terrace_furniture(ctx: RuleContext) -> List[SuggestionDraft]:
         category="seasonal",
         icon="sunny-outline",
         priority="low",
+        scope="house",
         context_snapshot={"season": ctx.season},
         scheduling_hint={"frequency": "monthly", "interval": 2},
         cooldown_days=45,
@@ -552,6 +571,7 @@ def rule_bbq_clean(ctx: RuleContext) -> List[SuggestionDraft]:
         category="seasonal",
         icon="flame-outline",
         priority="low",
+        scope="house",
         context_snapshot={"season": "summer"},
         scheduling_hint={"frequency": "monthly", "interval": 1},
         cooldown_days=21,
@@ -573,6 +593,7 @@ def rule_pool_water_test(ctx: RuleContext) -> List[SuggestionDraft]:
         category="seasonal",
         icon="water-outline",
         priority="medium",
+        scope="house",
         context_snapshot={"season": "summer"},
         scheduling_hint={"frequency": "weekly", "interval": 1},
         cooldown_days=7,
@@ -594,6 +615,7 @@ def rule_bad_air_indoor(ctx: RuleContext) -> List[SuggestionDraft]:
         category="health",
         icon="warning-outline",
         priority="high",
+        scope="house",
         context_snapshot={
             "aqi_us": ctx.weather.get("aqi_us") if ctx.weather else None,
             "aqi_eu": ctx.weather.get("aqi_eu") if ctx.weather else None,

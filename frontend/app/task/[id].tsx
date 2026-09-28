@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { spacing, radius } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Task, Appliance, Completion, Preferences, RobotType, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList } from '@/src/api';
+import { HomeTPM, Task, Appliance, Completion, Preferences, RobotType, localizedFrequencyLabel, translateTaskName, translateChecklistLabel, translatePresetStringList, getApplianceDisplayName } from '@/src/api';
 import { cancelForTask, scheduleForTask } from '@/src/notifications';
 import { pickCompletionPhoto } from '@/src/utils/photo';
 import { confirm } from '@/src/utils/confirm';
@@ -339,7 +339,7 @@ export default function TaskDetail() {
               {t('tasks.mode_selector_title')}
             </Text>
             <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginBottom: spacing.md }}>
-              {t('tasks.mode_helper', { appliance: robots[0]?.name || t('appliance.categories.robot_vacuum') })}
+              {t('tasks.mode_helper', { appliance: robots[0] ? getApplianceDisplayName(robots[0]) : t('appliance.categories.robot_vacuum') })}
             </Text>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               {(['manual', 'robot'] as const).map(m => {

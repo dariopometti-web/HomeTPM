@@ -393,6 +393,36 @@ export async function getActiveEntitlements(): Promise<string[]> {
 }
 
 /**
+ * Self-healing helper (Nov 2026): the RC SDK exposes an entitlement snapshot
+ * that is authoritative for the device holder, but the backend subscription
+ * doc is only updated when the RC webhook lands. If we detect that the SDK
+ * says the user has Premium AND the app has an app_user_id, we force a
+ * server-verified rc-sync (which re-checks against RC's REST API).
+ *
+ * Called by AI endpoints on HTTP 402 to auto-resolve the "device says premium
+ * but backend still says free" race after a fresh purchase or logIn.
+ *
+ * Returns true if the sync succeeded and the caller should retry the request.
+ */
+export async function syncEntitlementIfNeeded(): Promise<boolean> {
+  try {
+    const sdk = await getPurchases();
+    if (!sdk) return false;
+    const info: any = await sdk.getCustomerInfo();
+    const activeKeys = Object.keys(info?.entitlements?.active || {});
+    if (!activeKeys.includes(ENTITLEMENT_PREMIUM)) return false;
+    const appUserId = info?.originalAppUserId || (await getDeviceAppUserId());
+    if (!appUserId) return false;
+    // Lazy import to avoid a circular dep with src/api.ts.
+    const { HomeTPM } = await import('@/src/api');
+    await HomeTPM.subscriptionRcSync(appUserId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Link the current RevenueCat session to the HomeTPM account UUID.
  *
  * Called immediately after a successful Sign in with Apple. Purchases.logIn()

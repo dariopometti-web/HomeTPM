@@ -1371,6 +1371,57 @@
       },
       "cat_litter_full_maintenance": {
         "name": "Pulizia completa lettiera del gatto"
+      },
+      "robot_full_maintenance": {
+        "name": "Manutenzione completa robot aspirapolvere"
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Aspira pre-filtro purificatore"
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Sostituisci filtro HEPA / carbone del purificatore"
+      },
+      "clean_humidifier_tank": {
+        "name": "Pulisci serbatoio umidificatore"
+      },
+      "descale_humidifier": {
+        "name": "Decalcifica umidificatore"
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Svuota vaschetta deumidificatore"
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Pulisci filtro deumidificatore"
+      },
+      "clean_heat_pump_filter": {
+        "name": "Pulisci filtro pompa di calore"
+      },
+      "heat_pump_pro_service": {
+        "name": "Manutenzione annuale pompa di calore"
+      },
+      "refill_water_softener_salt": {
+        "name": "Ricarica sale addolcitore"
+      },
+      "check_photovoltaic_output": {
+        "name": "Verifica produzione mensile fotovoltaico"
+      },
+      "clean_robot_mop_pad": {
+        "name": "Pulisci panno del robot lavapavimenti"
+      },
+      "descale_robot_water_tank": {
+        "name": "Decalcifica serbatoio acqua del robot"
+      },
+      "sharpen_mower_blade": {
+        "name": "Affila lama del tosaerba"
+      },
+      "clean_mower_deck": {
+        "name": "Pulisci scocca del tosaerba"
+      },
+      "oil_trimmer_blade": {
+        "name": "Oliare lame del tagliasiepi"
+      },
+      "check_pantry_expiry": {
+        "name": "Controllo scadenze dispensa"
       }
     },
     "checklist": {
@@ -2143,5 +2194,14 @@
       "title": "La qualità dell’aria oggi è scarsa",
       "body": "Meglio tenere le finestre chiuse e usare il purificatore d’aria se ne hai uno."
     }
+  },
+  "paywall": {
+    "title": "Sblocca HomeTPM Premium",
+    "ai_locked_body": "L'Assistente AI è incluso in Premium. Attiva l'abbonamento per continuare.",
+    "cta": "Passa a Premium"
+  },
+  "auth": {
+    "session_expired_title": "Sessione scaduta",
+    "session_expired_body": "Effettua di nuovo l'accesso per continuare."
   }
 }

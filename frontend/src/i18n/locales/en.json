@@ -1371,6 +1371,57 @@
       },
       "cat_litter_full_maintenance": {
         "name": "Full cat litter box maintenance"
+      },
+      "robot_full_maintenance": {
+        "name": "Robot vacuum full maintenance"
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Vacuum air purifier pre-filter"
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Replace HEPA / carbon filter"
+      },
+      "clean_humidifier_tank": {
+        "name": "Clean humidifier tank"
+      },
+      "descale_humidifier": {
+        "name": "Descale humidifier"
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Empty dehumidifier tank"
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Clean dehumidifier filter"
+      },
+      "clean_heat_pump_filter": {
+        "name": "Clean heat pump filter"
+      },
+      "heat_pump_pro_service": {
+        "name": "Annual heat pump service"
+      },
+      "refill_water_softener_salt": {
+        "name": "Refill softener salt"
+      },
+      "check_photovoltaic_output": {
+        "name": "Check PV monthly output"
+      },
+      "clean_robot_mop_pad": {
+        "name": "Clean robot mop pad"
+      },
+      "descale_robot_water_tank": {
+        "name": "Descale mop water tank"
+      },
+      "sharpen_mower_blade": {
+        "name": "Sharpen mower blade"
+      },
+      "clean_mower_deck": {
+        "name": "Clean mower deck"
+      },
+      "oil_trimmer_blade": {
+        "name": "Oil hedge trimmer blade"
+      },
+      "check_pantry_expiry": {
+        "name": "Check pantry expiry dates"
       }
     },
     "checklist": {
@@ -2142,5 +2193,14 @@
       "title": "Air quality is poor today",
       "body": "Consider keeping windows closed and running the air purifier if you have one."
     }
+  },
+  "paywall": {
+    "title": "Unlock HomeTPM Premium",
+    "ai_locked_body": "The AI Assistant is included with Premium. Subscribe to continue.",
+    "cta": "Go Premium"
+  },
+  "auth": {
+    "session_expired_title": "Session expired",
+    "session_expired_body": "Please sign in again to continue."
   }
 }
