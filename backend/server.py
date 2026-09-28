@@ -3493,14 +3493,23 @@ async def _ai_gate_reserve(
                 "code": "abuse_rate_limited",
                 "message": "Too many AI calls in a short window.",
             })
-        # quota_exceeded → HTTP 429 with structured payload
-        raise HTTPException(status_code=429, detail={
-            "code": "quota_exceeded",
-            "used": snap.used, "limit": snap.limit,
-            "remaining": snap.remaining,
+        # quota_exceeded → HTTP 429 with structured payload.
+        # Distinguish free quota exhaustion (marketing-visible) from premium
+        # internal fair-use ceiling (must NOT expose the numeric limit).
+        premium_tier = tier not in ("free", "")
+        code = "premium_fair_use_exhausted" if premium_tier else "free_quota_exhausted"
+        payload: Dict[str, Any] = {
+            "code": code,
             "reset_at": snap.reset_at.isoformat(),
             "period": snap.period,
-        })
+        }
+        if not premium_tier:
+            payload["used"] = snap.used
+            payload["limit"] = snap.limit
+            payload["remaining"] = snap.remaining
+        # Keep legacy `quota_exceeded` alias for older clients (before 1.1).
+        payload.setdefault("legacy_code", "quota_exceeded")
+        raise HTTPException(status_code=429, detail=payload)
     return {
         "account_id": account_id, "tier": tier, "flow": flow,
         "idempotency_key": idempotency_key,
@@ -3556,7 +3565,15 @@ async def _ai_gate_rollback(ctx: Dict[str, Any]) -> None:
 
 @api_router.get("/ai/quota")
 async def ai_quota_snapshot(request: Request):
-    """Return the caller's current monthly AI quota snapshot."""
+    """Return the caller's current monthly AI quota snapshot.
+
+    Nov 2026 · 1.1 policy: for Free users the (used, limit) pair drives a
+    visible progress indicator (X/10). For Premium users the numeric limit
+    (300) is an INTERNAL fair-use ceiling — we still return the shape but
+    flip `visible=false` so the UI hides the counter. If the ceiling is
+    hit, the exhausted flag lets the UI show a neutral fair-use message
+    without exposing the number.
+    """
     from auth_module import require_home_scope as _rhs
     scope = await _rhs(request)
     account_id = str(scope.get("account_id") or "").strip()
@@ -3565,6 +3582,7 @@ async def ai_quota_snapshot(request: Request):
     sub = await get_subscription()
     tier = str(sub.get("tier") or sub.get("plan") or "free").lower()
     snap = await _aiq.get_snapshot(db, account_id, tier)
+    is_premium = tier != "free"
     return {
         "tier": snap.tier,
         "used": snap.used,
@@ -3572,6 +3590,10 @@ async def ai_quota_snapshot(request: Request):
         "remaining": snap.remaining,
         "reset_at": snap.reset_at.isoformat(),
         "period": snap.period,
+        # 1.1 additions
+        "visible": (not is_premium),         # UI: show progress bar only for Free
+        "exhausted": snap.remaining <= 0,
+        "policy": "premium_fair_use" if is_premium else "free_quota",
     }
 
 
@@ -4639,7 +4661,7 @@ ENTITLEMENT_TO_TIER: Dict[str, str] = {
 # unlocks it. Never hard-code "premium" in the guards — always go via this map
 # so bumping a feature to a higher tier is a one-liner.
 FEATURE_MIN_TIER: Dict[str, str] = {
-    "ai_chat":   "premium",
+    "ai_chat":   "free",  # Nov 2026 · 1.1 policy: Chat is Free with 10/month; Premium 300/month (internal ceiling)
     "ai_advice": "premium",
     # "ai_vision":  "premium",
     # "family_sync":"family",
@@ -5880,7 +5902,8 @@ class AiChatMessage(BaseModel):
 @api_router.get("/ai/chat/history")
 async def ai_chat_history(session_id: Optional[str] = None, limit: int = 40):
     """Return the most recent messages for the given session."""
-    await require_premium("ai_chat")
+    # Nov 2026 · 1.1 · Chat AI accessible to Free (10/month quota) — the
+    # authoritative gate is _ai_gate_reserve inside /ai/chat itself.
     query: Dict[str, Any] = {}
     if session_id:
         query["session_id"] = session_id
@@ -5897,7 +5920,8 @@ async def ai_chat_history(session_id: Optional[str] = None, limit: int = 40):
 @api_router.post("/ai/chat/new-session")
 async def ai_chat_new_session():
     """Return a fresh session_id."""
-    await require_premium("ai_chat")
+    # Nov 2026 · 1.1 · Chat AI accessible to Free (10/month quota) — the
+    # authoritative gate is _ai_gate_reserve inside /ai/chat itself.
     return {"session_id": str(uuid.uuid4())}
 
 
@@ -5905,7 +5929,8 @@ async def ai_chat_new_session():
 async def ai_chat_sessions(limit: int = 40):
     """List past chat sessions with an auto-derived title (first user
     message, truncated) and the last activity time. Newest first."""
-    await require_premium("ai_chat")
+    # Nov 2026 · 1.1 · Chat AI accessible to Free (10/month quota) — the
+    # authoritative gate is _ai_gate_reserve inside /ai/chat itself.
     # Aggregate: group messages by session_id, take first user message as title.
     pipeline = [
         {"$sort": {"created_at": 1}},
@@ -5943,7 +5968,8 @@ async def ai_chat_sessions(limit: int = 40):
 @api_router.delete("/ai/chat/sessions/{session_id}")
 async def ai_chat_delete_session(session_id: str):
     """Delete an entire conversation."""
-    await require_premium("ai_chat")
+    # Nov 2026 · 1.1 · Chat AI accessible to Free (10/month quota) — the
+    # authoritative gate is _ai_gate_reserve inside /ai/chat itself.
     result = await db.ai_chats.delete_many({"session_id": session_id})
     return {"ok": True, "deleted": int(result.deleted_count or 0)}
 
@@ -5951,7 +5977,8 @@ async def ai_chat_delete_session(session_id: str):
 @api_router.post("/ai/chat")
 async def ai_chat(payload: AiChatMessage, request: Request):
     """Send a user message. Persists the conversation per session."""
-    await require_premium("ai_chat")
+    # Nov 2026 · 1.1 · Chat AI accessible to Free (10/month quota) — the
+    # authoritative gate is _ai_gate_reserve inside /ai/chat itself.
     if not EMERGENT_LLM_KEY:
         raise HTTPException(status_code=500, detail="AI key not configured")
     msg = (payload.message or "").strip()

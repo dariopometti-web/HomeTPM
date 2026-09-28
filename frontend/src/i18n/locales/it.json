@@ -132,7 +132,8 @@
     "yes": "Sì",
     "no": "No",
     "skip": "Salta",
-    "done": "Fine"
+    "done": "Fine",
+    "not_now": "Non ora"
   },
   "tabs": {
     "home": "Home",
@@ -275,7 +276,11 @@
     "near_limit": "Stai per raggiungere il limite mensile",
     "exhausted_title": "Limite AI raggiunto",
     "exhausted_body": "Hai utilizzato le risposte AI disponibili per questo mese. Saranno nuovamente disponibili dal {{date}}.",
-    "temporarily_unavailable": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi."
+    "temporarily_unavailable": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi.",
+    "free_exhausted_title": "Hai utilizzato le 10 risposte AI gratuite",
+    "free_exhausted_body": "Hai raggiunto il limite mensile dell'Assistente per il piano Free. Le risposte gratuite si rinnoveranno il {{date}}.\n\nCon HomeTPM Premium puoi continuare a utilizzare l'Assistente e accedere alle funzionalità Premium.",
+    "fair_use_title": "Assistente temporaneamente non disponibile",
+    "fair_use_body": "Hai raggiunto il limite di utilizzo previsto per questo periodo. Potrai utilizzare nuovamente l'Assistente dal {{date}}.\n\nSe pensi che ci sia un problema, puoi contattare il supporto."
   },
   "home": {
     "greeting": "Buona giornata",

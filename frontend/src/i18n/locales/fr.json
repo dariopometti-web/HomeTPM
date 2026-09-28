@@ -28,7 +28,8 @@
     "optional": "facultatif",
     "yes": "Oui",
     "no": "Non",
-    "done": "OK"
+    "done": "OK",
+    "not_now": "Pas maintenant"
   },
   "tabs": {
     "home": "Accueil",
@@ -37,14 +38,18 @@
     "insights": "Statistiques"
   },
   "ai_quota": {
-    "title": "Réponses IA ce mois",
+    "title": "Réponses IA ce mois-ci",
     "used_of": "{{used}} sur {{limit}}",
     "remaining": "{{remaining}} restantes",
     "reset_hint": "Renouvellement le {{date}}",
     "near_limit": "Vous approchez de la limite mensuelle",
     "exhausted_title": "Limite IA atteinte",
     "exhausted_body": "Vous avez utilisé toutes les réponses IA de ce mois. Elles seront à nouveau disponibles le {{date}}.",
-    "temporarily_unavailable": "Le service IA est temporairement indisponible. Réessayez plus tard."
+    "temporarily_unavailable": "Le service IA est temporairement indisponible. Réessayez plus tard.",
+    "free_exhausted_title": "Vous avez utilisé vos 10 réponses IA gratuites",
+    "free_exhausted_body": "Vous avez atteint la limite mensuelle de l'Assistant pour le plan Free. Les réponses gratuites seront renouvelées le {{date}}.\n\nAvec HomeTPM Premium vous pouvez continuer à utiliser l'Assistant et accéder aux fonctionnalités Premium.",
+    "fair_use_title": "Assistant temporairement indisponible",
+    "fair_use_body": "Vous avez atteint la limite d'utilisation prévue pour cette période. Vous pourrez réutiliser l'Assistant à partir du {{date}}.\n\nSi vous pensez qu'il s'agit d'une erreur, contactez le support."
   },
   "home": {
     "greeting": "Bonne journée",

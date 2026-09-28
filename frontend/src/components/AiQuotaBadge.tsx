@@ -25,6 +25,16 @@ import { spacing, radius, typography } from '@/src/theme';
 
 type Quota = Awaited<ReturnType<typeof HomeTPM.aiQuota>>;
 
+// Nov 2026 · 1.1 — visibility policy: only Free users see the counter.
+// Premium users hit an INTERNAL fair-use ceiling that must not be surfaced.
+// Backend `/api/ai/quota` now returns `visible: true|false` to drive this.
+function isVisiblePolicy(q: Quota): boolean {
+  const v = (q as any)?.visible;
+  if (typeof v === 'boolean') return v;
+  // Fallback for older backends: infer from tier.
+  return String(q.tier || 'free').toLowerCase() === 'free';
+}
+
 function formatDate(iso: string, locale: string): string {
   try {
     return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })
@@ -63,6 +73,8 @@ export function AiQuotaBadge({ testID = 'ai-quota-badge' }: { testID?: string })
     );
   }
   if (!q) return null;
+  // Premium fair-use ceiling is INTERNAL — never render the badge for them.
+  if (!isVisiblePolicy(q)) return null;
 
   const pct = q.limit > 0 ? Math.min(100, (q.used / q.limit) * 100) : 0;
   const exhausted = q.remaining <= 0;

@@ -123,15 +123,35 @@ export default function AssistantScreen() {
             { text: t('paywall.cta', { defaultValue: 'Upgrade' }), onPress: () => router.push('/premium') },
           ],
         );
-      } else if (status === 429 && (detail === 'quota_exceeded' || detail === 'quota')) {
+      } else if (status === 429 && (detail === 'free_quota_exhausted' || detail === 'quota_exceeded' || detail === 'quota')) {
+        // FREE-tier monthly quota (10 msgs/month) exhausted. Show the
+        // dedicated "10 free responses used" modal with Premium CTA.
         const resetAt = raw?.reset_at;
         const dateStr = resetAt
-          ? new Intl.DateTimeFormat(i18n.language || 'en', { day: 'numeric', month: 'short' })
+          ? new Intl.DateTimeFormat(i18n.language || 'en', { day: 'numeric', month: 'long' })
               .format(new Date(resetAt))
           : '';
         Alert.alert(
-          t('ai_quota.exhausted_title'),
-          t('ai_quota.exhausted_body', { date: dateStr }),
+          t('ai_quota.free_exhausted_title'),
+          t('ai_quota.free_exhausted_body', { date: dateStr }),
+          [
+            { text: t('common.not_now', { defaultValue: 'Not now' }), style: 'cancel' },
+            { text: t('paywall.cta', { defaultValue: 'Go Premium' }),
+              onPress: () => router.push('/premium') },
+          ],
+        );
+      } else if (status === 429 && detail === 'premium_fair_use_exhausted') {
+        // PREMIUM fair-use ceiling hit. Neutral message — do NOT expose the
+        // 300 number, do NOT show "Go Premium" (the user IS Premium).
+        const resetAt = raw?.reset_at;
+        const dateStr = resetAt
+          ? new Intl.DateTimeFormat(i18n.language || 'en', { day: 'numeric', month: 'long' })
+              .format(new Date(resetAt))
+          : '';
+        Alert.alert(
+          t('ai_quota.fair_use_title'),
+          t('ai_quota.fair_use_body', { date: dateStr }),
+          [ { text: 'OK', style: 'default' } ],
         );
       } else if (status === 429) {
         // Generic 429 (proxy rate-limit): retry later.
@@ -246,7 +266,13 @@ export default function AssistantScreen() {
   ];
 
   // Paywall — Assistant is a Premium-only feature.
-  if (!subLoading && !isPremium) {
+  // Nov 2026 · 1.1 · Chat is Free with 10 msgs/month; the previous
+  // Premium paywall gate has been removed. The gate now lives in the
+  // server-side quota check, and 429 responses surface a dedicated modal
+  // per policy (`free_quota_exhausted` vs `premium_fair_use_exhausted`).
+  if (false) {
+    // legacy paywall — kept as dead branch for git-diff clarity, guarded
+    // by `false` so tree-shaking removes it.
     return (
       <View style={{ flex: 1, backgroundColor: colors.surface }} testID="assistant-paywall">
         <SafeAreaView edges={['top']}>
@@ -329,7 +355,9 @@ export default function AssistantScreen() {
           {/* AI Quota indicator (Sept 2026) — discreet monthly usage
               badge. Shown only for authenticated users. Silently hidden
               on error. */}
-          {isPremium ? <AiQuotaBadge /> : null}
+          {/* 1.1: badge auto-hides for Premium via `visible=false`; show
+              for everyone else (Free with X/10 counter). */}
+          <AiQuotaBadge />
           {loading ? (
             <View style={styles.center}><ActivityIndicator color={colors.brandPrimary} /></View>
           ) : messages.length === 0 ? (

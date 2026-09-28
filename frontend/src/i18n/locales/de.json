@@ -28,7 +28,8 @@
     "optional": "optional",
     "yes": "Ja",
     "no": "Nein",
-    "done": "Fertig"
+    "done": "Fertig",
+    "not_now": "Nicht jetzt"
   },
   "tabs": {
     "home": "Start",
@@ -44,7 +45,11 @@
     "near_limit": "Du näherst dich dem Monatslimit",
     "exhausted_title": "KI-Limit erreicht",
     "exhausted_body": "Du hast alle KI-Antworten für diesen Monat verbraucht. Sie stehen wieder ab dem {{date}} zur Verfügung.",
-    "temporarily_unavailable": "Der KI-Dienst ist vorübergehend nicht verfügbar. Bitte versuche es später erneut."
+    "temporarily_unavailable": "Der KI-Dienst ist vorübergehend nicht verfügbar. Bitte versuche es später erneut.",
+    "free_exhausted_title": "Du hast deine 10 kostenlosen KI-Antworten verbraucht",
+    "free_exhausted_body": "Du hast das monatliche Assistenten-Limit für den Free-Plan erreicht. Die kostenlosen Antworten werden am {{date}} erneuert.\n\nMit HomeTPM Premium kannst du den Assistenten weiter nutzen und Premium-Funktionen freischalten.",
+    "fair_use_title": "Assistent vorübergehend nicht verfügbar",
+    "fair_use_body": "Du hast das vorgesehene Nutzungslimit für diesen Zeitraum erreicht. Ab dem {{date}} kannst du den Assistenten wieder nutzen.\n\nWenn du glaubst, das sei ein Fehler, kontaktiere bitte den Support."
   },
   "home": {
     "greeting": "Guten Tag",

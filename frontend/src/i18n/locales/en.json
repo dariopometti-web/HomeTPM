@@ -132,7 +132,8 @@
     "yes": "Yes",
     "no": "No",
     "skip": "Skip",
-    "done": "Done"
+    "done": "Done",
+    "not_now": "Not now"
   },
   "tabs": {
     "home": "Home",
@@ -268,14 +269,18 @@
     "loading_packages": "Loading prices…"
   },
   "ai_quota": {
-    "title": "AI answers this month",
+    "title": "AI responses this month",
     "used_of": "{{used}} of {{limit}}",
     "remaining": "{{remaining}} left",
     "reset_hint": "Renews on {{date}}",
     "near_limit": "You are close to the monthly limit",
     "exhausted_title": "AI limit reached",
     "exhausted_body": "You have used all AI answers for this month. They will be available again from {{date}}.",
-    "temporarily_unavailable": "The AI service is temporarily unavailable. Please try again later."
+    "temporarily_unavailable": "The AI service is temporarily unavailable. Please try again later.",
+    "free_exhausted_title": "You've used your 10 free AI responses",
+    "free_exhausted_body": "You have hit the monthly Assistant limit on the Free plan. Free responses reset on {{date}}.\n\nWith HomeTPM Premium you can keep using the Assistant and unlock Premium features.",
+    "fair_use_title": "Assistant temporarily unavailable",
+    "fair_use_body": "You have reached the expected usage limit for this period. You'll be able to use the Assistant again from {{date}}.\n\nIf you think this is a mistake, please contact support."
   },
   "home": {
     "greeting": "Good day",
