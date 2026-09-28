@@ -36,5 +36,5 @@
   "retest_needed": true,
   "should_main_agent_self_test": true,
   "context_for_next_testing_agent": "Backend URL: https://homepm-pro.preview.emergentagent.com. Run: pytest /app/backend/tests/test_homepm_api.py -v. Only AI tips test fails and only because EMERGENT_LLM_KEY budget is 0. Once the key is funded, re-run just test_ai_tips.",
-  "rca_of_issue": "AI tips 500: backend calls emergentintegrations LlmChat → litellm → 'Budget has been exceeded! Current cost: 0.0, Max budget: 0.0'. This means the LLM key configured in /app/backend/.env (EMERGENT_LLM_KEY=sk-emergent-25cDfF97f6e476eD5B) has no budget allocation. Mitigation: request a new/topped-up EMERGENT_LLM_KEY from Emergent platform and update backend/.env, then supervisorctl restart backend."
+  "rca_of_issue": "AI tips 500: backend calls emergentintegrations LlmChat → litellm → 'Budget has been exceeded! Current cost: 0.0, Max budget: 0.0'. This means the LLM key configured in /app/backend/.env (EMERGENT_LLM_KEY=***REDACTED***) has no budget allocation. Mitigation: request a new/topped-up EMERGENT_LLM_KEY from Emergent platform and update backend/.env, then supervisorctl restart backend."
 }
