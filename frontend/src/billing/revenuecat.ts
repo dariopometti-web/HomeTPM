@@ -387,8 +387,18 @@ export async function getActiveEntitlements(): Promise<string[]> {
   const sdk = await getPurchases();
   if (!sdk) return [];
   try {
-    const info = await sdk.getCustomerInfo();
-    return extractActiveEntitlements(info);
+    // Bounded RC call (Sep 2026 · Apple 2.1(a) fix) — RevenueCat.getCustomerInfo
+    // can hang on cold start if the RC servers are slow or the device network
+    // is throttled (observed in Apple review farm). We race it against a
+    // 6s timeout so a stalled SDK cannot block startup or app-gate logic.
+    // On timeout we return [] (no entitlement) — safe fallback: the user
+    // sees the free tier and can retry. NEVER hangs indefinitely.
+    const info = await Promise.race([
+      sdk.getCustomerInfo(),
+      new Promise<null>((r) => setTimeout(() => r(null), 6000)),
+    ]);
+    if (!info) return [];
+    return extractActiveEntitlements(info as any);
   } catch { return []; }
 }
 

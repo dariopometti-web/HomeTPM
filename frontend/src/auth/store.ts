@@ -48,6 +48,16 @@ const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL as string) ||
   '';
 const API = BACKEND_URL ? `${BACKEND_URL}/api` : '/api';
 
+// ── Bounded network timeouts (Sep 2026 · Apple 2.1(a) fix) ────────────────
+// Every auth HTTP call MUST have an explicit timeout. Without it, axios
+// defaults to no timeout on iOS, so a slow/unreachable backend (e.g. Apple
+// review farm on iPadOS 27 with throttled network) can leave the sign-in
+// spinner running indefinitely. Timeouts are generous enough for normal
+// mobile networks but bounded so the UI can always recover.
+const AUTH_TIMEOUT_MS = 15000;      // POST /auth/apple, /auth/homes
+const REFRESH_TIMEOUT_MS = 10000;   // POST /auth/refresh
+const LOGOUT_TIMEOUT_MS = 6000;     // best-effort — user has already left
+
 type AuthState = {
   accessToken: string | null;
   refreshToken: string | null;
@@ -139,7 +149,7 @@ export async function signInWithApple(): Promise<{ hasHome: boolean; isNewAccoun
   const resp = await axios.post(`${API}/auth/apple`, {
     identity_token: credential.identityToken,
     device_label: Platform.OS === 'ios' ? 'iPhone' : Platform.OS,
-  });
+  }, { timeout: AUTH_TIMEOUT_MS });
   const data = resp.data as {
     access_token: string; refresh_token: string;
     account_id: string; home_id: string | null;
@@ -162,6 +172,7 @@ export async function signInWithApple(): Promise<{ hasHome: boolean; isNewAccoun
 export async function ensureHome(name?: string): Promise<string> {
   const resp = await axios.post(`${API}/auth/homes`, { name }, {
     headers: { Authorization: `Bearer ${state.accessToken}` },
+    timeout: AUTH_TIMEOUT_MS,
   });
   const home = resp.data.home;
   // Server rotates the access token to include the new home_id claim.
@@ -203,7 +214,7 @@ export const refreshSession: () => Promise<boolean> = createSingleFlight(async (
   // state mid-await.
   const rtSnapshot = state.refreshToken;
   try {
-    const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: rtSnapshot });
+    const resp = await axios.post(`${API}/auth/refresh`, { refresh_token: rtSnapshot }, { timeout: REFRESH_TIMEOUT_MS });
     state.accessToken = resp.data.access_token;
     state.refreshToken = resp.data.refresh_token;
     state.homeId = resp.data.home_id;
@@ -228,7 +239,7 @@ export async function logout(): Promise<void> {
   const rt = state.refreshToken;
   await clearSession();
   if (rt) {
-    try { await axios.post(`${API}/auth/logout`, { refresh_token: rt }); } catch {}
+    try { await axios.post(`${API}/auth/logout`, { refresh_token: rt }, { timeout: LOGOUT_TIMEOUT_MS }); } catch {}
   }
 }
 
@@ -236,7 +247,10 @@ export async function deleteAccount(): Promise<void> {
   const at = state.accessToken;
   if (!at) return clearSession();
   try {
-    await axios.delete(`${API}/auth/account`, { headers: { Authorization: `Bearer ${at}` } });
+    await axios.delete(`${API}/auth/account`, {
+      headers: { Authorization: `Bearer ${at}` },
+      timeout: AUTH_TIMEOUT_MS,
+    });
   } finally {
     await clearSession();
   }

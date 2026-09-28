@@ -72,6 +72,24 @@ function NativeGate() {
   useEffect(() => {
     let cancelled = false;
     const mountedAt = Date.now();
+
+    // ── Hard fail-safe (Sep 2026 · Apple 2.1(a) fix) ──────────────────────
+    // A total-boot budget after which we ALWAYS terminate the loading
+    // state and route the user to /sign-in. This is defensive: the auth
+    // store now has per-call timeouts (15s /apple, 10s /refresh), and the
+    // dashboard prefetch is already Promise.race'd at 2.4s. But if any
+    // future refactor introduces an unbounded Promise (or a native
+    // module hang before JS can even attach a rejection), the user MUST
+    // still land on a recoverable screen. 20s is comfortably longer than
+    // legitimate startup even on slow networks.
+    const BOOT_HARD_TIMEOUT_MS = 20000;
+    const bootWatchdog = setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true; // stop the async boot from also firing setState
+      setStatus('signin');
+      setReady(true);
+    }, BOOT_HARD_TIMEOUT_MS);
+
     (async () => {
       // initAuth reads Keychain-stored refresh tokens. If nothing is stored
       // the user has never signed in on this device → sign-in screen.
@@ -84,6 +102,9 @@ function NativeGate() {
         nextStatus = 'signin';
       } else {
         // Verify the session is still alive; refresh silently.
+        // refreshSession() itself has an internal 10s axios timeout, so
+        // this cannot hang the boot indefinitely. On timeout/network
+        // failure it returns false → we send the user to /sign-in.
         const refreshed = await refreshSession();
         if (cancelled) return;
         if (!refreshed) {
@@ -118,10 +139,11 @@ function NativeGate() {
       }
       if (cancelled) return;
 
+      clearTimeout(bootWatchdog);
       setStatus(nextStatus);
       setReady(true);
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(bootWatchdog); };
   }, []);
 
   // Until ready, render ONLY the premium startup — no spinner, no blank

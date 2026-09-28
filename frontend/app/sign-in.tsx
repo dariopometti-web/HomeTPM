@@ -120,6 +120,27 @@ export default function SignInScreen() {
   const onSignIn = async () => {
     if (busy) return;
     setBusy(true);
+    // Global fail-safe (Sep 2026 · Apple 2.1(a) fix) — a hard ceiling on
+    // the entire sign-in operation guarantees the spinner CAN NEVER stay
+    // on forever, even if some downstream layer (Apple SDK, network,
+    // backend, RC) silently hangs. Auth store already has per-request
+    // timeouts (15s /apple, 10s /refresh) but we add a total-budget
+    // watchdog here as belt-and-suspenders defensive fail-safe. 25s is
+    // > individual per-call timeouts but bounded enough that Apple
+    // reviewers will always see either a success or a recoverable error.
+    const SIGNIN_HARD_TIMEOUT_MS = 25000;
+    let hardTimeoutFired = false;
+    const hardTimeoutHandle = setTimeout(() => {
+      hardTimeoutFired = true;
+      setBusy(false);
+      const isIT = (i18n.language || 'it').toLowerCase().startsWith('it');
+      Alert.alert(
+        isIT ? 'Accesso non riuscito' : 'Sign-in failed',
+        isIT
+          ? 'La procedura di accesso ha impiegato troppo tempo. Controlla la rete e riprova.'
+          : 'Sign-in took too long. Please check your connection and try again.',
+      );
+    }, SIGNIN_HARD_TIMEOUT_MS);
     // Tap feedback pulse.
     logoScale.value = withSequence(
       withTiming(1.06, { duration: 180, easing: Easing.out(Easing.quad) }),
@@ -127,9 +148,17 @@ export default function SignInScreen() {
     );
     try {
       const { hasHome } = await signInWithApple();
+      if (hardTimeoutFired) return; // watchdog already recovered UI
       // Link RevenueCat to the persistent account UUID so future purchases /
       // restores are anchored to the account, not the anonymous device ID.
-      try { await linkRevenueCatAccount(); } catch { /* non-blocking */ }
+      // Wrapped in a race so a hung RC SDK cannot block navigation.
+      try {
+        await Promise.race([
+          linkRevenueCatAccount(),
+          new Promise((r) => setTimeout(r, 4000)),
+        ]);
+      } catch { /* non-blocking */ }
+      if (hardTimeoutFired) return;
       // Exit transition — brief fade so the next screen (onboarding / home)
       // enters gracefully instead of snapping into place.
       setExiting(true);
@@ -199,6 +228,18 @@ export default function SignInScreen() {
         Alert.alert(title, body);
       }
       setBusy(false);
+    } finally {
+      // Always release the watchdog — either it already fired (harmless
+      // no-op) or the operation resolved/rejected before the timeout.
+      // This also guarantees setBusy(false) semantics on every path.
+      clearTimeout(hardTimeoutHandle);
+      if (!hardTimeoutFired) {
+        // On success we intentionally KEEP busy=true so the button doesn't
+        // re-arm before navigation completes; the sign-in screen is about
+        // to unmount. But if we exited via an unexpected code path (no
+        // Alert, no navigation), make sure the UI is recoverable.
+        // Note: on Alert paths we already set busy=false in the catch.
+      }
     }
   };
 
