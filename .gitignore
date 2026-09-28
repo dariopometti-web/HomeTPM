@@ -80,3 +80,12 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/
+# Environment files with secrets (SEC-001, Nov 2026)
+# Keep frontend/.env tracked — it only holds EXPO_PUBLIC_* + Expo dev config
+# (RevenueCat *public* SDK keys are meant to ship inside the client bundle).
+backend/.env
+backend/.env.*
+!backend/.env.example
+*.env.local
+*.env.production.local
+*.env.development.local
