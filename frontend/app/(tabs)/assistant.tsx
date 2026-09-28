@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList, ScrollView, Modal } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList, ScrollView, Modal, Keyboard } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +12,7 @@ import { useTheme } from '@/src/theme-context';
 import { useSubscription } from '@/src/subscription-context';
 import { HomeTPM, AiChatMsg } from '@/src/api';
 import { AiQuotaBadge } from '@/src/components/AiQuotaBadge';
+import AiMarkdown from '@/src/components/AiMarkdown';
 import { syncEntitlementIfNeeded } from '@/src/billing/revenuecat';
 
 // ChatGPT-style AI Assistant page. Conversation is persisted server-side
@@ -30,12 +32,16 @@ export default function AssistantScreen() {
   const [sessions, setSessions] = useState<Array<{ session_id: string; title: string; message_count: number; created_at: string; updated_at: string }>>([]);
   const listRef = useRef<any>(null);
   const insets = useSafeAreaInsets();
-  // Composer + bottom tab bar leave a fixed footprint at the bottom of
-  // the screen; we mirror that in paddingBottom on the scrollable areas
-  // so the last suggestion / message is never covered.
-  // Tab bar height: ~49 (iOS) or 56 (Android). SafeArea handled by tabs.
+  const tabBarHeight = useBottomTabBarHeight();
+  // "Near bottom" tracking so we only auto-scroll when the user is actively
+  // reading the tail of the conversation. If they scrolled up to re-read an
+  // older answer, we NEVER hijack their scroll.
+  const nearBottomRef = useRef(true);
+  // The composer reserves a fixed strip at the bottom of the KAV — that's
+  // the only chrome we must clear from the FlatList paddingBottom. Tab bar
+  // is OUTSIDE the KAV and doesn't need reservation here.
   const composerH = 68;
-  const bottomChrome = composerH + (Platform.OS === 'ios' ? 49 : 56) + insets.bottom + spacing.md;
+  const bottomChrome = composerH + spacing.md;
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
@@ -65,6 +71,9 @@ export default function AssistantScreen() {
     setMessages(prev => [...prev, tempUser]);
     setInput('');
     setSending(true);
+    // When the user sends, they always want to see their own message +
+    // the incoming answer → force the auto-scroll pin back on.
+    nearBottomRef.current = true;
 
     // Inner call factory so we can retry once after an rc-sync heal on 402.
     const doCall = () => HomeTPM.aiChat(msg, sessionId ?? undefined, i18n.language);
@@ -349,7 +358,14 @@ export default function AssistantScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 64 : 0}
+        // Nov 2026 · 1.1 keyboard fix — the previous value of
+        // `insets.top + 64` was ADDED to the padding RN computes when the
+        // keyboard opens, producing a ~120 px phantom gap between the
+        // composer and the keyboard on iPhone. The correct compensation
+        // for our layout (KAV wraps the messages + composer only; the
+        // tab bar is OUTSIDE the KAV) is exactly the tab bar height, so
+        // the composer lands flush on top of the keyboard.
+        keyboardVerticalOffset={Platform.OS === 'ios' ? tabBarHeight : 0}
       >
         <View style={{ flex: 1, paddingHorizontal: spacing.md }}>
           {/* AI Quota indicator (Sept 2026) — discreet monthly usage
@@ -394,7 +410,20 @@ export default function AssistantScreen() {
               keyExtractor={(m) => m.id}
               // Reserve space so the last message clears the sticky composer.
               contentContainerStyle={{ paddingVertical: spacing.md, paddingBottom: bottomChrome }}
-              onContentSizeChange={() => listRef.current?.scrollToEnd?.({ animated: true })}
+              // Only auto-scroll if the user is already reading the tail —
+              // avoids hijacking scroll when they're reviewing older msgs.
+              onContentSizeChange={() => {
+                if (nearBottomRef.current) {
+                  listRef.current?.scrollToEnd?.({ animated: true });
+                }
+              }}
+              onScroll={(e) => {
+                const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+                // Consider "near bottom" if within ~120px of the tail.
+                const distanceFromEnd = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+                nearBottomRef.current = distanceFromEnd < 120;
+              }}
+              scrollEventThrottle={100}
               renderItem={({ item }) => (
                 <View style={[styles.msgRow, item.role === 'user' ? styles.rowRight : styles.rowLeft]}>
                   <View
@@ -405,16 +434,27 @@ export default function AssistantScreen() {
                         : { backgroundColor: colors.surfaceSecondary, borderBottomLeftRadius: 6 },
                     ]}
                   >
-                    <Text
-                      selectable
-                      style={{
-                        color: item.role === 'user' ? colors.onBrandPrimary : colors.onSurface,
-                        fontSize: 15,
-                        lineHeight: 21,
-                      }}
-                    >
-                      {item.content}
-                    </Text>
+                    {item.role === 'user' ? (
+                      // User bubbles are plain text — no Markdown from users.
+                      <Text
+                        selectable
+                        style={{
+                          color: colors.onBrandPrimary,
+                          fontSize: 15,
+                          lineHeight: 21,
+                        }}
+                      >
+                        {item.content}
+                      </Text>
+                    ) : (
+                      // Assistant bubbles render Markdown (**bold**, lists,
+                      // paragraphs, inline code). Safe: no HTML, no WebView.
+                      <AiMarkdown
+                        content={item.content}
+                        color={colors.onSurface}
+                        fontSize={15}
+                      />
+                    )}
                   </View>
                 </View>
               )}
