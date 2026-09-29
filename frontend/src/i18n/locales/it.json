@@ -1593,7 +1593,10 @@
       "dry_reinstall_drawer": "Asciuga e rimonta",
       "check_detergent": "Controlla livello detersivo",
       "check_softener": "Controlla ammorbidente e smacchiatori",
-      "add_shopping_list": "Aggiungi alla lista della spesa"
+      "add_shopping_list": "Aggiungi alla lista della spesa",
+      "pantry_rotate_stock": "Porta gli articoli più vecchi davanti",
+      "pantry_discard_expired": "Elimina tutto ciò che è scaduto",
+      "pantry_note_restock": "Annota cosa devi ricomprare"
     },
     "maintenance": {
       "clean_ac_filters": {
@@ -1715,79 +1718,354 @@
         ]
       },
       "check_ac_drainage": {
-        "name": "Controllare lo scarico del condizionatore"
+        "name": "Controllare lo scarico del condizionatore",
+        "checklist": [
+          "Individua la linea di scarico",
+          "Sciacqua con acqua tiepida",
+          "Verifica assenza di perdite",
+          "Verifica che la vaschetta sia asciutta"
+        ]
       },
       "check_washer_hoses": {
-        "name": "Controllare i tubi della lavatrice"
+        "name": "Controllare i tubi della lavatrice",
+        "checklist": [
+          "Chiudi il rubinetto dell'acqua",
+          "Ispeziona i tubi per crepe",
+          "Stringi le connessioni",
+          "Riapri il rubinetto"
+        ]
       },
       "clean_dryer_vent": {
-        "name": "Pulire il condotto dell'asciugatrice"
+        "name": "Pulire il condotto dell'asciugatrice",
+        "checklist": [
+          "Stacca l'asciugatrice dalla presa",
+          "Stacca il tubo di sfiato",
+          "Aspira i residui di lanugine",
+          "Ricollega e verifica il flusso d'aria"
+        ]
       },
       "check_fridge_seal": {
-        "name": "Controllare la guarnizione del frigo"
+        "name": "Controllare la guarnizione del frigo",
+        "checklist": [
+          "Ispeziona la guarnizione",
+          "Pulisci la guarnizione con acqua saponata",
+          "Prova la tenuta con una striscia di carta"
+        ]
       },
       "defrost_freezer": {
-        "name": "Sbrinare il congelatore"
+        "name": "Sbrinare il congelatore",
+        "checklist": [
+          "Sposta il cibo in un contenitore fresco",
+          "Stacca la spina",
+          "Lascia sciogliere il ghiaccio",
+          "Pulisci l'interno",
+          "Riponi il cibo"
+        ]
       },
       "clean_oven_racks": {
-        "name": "Pulire a fondo le griglie del forno"
+        "name": "Pulire a fondo le griglie del forno",
+        "checklist": [
+          "Rimuovi le griglie",
+          "Immergi in acqua calda e sgrassante",
+          "Strofina",
+          "Sciacqua e asciuga"
+        ]
       },
       "check_oven_seal": {
-        "name": "Controllare la guarnizione del forno"
+        "name": "Controllare la guarnizione del forno",
+        "checklist": [
+          "Ispeziona la guarnizione per danni",
+          "Pulisci la guarnizione",
+          "Prova la chiusura dello sportello"
+        ]
       },
       "descale_dishwasher": {
-        "name": "Decalcificare la lavastoviglie"
+        "name": "Decalcificare la lavastoviglie",
+        "checklist": [
+          "Svuota la lavastoviglie",
+          "Aggiungi decalcificante o aceto bianco",
+          "Avvia un ciclo a caldo"
+        ]
       },
       "clean_spray_arms": {
-        "name": "Pulire i mulinelli della lavastoviglie"
+        "name": "Pulire i mulinelli della lavastoviglie",
+        "checklist": [
+          "Stacca i bracci irroratori",
+          "Sciacqua gli ugelli sotto il rubinetto",
+          "Rimonta saldamente"
+        ]
       },
       "clean_milk_frother": {
-        "name": "Pulire il montalatte"
+        "name": "Pulire il montalatte",
+        "checklist": [
+          "Stacca il montalatte",
+          "Lava con acqua calda saponata",
+          "Sciacqua e ricollega"
+        ]
       },
       "empty_robot_bin": {
-        "name": "Svuotare e lavare il serbatoio del robot"
+        "name": "Svuotare e lavare il serbatoio del robot",
+        "checklist": [
+          "Rimuovi il contenitore polvere",
+          "Svuota",
+          "Sciacqua e asciuga",
+          "Rimonta"
+        ]
       },
       "dust_tv_ports": {
-        "name": "Spolverare porte e retro TV"
+        "name": "Spolverare porte e retro TV",
+        "checklist": [
+          "Stacca la TV dalla presa",
+          "Spolvera le porte con pennello morbido",
+          "Pulisci il retro"
+        ]
       },
       "check_boiler_pressure": {
-        "name": "Controllare pressione della caldaia"
+        "name": "Controllare pressione della caldaia",
+        "checklist": [
+          "Leggi il manometro",
+          "Rabbocca se sotto 1 bar",
+          "Verifica assenza di perdite"
+        ]
       },
       "clean_hood_filter": {
-        "name": "Lavare il filtro della cappa"
+        "name": "Lavare il filtro della cappa",
+        "checklist": [
+          "Stacca il filtro",
+          "Immergi in sgrassante",
+          "Sciacqua e asciuga a fondo",
+          "Rimonta"
+        ]
       },
       "degrease_hood": {
-        "name": "Sgrassare la superficie della cappa"
+        "name": "Sgrassare la superficie della cappa",
+        "checklist": [
+          "Spruzza sgrassante",
+          "Pulisci con microfibra",
+          "Lucida asciugando"
+        ]
       },
       "replace_hood_carbon": {
-        "name": "Sostituire il filtro ai carboni della cappa"
+        "name": "Sostituire il filtro ai carboni della cappa",
+        "checklist": [
+          "Rimuovi il vecchio filtro ai carboni",
+          "Inserisci quello nuovo",
+          "Resetta l'indicatore filtro"
+        ]
       },
       "descale_kettle": {
-        "name": "Decalcificare il bollitore"
+        "name": "Decalcificare il bollitore",
+        "checklist": [
+          "Riempi a metà con acqua e decalcificante",
+          "Porta a ebollizione",
+          "Lascia agire 20 min",
+          "Sciacqua due volte"
+        ]
       },
       "clean_microwave": {
-        "name": "Pulire l'interno del microonde"
+        "name": "Pulire l'interno del microonde",
+        "checklist": [
+          "Scalda una ciotola di acqua e limone per 3 min",
+          "Pulisci l'interno con un panno",
+          "Pulisci il piatto girevole"
+        ]
       },
       "clean_iron_soleplate": {
-        "name": "Pulire la piastra del ferro"
+        "name": "Pulire la piastra del ferro",
+        "checklist": [
+          "Stacca la spina e lascia raffreddare",
+          "Pulisci con pasta di bicarbonato",
+          "Sciacqua e asciuga"
+        ]
       },
       "descale_iron": {
-        "name": "Decalcificare il ferro a vapore"
+        "name": "Decalcificare il ferro a vapore",
+        "checklist": [
+          "Riempi il serbatoio con soluzione decalcificante",
+          "Avvia il ciclo autopulente",
+          "Sciacqua il serbatoio"
+        ]
       },
       "empty_vacuum_bag": {
-        "name": "Svuotare sacchetto/serbatoio aspirapolvere"
+        "name": "Svuotare sacchetto/serbatoio aspirapolvere",
+        "checklist": [
+          "Stacca il contenitore polvere",
+          "Svuota nel cestino",
+          "Pulisci il contenitore",
+          "Rimonta"
+        ]
       },
       "clean_vacuum_filter": {
-        "name": "Lavare il filtro dell'aspirapolvere"
+        "name": "Lavare il filtro dell'aspirapolvere",
+        "checklist": [
+          "Rimuovi il filtro",
+          "Sciacqua sotto acqua",
+          "Lascia asciugare completamente (24h)",
+          "Rimonta"
+        ]
       },
       "clean_vacuum_brush": {
-        "name": "Pulire la spazzola dell'aspirapolvere"
+        "name": "Pulire la spazzola dell'aspirapolvere",
+        "checklist": [
+          "Stacca la spina",
+          "Rimuovi il rullo spazzola",
+          "Taglia via i capelli avvolti",
+          "Rimonta"
+        ]
       },
       "clean_washer_gasket": {
-        "name": "Pulire la guarnizione della lavatrice"
+        "name": "Pulire la guarnizione della lavatrice",
+        "checklist": [
+          "Pulisci la guarnizione in gomma",
+          "Lascia lo sportello aperto per asciugare"
+        ]
       },
       "clean_detergent_drawer": {
-        "name": "Pulire la vaschetta del detersivo"
+        "name": "Pulire la vaschetta del detersivo",
+        "checklist": [
+          "Rimuovi il cassetto",
+          "Strofina con acqua calda",
+          "Asciuga e reinserisci"
+        ]
+      },
+      "robot_full_maintenance": {
+        "name": "Manutenzione completa robot aspirapolvere",
+        "checklist": [
+          "Pulisci la spazzola laterale e taglia eventuali capelli",
+          "Pulisci sensori anti-caduta/paraurti con panno asciutto",
+          "Libera le ruote motrici da capelli avvolti",
+          "Lucida i contatti di ricarica del robot e della base",
+          "Controllo visivo finale della spazzola principale"
+        ]
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Aspira il pre-filtro del purificatore d'aria",
+        "checklist": [
+          "Spegni e stacca la spina",
+          "Rimuovi il pre-filtro",
+          "Aspira entrambi i lati",
+          "Rimonta"
+        ]
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Sostituisci il filtro HEPA/carboni",
+        "checklist": [
+          "Ordina il ricambio compatibile",
+          "Sostituisci il vecchio filtro con quello nuovo",
+          "Resetta l'indicatore filtro"
+        ]
+      },
+      "clean_humidifier_tank": {
+        "name": "Pulisci il serbatoio dell'umidificatore",
+        "checklist": [
+          "Svuota il serbatoio",
+          "Lava con acqua calda saponata",
+          "Sciacqua abbondantemente",
+          "Riempi con acqua fresca"
+        ]
+      },
+      "descale_humidifier": {
+        "name": "Decalcifica l'umidificatore",
+        "checklist": [
+          "Riempi con 50/50 acqua e aceto bianco",
+          "Lascia agire 30 min",
+          "Strofina delicatamente",
+          "Sciacqua due volte"
+        ]
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Svuota il serbatoio del deumidificatore",
+        "checklist": [
+          "Estrai il serbatoio",
+          "Svuota nello scarico",
+          "Pulisci il bordo",
+          "Rimonta finché non si aggancia"
+        ]
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Pulisci il filtro del deumidificatore",
+        "checklist": [
+          "Rimuovi il filtro",
+          "Sciacqua sotto acqua tiepida",
+          "Lascia asciugare all'aria",
+          "Rimonta"
+        ]
+      },
+      "clean_heat_pump_filter": {
+        "name": "Pulisci il filtro della pompa di calore",
+        "checklist": [
+          "Apri il pannello frontale",
+          "Estrai il filtro",
+          "Sciacqua e asciuga",
+          "Rimonta"
+        ]
+      },
+      "heat_pump_pro_service": {
+        "name": "Manutenzione annuale pompa di calore",
+        "checklist": [
+          "Prenota tecnico certificato",
+          "Verifica la carica del refrigerante",
+          "Conserva il rapporto di intervento"
+        ]
+      },
+      "refill_water_softener_salt": {
+        "name": "Rifornisci il sale dell'addolcitore",
+        "checklist": [
+          "Controlla il livello del sale nel serbatoio",
+          "Aggiungi pastiglie fino alla tacca",
+          "Rompi eventuali croste di sale"
+        ]
+      },
+      "check_photovoltaic_output": {
+        "name": "Controlla produzione fotovoltaico mensile",
+        "checklist": [
+          "Apri l'app installatore o il display dell'inverter",
+          "Annota i kWh totali del mese",
+          "Confronta con lo stesso mese dell'anno scorso"
+        ]
+      },
+      "clean_robot_mop_pad": {
+        "name": "Pulisci il panno del robot lavapavimenti",
+        "checklist": [
+          "Stacca il panno usato",
+          "Sciacqua o lava",
+          "Asciuga all'aria",
+          "Rimonta quando completamente asciutto"
+        ]
+      },
+      "descale_robot_water_tank": {
+        "name": "Decalcifica il serbatoio del robot",
+        "checklist": [
+          "Svuota il serbatoio",
+          "Riempi con soluzione decalcificante",
+          "Lascia agire 15 min",
+          "Sciacqua due volte"
+        ]
+      },
+      "sharpen_mower_blade": {
+        "name": "Affila la lama del tosaerba",
+        "checklist": [
+          "Scollega alimentazione/candela",
+          "Rimuovi la lama in sicurezza",
+          "Affila o sostituisci",
+          "Rimonta e stringi"
+        ]
+      },
+      "clean_mower_deck": {
+        "name": "Pulisci il piatto del tosaerba",
+        "checklist": [
+          "Inclina il tosaerba in sicurezza (lato carburante in su)",
+          "Raschia l'erba secca dal fondo",
+          "Pulisci e lascia asciugare"
+        ]
+      },
+      "oil_trimmer_blade": {
+        "name": "Oliare la lama del tagliasiepi",
+        "checklist": [
+          "Pulisci la lama",
+          "Applica olio da macchina leggero",
+          "Rimuovi l'eccesso"
+        ]
       }
     }
   },

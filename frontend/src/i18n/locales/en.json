@@ -1593,7 +1593,10 @@
       "dry_reinstall_drawer": "Dry & reinstall",
       "check_detergent": "Check detergent level",
       "check_softener": "Check softener & stain remover",
-      "add_shopping_list": "Add to shopping list"
+      "add_shopping_list": "Add to shopping list",
+      "pantry_rotate_stock": "Bring older items to the front",
+      "pantry_discard_expired": "Discard anything past its date",
+      "pantry_note_restock": "Note what to restock"
     },
     "maintenance": {
       "clean_ac_filters": {
@@ -1715,79 +1718,354 @@
         ]
       },
       "check_ac_drainage": {
-        "name": "Check AC drainage"
+        "name": "Check AC drainage",
+        "checklist": [
+          "Locate drain line",
+          "Flush with warm water",
+          "Check for leaks",
+          "Verify tray is dry"
+        ]
       },
       "check_washer_hoses": {
-        "name": "Check washer hoses"
+        "name": "Check washer hoses",
+        "checklist": [
+          "Turn off water supply",
+          "Inspect hoses for cracks",
+          "Tighten connections",
+          "Turn water back on"
+        ]
       },
       "clean_dryer_vent": {
-        "name": "Clean dryer vent"
+        "name": "Clean dryer vent",
+        "checklist": [
+          "Unplug the dryer",
+          "Detach vent hose",
+          "Vacuum lint",
+          "Reattach & verify airflow"
+        ]
       },
       "check_fridge_seal": {
-        "name": "Check fridge door seal"
+        "name": "Check fridge door seal",
+        "checklist": [
+          "Inspect gasket",
+          "Clean seal with soapy water",
+          "Test seal with paper strip"
+        ]
       },
       "defrost_freezer": {
-        "name": "Defrost freezer"
+        "name": "Defrost freezer",
+        "checklist": [
+          "Move food to cooler",
+          "Unplug",
+          "Let ice melt",
+          "Wipe interior",
+          "Restock"
+        ]
       },
       "clean_oven_racks": {
-        "name": "Deep clean oven racks"
+        "name": "Deep clean oven racks",
+        "checklist": [
+          "Remove racks",
+          "Soak in warm water & degreaser",
+          "Scrub",
+          "Rinse and dry"
+        ]
       },
       "check_oven_seal": {
-        "name": "Check oven door seal"
+        "name": "Check oven door seal",
+        "checklist": [
+          "Inspect gasket for damage",
+          "Wipe seal",
+          "Test door closure"
+        ]
       },
       "descale_dishwasher": {
-        "name": "Descale dishwasher"
+        "name": "Descale dishwasher",
+        "checklist": [
+          "Empty dishwasher",
+          "Add descaler / white vinegar",
+          "Run hot cycle"
+        ]
       },
       "clean_spray_arms": {
-        "name": "Clean spray arms"
+        "name": "Clean spray arms",
+        "checklist": [
+          "Detach spray arms",
+          "Rinse nozzles under tap",
+          "Reinstall firmly"
+        ]
       },
       "clean_milk_frother": {
-        "name": "Clean milk frother"
+        "name": "Clean milk frother",
+        "checklist": [
+          "Detach frother",
+          "Wash with warm soapy water",
+          "Rinse & reattach"
+        ]
       },
       "empty_robot_bin": {
-        "name": "Empty & wash robot dust bin"
+        "name": "Empty & wash robot dust bin",
+        "checklist": [
+          "Remove dust bin",
+          "Empty",
+          "Rinse & dry",
+          "Reinstall"
+        ]
       },
       "dust_tv_ports": {
-        "name": "Dust TV ports & back"
+        "name": "Dust TV ports & back",
+        "checklist": [
+          "Unplug TV",
+          "Dust ports with soft brush",
+          "Wipe back"
+        ]
       },
       "check_boiler_pressure": {
-        "name": "Check boiler pressure"
+        "name": "Check boiler pressure",
+        "checklist": [
+          "Read pressure gauge",
+          "Top up if below 1 bar",
+          "Verify no leaks"
+        ]
       },
       "clean_hood_filter": {
-        "name": "Wash range hood filter"
+        "name": "Wash range hood filter",
+        "checklist": [
+          "Detach filter",
+          "Soak in degreaser",
+          "Rinse & dry thoroughly",
+          "Reinstall"
+        ]
       },
       "degrease_hood": {
-        "name": "Degrease hood surface"
+        "name": "Degrease hood surface",
+        "checklist": [
+          "Spray degreaser",
+          "Wipe with microfiber",
+          "Buff dry"
+        ]
       },
       "replace_hood_carbon": {
-        "name": "Replace hood carbon filter"
+        "name": "Replace hood carbon filter",
+        "checklist": [
+          "Remove old carbon filter",
+          "Insert new one",
+          "Reset filter indicator"
+        ]
       },
       "descale_kettle": {
-        "name": "Descale kettle"
+        "name": "Descale kettle",
+        "checklist": [
+          "Fill halfway with water + descaler",
+          "Boil",
+          "Let sit 20 min",
+          "Rinse twice"
+        ]
       },
       "clean_microwave": {
-        "name": "Clean microwave interior"
+        "name": "Clean microwave interior",
+        "checklist": [
+          "Heat a bowl of lemon water for 3 min",
+          "Wipe interior with cloth",
+          "Clean turntable"
+        ]
       },
       "clean_iron_soleplate": {
-        "name": "Clean iron soleplate"
+        "name": "Clean iron soleplate",
+        "checklist": [
+          "Unplug & cool",
+          "Wipe with baking soda paste",
+          "Rinse & dry"
+        ]
       },
       "descale_iron": {
-        "name": "Descale steam iron"
+        "name": "Descale steam iron",
+        "checklist": [
+          "Fill tank with descaling solution",
+          "Run self-clean cycle",
+          "Rinse tank"
+        ]
       },
       "empty_vacuum_bag": {
-        "name": "Empty vacuum bag / bin"
+        "name": "Empty vacuum bag / bin",
+        "checklist": [
+          "Detach dust container",
+          "Empty into bin",
+          "Wipe container",
+          "Reattach"
+        ]
       },
       "clean_vacuum_filter": {
-        "name": "Wash vacuum filter"
+        "name": "Wash vacuum filter",
+        "checklist": [
+          "Remove filter",
+          "Rinse under water",
+          "Let fully dry (24h)",
+          "Reinstall"
+        ]
       },
       "clean_vacuum_brush": {
-        "name": "Clean vacuum brush roll"
+        "name": "Clean vacuum brush roll",
+        "checklist": [
+          "Unplug",
+          "Remove brush roll",
+          "Cut away tangled hair",
+          "Reinstall"
+        ]
       },
       "clean_washer_gasket": {
-        "name": "Wipe the washer gasket"
+        "name": "Wipe the washer gasket",
+        "checklist": [
+          "Wipe the rubber gasket",
+          "Leave the door open to dry"
+        ]
       },
       "clean_detergent_drawer": {
-        "name": "Clean the detergent drawer"
+        "name": "Clean the detergent drawer",
+        "checklist": [
+          "Remove the drawer",
+          "Scrub with warm water",
+          "Dry & reinstall"
+        ]
+      },
+      "robot_full_maintenance": {
+        "name": "Robot vacuum full maintenance",
+        "checklist": [
+          "Clean side brush and cut tangled hair",
+          "Wipe drop / bumper / cliff sensors with dry cloth",
+          "Free the drive wheels from wound-up hair",
+          "Polish the charging contacts on the robot and dock",
+          "Give the main brush a final visual check"
+        ]
+      },
+      "clean_air_purifier_prefilter": {
+        "name": "Vacuum air purifier pre-filter",
+        "checklist": [
+          "Turn off and unplug",
+          "Remove pre-filter",
+          "Vacuum both sides",
+          "Reinstall"
+        ]
+      },
+      "replace_air_purifier_hepa": {
+        "name": "Replace HEPA / carbon filter",
+        "checklist": [
+          "Order matching replacement",
+          "Swap old filter for new",
+          "Reset filter indicator"
+        ]
+      },
+      "clean_humidifier_tank": {
+        "name": "Clean humidifier tank",
+        "checklist": [
+          "Empty tank",
+          "Wash with warm soapy water",
+          "Rinse thoroughly",
+          "Refill with fresh water"
+        ]
+      },
+      "descale_humidifier": {
+        "name": "Descale humidifier",
+        "checklist": [
+          "Fill with 50/50 water and white vinegar",
+          "Let sit 30 min",
+          "Scrub gently",
+          "Rinse twice"
+        ]
+      },
+      "empty_dehumidifier_tank": {
+        "name": "Empty dehumidifier tank",
+        "checklist": [
+          "Slide tank out",
+          "Empty into drain",
+          "Wipe rim",
+          "Reinsert until it clicks"
+        ]
+      },
+      "clean_dehumidifier_filter": {
+        "name": "Clean dehumidifier filter",
+        "checklist": [
+          "Remove filter",
+          "Rinse under lukewarm water",
+          "Let air-dry",
+          "Reinstall"
+        ]
+      },
+      "clean_heat_pump_filter": {
+        "name": "Clean heat pump filter",
+        "checklist": [
+          "Open front panel",
+          "Slide filter out",
+          "Rinse and dry",
+          "Reinstall"
+        ]
+      },
+      "heat_pump_pro_service": {
+        "name": "Annual heat pump service",
+        "checklist": [
+          "Book certified technician",
+          "Confirm refrigerant charge",
+          "Store service report"
+        ]
+      },
+      "refill_water_softener_salt": {
+        "name": "Refill softener salt",
+        "checklist": [
+          "Check salt level in the brine tank",
+          "Add pellets up to the fill line",
+          "Break up any salt bridge"
+        ]
+      },
+      "check_photovoltaic_output": {
+        "name": "Check PV monthly output",
+        "checklist": [
+          "Open installer app or inverter display",
+          "Note total kWh for the month",
+          "Compare with the same month last year"
+        ]
+      },
+      "clean_robot_mop_pad": {
+        "name": "Clean robot mop pad",
+        "checklist": [
+          "Detach used pad",
+          "Rinse or wash",
+          "Air dry",
+          "Reattach when fully dry"
+        ]
+      },
+      "descale_robot_water_tank": {
+        "name": "Descale mop water tank",
+        "checklist": [
+          "Empty tank",
+          "Fill with descaling solution",
+          "Let sit 15 min",
+          "Rinse twice"
+        ]
+      },
+      "sharpen_mower_blade": {
+        "name": "Sharpen mower blade",
+        "checklist": [
+          "Disconnect power/spark plug",
+          "Remove blade safely",
+          "Sharpen or replace",
+          "Reinstall and torque"
+        ]
+      },
+      "clean_mower_deck": {
+        "name": "Clean mower deck",
+        "checklist": [
+          "Tip the mower safely (fuel side up)",
+          "Scrape dried grass from underside",
+          "Wipe and let dry"
+        ]
+      },
+      "oil_trimmer_blade": {
+        "name": "Oil hedge trimmer blade",
+        "checklist": [
+          "Wipe blade clean",
+          "Apply light machine oil",
+          "Wipe off excess"
+        ]
       }
     }
   },
