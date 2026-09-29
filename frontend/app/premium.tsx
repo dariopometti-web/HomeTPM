@@ -189,9 +189,35 @@ export default function PremiumScreen() {
           colors={[colors.brandPrimary + '22', colors.brandPrimary + '05', 'transparent']}
           style={styles.hero}
         >
-          <View style={[styles.heroBadge, { backgroundColor: colors.brandPrimary }]}>
+          <Pressable
+            onLongPress={async () => {
+              // Hidden diagnostic entry point (Oct 2026 · TestFlight $3.99
+              // pricing incident). Long-press the hero badge → open a
+              // no-secrets snapshot of everything RevenueCat currently
+              // knows about the store, keys, offering, packages and
+              // priceString. Present in DEV **and** TestFlight builds so
+              // Dario can copy-paste the payload from a real device
+              // during App Store review; hidden from ordinary users.
+              try {
+                const snap = await debugSnapshot();
+                // Trim to short human-readable payload for Alert copy.
+                const summary = [
+                  `key: ${snap.api_key}`,
+                  `kind: ${snap.key_kind}`,
+                  `bundle: ${snap.bundle_id}`,
+                  `dev: ${(snap as any).__DEV__}`,
+                  `packages: ${JSON.stringify((snap.offerings as any)?.packages || [], null, 2)}`,
+                ].join('\n');
+                Alert.alert('RC debug', summary);
+              } catch (e: any) {
+                Alert.alert('RC debug', String(e?.message || e));
+              }
+            }}
+            delayLongPress={800}
+            style={[styles.heroBadge, { backgroundColor: colors.brandPrimary }]}
+          >
             <Ionicons name="sparkles" size={22} color={colors.onBrandPrimary} />
-          </View>
+          </Pressable>
           <Text style={[styles.heroTitle, { color: colors.onSurface }]}>{t('premium.hero_title')}</Text>
           <Text style={[styles.heroSub, { color: colors.onSurfaceSecondary }]}>{t('premium.hero_sub')}</Text>
           {isPremium && (

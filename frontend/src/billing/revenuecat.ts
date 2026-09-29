@@ -81,25 +81,33 @@ export function nativePurchasesSupported(): boolean {
 }
 
 function resolveApiKey(): string | null {
-  const isDev = __DEV__;
-  // In development we prefer the RevenueCat Test Store key which works
-  // BEFORE store products are approved. In prod we MUST pick the platform
-  // key (appl_ / goog_) — never the test key, otherwise RevenueCat itself
-  // aborts the app on launch to protect test purchases.
+  // Priority (Oct 2026 · TestFlight $3.99 pricing incident):
+  //
+  //   1. If we are on iOS/Android AND a well-formed platform PRODUCTION
+  //      key is available (`appl_…` / `goog_…`), ALWAYS prefer it — even
+  //      in __DEV__ builds. Rationale: the RevenueCat Test Store returns
+  //      placeholder pricing hardcoded to `US$3.99 / US$24.99`. If a
+  //      TestFlight or Xcode build accidentally leaks `__DEV__=true` (a
+  //      known EAS profile misconfiguration), the old ordering would
+  //      pick the test key and show USD in TestFlight — which is EXACTLY
+  //      the mismatch physical users reported vs Apple's EUR purchase
+  //      sheet. Preferring the platform key first makes this impossible.
+  //
+  //   2. Otherwise, in __DEV__ we accept the Test Store key so preview /
+  //      Expo Go / simulators still exercise the paywall UI end-to-end.
+  //
+  //   3. Nothing available → null. RC init is skipped and the app opens
+  //      in free-tier mode (rather than being killed by the SDK's
+  //      "test-key-in-release" safety abort).
   const testKey = process.env.EXPO_PUBLIC_RC_TEST_KEY;
   const iosKey = process.env.EXPO_PUBLIC_RC_IOS_KEY;
   const androidKey = process.env.EXPO_PUBLIC_RC_ANDROID_KEY;
 
-  if (isDev && testKey) return testKey;
-  if (Platform.OS === 'ios' && iosKey) return iosKey;
-  if (Platform.OS === 'android' && androidKey) return androidKey;
+  if (Platform.OS === 'ios' && iosKey && iosKey.startsWith('appl_')) return iosKey;
+  if (Platform.OS === 'android' && androidKey && androidKey.startsWith('goog_')) return androidKey;
 
-  // In DEV we accept the test key as last-resort fallback so preview/Expo Go
-  // still exercises the paywall. In RELEASE we return null instead: without
-  // a valid production key, RC init is skipped and the app opens normally
-  // in "free tier only" mode (rather than being killed by the SDK's
-  // test-key-in-release safety abort).
-  if (isDev) return testKey || null;
+  if (__DEV__ && testKey && testKey.startsWith('test_')) return testKey;
+
   return null;
 }
 
