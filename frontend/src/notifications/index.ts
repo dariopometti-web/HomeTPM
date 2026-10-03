@@ -33,14 +33,12 @@ const ENABLED_KEY = 'homeflow.notifications.enabled';
 const PERM_ASKED_KEY = 'homeflow.notifications.perm_asked';
 
 // ---------- Foreground display handler ----------
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+// FASE 5 — handler module-scope è ora registrato una sola volta in
+// `app/_layout.tsx` (per servire sia local reminders che remote push).
+// Lasciamo qui solo i canali Android, creati defensively quando
+// `ensurePermissions()` ottiene il grant: setNotificationChannelAsync è
+// idempotente, e serve nel caso l'utente abbia disinstallato/reinstallato
+// l'app azzerando i canali.
 
 // ---------- Utilities ----------
 async function getScheduleMap(): Promise<Record<string, string[]>> {

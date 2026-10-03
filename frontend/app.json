@@ -24,10 +24,7 @@
         "NSPhotoLibraryUsageDescription": "Pick appliance photos from your library.",
         "NSPhotoLibraryAddUsageDescription": "Save QR appliance labels to your Photos library.",
         "NSLocationWhenInUseUsageDescription": "Show local weather and air quality for smarter home advice.",
-        "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": [
-          "remote-notification"
-        ]
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
