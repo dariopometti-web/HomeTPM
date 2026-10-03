@@ -2199,6 +2199,213 @@ async def regenerate_qr(app_id: str):
     return {"qr_token": new_token}
 
 
+# =============================================================================
+# PHASE 4 — AI VISION ENRICHMENT ON EXISTING APPLIANCE (Nov 2026, HomeTPM 1.1)
+# =============================================================================
+# These two endpoints let the user improve an EXISTING appliance using AI
+# Vision without ever creating a new record. The flow is strictly:
+#
+#   client → POST /ai-vision/preview   (image → returns suggested diff)
+#   user confirms the fields           (frontend sheet, per-field toggles)
+#   client → POST /ai-vision/apply     (only confirmed fields are written)
+#
+# Invariants:
+#   1. SAME appliance.id, SAME qr_token, SAME room_id, SAME created_at
+#   2. Tasks / Completions / Timeline NEVER touched by this flow
+#   3. maintenance baseline NEVER touched by this flow
+#   4. No field is overwritten with an empty/null/less-reliable value
+#   5. Mismatches between existing and detected values are flagged as
+#      `conflict` in the preview — the frontend MUST ask the user to
+#      explicitly accept the override
+#   6. Preview endpoint NEVER writes (idempotent for the user)
+# =============================================================================
+
+# Fields we allow Vision to populate. category_key is included but requires
+# explicit user override when there's an existing one — never auto-change.
+_VISION_FILLABLE_FIELDS = ("brand", "model", "category_key", "name")
+# Minimum model/brand confidence to show as a non-conflict "fillable".
+# Low confidence results are still shown but tagged `low_confidence` so the
+# frontend can gate them behind an extra tap.
+_VISION_MIN_CONFIDENCE_FILL = 0.55
+_VISION_MIN_CONFIDENCE_CONFLICT = 0.70
+
+
+def _vision_normalise(v: Any) -> str:
+    """Trim + collapse whitespace. Used both to decide 'empty' and to compare."""
+    return " ".join(str(v or "").split()).strip()
+
+
+def _vision_build_preview(appliance: Dict[str, Any], detected: Dict[str, Any]) -> Dict[str, Any]:
+    """Build a per-field diff between existing appliance and detected AI output.
+
+    For each field we emit:
+      - action: "fill"        → appliance field is empty, detected is non-empty
+                "conflict"    → both are non-empty and differ meaningfully
+                "match"       → identical (idempotent)
+                "skip"        → detected is empty / confidence too low
+      - existing_value, detected_value, confidence
+    """
+    # Map the preview field name → the key the AI returns in its JSON output.
+    # Keep BOTH forms so an older AI response still slots in cleanly.
+    _AI_KEY_BY_FIELD = {
+        "brand": ("brand",),
+        "model": ("model",),
+        "category_key": ("category_key", "category"),
+        "name": ("name", "name_suggestion"),
+    }
+    confidence = float(detected.get("confidence") or 0.0)
+    fields_out: Dict[str, Dict[str, Any]] = {}
+    for key in _VISION_FILLABLE_FIELDS:
+        existing_raw = appliance.get(key)
+        detected_raw = None
+        for ai_key in _AI_KEY_BY_FIELD.get(key, (key,)):
+            if detected.get(ai_key):
+                detected_raw = detected.get(ai_key)
+                break
+        existing = _vision_normalise(existing_raw)
+        new = _vision_normalise(detected_raw)
+        if not new:
+            fields_out[key] = {"action": "skip", "existing_value": existing_raw, "detected_value": None, "confidence": confidence}
+            continue
+        if not existing:
+            # Null-protection pass: don't offer "fill" with a <low confidence>
+            # value — frontend can still show it but marked low_confidence.
+            action = "fill" if confidence >= _VISION_MIN_CONFIDENCE_FILL else "fill_low_confidence"
+            fields_out[key] = {"action": action, "existing_value": None, "detected_value": new, "confidence": confidence}
+            continue
+        if existing.casefold() == new.casefold():
+            fields_out[key] = {"action": "match", "existing_value": existing_raw, "detected_value": new, "confidence": confidence}
+            continue
+        # Both non-empty and they differ → conflict.
+        action = "conflict" if confidence >= _VISION_MIN_CONFIDENCE_CONFLICT else "conflict_low_confidence"
+        fields_out[key] = {"action": action, "existing_value": existing_raw, "detected_value": new, "confidence": confidence}
+    return fields_out
+
+
+@api_router.post("/appliances/{app_id}/ai-vision/preview")
+async def appliance_ai_vision_preview(app_id: str, payload: Dict[str, Any] = Body(...), request: Request = None):
+    """Generate a per-field DIFF preview for an existing appliance using AI
+    Vision. Does NOT persist anything. User confirms selected fields and
+    then calls /apply with the whitelist.
+    """
+    # Tenant-scoped: db.appliances is auto-scoped by home_id.
+    appliance = await db.appliances.find_one({"id": app_id}, {"_id": 0})
+    if not appliance:
+        raise HTTPException(status_code=404, detail="appliance_not_found")
+
+    # Delegate to the existing vision analyser so we don't duplicate pipeline
+    # logic (quota reservation, HEIC guard, idempotency are already there).
+    detected = await ai_vision_analyze_appliance(payload=payload, request=request)
+    if not isinstance(detected, dict) or not detected.get("detected"):
+        return {
+            "appliance_id": app_id,
+            "detected": False,
+            "fields": {},
+            "confidence": 0.0,
+            "hints": (detected.get("hints") if isinstance(detected, dict) else []) or [],
+            "preserves": {
+                "id": app_id,
+                "qr_token": appliance.get("qr_token"),
+                "room_id": appliance.get("room_id"),
+                "created_at": appliance.get("created_at"),
+            },
+        }
+
+    diff = _vision_build_preview(appliance, detected)
+    return {
+        "appliance_id": app_id,
+        "detected": True,
+        "confidence": float(detected.get("confidence") or 0.0),
+        "fields": diff,
+        "hints": detected.get("hints") or [],
+        # Explicit contract: these are preserved by the apply step.
+        "preserves": {
+            "id": app_id,
+            "qr_token": appliance.get("qr_token"),
+            "room_id": appliance.get("room_id"),
+            "created_at": appliance.get("created_at"),
+        },
+    }
+
+
+@api_router.post("/appliances/{app_id}/ai-vision/apply")
+async def appliance_ai_vision_apply(app_id: str, payload: Dict[str, Any] = Body(...)):
+    """Apply a user-confirmed subset of the AI Vision preview to the SAME
+    appliance record. Preserves id, qr_token, room_id and any field the
+    client did not explicitly include. Null-protected server-side.
+
+    Expected payload shape:
+      {
+        "fields": {
+          "brand":        "Bosch",     // optional
+          "model":        "WAN28281",  // optional
+          "category_key": "washer",    // optional
+          "name":         "Lavatrice"  // optional
+        },
+        "accept_conflicts": ["brand"]   // optional; keys the user ACK'd
+      }
+
+    Server-side protection:
+      - unknown keys ignored
+      - empty / whitespace-only values ignored (null protection)
+      - values that differ from the existing non-empty value WITHOUT the
+        key being in `accept_conflicts` are REJECTED (409)
+      - id, qr_token, room_id, created_at, user attachments, serial,
+        warranty, purchase_date are never touched by this endpoint
+    """
+    appliance = await db.appliances.find_one({"id": app_id}, {"_id": 0})
+    if not appliance:
+        raise HTTPException(status_code=404, detail="appliance_not_found")
+
+    fields_in = (payload or {}).get("fields") or {}
+    if not isinstance(fields_in, dict):
+        raise HTTPException(status_code=422, detail="invalid_fields")
+    accept_conflicts = set((payload or {}).get("accept_conflicts") or [])
+
+    to_set: Dict[str, Any] = {}
+    rejected: Dict[str, str] = {}
+    for key, raw_val in fields_in.items():
+        if key not in _VISION_FILLABLE_FIELDS:
+            # Silently ignore unknown keys so the whitelist is airtight.
+            continue
+        new_val = _vision_normalise(raw_val)
+        if not new_val:
+            # Null-protection — never set a non-null field to empty.
+            rejected[key] = "empty_value"
+            continue
+        existing = _vision_normalise(appliance.get(key))
+        if existing and existing.casefold() != new_val.casefold() and key not in accept_conflicts:
+            rejected[key] = "conflict_not_accepted"
+            continue
+        to_set[key] = new_val
+
+    if not to_set:
+        return {
+            "applied": False,
+            "appliance_id": app_id,
+            "updated_fields": [],
+            "rejected": rejected,
+            # Reassurance: nothing was persisted.
+            "preserved": {k: appliance.get(k) for k in ("id", "qr_token", "room_id", "created_at")},
+        }
+
+    to_set["updated_at"] = now_utc()
+    result = await db.appliances.update_one({"id": app_id}, {"$set": to_set})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="appliance_not_found")
+
+    refreshed = await db.appliances.find_one({"id": app_id}, {"_id": 0})
+    return {
+        "applied": True,
+        "appliance_id": app_id,
+        "updated_fields": [k for k in to_set.keys() if k != "updated_at"],
+        "rejected": rejected,
+        "preserved": {k: refreshed.get(k) for k in ("id", "qr_token", "room_id", "created_at")},
+        "appliance": refreshed,
+    }
+
+
+
 # Completions
 @api_router.post("/completions")
 async def create_completion(payload: CompletionCreate):

@@ -432,7 +432,37 @@
     "no_room": "Kein bestimmter Raum",
     "no_room_desc": "Vorerst nicht zuweisen.",
     "create": "Pass erstellen",
-    "suggest_apply": "{{count}} hinzufügen"
+    "suggest_apply": "{{count}} hinzufügen",
+    "vision": {
+      "title": "AI Vision",
+      "subtitle": "Snap the label — I'll fill in what I recognise.",
+      "hint_safety": "Nothing is saved until you confirm. Existing values are never overwritten without your explicit approval.",
+      "take_photo": "Take a photo",
+      "pick_library": "Choose from library",
+      "analyzing": "Analysing the image…",
+      "apply": "Apply selected",
+      "retake": "Retake",
+      "done_title": "Updated",
+      "done_body": "Same appliance, with better data.",
+      "current": "Current",
+      "detected": "Detected",
+      "ack_conflict": "I confirm I want to replace the current value with the detected one.",
+      "low_confidence": "LOW CONFIDENCE",
+      "preserve_note": "Keeps QR, room, tasks and history.",
+      "field": {
+        "name": "Display name",
+        "brand": "Brand",
+        "model": "Model",
+        "category": "Category"
+      },
+      "err_heic": "Format not supported. Please re-save as JPEG.",
+      "err_too_large": "Image too large.",
+      "err_unavailable": "AI Vision is temporarily unavailable.",
+      "err_generic": "Could not analyse the image.",
+      "err_nothing_applied": "Nothing was applied.",
+      "permission_camera": "Camera permission is required.",
+      "permission_library": "Photo library permission is required."
+    }
   },
   "timeline": {
     "title": "Zeitachse",

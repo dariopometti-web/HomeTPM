@@ -808,7 +808,37 @@
     },
     "suggestion_badge": "Suggerimento",
     "plan_it_cta": "Pianifica",
-    "planned_toast": "Aggiunto alla programmazione!"
+    "planned_toast": "Aggiunto alla programmazione!",
+    "vision": {
+      "title": "AI Vision",
+      "subtitle": "Fotografa l'etichetta — compilerò ciò che riconosco.",
+      "hint_safety": "Niente viene salvato finché non confermi. I valori esistenti non vengono mai sovrascritti senza la tua autorizzazione esplicita.",
+      "take_photo": "Scatta una foto",
+      "pick_library": "Scegli dalla galleria",
+      "analyzing": "Sto analizzando l'immagine…",
+      "apply": "Applica selezionati",
+      "retake": "Riprova",
+      "done_title": "Aggiornato",
+      "done_body": "Stesso dispositivo, dati migliori.",
+      "current": "Attuale",
+      "detected": "Rilevato",
+      "ack_conflict": "Confermo di voler sostituire il valore attuale con quello rilevato.",
+      "low_confidence": "BASSA AFFIDABILITÀ",
+      "preserve_note": "Mantiene QR, stanza, attività e cronologia.",
+      "field": {
+        "name": "Nome visualizzato",
+        "brand": "Marca",
+        "model": "Modello",
+        "category": "Categoria"
+      },
+      "err_heic": "Formato non supportato. Riconverti in JPEG.",
+      "err_too_large": "Immagine troppo grande.",
+      "err_unavailable": "AI Vision temporaneamente non disponibile.",
+      "err_generic": "Non riesco ad analizzare l'immagine.",
+      "err_nothing_applied": "Nessun campo è stato applicato.",
+      "permission_camera": "È necessario il permesso fotocamera.",
+      "permission_library": "È necessario il permesso galleria."
+    }
   },
   "timeline": {
     "title": "Cronologia",

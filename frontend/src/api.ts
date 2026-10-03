@@ -452,6 +452,26 @@ export const HomeTPM = {
       { timeout: 30000 },
     ).then(r => r.data),
 
+  // ---- Appliance AI Vision enrichment (Phase 4 · HomeTPM 1.1, Nov 2026) ----
+  // Preview = read-only diff. Apply = user-confirmed, null-protected write
+  // on the SAME appliance record. Preserves id, qr_token, room, tasks,
+  // timeline and maintenance history.
+  applianceVisionPreview: (app_id: string, image_base64: string, language?: string) =>
+    api.post<ApplianceVisionPreview>(
+      `/appliances/${app_id}/ai-vision/preview`,
+      { image_base64, language },
+      { timeout: 45000 },
+    ).then(r => r.data),
+  applianceVisionApply: (
+    app_id: string,
+    fields: Partial<Record<ApplianceVisionField, string>>,
+    accept_conflicts?: ApplianceVisionField[],
+  ) =>
+    api.post<ApplianceVisionApplyResult>(
+      `/appliances/${app_id}/ai-vision/apply`,
+      { fields, accept_conflicts: accept_conflicts || [] },
+    ).then(r => r.data),
+
   // Consumables (filters, detergents, batteries…)
   consumables: (opts?: { appliance_id?: string; low_only?: boolean }) =>
     api.get<Consumable[]>('/consumables', { params: opts }).then(r => r.data),
@@ -547,6 +567,36 @@ export const HomeTPM = {
 };
 
 // ---- Home Intelligence types (Phase 3) ----
+export type ApplianceVisionField = 'brand' | 'model' | 'category_key' | 'name';
+export type ApplianceVisionAction =
+  | 'fill'
+  | 'fill_low_confidence'
+  | 'conflict'
+  | 'conflict_low_confidence'
+  | 'match'
+  | 'skip';
+export type ApplianceVisionFieldDiff = {
+  action: ApplianceVisionAction;
+  existing_value: string | null;
+  detected_value: string | null;
+  confidence: number;
+};
+export type ApplianceVisionPreview = {
+  appliance_id: string;
+  detected: boolean;
+  confidence: number;
+  fields: Partial<Record<ApplianceVisionField, ApplianceVisionFieldDiff>>;
+  hints: string[];
+  preserves: { id: string; qr_token?: string; room_id?: string | null; created_at?: string | null };
+};
+export type ApplianceVisionApplyResult = {
+  applied: boolean;
+  appliance_id: string;
+  updated_fields: ApplianceVisionField[];
+  rejected: Partial<Record<ApplianceVisionField, 'empty_value' | 'conflict_not_accepted'>>;
+  preserved: { id: string; qr_token?: string; room_id?: string | null; created_at?: string | null };
+  appliance?: Appliance;
+};
 export type HeroState = 'calm' | 'maintenance' | 'attention' | 'observation' | 'question';
 export type HomeInsightType =
   | 'maintenance_question'

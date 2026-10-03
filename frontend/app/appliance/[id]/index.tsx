@@ -18,6 +18,7 @@ import TaskRow from '@/src/components/TaskRow';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import ApplianceIllustration from '@/src/components/illustrations/ApplianceIllustration';
+import ApplianceVisionEnrichmentSheet from '@/src/components/ApplianceVisionEnrichmentSheet';
 import { confirm } from '@/src/utils/confirm';
 
 // Small helper to keep HTML injection safe when building the print
@@ -53,6 +54,7 @@ export default function ApplianceDetail() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [qrOpen, setQrOpen] = useState(false);
+  const [visionOpen, setVisionOpen] = useState(false);
   const [regenBusy, setRegenBusy] = useState(false);
   const [qrActionBusy, setQrActionBusy] = useState<null | 'print' | 'share'>(null);
   const qrRef = useRef<any>(null);
@@ -242,6 +244,9 @@ export default function ApplianceDetail() {
             <Ionicons name="chevron-back" size={20} color={colors.onSurface} />
           </Pressable>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Pressable testID="vision-btn" onPress={() => setVisionOpen(true)} style={[styles.iconBtn, { backgroundColor: colors.brandPrimary + '15', borderColor: colors.brandPrimary + '55' }]}>
+              <Ionicons name="sparkles-outline" size={18} color={colors.brandPrimary} />
+            </Pressable>
             <Pressable testID="qr-btn" onPress={() => setQrOpen(true)} style={[styles.iconBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
               <Ionicons name="qr-code-outline" size={18} color={colors.onSurface} />
             </Pressable>
@@ -508,6 +513,16 @@ export default function ApplianceDetail() {
           </View>
         </View>
       </Modal>
+      {/* AI Vision Enrichment sheet — Phase 4 (Nov 2026).
+          Preserves the same appliance id, qr_token, room_id and all task
+          / timeline / maintenance history relations. Nothing is persisted
+          until the user explicitly taps "Apply selected". */}
+      <ApplianceVisionEnrichmentSheet
+        visible={visionOpen}
+        applianceId={appliance.id}
+        onClose={() => setVisionOpen(false)}
+        onApplied={() => { setVisionOpen(false); load(); }}
+      />
     </View>
   );
 }
