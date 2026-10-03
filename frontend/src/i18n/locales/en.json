@@ -2486,6 +2486,18 @@
     "aqi_stay_indoors": {
       "title": "Air quality is poor today",
       "body": "Consider keeping windows closed and running the air purifier if you have one."
+    },
+    "robot_vacuum_routine": {
+      "title": "Set up a vacuuming routine",
+      "body": "With your robot vacuum, a pass every {{days}} days keeps floors clean effortlessly.",
+      "cta": "Schedule routine",
+      "reason": "Home with robot vacuum"
+    },
+    "robot_mop_routine": {
+      "title": "Set up a mopping routine",
+      "body": "A mop pass every {{days}} days keeps hard floors shining.",
+      "cta": "Schedule routine",
+      "reason": "Home with robot mop"
     }
   },
   "paywall": {
@@ -2513,6 +2525,28 @@
         "subtitle": "{{count}} tasks are overdue and could use a look."
       },
       "view_tasks": "View tasks"
+    },
+    "insight": {
+      "appliance_missing_brand": {
+        "title": "I can learn more about one appliance",
+        "body": "I don't know the brand and model of your {{category}} yet. Snap the label to help me."
+      },
+      "ac_season_start": {
+        "title": "AC season is starting",
+        "body": "I have no recent maintenance for your AC. Have you cleaned the filters?"
+      },
+      "frequency_review": {
+        "title": "Should we rethink this cadence?",
+        "body": "You've postponed \"{{task_name}}\" several times. Want a different frequency?"
+      },
+      "bad_air": {
+        "title": "Poor air quality today",
+        "body": "Keep windows mostly closed and make sure the air purifier is running."
+      },
+      "welcome": {
+        "title": "Welcome to HomeTPM",
+        "body": "I'm watching over your {{appliance_count}} appliances. I'll flag anything worth attention."
+      }
     }
   }
 }

@@ -2487,6 +2487,18 @@
     "aqi_stay_indoors": {
       "title": "La qualità dell’aria oggi è scarsa",
       "body": "Meglio tenere le finestre chiuse e usare il purificatore d’aria se ne hai uno."
+    },
+    "robot_vacuum_routine": {
+      "title": "Imposta una routine di aspirazione",
+      "body": "Con il tuo robot aspirapolvere, una passata ogni {{days}} giorni mantiene i pavimenti puliti senza sforzo.",
+      "cta": "Programma routine",
+      "reason": "Casa con robot aspirapolvere"
+    },
+    "robot_mop_routine": {
+      "title": "Imposta una routine di lavaggio pavimenti",
+      "body": "Una passata con il mop ogni {{days}} giorni mantiene i pavimenti duri splendenti.",
+      "cta": "Programma routine",
+      "reason": "Casa con robot lavapavimenti"
     }
   },
   "paywall": {
@@ -2514,6 +2526,28 @@
         "subtitle": "{{count}} attività sono in ritardo e meritano uno sguardo."
       },
       "view_tasks": "Vedi attività"
+    },
+    "insight": {
+      "appliance_missing_brand": {
+        "title": "Posso conoscere meglio un dispositivo",
+        "body": "Non conosco ancora marca e modello del tuo {{category}}. Fotografa l'etichetta per aiutarmi."
+      },
+      "ac_season_start": {
+        "title": "Sta iniziando il periodo del climatizzatore",
+        "body": "Non ho una manutenzione recente del tuo climatizzatore. Hai già pulito i filtri?"
+      },
+      "frequency_review": {
+        "title": "Rivediamo questa frequenza?",
+        "body": "Hai rimandato \"{{task_name}}\" più volte. Vuoi scegliere una cadenza diversa?"
+      },
+      "bad_air": {
+        "title": "Qualità dell'aria scarsa oggi",
+        "body": "Riduci l'apertura delle finestre e verifica che il purificatore stia funzionando."
+      },
+      "welcome": {
+        "title": "Benvenuto in HomeTPM",
+        "body": "Sto osservando i tuoi {{appliance_count}} dispositivi. Ti avviserò quando qualcosa merita attenzione."
+      }
     }
   }
 }

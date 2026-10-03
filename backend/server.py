@@ -1109,13 +1109,36 @@ async def seed_if_empty():
     except Exception:
         logging.exception("ai_quota.ensure_indexes failed (non-fatal)")
 
+    # Home Intelligence insights (Phase 2, Oct 2026 — HomeTPM 1.1).
+    # Partial unique index on identity hash in state in {active, snoozed}
+    # prevents concurrent duplicates. Secondary index for list queries.
+    try:
+        await db.home_insights.create_index(
+            [("home_id", 1), ("state", 1), ("created_at", -1)],
+            name="hi_home_state_created",
+        )
+        await db.home_insights.create_index(
+            [("identity", 1)],
+            unique=True,
+            partialFilterExpression={"state": {"$in": ["active", "snoozed"]}},
+            name="hi_identity_active_unique",
+        )
+        await db.home_insights.create_index(
+            [("expires_at", 1)],
+            expireAfterSeconds=0,
+            partialFilterExpression={"expires_at": {"$exists": True}},
+            name="hi_ttl_expires",
+        )
+    except Exception:
+        logging.exception("home_insights indexes failed (non-fatal)")
+
 
 # ---------- Maintenance suggestions catalog ----------
 MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
     "ac": [
         {"name_key": "clean_ac_filters", "default_name": "Clean AC filters", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
-         "checklist": ["Turn off the unit", "Remove the filters", "Wash and dry", "Reinstall"]},
+         "checklist": ["Turn off the unit", "Remove the filters", "Wash and dry", "Reinstall"], "tools": ['Vacuum cleaner', 'Soft cloth', 'Mild soap'], "products": ['Lukewarm water', 'Neutral detergent'], "safety_tips": ['Turn off the AC at the wall before opening', 'Never spray water near electrical parts', 'Let filters dry completely before reinstalling']},
         {"name_key": "sanitize_ac", "default_name": "Sanitize AC coils", "task_type": "maintenance",
          "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 60, "difficulty": "medium",
          "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"]},
@@ -1132,12 +1155,12 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
          "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"]},
         {"name_key": "check_washer_hoses", "default_name": "Check washer hoses", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 15, "difficulty": "medium",
-         "checklist": ["Turn off water supply", "Inspect hoses for cracks", "Tighten connections", "Turn water back on"]},
+         "checklist": ["Turn off water supply", "Inspect hoses for cracks", "Tighten connections", "Turn water back on"], "tools": ['Flashlight', 'Adjustable wrench'], "products": [], "safety_tips": ['Shut off water supply before inspecting', 'If a hose shows cracks or bulges, replace it — do not patch']},
         # Moved from ROOM_TASK_PRESETS["laundry"] in BLOCCO C — these are
         # maintenance of the washing MACHINE, not of the laundry ROOM.
         {"name_key": "clean_washer_gasket", "default_name": "Wipe washer gasket", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Wipe the rubber gasket", "Leave the door open to dry"]},
+         "checklist": ["Wipe the rubber gasket", "Leave the door open to dry"], "tools": ['Microfiber cloth', 'Soft brush'], "products": ['Warm soapy water', 'White vinegar (optional)'], "safety_tips": ['Avoid harsh bleach near rubber seals', 'Leave the door open after cleaning so it dries fully']},
         {"name_key": "clean_detergent_drawer", "default_name": "Clean detergent drawer", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
          "checklist": ["Remove the drawer", "Scrub with warm water", "Dry & reinstall"]},
@@ -1178,7 +1201,7 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
     "dishwasher": [
         {"name_key": "clean_dishwasher_filter", "default_name": "Clean dishwasher filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"]},
+         "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"], "tools": ['Soft brush', 'Microfiber cloth'], "products": ['Warm soapy water'], "safety_tips": ['Dishwasher must be cool and empty', 'Reinstall the filter firmly — a loose filter causes leaks']},
         {"name_key": "descale_dishwasher", "default_name": "Descale dishwasher", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 90, "difficulty": "easy",
          "checklist": ["Empty dishwasher", "Add descaler / white vinegar", "Run hot cycle"]},
@@ -1231,12 +1254,12 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
          "checklist": ["Book qualified technician", "Perform service", "Store certificate"]},
         {"name_key": "check_boiler_pressure", "default_name": "Check boiler pressure", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Read pressure gauge", "Top up if below 1 bar", "Verify no leaks"]},
+         "checklist": ["Read pressure gauge", "Top up if below 1 bar", "Verify no leaks"], "tools": ['Nothing — visual check only'], "products": [], "safety_tips": ['Never bleed radiators while the boiler is on', 'If pressure drops repeatedly, call a certified technician']},
     ],
     "hood": [
         {"name_key": "clean_hood_filter", "default_name": "Wash range hood filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
-         "checklist": ["Detach filter", "Soak in degreaser", "Rinse & dry thoroughly", "Reinstall"]},
+         "checklist": ["Detach filter", "Soak in degreaser", "Rinse & dry thoroughly", "Reinstall"], "tools": ['Rubber gloves'], "products": ['Degreaser or hot water + dish soap'], "safety_tips": ['Hood lamps must be cold before touching', 'Make sure the filter is 100% dry before reinstalling']},
         {"name_key": "degrease_hood", "default_name": "Degrease hood surface", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
          "checklist": ["Spray degreaser", "Wipe with microfiber", "Buff dry"]},
@@ -4261,14 +4284,164 @@ async def suggestions_refresh():
     }
 
 
+# =============================================================================
+# HOME INTELLIGENCE (Phase 2, Oct 2026 — HomeTPM 1.1)
+# =============================================================================
+# Deterministic-first engine. All AI budget guardrails are enforced in
+# `intelligence_engine.should_call_ai`. Candidate generation is zero-cost.
+# Endpoints are tenant-scoped and NEVER cross home_id boundaries.
+# =============================================================================
+import intelligence_engine as _ie  # noqa: E402
+
+
+def _build_insight_context(home_doc, prefs, appliances, rooms, tasks, recent_answered, account, weather_bucket="unknown"):
+    now = now_utc()
+    m = now.month
+    season = "winter" if m in (12, 1, 2) else "spring" if m in (3, 4, 5) else "summer" if m in (6, 7, 8) else "autumn"
+    pets_count = int((prefs.get("pet_counts") or {}).get("cats", 0)) + int((prefs.get("pet_counts") or {}).get("dogs", 0))
+    return _ie.InsightContext(
+        now=now, home_id=str(home_doc.get("id", "")), user_id=str(account.get("id", "")),
+        is_premium=bool((prefs.get("tier") == "premium")),
+        season=season, weather_bucket=weather_bucket,
+        appliances=appliances or [], rooms=rooms or [], tasks=tasks or [],
+        recent_answered_insights=recent_answered or [],
+        adults_count=prefs.get("adults_count"), children_count=prefs.get("children_count"),
+        children_age_bands=prefs.get("children_age_bands") or [], pets_count=pets_count,
+        daily_pace=str(prefs.get("daily_pace") or "steady"),
+    )
+
+
+async def _persist_insight_drafts(home_id, user_id, drafts):
+    counters = {"created": 0, "refreshed": 0, "skipped": 0}
+    now = now_utc()
+    for d in drafts:
+        identity = _ie.dedup_identity(home_id, d)
+        try:
+            existing = await db.home_insights.find_one({
+                "home_id": home_id, "identity": identity,
+                "state": {"$in": ["active", "snoozed"]},
+            })
+            if existing:
+                await db.home_insights.update_one(
+                    {"id": existing["id"]},
+                    {"$set": {"body_vars": d.body_vars, "recommended_action": d.recommended_action, "updated_at": now}},
+                )
+                counters["refreshed"] += 1
+                continue
+            doc = {
+                "id": uuid.uuid4().hex, "home_id": home_id, "user_id": user_id, "identity": identity,
+                "type": d.type, "reason_code": d.reason_code, "priority": d.priority,
+                "title_key": d.title_key, "body_key": d.body_key, "body_vars": d.body_vars,
+                "source": d.source, "room_id": d.room_id, "appliance_id": d.appliance_id,
+                "task_id": d.task_id, "suggestion_id": d.suggestion_id,
+                "recommended_action": d.recommended_action, "context_snapshot": d.context_snapshot,
+                "state": "active", "cooldown_days": d.cooldown_days,
+                "created_at": now, "updated_at": now,
+                "expires_at": (now + timedelta(days=d.expires_days)) if d.expires_days else None,
+            }
+            await db.home_insights.insert_one(doc)
+            counters["created"] += 1
+        except Exception as e:
+            if "duplicate key" in str(e).lower() or "E11000" in str(e):
+                counters["skipped"] += 1
+            else:
+                logging.exception("insight persist failure (continuing)")
+                counters["skipped"] += 1
+    return counters
+
+
+@api_router.get("/intelligence/insights")
+async def intelligence_insights_list(state: str = "active", limit: int = 20):
+    try:
+        home_id = _current_home_id.get() or "_default_"
+        cursor = db.home_insights.find({"home_id": home_id, "state": state}).sort("created_at", -1).limit(max(1, min(int(limit), 50)))
+        items = []
+        async for d in cursor:
+            d.pop("_id", None)
+            items.append(d)
+        return {"insights": items, "state": state}
+    except Exception:
+        logging.exception("intelligence_insights_list failed")
+        return {"insights": [], "state": state}
+
+
+@api_router.post("/intelligence/insights/refresh")
+async def intelligence_insights_refresh():
+    try:
+        home_id = _current_home_id.get() or "_default_"
+        prefs = (await db.preferences.find_one({"id": PREFS_ID})) or {}
+        appliances = [a async for a in db.appliances.find({})]
+        rooms = [r async for r in db.rooms.find({})]
+        tasks = [t async for t in db.tasks.find({})]
+        for a in appliances + rooms + tasks:
+            a.pop("_id", None)
+        recent = [i async for i in db.home_insights.find({
+            "state": {"$in": ["answered", "dismissed"]},
+        }).sort("updated_at", -1).limit(20)]
+        for i in recent:
+            i.pop("_id", None)
+        ctx = _build_insight_context({"id": home_id}, prefs, appliances, rooms, tasks, recent, {"id": home_id})
+        drafts = _ie.generate_candidates(ctx)
+        counters = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
+        return {"counters": counters, "candidates": len(drafts), "fingerprint": _ie.home_fingerprint(ctx)}
+    except Exception:
+        logging.exception("intelligence_insights_refresh failed")
+        return {"counters": {"created": 0, "refreshed": 0, "skipped": 0}, "error": True}
+
+
+@api_router.post("/intelligence/insights/{insight_id}/answer")
+async def intelligence_insight_answer(insight_id: str, payload: Dict[str, Any]):
+    home_id = _current_home_id.get() or "_default_"
+    answer = str((payload or {}).get("choice") or "").strip()
+    if answer not in ("yes", "no", "dont_remember", "later", "ok"):
+        raise HTTPException(status_code=422, detail="invalid_choice")
+    res = await db.home_insights.find_one_and_update(
+        {"id": insight_id, "home_id": home_id, "state": "active"},
+        {"$set": {
+            "state": "answered" if answer != "later" else "snoozed",
+            "answer": {"choice": answer, "followup": (payload or {}).get("followup")},
+            "answered_at": now_utc(), "updated_at": now_utc(),
+            "snoozed_until": (now_utc() + timedelta(days=3)) if answer == "later" else None,
+        }},
+        return_document=True,
+    )
+    if not res:
+        raise HTTPException(status_code=404, detail="not_found")
+    res.pop("_id", None)
+    return {"insight": res}
+
+
+@api_router.post("/intelligence/insights/{insight_id}/dismiss")
+async def intelligence_insight_dismiss(insight_id: str):
+    home_id = _current_home_id.get() or "_default_"
+    res = await db.home_insights.find_one_and_update(
+        {"id": insight_id, "home_id": home_id, "state": {"$in": ["active", "snoozed"]}},
+        {"$set": {"state": "dismissed", "dismissed_at": now_utc(), "updated_at": now_utc()}},
+        return_document=True,
+    )
+    if not res:
+        raise HTTPException(status_code=404, detail="not_found")
+    res.pop("_id", None)
+    return {"insight": res}
+
+
+@api_router.get("/intelligence/config")
+async def intelligence_config():
+    return {
+        "enabled": _ie.INTELLIGENCE_CONFIG["enabled"],
+        "max_ai_insights_per_home_per_day": _ie.INTELLIGENCE_CONFIG["max_ai_insights_per_home_per_day"],
+        "min_hours_between_ai_evaluations": _ie.INTELLIGENCE_CONFIG["min_hours_between_ai_evaluations"],
+        "max_candidates_per_ai_call": _ie.INTELLIGENCE_CONFIG["max_candidates_per_ai_call"],
+        "max_active_insights_per_home": _ie.INTELLIGENCE_CONFIG["max_active_insights_per_home"],
+    }
+
+
 @api_router.get("/suggestions")
 async def suggestions_list(state: str = "active", limit: int = 40):
     """Return persisted suggestions filtered by state.
 
     Does NOT run the engine. Callers that want fresh suggestions must
     POST /api/suggestions/refresh first.
-
-    BLOCCO F: active-state queries are sorted by priority > schedulable
     > freshness so the UI always surfaces the most relevant nudges first.
     Non-active states keep the simple recency sort — history readers
     don't need the ranking machinery.
