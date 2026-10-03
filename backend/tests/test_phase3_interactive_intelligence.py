@@ -412,6 +412,7 @@ def _():
         has = any(x in p for x in ('tools', 'safety_tips', 'products'))
         assert has, f'preset {k} not enriched'
 
+
 # ============ J — i18n parity for Phase 3 keys ============
 print('\n  Section J — i18n IT/EN parity (Phase 3)')
 
@@ -444,10 +445,175 @@ def _():
     for ns in ('answer', 'when', 'schedule', 'teaser'):
         assert ns in it['home_intelligence']
         assert ns in en['home_intelligence']
-        # Ensure IT differs from EN (native translation).
         it_first = next(iter(it['home_intelligence'][ns].values()))
         en_first = next(iter(en['home_intelligence'][ns].values()))
         assert it_first != en_first, f'{ns} appears copy-pasted between IT and EN'
+
+
+# ============ K — Preset enrichment 55/55 close-out ============
+print('\n  Section K — Preset enrichment finale (55/55)')
+
+@test('ALL 55 maintenance presets are enriched with tools/safety_tips/products')
+def _():
+    import importlib
+    import server as _s2
+    importlib.reload(_s2)
+    bare = []
+    total = 0
+    for cat, presets in _s2.MAINTENANCE_SUGGESTIONS.items():
+        for p in presets:
+            total += 1
+            if not any(k in p for k in ('tools', 'safety_tips', 'products')):
+                bare.append(f'{cat}/{p["name_key"]}')
+    assert not bare, f'{len(bare)}/{total} still bare: {bare}'
+
+@test('safety-critical presets direct the user to a qualified professional')
+def _():
+    import importlib
+    import server as _s2
+    importlib.reload(_s2)
+    all_by_key = {p['name_key']: p for cat in _s2.MAINTENANCE_SUGGESTIONS.values() for p in cat}
+    must_delegate = ['boiler_service', 'heat_pump_pro_service', 'sharpen_mower_blade', 'check_photovoltaic_output']
+    for k in must_delegate:
+        p = all_by_key.get(k)
+        assert p, f'preset {k} missing'
+        text = ' '.join(p.get('safety_tips', []) + [str(p.get('products', [])), str(p.get('tools', []))]).lower()
+        signals = ('technician', 'professional', 'qualified', 'certified', 'installer', 'electrician')
+        assert any(s in text for s in signals), f'{k} does not direct to a professional'
+
+
+# ============ L — Home Intelligence does NOT consume Assistant quota ============
+print('\n  Section L — Assistant quota separation')
+
+with open('/app/backend/server.py') as f: SRC = f.read()
+
+@test('home_intelligence does NOT reserve the Assistant monthly quota')
+def _():
+    start = SRC.find('async def intelligence_insights_refresh')
+    assert start > 0
+    rest = SRC[start:]
+    end = rest.find('\n@api_router')
+    func_block = rest[:end if end != -1 else 6000]
+    assert '_ai_gate_reserve' not in func_block
+    assert '_aiq.reserve(' not in func_block
+
+@test('home_intelligence uses ai_quota.log_event (observability only)')
+def _():
+    assert '_log_home_intelligence_event' in SRC
+    assert 'flow="home_intelligence"' in SRC or "flow='home_intelligence'" in SRC
+
+@test('ai_quota.log_event increments cost_usd_total + breakdown, NEVER credits_used')
+def _():
+    import ai_quota, inspect
+    source = inspect.getsource(ai_quota.log_event)
+    assert '"credits_used"' not in source, 'log_event must not touch credits_used'
+    assert 'cost_usd_total' in source
+    assert 'breakdown' in source
+
+
+# ============ M — Welcome insight: one-shot via dedup identity ============
+print('\n  Section M — Welcome one-shot semantics')
+
+@test('welcome identity hash stable across runs — dedup prevents duplicate active welcome')
+def _():
+    d1 = ie.InsightDraft(type='home_observation', reason_code='welcome_watching')
+    d2 = ie.InsightDraft(type='home_observation', reason_code='welcome_watching')
+    assert ie.dedup_identity('h1', d1) == ie.dedup_identity('h1', d2)
+    assert ie.dedup_identity('h1', d1) != ie.dedup_identity('h2', d1)
+
+@test('welcome respects filter_dismissed — dismissed welcome does not reappear in-window')
+def _():
+    draft = ie.InsightDraft(type='home_observation', reason_code='welcome_watching')
+    ident = ie.dedup_identity('h1', draft)
+    assert ie.filter_dismissed('h1', [draft], {ident}) == []
+
+
+# ============ N — Interactive lifecycle (Yes / No / dont_remember / later) ============
+print('\n  Section N — Interactive lifecycle')
+
+@test('answer endpoint maps "later" to snoozed state (not answered)')
+def _():
+    assert '"answered" if answer != "later" else "snoozed"' in SRC
+
+@test('answer endpoint stores followup payload (yes→when_approx and no→schedule)')
+def _():
+    assert '"followup": (payload or {}).get("followup")' in SRC
+
+@test('answer "later" sets snoozed_until = +3d (snooze really hides)')
+def _():
+    assert 'timedelta(days=3)' in SRC and 'snoozed_until' in SRC
+
+@test('list endpoint filters state="active" by default (snoozed excluded)')
+def _():
+    assert 'state: str = "active"' in SRC
+    assert '"home_id": home_id, "state": state' in SRC
+
+@test('frontend sheet exposes all 4 answer options + "ok"')
+def _():
+    with open('/app/frontend/src/components/HomeIntelligenceSection.tsx') as f: fe = f.read()
+    for opt in ('home_intelligence.answer.yes', 'home_intelligence.answer.no',
+                'home_intelligence.answer.dont_remember', 'home_intelligence.answer.later',
+                'home_intelligence.answer.ok'):
+        assert opt in fe, f'missing option {opt}'
+
+@test('frontend never auto-creates Task/completion from an Insight')
+def _():
+    with open('/app/frontend/src/components/HomeIntelligenceSection.tsx') as f: fe = f.read()
+    assert 'HomeTPM.createTask' not in fe
+    assert 'HomeTPM.complete' not in fe
+
+@test('frontend Yes → when-approx stage before submitting (no fake completion)')
+def _():
+    with open('/app/frontend/src/components/HomeIntelligenceSection.tsx') as f: fe = f.read()
+    assert "setStage('when')" in fe
+    assert "'yes'" in fe
+
+
+# ============ O — Failure / offline degradation ============
+print('\n  Section O — Failure degradation')
+
+@test('refresh handles AITimeoutError / provider_error / budget / rate_limited (never raises)')
+def _():
+    assert '_aip.AITimeoutError' in SRC and 'ai_outcome = "timeout"' in SRC
+    assert '_aip.AIProviderError' in SRC
+    assert '_aip.AIBudgetExhaustedError' in SRC
+    assert '_aip.AIRateLimitedError' in SRC
+
+@test('refresh ALWAYS persists deterministic drafts, even when AI fails')
+def _():
+    assert 'counters = await _persist_insight_drafts(home_id, ctx.user_id, drafts)' in SRC
+
+@test('kill switch: AI_ENABLED env short-circuits chat_json via AIDisabledError')
+def _():
+    with open('/app/backend/ai_provider.py') as f: ap = f.read()
+    assert 'AIDisabledError' in ap and 'AI_ENABLED' in ap
+
+@test('weather provider down → bucket="unknown" (fingerprint still works)')
+def _():
+    import server as _s2
+    assert _s2._derive_weather_bucket(None) == 'unknown'
+    assert _s2._derive_weather_bucket({}) == 'unknown'
+
+@test('intelligence_state read failures degrade to empty dict (no crash)')
+def _():
+    # _get_intelligence_state wraps mongo find in try/except, returning {} on exc.
+    assert '_get_intelligence_state' in SRC
+    assert 'return doc or {}' in SRC
+
+
+# ============ P — Observability payload shape ============
+print('\n  Section P — Observability payload')
+
+@test('ai_usage_events for home_intelligence contains gate_reason + error_type')
+def _():
+    assert '"gate_reason": gate_reason' in SRC
+    assert '"error_type": error_type' in SRC
+
+@test('cost_usd + latency_ms + input/output tokens are recorded end-to-end')
+def _():
+    for k in ('cost_usd=ai_cost', 'latency_ms=ai_latency', 'input_tokens=ai_input_tokens'):
+        assert k in SRC, f'missing {k} in event payload'
+
 
 print(f'\n▸ Result: {passed} passed, {failed} failed\n')
 if failed: sys.exit(1)

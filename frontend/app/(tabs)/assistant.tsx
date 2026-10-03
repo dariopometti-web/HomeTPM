@@ -29,18 +29,30 @@ export default function AssistantScreen() {
   const [sending, setSending] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [sessions, setSessions] = useState<Array<{ session_id: string; title: string; message_count: number; created_at: string; updated_at: string }>>([]);
+  const [sessions, setSessions] = useState<{ session_id: string; title: string; message_count: number; created_at: string; updated_at: string }[]>([]);
   const listRef = useRef<any>(null);
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-  // "Near bottom" tracking so we only auto-scroll when the user is actively
-  // reading the tail of the conversation. If they scrolled up to re-read an
-  // older answer, we NEVER hijack their scroll.
   const nearBottomRef = useRef(true);
-  // The composer reserves a fixed strip at the bottom of the KAV — that's
-  // the only chrome we must clear from the FlatList paddingBottom. Tab bar
-  // is OUTSIDE the KAV and doesn't need reservation here.
-  const composerH = 68;
+  // Dynamic composer height — Phase 3 (Nov 2026) keyboard fix.
+  // The old code hard-coded `composerH = 68`, which was off whenever the
+  // input had 2+ lines OR the device had a home-indicator inset. The result
+  // was that the last message of the conversation got cut behind the input
+  // bar when the keyboard opened on iPhone. We now measure the real composer
+  // layout and use that as the FlatList bottom padding.
+  const [composerH, setComposerH] = useState(68);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  useEffect(() => {
+    // On iOS the home-indicator area (insets.bottom) is covered by the
+    // keyboard when it's open, so we must stop adding bottom safe-area
+    // padding to the composer while the keyboard is visible — otherwise
+    // the composer sits ~34 px above the keyboard with an awkward gap.
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setIsKeyboardOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setIsKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  // Reserve ~16px breathing room above the composer so the last bubble
+  // never kisses the input border.
   const bottomChrome = composerH + spacing.md;
 
   const bootstrap = useCallback(async () => {
@@ -60,6 +72,15 @@ export default function AssistantScreen() {
       setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 80);
     }
   }, [messages.length]);
+
+  // Phase 3 keyboard fix — when the keyboard opens AND the user was reading
+  // the tail, auto-scroll so the newly-covered area is re-revealed above
+  // the composer. Never hijacks scroll when the user is reading older msgs.
+  useEffect(() => {
+    if (isKeyboardOpen && nearBottomRef.current && messages.length > 0) {
+      setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 50);
+    }
+  }, [isKeyboardOpen, messages.length]);
 
   const send = async () => {
     const msg = input.trim();
@@ -469,13 +490,22 @@ export default function AssistantScreen() {
           )}
         </View>
 
-        {/* Input dock — sticky over the tab bar, respects safe-area
-            bottom on notch-less devices. */}
-        <View style={[styles.inputDock, {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.surfaceTertiary,
-          paddingBottom: spacing.sm + Math.max(0, insets.bottom - spacing.sm),
-        }]}>
+        {/* Input dock — sticky over the tab bar. Measures itself via
+            `onLayout` so the message list reserves the exact height.
+            While the keyboard is open the home-indicator inset is covered
+            by the keyboard and we must NOT add it as bottom padding, or
+            the composer floats ~34 px above the keyboard with a gap. */}
+        <View
+          onLayout={(e) => {
+            const h = e.nativeEvent.layout.height;
+            if (h > 0 && Math.abs(h - composerH) > 2) setComposerH(h);
+          }}
+          style={[styles.inputDock, {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.surfaceTertiary,
+            paddingBottom: spacing.sm + (isKeyboardOpen ? 0 : Math.max(0, insets.bottom - spacing.sm)),
+          }]}
+        >
           <View style={[styles.inputWrap, { backgroundColor: colors.surfaceSecondary }]}>
             <TextInput
               testID="chat-input"
