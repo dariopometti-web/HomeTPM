@@ -226,7 +226,14 @@ function InteractiveInsightSheet({ insight, onClose, onSubmit, onDismiss, submit
     return null;
   }
   const { title, body } = renderInsightCopy(insight, t);
-  const isQuestion = insight.recommended_action?.type === 'ask_user';
+  const actionType = insight.recommended_action?.type;
+  const isQuestion = actionType === 'ask_user';
+  // Phase 4.1 (Nov 2026) — Progressive Knowledge deep-link.
+  // When the insight suggests enriching an appliance via AI Vision, surface
+  // a dedicated primary CTA that routes to the Appliance Detail with the
+  // Vision sheet pre-opened. We NEVER auto-start camera / AI call — the
+  // user still has to tap "Take a photo" in the Vision sheet.
+  const isVisionEnrichment = actionType === 'ai_vision_enrichment' && !!insight.appliance_id;
 
   const whenOptions: { key: string; label: string }[] = [
     { key: 'within_7d', label: t('home_intelligence.when.within_7d') },
@@ -292,7 +299,7 @@ function InteractiveInsightSheet({ insight, onClose, onSubmit, onDismiss, submit
               </>
             )}
 
-            {stage === 'root' && !isQuestion && (
+            {stage === 'root' && !isQuestion && !isVisionEnrichment && (
               <>
                 <SheetButton
                   variant="primary"
@@ -300,6 +307,36 @@ function InteractiveInsightSheet({ insight, onClose, onSubmit, onDismiss, submit
                   label={t('home_intelligence.answer.ok')}
                   onPress={() => onSubmit('ok')}
                   testID="insight-answer-ok"
+                />
+                <SheetButton
+                  variant="ghost"
+                  disabled={submitting}
+                  label={t('home_intelligence.answer.later')}
+                  onPress={() => onSubmit('later')}
+                  testID="insight-answer-later"
+                />
+              </>
+            )}
+
+            {stage === 'root' && isVisionEnrichment && (
+              <>
+                <SheetButton
+                  variant="primary"
+                  disabled={submitting}
+                  label={t('home_intelligence.answer.vision_enrich', { defaultValue: 'Snap the label' })}
+                  onPress={() => {
+                    // Phase 4.1 Progressive Knowledge handshake.
+                    // Mark the insight as answered (choice=ok, followup
+                    // records the user chose to enrich) and deep-link to
+                    // the Appliance Detail with ?openVision=1. The sheet
+                    // itself does NOT open the camera — the user must
+                    // tap "Take a photo" in the Vision sheet.
+                    onSubmit('ok', { route: 'ai_vision_enrichment' });
+                    try {
+                      router.push(`/appliance/${insight.appliance_id}?openVision=1`);
+                    } catch { /* non-fatal */ }
+                  }}
+                  testID="insight-answer-vision"
                 />
                 <SheetButton
                   variant="ghost"

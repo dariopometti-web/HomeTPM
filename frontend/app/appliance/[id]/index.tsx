@@ -9,6 +9,8 @@ import QRCode from 'react-native-qrcode-svg';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system';
+import * as MediaLibrary from 'expo-media-library';
 import * as Haptics from 'expo-haptics';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
@@ -43,7 +45,8 @@ function escapeHtml(s: string): string {
 // -----------------------------------------------------------------------
 
 export default function ApplianceDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; openVision?: string }>();
+  const id = params.id;
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
@@ -54,9 +57,12 @@ export default function ApplianceDetail() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [qrOpen, setQrOpen] = useState(false);
-  const [visionOpen, setVisionOpen] = useState(false);
+  // When arriving via Progressive Knowledge deep-link, auto-open the
+  // Vision sheet. We only honour the query param ONCE per mount so that
+  // closing the sheet doesn't re-trigger it on the next focus.
+  const [visionOpen, setVisionOpen] = useState<boolean>(params.openVision === '1');
   const [regenBusy, setRegenBusy] = useState(false);
-  const [qrActionBusy, setQrActionBusy] = useState<null | 'print' | 'share'>(null);
+  const [qrActionBusy, setQrActionBusy] = useState<null | 'print' | 'share' | 'save'>(null);
   const qrRef = useRef<any>(null);
 
   // Convert the currently-rendered QR SVG into a PNG data URL. Uses
@@ -144,6 +150,81 @@ export default function ApplianceDetail() {
       }
     } catch {
       Alert.alert(t('appliance.qr_share_error', { defaultValue: 'Sharing not available on this device' }));
+    } finally { setQrActionBusy(null); }
+  };
+
+  // Phase 4.1 (Nov 2026) — standalone "Save image" action.
+  //
+  // Writes the QR label as a PNG into the device Photo Library using
+  // `expo-media-library`. This is separate from Share/Print so the user
+  // can save without going through the native share sheet.
+  //
+  // Permission flow follows the project contract: contextual request on
+  // explicit user intent (tap on "Save image"); never auto-prompt; on
+  // denial, show a clear Settings deep-link; respect `canAskAgain`.
+  const onSaveQr = async () => {
+    if (!appliance?.qr_token || qrActionBusy) return;
+    setQrActionBusy('save');
+    try {
+      Haptics.selectionAsync();
+      // Pre-check & request. We only need WRITE access on iOS/Android.
+      const current = await MediaLibrary.getPermissionsAsync();
+      let granted = current.granted || current.status === 'granted';
+      if (!granted && current.canAskAgain !== false) {
+        const asked = await MediaLibrary.requestPermissionsAsync();
+        granted = asked.granted || asked.status === 'granted';
+        if (!granted && asked.canAskAgain === false) {
+          Alert.alert(
+            t('appliance.qr_save_permission_title', { defaultValue: 'Permission required' }),
+            t('appliance.qr_save_permission_body', { defaultValue: 'Allow photo library access to save the QR image.' }),
+            [
+              { text: t('common.cancel', { defaultValue: 'Cancel' }), style: 'cancel' },
+              { text: t('appliance.qr_save_open_settings', { defaultValue: 'Open Settings' }), onPress: () => Linking.openSettings() },
+            ],
+          );
+          return;
+        }
+      }
+      if (!granted) {
+        Alert.alert(t('appliance.qr_save_permission_denied', { defaultValue: 'Permission denied' }));
+        return;
+      }
+      // Capture the QR as a base64 PNG.
+      const qr = await captureQrDataUrl();
+      if (!qr) throw new Error('qr_capture_failed');
+      const base64 = qr.replace(/^data:image\/png;base64,/, '');
+      // Write to a temp file first — MediaLibrary needs a file URI.
+      const safeName = `HomeTPM_QR_${(appliance.qr_token || 'appliance').slice(0, 10)}.png`;
+      // `expo-file-system` v19 moved File/Directory to `legacy` namespace.
+      const dir = (FileSystem as any).cacheDirectory ?? (FileSystem as any).CacheDirectory;
+      const path = `${dir}${safeName}`;
+      // Use the legacy writeAsStringAsync when present; fall back to `File` API otherwise.
+      if (typeof (FileSystem as any).writeAsStringAsync === 'function') {
+        await (FileSystem as any).writeAsStringAsync(path, base64, {
+          encoding: (FileSystem as any).EncodingType?.Base64 || 'base64',
+        });
+      } else {
+        const File = (FileSystem as any).File;
+        const f = new File(path);
+        await f.writeAsync(base64, { encoding: 'base64' });
+      }
+      const asset = await MediaLibrary.createAssetAsync(path);
+      // Try to put it in a HomeTPM album for discoverability; non-fatal.
+      try {
+        const album = await MediaLibrary.getAlbumAsync('HomeTPM');
+        if (album) await MediaLibrary.addAssetsToAlbumAsync([asset], album, false);
+        else await MediaLibrary.createAlbumAsync('HomeTPM', asset, false);
+      } catch { /* keep the raw asset if album API is restricted */ }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        t('appliance.qr_save_success_title', { defaultValue: 'Image saved' }),
+        t('appliance.qr_save_success_body', { defaultValue: 'The QR label was saved to your Photo library.' }),
+      );
+    } catch (e: any) {
+      const msg = String(e?.message || '');
+      if (!msg.toLowerCase().includes('cancel')) {
+        Alert.alert(t('appliance.qr_save_error', { defaultValue: 'Could not save the image' }));
+      }
     } finally { setQrActionBusy(null); }
   };
 
@@ -491,6 +572,26 @@ export default function ApplianceDetail() {
               </Pressable>
             </View>
 
+            {/* Save image — standalone, Phase 4.1 (Nov 2026). Writes the QR
+                label PNG to the Photo library via expo-media-library.
+                Distinct from Share (PDF via native sheet) and Print (airprint). */}
+            <Pressable
+              testID="qr-save-btn"
+              onPress={onSaveQr}
+              disabled={!!qrActionBusy || !appliance.qr_token}
+              style={({ pressed }) => [
+                styles.qrSecondaryBtn,
+                { borderColor: colors.divider, opacity: pressed || qrActionBusy ? 0.85 : 1 },
+              ]}
+            >
+              {qrActionBusy === 'save'
+                ? <ActivityIndicator color={colors.onSurface} />
+                : <><Ionicons name="download-outline" size={16} color={colors.onSurface} />
+                    <Text style={[typography.emphasized, { color: colors.onSurface }]}>
+                      {t('appliance.qr_save_image', { defaultValue: 'Save image' })}
+                    </Text></>}
+            </Pressable>
+
             {/* Secondary: regenerate — de-emphasised text link. */}
             <Pressable
               testID="qr-regen-btn"
@@ -617,5 +718,11 @@ const styles = StyleSheet.create({
   qrPrimaryBtn: {
     flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center',
     paddingVertical: 12, borderRadius: radius.md,
+  },
+  qrSecondaryBtn: {
+    marginTop: spacing.sm,
+    flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 12, borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 });

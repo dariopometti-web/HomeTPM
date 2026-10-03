@@ -462,7 +462,15 @@
       "err_nothing_applied": "Nothing was applied.",
       "permission_camera": "Camera permission is required.",
       "permission_library": "Photo library permission is required."
-    }
+    },
+    "qr_save_image": "Save image",
+    "qr_save_permission_title": "Permission required",
+    "qr_save_permission_body": "Allow photo library access to save the QR image.",
+    "qr_save_open_settings": "Open Settings",
+    "qr_save_permission_denied": "Permission denied — nothing was saved.",
+    "qr_save_success_title": "Image saved",
+    "qr_save_success_body": "The QR label was saved to your Photo library.",
+    "qr_save_error": "Could not save the image."
   },
   "timeline": {
     "title": "Zeitachse",
@@ -1315,7 +1323,8 @@
       "no": "No",
       "dont_remember": "I don't remember",
       "later": "Ask me later",
-      "ok": "Got it"
+      "ok": "Got it",
+      "vision_enrich": "Snap the label"
     },
     "when": {
       "question": "When approximately?",

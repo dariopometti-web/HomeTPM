@@ -838,7 +838,15 @@
       "err_nothing_applied": "Nessun campo è stato applicato.",
       "permission_camera": "È necessario il permesso fotocamera.",
       "permission_library": "È necessario il permesso galleria."
-    }
+    },
+    "qr_save_image": "Salva immagine",
+    "qr_save_permission_title": "Permesso necessario",
+    "qr_save_permission_body": "Consenti l'accesso alla Libreria foto per salvare l'immagine QR.",
+    "qr_save_open_settings": "Apri Impostazioni",
+    "qr_save_permission_denied": "Permesso negato — nulla è stato salvato.",
+    "qr_save_success_title": "Immagine salvata",
+    "qr_save_success_body": "L'etichetta QR è stata salvata nella Libreria foto.",
+    "qr_save_error": "Non è stato possibile salvare l'immagine."
   },
   "timeline": {
     "title": "Cronologia",
@@ -2593,7 +2601,8 @@
       "no": "No",
       "dont_remember": "Non ricordo",
       "later": "Chiedimi più tardi",
-      "ok": "Capito"
+      "ok": "Capito",
+      "vision_enrich": "Fotografa l'etichetta"
     },
     "when": {
       "question": "Quando, più o meno?",

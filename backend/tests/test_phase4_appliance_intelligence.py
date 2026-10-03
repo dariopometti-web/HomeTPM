@@ -430,6 +430,155 @@ def _():
     assert v['action']['type'] == 'ai_vision_enrichment'
 
 
+# ============ J — Phase 4.1 enhancement 1 · QR Save Image standalone ============
+print('\n  Section J — QR Save Image standalone')
+
+with open('/app/frontend/app/appliance/[id]/index.tsx') as _f: FE2 = _f.read()
+
+@test('expo-media-library is imported and used (not expo-image-picker)')
+def _():
+    assert "import * as MediaLibrary from 'expo-media-library'" in FE2
+
+@test('Save Image handler onSaveQr is defined')
+def _():
+    assert 'const onSaveQr = async' in FE2
+
+@test('Save Image is a standalone button (testID qr-save-btn)')
+def _():
+    assert 'testID="qr-save-btn"' in FE2
+    # Must be separate from share/print — different handler, different label.
+    assert 'onSaveQr' in FE2 and 'onShareQr' in FE2 and 'onPrintQr' in FE2
+
+@test('Save flow uses MediaLibrary.createAssetAsync (writes a real asset)')
+def _():
+    assert 'MediaLibrary.createAssetAsync' in FE2
+    assert 'MediaLibrary.getPermissionsAsync' in FE2
+    assert 'MediaLibrary.requestPermissionsAsync' in FE2
+
+@test('Save flow respects canAskAgain and offers Open Settings on hard denial')
+def _():
+    assert 'canAskAgain' in FE2
+    assert 'Linking.openSettings' in FE2
+
+@test('Save flow i18n keys exist in IT + EN (native translation)')
+def _():
+    en = json.load(open('/app/frontend/src/i18n/locales/en.json'))
+    it = json.load(open('/app/frontend/src/i18n/locales/it.json'))
+    for k in ('qr_save_image', 'qr_save_permission_title', 'qr_save_success_title',
+              'qr_save_open_settings', 'qr_save_error'):
+        assert k in en['appliance'], f'missing EN {k}'
+        assert k in it['appliance'], f'missing IT {k}'
+    # Native translation (not copy-paste).
+    assert en['appliance']['qr_save_image'] != it['appliance']['qr_save_image']
+
+@test('Save flow does NOT alter the QR token (invariant)')
+def _():
+    # The handler only reads qr_token via captureQrDataUrl → it never
+    # calls regenerate / update endpoints.
+    assert 'regenerateQr' in FE2  # separate action still exists
+    # inside onSaveQr there's no regenerate call.
+    start = FE2.find('const onSaveQr')
+    block = FE2[start:start + 2500]
+    assert 'regenerateQr' not in block
+    assert 'applianceVisionApply' not in block
+    assert 'updateAppliance' not in block
+
+
+# ============ K — Phase 4.1 enhancement 2 · Insight → Vision deep-link ============
+print('\n  Section K — Insight → Vision deep-link')
+
+with open('/app/frontend/src/components/HomeIntelligenceSection.tsx') as _f: SECSRC = _f.read()
+
+@test('HomeIntelligenceSection detects ai_vision_enrichment action')
+def _():
+    assert "actionType === 'ai_vision_enrichment'" in SECSRC
+    assert 'isVisionEnrichment' in SECSRC
+
+@test('Vision CTA deep-links to /appliance/{id}?openVision=1')
+def _():
+    assert '`/appliance/${insight.appliance_id}?openVision=1`' in SECSRC
+
+@test('Vision CTA testID is wired for tests')
+def _():
+    assert 'testID="insight-answer-vision"' in SECSRC
+
+@test('Vision CTA requires both action=ai_vision_enrichment AND appliance_id')
+def _():
+    # The flag is True only when both conditions hold.
+    assert "actionType === 'ai_vision_enrichment' && !!insight.appliance_id" in SECSRC
+
+@test('Vision CTA still records the answer (ok + followup) before deep-linking')
+def _():
+    assert "onSubmit('ok', { route: 'ai_vision_enrichment' })" in SECSRC
+
+@test('Vision CTA does NOT open camera automatically (sheet opens, user still taps)')
+def _():
+    # No launchCameraAsync in HomeIntelligenceSection.
+    assert 'launchCameraAsync' not in SECSRC
+    assert 'launchImageLibraryAsync' not in SECSRC
+
+@test('Vision CTA does NOT trigger an AI call automatically')
+def _():
+    assert 'applianceVisionPreview' not in SECSRC
+    assert 'applianceVisionApply' not in SECSRC
+
+@test('Appliance Detail honours openVision=1 query param (auto-open sheet)')
+def _():
+    assert "params.openVision === '1'" in FE2
+
+@test('rule_appliance_missing_brand emits recommended_action.type=ai_vision_enrichment with appliance_id')
+def _():
+    with open('/app/backend/intelligence_engine.py') as f: ies = f.read()
+    assert '"type": "ai_vision_enrichment"' in ies
+    assert '"appliance_id": target.get("id")' in ies
+
+@test('AI Vision apply updates brand → next fingerprint changes (has_brand bool flips)')
+def _():
+    now = datetime.now(timezone.utc)
+    before = _ie.home_fingerprint(_ie.InsightContext(
+        now=now, home_id='H', user_id='u1', is_premium=True,
+        season='autumn', weather_bucket='mild',
+        appliances=[{'id': 'a1', 'category_key': 'washer', 'brand': ''}],
+        rooms=[], tasks=[], recent_answered_insights=[], adults_count=1,
+        children_age_bands=[], pets_count=0, daily_pace='steady',
+        home_created_at=now - timedelta(days=200), recent_dismissed_identities=set(),
+    ))
+    after = _ie.home_fingerprint(_ie.InsightContext(
+        now=now, home_id='H', user_id='u1', is_premium=True,
+        season='autumn', weather_bucket='mild',
+        appliances=[{'id': 'a1', 'category_key': 'washer', 'brand': 'Bosch'}],
+        rooms=[], tasks=[], recent_answered_insights=[], adults_count=1,
+        children_age_bands=[], pets_count=0, daily_pace='steady',
+        home_created_at=now - timedelta(days=200), recent_dismissed_identities=set(),
+    ))
+    assert before != after, 'fingerprint must change when brand is populated'
+
+@test('rule_appliance_missing_brand does NOT re-fire after brand is filled (no duplicate)')
+def _():
+    now = datetime.now(timezone.utc)
+    # Before: brand empty → rule fires.
+    ctx1 = _ie.InsightContext(
+        now=now, home_id='H', user_id='u1', is_premium=True,
+        season='autumn', weather_bucket='mild',
+        appliances=[{'id': 'a1', 'category_key': 'washer', 'brand': ''}],
+        rooms=[], tasks=[], recent_answered_insights=[], adults_count=1,
+        children_age_bands=[], pets_count=0, daily_pace='steady',
+        home_created_at=now - timedelta(days=200), recent_dismissed_identities=set(),
+    )
+    assert any(d.reason_code == 'appliance_missing_brand' for d in _ie.generate_candidates(ctx1))
+    # After AI Vision apply: brand filled → rule emits nothing for this home.
+    ctx2 = _ie.InsightContext(
+        now=now, home_id='H', user_id='u1', is_premium=True,
+        season='autumn', weather_bucket='mild',
+        appliances=[{'id': 'a1', 'category_key': 'washer', 'brand': 'Bosch'}],
+        rooms=[], tasks=[], recent_answered_insights=[], adults_count=1,
+        children_age_bands=[], pets_count=0, daily_pace='steady',
+        home_created_at=now - timedelta(days=200), recent_dismissed_identities=set(),
+    )
+    assert not any(d.reason_code == 'appliance_missing_brand' for d in _ie.generate_candidates(ctx2))
+
+
+
 # ============ Cleanup ============
 mc.accounts.delete_many({'id': {'$in': [acc_id, acc2]}})
 mc.homes.delete_many({'id': {'$in': [home_id, home2]}})
