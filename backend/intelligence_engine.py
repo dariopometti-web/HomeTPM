@@ -181,13 +181,76 @@ def rule_appliance_missing_brand(ctx: InsightContext) -> List[InsightDraft]:
     # Sort by created_at (string ISO or datetime, missing → oldest)
     missing.sort(key=lambda a: a.get("created_at") or "")
     target = missing[0]
+    # Oct 2026 — localisation hygiene (user-reported release blocker):
+    # NEVER expose a raw category key (e.g. "ac", "washer") in a
+    # user-visible string. The appliance's user-provided `name` is the
+    # strongest signal; failing that, we build a localised phrase from
+    # a small mapping keyed by the system locale. The frontend still
+    # consumes `{{category}}` in the body template, so this value MUST
+    # already be a natural-language word before it leaves the backend.
+    appl_name = (target.get("name") or "").strip()
+    cat_key = target.get("category_key") or ""
+    # Minimal IT/EN mapping for the top appliance categories. Anything
+    # unmapped falls back to the generic word ("elettrodomestico" / "appliance")
+    # so we never render the raw internal id.
+    _CATEGORY_LABELS = {
+        "it": {
+            "ac": "del tuo climatizzatore", "washer": "della tua lavatrice",
+            "dishwasher": "della tua lavastoviglie", "oven": "del tuo forno",
+            "fridge": "del tuo frigorifero", "freezer": "del tuo congelatore",
+            "microwave": "del tuo microonde", "range_hood": "della tua cappa",
+            "water_heater": "del tuo scaldabagno", "boiler": "della tua caldaia",
+            "dryer": "della tua asciugatrice", "cooktop": "del tuo piano cottura",
+            "coffee_machine": "della tua macchina da caffè",
+            "robot_vacuum": "del tuo robot aspirapolvere",
+            "vacuum": "del tuo aspirapolvere", "humidifier": "del tuo umidificatore",
+            "dehumidifier": "del tuo deumidificatore", "air_purifier": "del tuo purificatore",
+            "heater": "del tuo riscaldamento", "fan": "del tuo ventilatore",
+        },
+        "en": {
+            "ac": "your air conditioner", "washer": "your washing machine",
+            "dishwasher": "your dishwasher", "oven": "your oven",
+            "fridge": "your fridge", "freezer": "your freezer",
+            "microwave": "your microwave", "range_hood": "your range hood",
+            "water_heater": "your water heater", "boiler": "your boiler",
+            "dryer": "your dryer", "cooktop": "your cooktop",
+            "coffee_machine": "your coffee machine",
+            "robot_vacuum": "your robot vacuum",
+            "vacuum": "your vacuum", "humidifier": "your humidifier",
+            "dehumidifier": "your dehumidifier", "air_purifier": "your air purifier",
+            "heater": "your heater", "fan": "your fan",
+        },
+    }
+    # Detect locale from household preferences; default IT (primary market).
+    locale = "it"
+    try:
+        lang = (ctx.preferences or {}).get("language") or (ctx.preferences or {}).get("locale") or "it"
+        locale = "en" if str(lang).lower().startswith("en") else "it"
+    except Exception:
+        pass
+    cat_map = _CATEGORY_LABELS.get(locale, _CATEGORY_LABELS["it"])
+    if appl_name:
+        # User's own name wins — "del tuo <name>" / "your <name>".
+        category_label = f"del tuo {appl_name}" if locale == "it" else f"your {appl_name}"
+    else:
+        category_label = cat_map.get(
+            cat_key,
+            "del tuo elettrodomestico" if locale == "it" else "your appliance",
+        )
     return [InsightDraft(
         type="appliance_enrichment",
         reason_code="appliance_missing_brand",
         priority="low",
         title_key="home_intelligence.insight.appliance_missing_brand.title",
         body_key="home_intelligence.insight.appliance_missing_brand.body",
-        body_vars={"category": target.get("category_key", "appliance")},
+        body_vars={
+            # Primary interpolation value — ALWAYS natural language.
+            "category": category_label,
+            # Extra context for presentation layer (unused today, kept for
+            # future smarter UI).
+            "appliance_name": appl_name,
+            "appliance_i18n_key": f"appliance.category.{cat_key}.label" if cat_key else "",
+        },
         appliance_id=target.get("id"),
         recommended_action={"type": "ai_vision_enrichment", "appliance_id": target.get("id")},
         context_snapshot={"total_missing": len(missing)},

@@ -2624,7 +2624,7 @@
     "insight": {
       "appliance_missing_brand": {
         "title": "Posso conoscere meglio un dispositivo",
-        "body": "Non conosco ancora marca e modello del tuo {{category}}. Fotografa l'etichetta per aiutarmi."
+        "body": "Non conosco ancora marca e modello di {{category}}. Fotografa l'etichetta per aiutarmi."
       },
       "ac_season_start": {
         "title": "Sta iniziando il periodo del climatizzatore",

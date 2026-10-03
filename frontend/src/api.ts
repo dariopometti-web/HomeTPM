@@ -24,12 +24,19 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
-// Automatic retry for transient gateway errors (520/502/503/504).
-// These happen when the backend restarts (dev reload) or the edge proxy hiccups.
+// Automatic retry for transient gateway errors (520/502/503/504) and
+// rate-limited responses (429). The 429 case is important for real-device
+// release testing: upstream edge rate limiters (Kubernetes ingress, CDN)
+// can occasionally reject the first `/auth/apple` request after a cold
+// start even though the user did nothing abusive. Without client-side
+// retry the user sees "Accesso rifiutato dal server (codice 429)" and
+// has to re-tap. We honor the server's `Retry-After` header when present
+// and cap the back-off at 4 s so the user never waits more than that.
 // Only idempotent-ish endpoints are retried; read-only GETs get 2 retries, writes get 1.
 type RetryConfig = AxiosRequestConfig & { _retryCount?: number };
 const TRANSIENT_STATUSES = new Set([502, 503, 504, 520, 521, 522, 524]);
 const MAX_RETRIES = 3;
+const MAX_RETRY_AFTER_MS = 4000;
 
 api.interceptors.response.use(
   (r) => r,
@@ -55,11 +62,32 @@ api.interceptors.response.use(
 
     if (!cfg || cfg._retryCount === undefined) cfg._retryCount = 0;
     const isNetwork = !error.response;
-    const shouldRetry =
+    const transient =
       (status !== undefined && TRANSIENT_STATUSES.has(status)) || isNetwork;
+    // 429 is retried with a shorter back-off that honors the server's
+    // Retry-After. We never retry 429 on explicit AI-quota endpoints
+    // (those encode a user-visible meaning), only on auth + default paths.
+    const isAiQuotaUrl = !!cfg.url && (
+      cfg.url.includes('/ai-chat') ||
+      cfg.url.includes('/ai-vision') ||
+      cfg.url.includes('/intelligence/insights/refresh')
+    );
+    const retryable429 = status === 429 && !isAiQuotaUrl;
+    const shouldRetry = transient || retryable429;
     if (shouldRetry && cfg._retryCount < MAX_RETRIES) {
       cfg._retryCount++;
-      const delay = 300 + cfg._retryCount * cfg._retryCount * 400;
+      let delay = 300 + cfg._retryCount * cfg._retryCount * 400;
+      if (retryable429) {
+        const retryAfterHeader = (error.response?.headers as any)?.['retry-after'];
+        const retryAfterS = Number(retryAfterHeader);
+        if (!Number.isNaN(retryAfterS) && retryAfterS > 0) {
+          delay = Math.min(retryAfterS * 1000, MAX_RETRY_AFTER_MS);
+        } else {
+          // No explicit hint — brief back-off (edge limiters usually reset
+          // on a ~1 s window). Keep it bounded so the user doesn't wait.
+          delay = Math.min(600 + cfg._retryCount * 400, MAX_RETRY_AFTER_MS);
+        }
+      }
       await new Promise((res) => setTimeout(res, delay));
       return api.request(cfg);
     }

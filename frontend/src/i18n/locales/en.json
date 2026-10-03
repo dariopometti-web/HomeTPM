@@ -2623,7 +2623,7 @@
     "insight": {
       "appliance_missing_brand": {
         "title": "I can learn more about one appliance",
-        "body": "I don't know the brand and model of your {{category}} yet. Snap the label to help me."
+        "body": "I don't know the brand and model of {{category}} yet. Snap the label to help me."
       },
       "ac_season_start": {
         "title": "AC season is starting",
