@@ -18,7 +18,7 @@
       "supportsTablet": true,
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.emergent.homeflowpro.yjsasl",
-      "buildNumber": "110",
+      "buildNumber": "161",
       "infoPlist": {
         "NSCameraUsageDescription": "Scan appliances and barcodes to add them in seconds.",
         "NSPhotoLibraryUsageDescription": "Pick appliance photos from your library.",

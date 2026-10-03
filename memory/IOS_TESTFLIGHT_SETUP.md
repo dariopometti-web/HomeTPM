@@ -11,7 +11,7 @@ Tutto il configurabile a livello di repository è stato preparato. L'utente deve
 
 ### 1. `frontend/app.json` — iOS build config
 - `version`: `1.0.4` → **`1.1.0`**
-- `ios.buildNumber`: `105` → **`110`** (TestFlight richiede valori strettamente crescenti)
+- `ios.buildNumber`: `160` → **`161`** (TestFlight ultimo build storico = 160 su v1.0.47, verificato)
 - `scheme`: `"frontend"` → **`["hometpm", "frontend"]`** (nuovo scheme `hometpm://`, retrocompat `frontend://` preservato)
 - `ios.bundleIdentifier`: **invariato** `com.emergent.homeflowpro.yjsasl`
 - `ios.infoPlist.UIBackgroundModes`: aggiunto **`["remote-notification"]`** (necessario per ricevere remote push su iOS)
@@ -125,13 +125,13 @@ Il file è nel PVC persistente del pod (sopravvive a riavvii). Al deploy product
 
 ### Step 6 · Primo test TestFlight sul tuo iPhone
 1. Su App Store Connect → **TestFlight → iOS**:
-   - Attendi che il build 110 passi lo "Processing" (5-30 minuti).
+   - Attendi che il build 161 passi lo "Processing" (5-30 minuti).
    - Clicca sul build, poi **Export Compliance Information** → scegli "No encryption or exempt" (il tuo app.json ha già `ITSAppUsesNonExemptEncryption: false`).
 2. Aggiungi te stesso come **Internal Tester**: **TestFlight → Internal Testing → + → Create Group** → Add Testers (seleziona il tuo Apple ID).
 3. Sul tuo iPhone:
    - Scarica l'app **TestFlight** dall'App Store (se non già installata).
    - Apri l'invito via email o scansiona il codice da App Store Connect.
-   - Installa HomeTPM 1.1.0 (build 110).
+   - Installa HomeTPM 1.1.0 (build 161).
 4. Esegui la checklist manuale da `/app/memory/FINAL_HARDENING_AUDIT.md` (50 step, sezioni A-L).
 
 ---
@@ -175,7 +175,7 @@ Quando tutti i tick sono presenti → **Publish → Generate iOS Build**.
 ## 💡 Note di risoluzione problemi
 
 - **Build iOS fallisce con "No matching provisioning profile"**: verifica che l'App ID `com.emergent.homeflowpro.yjsasl` abbia la capability **Push Notifications** attiva.
-- **Build 110 rifiutato da TestFlight con "Build number must be greater than 105"**: Apple richiede build number strettamente crescente. Se avevi submit precedenti con numero >110, bumpa `buildNumber` in `app.json` (es. 111) e re-genera.
+- **Build 161 rifiutato da TestFlight con "Build number must be greater than 160"**: Apple richiede build number strettamente crescente rispetto all'ultimo accettato per quella versione train. Se stavi su una versione train diversa e Apple non trova corrispondenze accetterà anche 161; se invece esiste già un 161 su un train > 1.1.0, bumpa a 162 e re-genera.
 - **Push non arriva su device dopo deploy**: verifica che `EMERGENT_PUSH_KEY` nel pod prod non sia più `placeholder` (deve essere stato iniettato dal deployer). Il mancato arrivo di push NON blocca login/Home/AI Vision.
 - **Scheduler non parte dopo deploy**: verifica che `/app/.emergent/crons.yml` sia stato copiato in produzione. Il cron parte entro ~1 minuto dall'applicazione del file.
 - **App crasha al primo QR save**: shouldn't happen with the fix applied (`NSPhotoLibraryAddUsageDescription` ora presente in Info.plist).
