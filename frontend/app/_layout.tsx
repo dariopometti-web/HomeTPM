@@ -1,27 +1,189 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
-import { LogBox } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Linking, LogBox, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as Notifications from "expo-notifications";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
-import { initI18n } from "@/src/i18n";
+import { initI18n, default as i18n } from "@/src/i18n";
 import { ThemeProvider } from "@/src/theme-context";
 import { SubscriptionProvider } from "@/src/subscription-context";
+import { storage } from "@/src/utils/storage";
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
 
+// ─────────────────────────────────────────────────────────────────────────
+// FASE 5 · Push notifications — module-scope wiring.
+// These two calls MUST run before any component mounts so remote pushes
+// delivered while the app is suspended render correctly on first wake-up.
+// Guarded with `Platform.OS !== 'web'` because every expo-notifications
+// native API crashes on web.
+// ─────────────────────────────────────────────────────────────────────────
+if (Platform.OS !== "web") {
+  // Foreground display behavior: banner + sound, no auto-badging. We keep
+  // badges off because HomeTPM does not currently maintain an unread
+  // count — adding one would require backend bookkeeping we don't need.
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+      // Legacy fields kept for older SDKs — harmless when ignored.
+      shouldShowAlert: true,
+    } as any),
+  });
+}
+
+if (Platform.OS === "android") {
+  // Create the primary channel at module scope so the Android system has
+  // it registered before the first push payload arrives. Changing this
+  // channel's `sound` later requires creating a NEW channel ID — see
+  // handleContract note in push.ts.
+  Notifications.setNotificationChannelAsync("default", {
+    name: "HomeTPM",
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "default",
+  }).catch(() => {});
+  // Reuse the existing "homeflow-reminders" channel for scheduled task
+  // reminders (local notifications). Owned by src/notifications/index.ts
+  // but we create it here too so a cold push can route there if ever
+  // requested by the backend.
+  Notifications.setNotificationChannelAsync("homeflow-reminders", {
+    name: "Home reminders",
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "default",
+    vibrationPattern: [0, 200, 100, 200],
+  }).catch(() => {});
+}
+
+// Local storage keys for push-related state.
+const PUSH_NUDGE_LAST_KEY = "homeflow.push.nudge_at";
+const PENDING_INSIGHT_KEY = "homeflow.push.pending_insight_id";
+
+// Minimum interval between nudges when the user has denied permission.
+const PUSH_NUDGE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+function routeFromNotificationData(data: Record<string, unknown> | null | undefined): string | null {
+  if (!data || typeof data !== "object") return null;
+  const link = (data as any).deeplink || (data as any).action_url;
+  if (typeof link === "string" && link.length > 0) return link;
+  const insightId = (data as any).insight_id;
+  if (typeof insightId === "string" && insightId.length > 0) {
+    return `/intelligence/insight/${insightId}`;
+  }
+  return null;
+}
+
+/**
+ * Deep-link routing contract (FASE 5):
+ *   - `/intelligence/insight/<id>`  → open Home tab, mark `pending_insight_id`
+ *     in storage; the Home screen's HomeIntelligenceSection reads it on mount
+ *     and opens the matching Insight sheet.
+ *   - `/appliance/<id>`             → native appliance detail route.
+ *   - Any http(s) URL                → external browser via Linking.
+ */
+async function dispatchDeepLink(router: ReturnType<typeof useRouter>, url: string): Promise<void> {
+  try {
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      await Linking.openURL(url);
+      return;
+    }
+    // Normalize leading slash.
+    const normalized = url.startsWith("/") ? url : `/${url}`;
+    const INSIGHT_RE = /^\/intelligence\/insight\/([A-Za-z0-9_-]+)/;
+    const m = normalized.match(INSIGHT_RE);
+    if (m) {
+      try { await storage.setItem(PENDING_INSIGHT_KEY, m[1]); } catch {}
+      router.replace("/(tabs)" as any);
+      return;
+    }
+    router.push(normalized as any);
+  } catch {
+    // Fallback: open Home tab so the user is never stranded.
+    try { router.replace("/(tabs)" as any); } catch {}
+  }
+}
+
 export default function RootLayout() {
   const [loaded, error] = useIconFonts();
   const [i18nReady, setI18nReady] = useState(false);
+  const router = useRouter();
+  const coldStartHandledRef = useRef(false);
 
   useEffect(() => { initI18n().finally(() => setI18nReady(true)); }, []);
 
   useEffect(() => {
     if ((loaded || error) && i18nReady) SplashScreen.hideAsync();
   }, [loaded, error, i18nReady]);
+
+  // FASE 5 — Notification tap handlers (warm + cold-start).
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+
+    const warmSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      try {
+        const data = response?.notification?.request?.content?.data as Record<string, unknown> | undefined;
+        const url = routeFromNotificationData(data);
+        if (url) dispatchDeepLink(router, url);
+      } catch {}
+    });
+
+    // Cold-start: if the app was launched by tapping a notification while
+    // killed, there is a one-shot response available via
+    // `getLastNotificationResponseAsync`. We only act once per session.
+    (async () => {
+      if (coldStartHandledRef.current) return;
+      coldStartHandledRef.current = true;
+      try {
+        const last = await Notifications.getLastNotificationResponseAsync();
+        if (!last) return;
+        const data = last?.notification?.request?.content?.data as Record<string, unknown> | undefined;
+        const url = routeFromNotificationData(data);
+        if (url) dispatchDeepLink(router, url);
+      } catch {}
+    })();
+
+    // FASE 5 — weekly nudge for users who have hard-denied notifications.
+    // Non-blocking, silent on failure, respects a 7-day cooldown.
+    (async () => {
+      try {
+        const perm = await Notifications.getPermissionsAsync();
+        if (perm.status !== "denied" || perm.canAskAgain) return;
+        let lastNudge = 0;
+        try {
+          const raw = await storage.getItem<string>(PUSH_NUDGE_LAST_KEY, "");
+          lastNudge = raw ? Number(raw) || 0 : 0;
+        } catch {}
+        if (lastNudge && Date.now() - lastNudge <= PUSH_NUDGE_INTERVAL_MS) return;
+        // Stamp FIRST so a cancel-then-crash doesn't re-prompt on next launch.
+        try { await storage.setItem(PUSH_NUDGE_LAST_KEY, String(Date.now())); } catch {}
+        Alert.alert(
+          i18n.t("push_nudge.title", { defaultValue: "Attiva le notifiche" }),
+          i18n.t("push_nudge.body", {
+            defaultValue:
+              "HomeTPM può avvisarti quando rileva una manutenzione importante o qualcosa che merita attenzione.",
+          }),
+          [
+            { text: i18n.t("common.later", { defaultValue: "Più tardi" }), style: "cancel" },
+            {
+              text: i18n.t("push_nudge.open_settings", { defaultValue: "Apri impostazioni" }),
+              onPress: () => {
+                Linking.openSettings().catch(() => {});
+              },
+            },
+          ],
+        );
+      } catch {}
+    })();
+
+    return () => {
+      try { warmSub.remove(); } catch {}
+    };
+  }, [router]);
 
   if (!loaded && !error) return null;
   if (!i18nReady) return null;
@@ -64,3 +226,7 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+// Exported ONLY for test harnesses — covers deep-link URL parsing without
+// requiring a running Expo router. Not part of the production API surface.
+export const __test = { routeFromNotificationData, PENDING_INSIGHT_KEY, PUSH_NUDGE_LAST_KEY };

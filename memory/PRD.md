@@ -1,5 +1,22 @@
 # HomeTPM · PRD
 
+## June 2026 · FASE 5 — Proactive Home Intelligence (COMPLETATA)
+- **Scheduler proattivo**: endpoint interno `POST /api/internal/intelligence/evaluate-due` protetto da `WEBHOOK_CRON_SECRET`, invocabile dal webhook-cron Emergent pod-local. Due-home selection temporal-based (`last_scheduled_eval_at <= now - interval`), batch cap 25 home/invocazione, interval default 12h.
+- **Lock atomico race-safe**: `intelligence_state.scheduler_lock` con unique index `is_home_id_unique` → verificato 3-way concurrent claim (1 vincitore).
+- **4 gate separati**: `scheduled_evaluation ≠ AI call ≠ Insight ≠ push`. Riusa l'Intelligence Engine esistente — nessun motore parallelo.
+- **Notification relevance gate**: nuovo modulo puro `notification_gate.py` + collezione `notification_events`. Policy: priority ≥ `medium`, type whitelist (maintenance_question, seasonal_preparation, schedule_suggestion, frequency_review, home_observation), reason_code blocklist (welcome, missing_brand, all_good), per-insight cooldown 48h, per-home burst cooldown 4h (bypassato da `high`).
+- **Push relay**: wrapper Emergent SuprSend (`push_relay.py`) con installable test sender. Endpoint `POST /api/register-push` user-authed. Deep-link `/intelligence/insight/<id>` → `HomeIntelligenceSection` apre sheet dopo tap.
+- **Permission UX**: contestuale (home focus, dopo `ensurePermissions` locali esistenti), weekly nudge su `canAskAgain=false` con `Linking.openSettings()`.
+- **Observability**: 11 eventi strutturati (`scheduled_evaluation`, `fingerprint_unchanged`, `no_candidates`, `no_ai_opportunity`, `ai_gated`, `ai_called`, `insight_created`, `notification_gated`, `notification_sent`, `notification_failed`, `deterministic_only`). No prompt, no PII.
+- **Cost simulation**: SMALL/MEDIUM/LARGE profili → €0.00023–€0.00188 AI/mo per Premium home, worst case €0.00704/mo. Margine >99.8% vs HomeTPM Pro €3.99/mese.
+- **Multi-device readiness**: Insight/notification state scope `(home_id, account_id, insight_id)` → compatible con home condivisa + più device senza refactor.
+- **Deployment requirement**:
+  - `/app/.emergent/crons.yml` da aggiungere al deploy con entry `hometpm-intelligence-evaluate` schedule `"15 */12 * * *"`.
+  - `google-services.json` da fornire dall'utente per Android (iOS non lo richiede).
+  - APNs `.p8` + Google service account JSON da caricare nel wizard build Emergent.
+  - `EMERGENT_PUSH_KEY=placeholder` locale → sostituito dal deployer.
+- **Regression**: 52/52 FASE 5 ✓ + 358/358 suite esistenti ✓ (eccetto 1 pre-esistente `test_blocco_gj_regression.py B` non legato a FASE 5). TypeScript: 7 errori pre-esistenti identici, 0 nuovi.
+
 ## Nov 2026 · 1.1 hardening pass (post-physical-QA)
 - **AI error handling**: `assistant.tsx` mappatura esplicita di 401/402/429/503/504 + auto rc-sync retry al 402. No leak Emergent/provider.
 - **Appliance display names**: `getApplianceDisplayName` gestisce ora il pattern `${cat}(? \d+)?` — "ac 1" → "Climatizzatore 1", "tv 2" → "TV 2".

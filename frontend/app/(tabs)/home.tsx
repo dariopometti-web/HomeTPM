@@ -21,6 +21,7 @@ import HomeIntelligenceHero from '@/src/components/HomeIntelligenceHero';
 import HomeIntelligenceSection from '@/src/components/HomeIntelligenceSection';
 import type { HomeInsight, HeroState } from '@/src/api';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
+import { maybeRegisterPushContextual } from '@/src/notifications/push';
 
 // -----------------------------------------------------------------------
 // Home (Phase 3) — final editorial layout.
@@ -88,6 +89,12 @@ export default function HomeScreen() {
           const all = await HomeTPM.tasks();
           await syncSchedule(all);
           lastNotifSyncRef.current = now;
+          // FASE 5 — once local permission is granted (or already granted),
+          // register the native push token with the backend relay. This is
+          // the contextual moment the UX framework calls for: the user
+          // just opened Home, so the connection to "we might notify you"
+          // is clear.
+          try { await maybeRegisterPushContextual(); } catch { /* non-fatal */ }
         } catch (e) {
           console.log('notif sync error', e);
         }

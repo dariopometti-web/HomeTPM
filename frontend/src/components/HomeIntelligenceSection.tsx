@@ -27,6 +27,11 @@ import { HomeTPM, type HomeInsight, type HomeInsightAnswerChoice } from '@/src/a
 import { useTheme } from '@/src/theme-context';
 import { spacing, radius, typography } from '@/src/theme';
 import { useSubscription } from '@/src/subscription-context';
+import { storage } from '@/src/utils/storage';
+
+// FASE 5 — key read on mount to open an Insight sheet after a push tap.
+// Must match the key used in app/_layout.tsx (`PENDING_INSIGHT_KEY`).
+const PENDING_INSIGHT_STORAGE_KEY = 'homeflow.push.pending_insight_id';
 
 type Props = {
   primary: HomeInsight | null;
@@ -67,6 +72,26 @@ export default function HomeIntelligenceSection({ primary, secondary, onChanged 
     setOpenId(id);
   }, []);
   const closeSheet = useCallback(() => setOpenId(null), []);
+
+  // FASE 5 — if the app was launched from a push notification tap, the
+  // deep-link handler stored the target insight id. Open the matching
+  // sheet as soon as the Insight list hydrates. We clear the key in a
+  // single pass so a second navigation doesn't re-open it.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const pending = await storage.getItem<string>(PENDING_INSIGHT_STORAGE_KEY, '');
+        if (!pending || cancelled) return;
+        const match = primary?.id === pending ? primary : secondary.find((i) => i.id === pending);
+        if (match) {
+          setOpenId(match.id);
+          try { await storage.removeItem(PENDING_INSIGHT_STORAGE_KEY); } catch {}
+        }
+      } catch { /* silent */ }
+    })();
+    return () => { cancelled = true; };
+  }, [primary, secondary]);
 
   const submit = useCallback(async (choice: HomeInsightAnswerChoice, followup?: Record<string, any>) => {
     if (!openInsight) return;

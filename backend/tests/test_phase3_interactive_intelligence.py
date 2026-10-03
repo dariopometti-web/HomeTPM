@@ -581,7 +581,12 @@ def _():
 
 @test('refresh ALWAYS persists deterministic drafts, even when AI fails')
 def _():
-    assert 'counters = await _persist_insight_drafts(home_id, ctx.user_id, drafts)' in SRC
+    # Phase 5 updated the helper to return (counters, created_docs) — both
+    # call sites must still unpack it so persistence happens regardless of
+    # AI outcome.
+    assert '_persist_insight_drafts(home_id, ctx.user_id, drafts)' in SRC
+    assert 'counters, _created_docs = await _persist_insight_drafts' in SRC \
+        or 'counters, created_docs = await _persist_insight_drafts' in SRC
 
 @test('kill switch: AI_ENABLED env short-circuits chat_json via AIDisabledError')
 def _():

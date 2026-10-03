@@ -4686,6 +4686,9 @@ async def suggestions_refresh():
 import intelligence_engine as _ie  # noqa: E402
 import ai_provider as _aip  # noqa: E402
 import ai_quota as _aiq  # noqa: E402
+import notification_gate as _ngate  # noqa: E402 — FASE 5 relevance policy
+import push_relay as _push  # noqa: E402 — FASE 5 Emergent push wrapper
+import proactive_scheduler as _psched  # noqa: E402 — FASE 5 orchestration
 
 
 def _derive_weather_bucket(w: Optional[Dict[str, Any]]) -> str:
@@ -4819,7 +4822,17 @@ async def _build_insight_context(home_id, home_doc, prefs, appliances, rooms, ta
 
 
 async def _persist_insight_drafts(home_id, user_id, drafts):
+    """Upsert deterministic + AI drafts. Returns a tuple:
+
+        (counters, created_docs)
+
+    - counters: {"created": int, "refreshed": int, "skipped": int}
+    - created_docs: list of newly inserted Insight documents (NOT the
+      refreshed ones). The scheduler uses this list to feed the push
+      relevance gate — only fresh insights can trigger a notification.
+    """
     counters = {"created": 0, "refreshed": 0, "skipped": 0}
+    created_docs: List[Dict[str, Any]] = []
     now = now_utc()
     for d in drafts:
         identity = _ie.dedup_identity(home_id, d)
@@ -4848,13 +4861,17 @@ async def _persist_insight_drafts(home_id, user_id, drafts):
             }
             await _raw_db.home_insights.insert_one(doc)
             counters["created"] += 1
+            # Strip the internal `_id` (not present on insert_one — but keep
+            # consistent for callers) before appending.
+            doc.pop("_id", None)
+            created_docs.append(doc)
         except Exception as e:
             if "duplicate key" in str(e).lower() or "E11000" in str(e):
                 counters["skipped"] += 1
             else:
                 logging.exception("insight persist failure (continuing)")
                 counters["skipped"] += 1
-    return counters
+    return counters, created_docs
 
 
 async def _log_home_intelligence_event(
@@ -5114,7 +5131,7 @@ async def intelligence_insights_refresh():
                 "last_gate_reason": reason,
             })
 
-        counters = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
+        counters, _created_docs = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
         return {
             "counters": counters,
             "candidates": len(drafts),
@@ -5207,6 +5224,532 @@ async def intelligence_state_get():
         "ai_calls_today": calls_today,
         "ai_cap_per_day": _ie.INTELLIGENCE_CONFIG["max_ai_insights_per_home_per_day"],
     }
+
+
+# ---------------------------------------------------------------------------
+# FASE 5 · Proactive Home Intelligence
+# ---------------------------------------------------------------------------
+# The pipeline below is the SAME engine used by `/intelligence/insights/refresh`
+# but exposed as a reusable helper so the background scheduler can invoke it
+# without duplicating gating logic. We honour the four distinct FASE 5 gates:
+#
+#     scheduled_evaluation ≠ AI call ≠ Insight ≠ push
+#
+# Each gate is observable (log event), independently fail-degraded, and never
+# produces a side-effect in the next gate without explicit traversal.
+# ---------------------------------------------------------------------------
+
+
+async def _evaluate_home_pipeline(
+    *,
+    home_id: str,
+    account_id: str,
+    actor: str = "scheduler",
+) -> Dict[str, Any]:
+    """Run the full Intelligence Engine pipeline for one home.
+
+    Scoped-collection access is driven by ContextVars (`_current_home_id`,
+    `_current_account_id`); the caller MUST set them before invoking this
+    helper. The HTTP endpoints do this via the auth middleware, the
+    scheduler endpoint does it manually inside the loop.
+
+    Returns a dict with:
+        counters: {created, refreshed, skipped}
+        candidates: int
+        fingerprint: str
+        gate: {allowed, reason, ai_outcome}
+        ai_calls_today: int
+        new_insights: List[InsightDoc]        # for push gate
+    """
+    prefs = (await db.preferences.find_one({"id": PREFS_ID})) or {}
+    appliances = [a async for a in db.appliances.find({})]
+    rooms = [r async for r in db.rooms.find({})]
+    tasks = [t async for t in db.tasks.find({})]
+    for a in appliances + rooms + tasks:
+        a.pop("_id", None)
+    recent = [i async for i in _raw_db.home_insights.find({
+        "home_id": home_id,
+        "state": {"$in": ["answered", "dismissed"]},
+    }).sort("updated_at", -1).limit(20)]
+    for i in recent:
+        i.pop("_id", None)
+    home_doc = await _get_home_doc(home_id)
+    ctx = await _build_insight_context(
+        home_id, home_doc, prefs, appliances, rooms, tasks, recent, {"id": account_id}
+    )
+
+    drafts = _ie.generate_candidates(ctx)
+    drafts = _ie.filter_dismissed(home_id, drafts, ctx.recent_dismissed_identities)
+
+    fp = _ie.home_fingerprint(ctx)
+    state = await _get_intelligence_state(home_id)
+    last_fp = state.get("last_fingerprint")
+    last_eval = state.get("last_ai_eval_at")
+    date_key = _utc_date_key(ctx.now)
+    calls_today = int(state.get("ai_calls_count") or 0) if state.get("ai_calls_date") == date_key else 0
+    fp_version = state.get("fingerprint_version") or ""
+    current_fp_version = _ie.INTELLIGENCE_CONFIG["fingerprint_version"]
+
+    allowed, reason = _ie.should_call_ai(
+        is_premium=ctx.is_premium,
+        last_ai_eval_at=last_eval,
+        last_fingerprint=last_fp if fp_version == current_fp_version else None,
+        current_fingerprint=fp,
+        ai_calls_today=calls_today,
+        now=ctx.now,
+    )
+    if allowed and not drafts:
+        allowed, reason = False, "no_candidates"
+    if allowed:
+        ai_elig, ai_elig_reason = _ie.is_ai_eligible_batch(drafts, ctx)
+        if not ai_elig:
+            allowed, reason = False, f"no_ai_opportunity:{ai_elig_reason}"
+
+    ai_outcome = "gated"
+    ai_payload = None
+    ai_cost = 0.0
+    ai_latency = 0
+    ai_model = ""
+    ai_provider_name = ""
+    ai_input_tokens = 0
+    ai_output_tokens = 0
+    ai_total_tokens = 0
+
+    if allowed:
+        try:
+            system = _ie._AI_SYSTEM_PROMPT
+            user = _ie.build_ai_user_prompt(ctx, drafts)
+            resp = await _aip.chat_json(
+                flow="advice",
+                system=system,
+                user=user,
+                max_tokens=400,
+                timeout_s=20.0,
+                force_json_mode=True,
+            )
+            ai_cost = float(resp.cost_usd or 0.0)
+            ai_latency = int(resp.latency_ms or 0)
+            ai_model = resp.model
+            ai_provider_name = resp.provider
+            ai_input_tokens = resp.usage.input_tokens
+            ai_output_tokens = resp.usage.output_tokens
+            ai_total_tokens = resp.usage.total_tokens
+            parsed = resp.parsed
+            if isinstance(parsed, dict) and parsed.get("skip") is True:
+                ai_outcome = "skipped"
+            else:
+                validated = _ie.validate_ai_insight_payload(parsed)
+                if validated:
+                    ai_payload = validated
+                    ai_outcome = "ok"
+                else:
+                    ai_outcome = "invalid_output"
+        except _aip.AIDisabledError:
+            allowed, reason, ai_outcome = False, "ai_disabled", "ai_disabled"
+        except _aip.AITimeoutError:
+            ai_outcome = "timeout"
+        except _aip.AIRateLimitedError:
+            ai_outcome = "rate_limited"
+        except _aip.AIBudgetExhaustedError:
+            ai_outcome = "budget"
+        except _aip.AIProviderError:
+            ai_outcome = "provider_error"
+        except Exception:
+            logging.exception("home_intelligence AI call failed")
+            ai_outcome = "provider_error"
+
+        await _log_home_intelligence_event(
+            account_id=account_id,
+            tier=("premium" if ctx.is_premium else "free"),
+            outcome=ai_outcome,
+            cost_usd=ai_cost, latency_ms=ai_latency,
+            input_tokens=ai_input_tokens,
+            output_tokens=ai_output_tokens,
+            total_tokens=ai_total_tokens,
+            model=ai_model, provider=ai_provider_name,
+            gate_reason=None,
+        )
+        calls_today += 1
+        await _save_intelligence_state(home_id, {
+            "last_fingerprint": fp,
+            "fingerprint_version": current_fp_version,
+            "last_ai_eval_at": ctx.now,
+            "ai_calls_date": date_key,
+            "ai_calls_count": calls_today,
+            "last_ai_outcome": ai_outcome,
+        })
+        if ai_payload:
+            try:
+                drafts.append(_ie.ai_payload_to_draft(ai_payload))
+            except Exception:
+                logging.exception("ai_payload_to_draft failed")
+    else:
+        await _log_home_intelligence_event(
+            account_id=account_id,
+            tier=("premium" if ctx.is_premium else "free"),
+            outcome="gated",
+            gate_reason=reason,
+        )
+        await _save_intelligence_state(home_id, {
+            "last_fingerprint": fp,
+            "fingerprint_version": current_fp_version,
+            "last_gate_reason": reason,
+        })
+
+    counters, created_docs = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
+    return {
+        "counters": counters,
+        "candidates": len(drafts),
+        "fingerprint": fp,
+        "gate": {"allowed": allowed, "reason": reason, "ai_outcome": ai_outcome},
+        "ai_calls_today": calls_today,
+        "new_insights": created_docs,
+        "actor": actor,
+    }
+
+
+async def _dispatch_push_for_new_insights(
+    *,
+    home_id: str,
+    account_id: str,
+    new_insights: List[Dict[str, Any]],
+    now: datetime,
+    push_sender=None,
+) -> Dict[str, Any]:
+    """Apply the notification relevance gate and deliver pushes.
+
+    `push_sender` is an optional override primarily used by tests (install
+    a captured sender via `push_relay.install_test_sender` instead, which
+    is the recommended pattern). Keeping the parameter here lets a caller
+    short-circuit delivery entirely by passing `push_sender=False`.
+
+    Returns a summary: {evaluated, sent, gated, failed, decisions:[...]}.
+    """
+    summary = {"evaluated": 0, "sent": 0, "gated": 0, "failed": 0, "decisions": []}
+    if not new_insights:
+        return summary
+
+    last_home_sent = await _psched.last_notification_at(_raw_db, home_id=home_id)
+
+    # Evaluate each new insight through the relevance gate, then rank by
+    # priority so a burst delivers the highest-priority one first (and the
+    # home-cooldown gate silences the rest).
+    gated_results: List[Tuple[Dict[str, Any], _ngate.NotificationDecision]] = []
+    for ins in new_insights:
+        identity = _ngate.make_insight_identity(ins)
+        last_identity_sent = await _psched.last_notification_at(
+            _raw_db, home_id=home_id, insight_identity=identity,
+        )
+        decision = _ngate.evaluate_insight(
+            ins,
+            now=now,
+            last_insight_notification_at=last_identity_sent,
+            last_home_notification_at=last_home_sent,
+            is_newly_created=True,
+        )
+        gated_results.append((ins, decision))
+
+    for ins, decision in gated_results:
+        summary["evaluated"] += 1
+        iid = str(ins.get("id") or "")
+        identity = decision.insight_identity or _ngate.make_insight_identity(ins)
+        deeplink = _ngate.build_deep_link(ins)
+
+        if not decision.should_notify:
+            summary["gated"] += 1
+            summary["decisions"].append({"insight_id": iid, "status": "gated", "reason": decision.reason})
+            await _psched.record_notification_event(
+                _raw_db,
+                home_id=home_id, account_id=account_id, insight_id=iid,
+                insight_identity=identity,
+                status="gated", reason=decision.reason, priority=decision.priority,
+                deeplink=deeplink, now=now,
+            )
+            _psched.log_event(
+                "notification_gated",
+                home_id=home_id, account_id=account_id,
+                insight_id=iid, reason=decision.reason,
+            )
+            continue
+
+        # Build the push payload. Localisation keys are forwarded in `data`
+        # so the frontend can translate at render time if desired (the
+        # relay also uses the raw `title`/`message` as fallback).
+        title_key = str(ins.get("title_key") or "home_intelligence.push.default_title")
+        body_key = str(ins.get("body_key") or "home_intelligence.push.default_body")
+        push_data: Dict[str, Any] = {
+            # Human-readable fallback — delivered as-is when the client
+            # does not yet have localisation for the key.
+            "title": "HomeTPM",
+            "message": "Nuova osservazione sulla tua casa",
+            # Metadata for the frontend layout handler.
+            "deeplink": deeplink,
+            "action_url": deeplink,
+            "insight_id": iid,
+            "insight_identity": identity,
+            "priority": decision.priority,
+            "title_key": title_key,
+            "body_key": body_key,
+            "body_vars": ins.get("body_vars") or {},
+        }
+        idem_key = f"insight.{iid}"
+        provider_run_id: Optional[str] = idem_key
+
+        if push_sender is False:
+            # Delivery short-circuited by caller — do not even log as sent.
+            summary["gated"] += 1
+            summary["decisions"].append({"insight_id": iid, "status": "gated", "reason": "delivery_disabled"})
+            await _psched.record_notification_event(
+                _raw_db,
+                home_id=home_id, account_id=account_id, insight_id=iid,
+                insight_identity=identity,
+                status="gated", reason="delivery_disabled",
+                priority=decision.priority, deeplink=deeplink, now=now,
+            )
+            _psched.log_event(
+                "notification_gated",
+                home_id=home_id, account_id=account_id,
+                insight_id=iid, reason="delivery_disabled",
+            )
+            continue
+
+        try:
+            if callable(push_sender):
+                maybe = push_sender(recipients=[account_id], data=push_data, idempotency_key=idem_key)
+                result = await maybe if asyncio.iscoroutine(maybe) else maybe
+            else:
+                result = await _push.send_push(
+                    recipients=[account_id],
+                    data=push_data,
+                    idempotency_key=idem_key,
+                )
+        except Exception as e:
+            logging.exception("push dispatch raised")
+            result = _push.RelayResult("failed", error=str(e)[:200])
+
+        if result.status == "sent":
+            summary["sent"] += 1
+            summary["decisions"].append({"insight_id": iid, "status": "sent"})
+            await _psched.record_notification_event(
+                _raw_db,
+                home_id=home_id, account_id=account_id, insight_id=iid,
+                insight_identity=identity,
+                status="sent", reason="ok", priority=decision.priority,
+                deeplink=deeplink, http_status=result.http_status,
+                provider_run_id=provider_run_id, now=now,
+            )
+            _psched.log_event(
+                "notification_sent",
+                home_id=home_id, account_id=account_id, insight_id=iid,
+                extras={"candidates": 1},
+            )
+            # Advance the home-level clock so the burst gate silences
+            # the remaining medium/low-priority insights in this batch.
+            last_home_sent = now
+        else:
+            # not_configured / failed / skipped — count as failure for the
+            # observability event but DO NOT crash the pipeline.
+            summary["failed" if result.status == "failed" else "gated"] += 1
+            status_label = "failed" if result.status == "failed" else "gated"
+            summary["decisions"].append({
+                "insight_id": iid, "status": status_label,
+                "reason": result.error or result.status,
+            })
+            await _psched.record_notification_event(
+                _raw_db,
+                home_id=home_id, account_id=account_id, insight_id=iid,
+                insight_identity=identity,
+                status=status_label, reason=(result.error or result.status),
+                priority=decision.priority, deeplink=deeplink,
+                http_status=result.http_status, provider_run_id=provider_run_id,
+                now=now,
+            )
+            _psched.log_event(
+                "notification_failed" if status_label == "failed" else "notification_gated",
+                home_id=home_id, account_id=account_id, insight_id=iid,
+                reason=(result.error or result.status),
+            )
+    return summary
+
+
+# ---------------------------------------------------------------------------
+# Push registration (frontend-facing, user-authenticated)
+# ---------------------------------------------------------------------------
+class _RegisterPushBody(BaseModel):
+    user_id: Optional[str] = None  # ignored — we derive from auth context
+    platform: str
+    device_token: str
+
+
+@api_router.post("/register-push", status_code=201)
+async def register_push_token(payload: _RegisterPushBody):
+    """Register (or refresh) the current user's native push token.
+
+    The authenticated account_id is sourced from the auth middleware; the
+    body-level `user_id` is accepted for frontend compatibility but
+    ignored to prevent token hijacking from the client.
+    """
+    account_id = _current_account_id.get()
+    if not account_id:
+        raise HTTPException(status_code=401, detail="authentication_required")
+    platform = (payload.platform or "").strip().lower()
+    token = (payload.device_token or "").strip()
+    if platform not in {"ios", "android"}:
+        raise HTTPException(status_code=400, detail="invalid_platform")
+    if not token:
+        raise HTTPException(status_code=400, detail="invalid_token")
+    result = await _push.register_token(
+        user_id=account_id, platform=platform, device_token=token,
+    )
+    # We ALWAYS 201. If the push provider isn't configured yet (local dev
+    # or placeholder key), we still succeed so the frontend doesn't retry
+    # endlessly. Diagnostics live in the `relay` field.
+    return {
+        "status": "registered" if result.status in ("sent", "mocked") else result.status,
+        "relay": {
+            "status": result.status,
+            "http_status": result.http_status,
+            "error": result.error,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Internal scheduler endpoint
+# ---------------------------------------------------------------------------
+# Called by the Emergent webhook-cron dispatcher on a schedule (configured
+# post-deploy via /app/.emergent/crons.yml). Authenticated with the shared
+# secret `WEBHOOK_CRON_SECRET` sent as `Authorization: Bearer <secret>`.
+#
+# The endpoint is ADDED TO the auth middleware's legacy allow-list so it
+# bypasses JWT-scope enforcement. Internal auth is validated inside the
+# handler before any work is done.
+# ---------------------------------------------------------------------------
+@api_router.post("/internal/intelligence/evaluate-due")
+async def internal_evaluate_due(request: Request):
+    """Scheduler-triggered proactive evaluation pass.
+
+    Semantics:
+        * Scheduler-level kill switch `PROACTIVE_SCHEDULER_ENABLED=0` → 503.
+        * Engine-level kill switch `INTELLIGENCE_CONFIG["enabled"]=False`
+          → 200 with `{skipped: true, reason: "engine_disabled"}`.
+        * Otherwise: select up to `SCHEDULER_BATCH_MAX_HOMES` due homes,
+          atomically claim each, evaluate, dispatch pushes, release.
+
+    Idempotency: the atomic claim guarantees at-most-one evaluation per
+    home per invocation window. Replays of the same cron fire are safe.
+    """
+    # 1. Shared-secret check.
+    expected = (os.environ.get("WEBHOOK_CRON_SECRET") or "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="webhook_cron_not_configured")
+    auth_h = (request.headers.get("authorization") or "").strip()
+    presented = auth_h.split(" ", 1)[1].strip() if auth_h.lower().startswith("bearer ") else ""
+    if presented != expected:
+        raise HTTPException(status_code=401, detail="invalid_webhook_secret")
+
+    # 2. Kill switches.
+    if not _psched.is_scheduler_enabled():
+        return {"skipped": True, "reason": "scheduler_disabled"}
+    if not _ie.INTELLIGENCE_CONFIG.get("enabled", True):
+        return {"skipped": True, "reason": "engine_disabled"}
+
+    now = now_utc()
+    batch_cap = _psched.batch_max_homes()
+    due = await _psched.select_due_homes(_raw_db, now=now, limit=batch_cap)
+    _psched.log_event(
+        "scheduled_evaluation",
+        home_id="*", reason=None,
+        extras={"scheduled_count": len(due)},
+    )
+
+    results: List[Dict[str, Any]] = []
+    for entry in due:
+        home_id = entry["home_id"]
+        account_id = entry["account_id"]
+        lock = await _psched.claim_home(_raw_db, home_id=home_id, now=now)
+        if lock is None:
+            results.append({"home_id": home_id, "status": "locked"})
+            continue
+        try:
+            # Set ContextVars so the ScopedDB proxy auto-filters by home_id
+            # for the full pipeline execution.
+            tok_h = _current_home_id.set(home_id)
+            tok_a = _current_account_id.set(account_id)
+            try:
+                pipeline_out = await _evaluate_home_pipeline(
+                    home_id=home_id, account_id=account_id, actor="scheduler",
+                )
+            finally:
+                _current_home_id.reset(tok_h)
+                _current_account_id.reset(tok_a)
+
+            new_count = len(pipeline_out.get("new_insights") or [])
+            gate_reason = (pipeline_out.get("gate") or {}).get("reason")
+            allowed = (pipeline_out.get("gate") or {}).get("allowed")
+            ai_outcome = (pipeline_out.get("gate") or {}).get("ai_outcome")
+
+            if allowed and ai_outcome == "ok":
+                _psched.log_event("ai_called", home_id=home_id, account_id=account_id)
+            elif allowed:
+                _psched.log_event(
+                    "ai_called", home_id=home_id, account_id=account_id,
+                    outcome=ai_outcome,
+                )
+            elif gate_reason and gate_reason.startswith("no_ai_opportunity"):
+                _psched.log_event(
+                    "no_ai_opportunity", home_id=home_id, account_id=account_id,
+                    reason=gate_reason,
+                )
+            elif gate_reason == "no_candidates":
+                _psched.log_event("no_candidates", home_id=home_id, account_id=account_id)
+            elif gate_reason == "no_change":
+                _psched.log_event("fingerprint_unchanged", home_id=home_id, account_id=account_id)
+            else:
+                _psched.log_event(
+                    "ai_gated", home_id=home_id, account_id=account_id,
+                    reason=gate_reason or "unknown",
+                )
+            if not pipeline_out.get("gate", {}).get("allowed") and new_count == 0:
+                _psched.log_event("deterministic_only", home_id=home_id, account_id=account_id)
+
+            # Count insight_created events per newly-created doc.
+            for ins in pipeline_out.get("new_insights") or []:
+                _psched.log_event(
+                    "insight_created",
+                    home_id=home_id, account_id=account_id,
+                    insight_id=str(ins.get("id") or ""),
+                )
+
+            push_summary = await _dispatch_push_for_new_insights(
+                home_id=home_id, account_id=account_id,
+                new_insights=pipeline_out.get("new_insights") or [],
+                now=now,
+            )
+            await _psched.mark_scheduled_eval_complete(
+                _raw_db, home_id=home_id, now=now,
+                outcome=f"new={new_count}/sent={push_summary['sent']}",
+            )
+            results.append({
+                "home_id": home_id,
+                "status": "ok",
+                "new_insights": new_count,
+                "push": push_summary,
+                "gate": pipeline_out.get("gate"),
+            })
+        except Exception as e:
+            logging.exception("scheduler evaluation failed for home %s", home_id)
+            results.append({"home_id": home_id, "status": "error", "error": str(e)[:200]})
+        finally:
+            await _psched.release_home(_raw_db, lock=lock)
+    return {
+        "evaluated": len(results),
+        "due": len(due),
+        "batch_cap": batch_cap,
+        "results": results,
+        "now": now.isoformat(),
+    }
+
 
 
 @api_router.get("/suggestions")
@@ -7342,6 +7885,11 @@ LEGACY_UNAUTHENTICATED_PREFIXES = (
     "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
     "/api/health", "/api/weather/search",
     "/api/download",  # public downloads (marketing website zip)
+    # FASE 5 — scheduler endpoint. The handler validates its own
+    # Bearer shared secret (`WEBHOOK_CRON_SECRET`). We bypass the
+    # account/home JWT scope here because the scheduler has no user
+    # context.
+    "/api/internal/",
 )
 
 
@@ -7477,6 +8025,39 @@ async def on_startup():
             await _aiq_startup.ensure_indexes(_raw_db)
         except Exception as _eq:
             logger.warning("ai_quota indexes failed: %s", _eq)
+        # FASE 5 — Proactive Intelligence notification events + intelligence_state
+        # scheduler-timestamp index. The unique index on home_id is CRITICAL
+        # for the atomic scheduler-lock claim: without it two parallel
+        # upserts would both create docs and both "win".
+        try:
+            await _psched.ensure_notification_indexes(_raw_db)
+            # Dedupe any legacy intelligence_state duplicates before creating
+            # the unique index. Keep the most recently updated doc per
+            # home_id. Idempotent on clean collections.
+            try:
+                pipeline = [
+                    {"$sort": {"updated_at": -1}},
+                    {"$group": {"_id": "$home_id", "ids": {"$push": "$_id"}, "count": {"$sum": 1}}},
+                    {"$match": {"count": {"$gt": 1}}},
+                ]
+                async for grp in _raw_db.intelligence_state.aggregate(pipeline):
+                    keep = grp["ids"][0]
+                    drop = grp["ids"][1:]
+                    if drop:
+                        await _raw_db.intelligence_state.delete_many({"_id": {"$in": drop}})
+            except Exception as _dedex:
+                logger.warning("intelligence_state dedupe failed: %s", _dedex)
+            try:
+                await _raw_db.intelligence_state.create_index(
+                    "home_id", unique=True, name="is_home_id_unique",
+                )
+            except Exception as _ixuq:
+                logger.warning("intelligence_state unique index failed: %s", _ixuq)
+            await _raw_db.intelligence_state.create_index(
+                "last_scheduled_eval_at", name="is_sched_eval_idx",
+            )
+        except Exception as _eph5:
+            logger.warning("phase5 indexes failed: %s", _eph5)
     except Exception as _e:
         logger.warning("index setup failed: %s", _e)
 
