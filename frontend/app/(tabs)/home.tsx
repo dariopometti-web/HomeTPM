@@ -18,7 +18,7 @@ import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
 import HomeIntelligenceHero from '@/src/components/HomeIntelligenceHero';
-import HomeIntelligenceSection from '@/src/components/HomeIntelligenceSection';
+import HomeIntelligenceSection, { type HomeIntelligenceSectionHandle } from '@/src/components/HomeIntelligenceSection';
 import type { HomeInsight, HeroState } from '@/src/api';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 import { maybeRegisterPushContextual } from '@/src/notifications/push';
@@ -53,6 +53,11 @@ export default function HomeScreen() {
   }>({ primary: null, secondary: [], heroState: 'calm' });
   const lastNotifSyncRef = useRef<number>(0);
   const lastIntelRefreshRef = useRef<number>(0);
+  // HARDENING PASS 2 (June 2026) — expose Section's `openPrimary()` method
+  // so the Hero CTA can actually DO something when a primary insight is
+  // present. Fixes the "Vedi attività / Rispondi" dead-tap bug reported on
+  // TestFlight build 161.
+  const intelSectionRef = useRef<HomeIntelligenceSectionHandle | null>(null);
 
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
@@ -74,11 +79,23 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [d, r] = await Promise.all([HomeTPM.dashboard(), HomeTPM.rooms()]);
+      // HARDENING PASS 2 (Jun 2026) — parallelize independent requests so
+      // the Home does not serialize dashboard→rooms→preferences. All three
+      // are cheap read-only endpoints and had been firing sequentially in
+      // part of the chain; running them in parallel cuts the perceived
+      // boot time on slower networks without touching any backend logic.
+      // `preferences` is wrapped in `.catch(null)` because it is strictly
+      // non-blocking (used only for the weather locationLabel chip).
+      const [d, r, p] = await Promise.all([
+        HomeTPM.dashboard(),
+        HomeTPM.rooms(),
+        HomeTPM.preferences().catch(() => null),
+      ]);
       setData(d);
       setRooms(r);
-      try { const p = await HomeTPM.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
+      if (p?.location?.label) setLocationLabel(p.location.label);
       // Home Intelligence pull (silent; allowed to refresh on each focus).
+      // Fired-and-forgotten so dashboard rendering is not blocked on it.
       loadIntel(true);
       (async () => {
         try {
@@ -217,18 +234,17 @@ export default function HomeScreen() {
                 onPress={
                   hasPrimary
                     ? () => {
-                        // Opening the Hero focuses the primary insight. We
-                        // scroll to the section (handled by SmartSuggestions /
-                        // HomeIntelligenceSection below) which is the natural
-                        // place to answer. The Section always renders the
-                        // primary at the top so the user lands on it.
-                        try {
-                          // Lightweight focus hint: just let the Section mount
-                          // the sheet when the user then taps the primary card.
-                        } catch { /* non-fatal */ }
+                        // HARDENING PASS 2 (June 2026) — open the primary
+                        // insight's interactive sheet directly. Previously
+                        // this was a no-op lambda, so the CTA appeared
+                        // tappable but did nothing. Fix: delegate to the
+                        // Section's imperative handle which already owns
+                        // the sheet state and the Y/N answer flow.
+                        Haptics.selectionAsync();
+                        intelSectionRef.current?.openPrimary();
                       }
                     : heroState !== 'calm'
-                    ? () => router.push('/(tabs)/tasks')
+                    ? () => { Haptics.selectionAsync(); router.push('/(tabs)/tasks'); }
                     : undefined
                 }
               />
@@ -240,6 +256,7 @@ export default function HomeScreen() {
             with interactive bottom sheet, Premium teaser for Free users,
             and elegant empty state. Insight ≠ Suggestion ≠ Task. */}
         <HomeIntelligenceSection
+          ref={intelSectionRef}
           primary={intel.primary}
           secondary={intel.secondary}
           onChanged={() => loadIntel(false)}
@@ -299,7 +316,15 @@ export default function HomeScreen() {
             visual priority. Hidden by the component when no pill fires. */}
         <HomeBrief dashboard={data} screenWidth={winWidth} />
 
-        {/* ⑤ SECONDARY — Overdue / Today / Upcoming */}
+        {/* ⑤ SECONDARY — Overdue / Today / Upcoming
+            HARDENING PASS 2 (Jun 2026) — empty-state consolidation.
+            Previously when both `today` and `upcoming` were empty we
+            stacked two near-identical "Nothing to do" blocks with
+            icon+title+body each, which the user flagged as redundant.
+            We now show a SINGLE consolidated "Everything on track"
+            block, and only split the two sections when at least one of
+            them has content. We never redesign copy, we just avoid
+            printing the same message twice. */}
         {data && data.overdue.length > 0 && (
           <Section title={t('home.overdue')} colors={colors}>
             {data.overdue.map(tk => (
@@ -308,35 +333,48 @@ export default function HomeScreen() {
           </Section>
         )}
 
-        <Section title={t('home.today')} colors={colors}>
-          {data && data.today.length === 0 ? (
-            <EmptyState
-              compact
-              icon="sunny-outline"
-              title={t('home.empty_today_title')}
-              body={t('home.empty_today_body')}
-            />
-          ) : (
-            data?.today.map(tk => (
-              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
-            ))
-          )}
-        </Section>
-
-        <Section title={t('home.upcoming_week')} colors={colors}>
-          {data && data.upcoming.length === 0 ? (
+        {data && data.today.length === 0 && data.upcoming.length === 0 ? (
+          <Section title={t('home.upcoming_week')} colors={colors}>
             <EmptyState
               compact
               icon="calendar-outline"
-              title={t('home.empty_upcoming_title')}
-              body={t('home.empty_upcoming_body')}
+              title={t('home.empty_week_title', { defaultValue: t('home.empty_upcoming_title') })}
+              body={t('home.empty_week_body', { defaultValue: t('home.empty_upcoming_body') })}
             />
-          ) : (
-            data?.upcoming.slice(0, 6).map(tk => (
-              <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
-            ))
-          )}
-        </Section>
+          </Section>
+        ) : (
+          <>
+            <Section title={t('home.today')} colors={colors}>
+              {data && data.today.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon="sunny-outline"
+                  title={t('home.empty_today_title')}
+                  body={t('home.empty_today_body')}
+                />
+              ) : (
+                data?.today.map(tk => (
+                  <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
+                ))
+              )}
+            </Section>
+
+            <Section title={t('home.upcoming_week')} colors={colors}>
+              {data && data.upcoming.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon="calendar-outline"
+                  title={t('home.empty_upcoming_title')}
+                  body={t('home.empty_upcoming_body')}
+                />
+              ) : (
+                data?.upcoming.slice(0, 6).map(tk => (
+                  <TaskRow key={tk.id} task={tk} roomName={roomById(tk.room_id) || undefined} onPress={() => router.push(`/task/${tk.id}`)} />
+                ))
+              )}
+            </Section>
+          </>
+        )}
 
         {/* Timeline discreet link */}
         <Pressable

@@ -12,7 +12,7 @@
     "start_cta": "Iniziamo!",
     "slide1_title": "Benvenuto in HomeTPM",
     "slide1_body": "L'AI Home Assistant che si prende cura della tua casa, come tu ti prendi cura delle persone che ami.",
-    "slide2_title": "Total Property Maintenance",
+    "slide2_title": "Manutenzione totale della casa",
     "slide2_body": "TPM è il metodo che l'industria (da Toyota in poi) usa da 50 anni per tenere gli impianti sempre efficienti: piccole azioni preventive, invece di rincorrere le rotture.",
     "slide3_title": "Portato dentro la tua casa",
     "slide3_body": "HomeTPM applica lo stesso metodo alla tua casa: task su misura, consigli AI contestuali, meteo, elettrodomestici e Home Health Score sempre a portata di mano.",
@@ -53,7 +53,7 @@
     },
     "unit": {
       "piece": "pz",
-      "pack": "pack",
+      "pack": "confezione",
       "bottle": "flac.",
       "roll": "rotolo",
       "kg": "kg",
@@ -164,7 +164,7 @@
     "generating": "L'AI sta pensando ai consigli di oggi…",
     "empty": "Nessun consiglio disponibile al momento.",
     "budget_exhausted": "Il servizio AI è temporaneamente non disponibile. Riprova più tardi.",
-    "premium_pill": "Premium · AI Assistant",
+    "premium_pill": "Premium · Assistente AI",
     "teaser_title": "Consigli AI su misura per la tua casa",
     "teaser_body": "Sblocca 3 suggerimenti quotidiani basati su meteo, attività e dispositivi.",
     "updated_x": "Aggiornato {{when}}",
@@ -244,7 +244,7 @@
     "compare_appliances": "Elettrodomestici e QR",
     "compare_weather": "Meteo in tempo reale",
     "compare_insights": "Statistiche e grafici",
-    "compare_ai_chat": "AI Assistant Chat",
+    "compare_ai_chat": "Chat con l'Assistente AI",
     "compare_ai_advice": "Consigli AI giornalieri",
     "pick_plan": "Scegli il tuo piano",
     "plan_monthly": "Mensile",
@@ -384,7 +384,9 @@
         "1": "Un frigorifero pulito consuma meno: pulisci la guarnizione ogni 3 mesi.",
         "2": "Le guarnizioni della lavatrice trattengono umidità: asciugale dopo ogni lavaggio."
       }
-    }
+    },
+    "empty_week_title": "Tutto in ordine questa settimana",
+    "empty_week_body": "Nessuna attività in programma — goditi la casa."
   },
   "tasks": {
     "title": "Attività",
@@ -405,7 +407,7 @@
     "difficulty_easy": "facile",
     "difficulty_medium": "media",
     "difficulty_hard": "difficile",
-    "checklist": "Checklist",
+    "checklist": "Lista di controllo",
     "checklist_steps": "Passaggi checklist",
     "step_placeholder": "Passaggio {{n}}",
     "add_step": "Aggiungi passaggio",
@@ -1418,7 +1420,23 @@
         "safety_tips": []
       },
       "cat_litter_full_maintenance": {
-        "name": "Pulizia completa lettiera del gatto"
+        "name": "Pulizia completa lettiera del gatto",
+        "tools": [
+          "Guanti usa e getta",
+          "Paletta",
+          "Sacco immondizia richiudibile",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Sapone per piatti delicato",
+          "Acqua tiepida",
+          "Spray sanificante pet-safe (NO candeggina)"
+        ],
+        "safety_tips": [
+          "Indossa sempre guanti usa e getta — la sabbia può contenere il parassita della toxoplasmosi, pericoloso in gravidanza",
+          "Non usare candeggina o ammoniaca sulla cassetta — mescolate con l'urina del gatto rilasciano vapori tossici",
+          "Lava le mani accuratamente anche dopo aver usato i guanti"
+        ]
       },
       "robot_full_maintenance": {
         "name": "Manutenzione completa robot aspirapolvere"
@@ -1639,7 +1657,11 @@
       "add_shopping_list": "Aggiungi alla lista della spesa",
       "pantry_rotate_stock": "Porta gli articoli più vecchi davanti",
       "pantry_discard_expired": "Elimina tutto ciò che è scaduto",
-      "pantry_note_restock": "Annota cosa devi ricomprare"
+      "pantry_note_restock": "Annota cosa devi ricomprare",
+      "litter_empty_all": "Svuota completamente la lettiera",
+      "litter_wash_box": "Lava la cassetta con acqua tiepida e sapone neutro",
+      "litter_sanitize_box": "Sanifica la cassetta con prodotto pet-safe",
+      "litter_refill_fresh": "Riempi con sabbia pulita"
     },
     "maintenance": {
       "clean_ac_filters": {
@@ -1649,6 +1671,20 @@
           "Rimuovi i filtri",
           "Lava e asciuga",
           "Rimonta"
+        ],
+        "tools": [
+          "Aspirapolvere",
+          "Panno morbido",
+          "Sapone neutro"
+        ],
+        "products": [
+          "Acqua tiepida",
+          "Detergente neutro"
+        ],
+        "safety_tips": [
+          "Spegni il climatizzatore dall'interruttore prima di aprirlo",
+          "Non spruzzare acqua vicino alle parti elettriche",
+          "Asciuga completamente i filtri prima di rimontarli"
         ]
       },
       "sanitize_ac": {
@@ -1658,6 +1694,19 @@
           "Accedi alle batterie",
           "Applica il sanificante",
           "Sciacqua e asciuga"
+        ],
+        "tools": [
+          "Spazzola morbida",
+          "Panno in microfibra",
+          "Guanti protettivi"
+        ],
+        "products": [
+          "Sanificante per batterie climatizzatore (preferibilmente senza risciacquo)"
+        ],
+        "safety_tips": [
+          "Togli sempre l'alimentazione dal quadro prima di aprire l'unità",
+          "Non spruzzare detergente sui componenti elettrici",
+          "Chiama un tecnico certificato se le batterie sono visibilmente danneggiate"
         ]
       },
       "wash_drum_clean": {
@@ -1666,6 +1715,14 @@
           "Svuota il cestello",
           "Aggiungi il pulitore per cestello",
           "Avvia il ciclo autopulente a caldo"
+        ],
+        "tools": [],
+        "products": [
+          "Pulitore cestello lavatrice o aceto bianco (250 ml)"
+        ],
+        "safety_tips": [
+          "Avvia il ciclo con il cestello vuoto — mai con biancheria dentro",
+          "Tieni i bambini lontani mentre gira il ciclo caldo"
         ]
       },
       "clean_lint_filter": {
@@ -1674,6 +1731,17 @@
           "Metti un panno sotto",
           "Svita il filtro",
           "Sciacqua e rimonta"
+        ],
+        "tools": [
+          "Vaschetta bassa o asciugamano",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua tiepida"
+        ],
+        "safety_tips": [
+          "Il filtro della pompa contiene acqua — metti sotto un asciugamano o un vassoio",
+          "Richiudi bene per evitare perdite al lavaggio successivo"
         ]
       },
       "clean_lint_dryer": {
@@ -1682,6 +1750,12 @@
           "Rimuovi il filtro",
           "Elimina la lanugine",
           "Rimonta"
+        ],
+        "tools": [],
+        "products": [],
+        "safety_tips": [
+          "Un filtro intasato è la prima causa di incendi nelle asciugatrici — puliscilo a ogni carico",
+          "Non avviare mai l'asciugatrice senza il filtro inserito"
         ]
       },
       "clean_fridge_coils": {
@@ -1691,6 +1765,15 @@
           "Aspira le serpentine",
           "Passa un panno",
           "Ricollega"
+        ],
+        "tools": [
+          "Aspirapolvere con spazzola",
+          "Panno in microfibra"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Stacca sempre la spina del frigorifero prima di toccare le serpentine",
+          "Tira il frigorifero con delicatezza — il pavimento si graffia facilmente"
         ]
       },
       "clean_fridge_interior": {
@@ -1699,6 +1782,17 @@
           "Svuota i ripiani",
           "Lava con sapone delicato",
           "Asciuga e riponi"
+        ],
+        "tools": [
+          "Spugna morbida",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua tiepida con bicarbonato (1 cucchiaio per litro)"
+        ],
+        "safety_tips": [
+          "Metti i cibi deperibili in una borsa termica mentre pulisci",
+          "Evita candeggina vicino agli alimenti — il bicarbonato è più sicuro"
         ]
       },
       "clean_oven": {
@@ -1708,6 +1802,19 @@
           "Applica il detergente per forno",
           "Pulisci l'interno",
           "Rimonta le griglie"
+        ],
+        "tools": [
+          "Guanti in gomma",
+          "Spugna morbida",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Detergente per forno o pasta di bicarbonato (acqua + bicarbonato)"
+        ],
+        "safety_tips": [
+          "Il forno deve essere completamente freddo",
+          "Apri una finestra — i detergenti per forno emettono vapori forti",
+          "Non spruzzare mai detergente sulla resistenza"
         ]
       },
       "clean_dishwasher_filter": {
@@ -1717,6 +1824,17 @@
           "Svita il filtro",
           "Sciacqua",
           "Rimonta"
+        ],
+        "tools": [
+          "Spazzola morbida",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua tiepida e sapone"
+        ],
+        "safety_tips": [
+          "La lavastoviglie deve essere fredda e vuota",
+          "Riavvita il filtro con decisione — un filtro lento causa perdite d'acqua"
         ]
       },
       "descale_coffee": {
@@ -1725,6 +1843,14 @@
           "Aggiungi il decalcificante",
           "Avvia il ciclo di decalcificazione",
           "Sciacqua due volte"
+        ],
+        "tools": [],
+        "products": [
+          "Decalcificante compatibile con la tua macchina (vedi manuale)"
+        ],
+        "safety_tips": [
+          "Rispetta il dosaggio sulla confezione — più concentrato NON è meglio",
+          "Risciacqua almeno due volte prima di preparare un caffè"
         ]
       },
       "clean_robot_brushes": {
@@ -1734,6 +1860,15 @@
           "Rimuovi la spazzola principale",
           "Rimuovi capelli e peli",
           "Rimonta"
+        ],
+        "tools": [
+          "Taglia-cuciture o forbicine",
+          "Panno in microfibra"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Spegni il robot prima di rimuovere la spazzola",
+          "Procedi con delicatezza vicino ai sensori attorno alla spazzola"
         ]
       },
       "replace_hepa": {
@@ -1742,6 +1877,13 @@
           "Apri il vano filtro",
           "Sostituisci il filtro",
           "Chiudi"
+        ],
+        "tools": [],
+        "products": [
+          "Filtro HEPA di ricambio compatibile"
+        ],
+        "safety_tips": [
+          "I filtri HEPA della maggior parte dei robot NON sono lavabili — sostituiscili con l'esatto modello"
         ]
       },
       "clean_tv_screen": {
@@ -1750,6 +1892,18 @@
           "Spegni la TV",
           "Usa un panno in microfibra",
           "Passa delicatamente"
+        ],
+        "tools": [
+          "Panno in microfibra asciutto (pulito, senza pelucchi)"
+        ],
+        "products": [
+          "Acqua distillata solo sul panno — mai spruzzare sullo schermo",
+          "Detergente specifico per schermi TV per macchie ostinate"
+        ],
+        "safety_tips": [
+          "La TV deve essere SPENTA e fredda prima di pulirla",
+          "Non usare mai detergente per vetri, alcool, ammoniaca o carta assorbente sul pannello TV",
+          "Spruzza sul panno, mai direttamente sullo schermo"
         ]
       },
       "boiler_service": {
@@ -1758,6 +1912,12 @@
           "Prenota un tecnico qualificato",
           "Esegui il servizio",
           "Conserva il certificato"
+        ],
+        "tools": [],
+        "products": [],
+        "safety_tips": [
+          "La manutenzione della caldaia DEVE essere eseguita da un tecnico abilitato — mai fai-da-te",
+          "Conserva il bollino: alcune assicurazioni lo richiedono"
         ]
       },
       "check_ac_drainage": {
@@ -1767,6 +1927,17 @@
           "Sciacqua con acqua tiepida",
           "Verifica assenza di perdite",
           "Verifica che la vaschetta sia asciutta"
+        ],
+        "tools": [
+          "Torcia",
+          "Imbutino"
+        ],
+        "products": [
+          "Acqua tiepida"
+        ],
+        "safety_tips": [
+          "Metti un asciugamano sotto la vaschetta per raccogliere eventuali gocciolamenti",
+          "Se l'acqua continua a tornare indietro, fermati e chiama un tecnico"
         ]
       },
       "check_washer_hoses": {
@@ -1776,6 +1947,15 @@
           "Ispeziona i tubi per crepe",
           "Stringi le connessioni",
           "Riapri il rubinetto"
+        ],
+        "tools": [
+          "Torcia",
+          "Chiave regolabile"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Chiudi l'acqua prima di controllare",
+          "Se un tubo mostra crepe o rigonfiamenti, sostituiscilo — non riparare con nastro"
         ]
       },
       "clean_dryer_vent": {
@@ -1785,6 +1965,16 @@
           "Stacca il tubo di sfiato",
           "Aspira i residui di lanugine",
           "Ricollega e verifica il flusso d'aria"
+        ],
+        "tools": [
+          "Aspirapolvere con bocchetta sottile",
+          "Cacciavite"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Stacca la spina prima di spostare l'asciugatrice",
+          "Per asciugatrici a gas: non scollegare la linea del gas — chiama un tecnico",
+          "Il tubo rigido in metallo dura di più ed è più sicuro del flessibile in alluminio"
         ]
       },
       "check_fridge_seal": {
@@ -1793,6 +1983,16 @@
           "Ispeziona la guarnizione",
           "Pulisci la guarnizione con acqua saponata",
           "Prova la tenuta con una striscia di carta"
+        ],
+        "tools": [
+          "Un foglio di carta"
+        ],
+        "products": [
+          "Acqua tiepida e sapone"
+        ],
+        "safety_tips": [
+          "Una guarnizione difettosa può raddoppiare i consumi — sostituiscila se la carta scivola fuori con facilità",
+          "Non tirare la guarnizione quando la pulisci"
         ]
       },
       "defrost_freezer": {
@@ -1803,6 +2003,18 @@
           "Lascia sciogliere il ghiaccio",
           "Pulisci l'interno",
           "Riponi il cibo"
+        ],
+        "tools": [
+          "Borsa termica per i cibi",
+          "Asciugamani",
+          "Spatola di plastica (mai metallo)"
+        ],
+        "products": [
+          "Acqua tiepida"
+        ],
+        "safety_tips": [
+          "Non staccare mai il ghiaccio con un coltello — rischi di forare la camera",
+          "Metti asciugamani per raccogliere l'acqua di scongelamento ed evitare danni al pavimento"
         ]
       },
       "clean_oven_racks": {
@@ -1812,6 +2024,20 @@
           "Immergi in acqua calda e sgrassante",
           "Strofina",
           "Sciacqua e asciuga"
+        ],
+        "tools": [
+          "Vasca da bagno o grande catino",
+          "Asciugamani vecchi (per proteggere la vasca)",
+          "Spugnetta abrasiva"
+        ],
+        "products": [
+          "Sapone per piatti",
+          "Bicarbonato",
+          "Aceto bianco (opzionale)"
+        ],
+        "safety_tips": [
+          "Fodera la vasca con asciugamani vecchi per evitare graffi",
+          "Asciuga completamente prima di rimontarle — griglie bagnate possono arrugginire"
         ]
       },
       "check_oven_seal": {
@@ -1820,6 +2046,16 @@
           "Ispeziona la guarnizione per danni",
           "Pulisci la guarnizione",
           "Prova la chiusura dello sportello"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua tiepida e sapone"
+        ],
+        "safety_tips": [
+          "Il forno deve essere completamente freddo",
+          "Sostituisci una guarnizione strappata — una tenuta difettosa spreca energia e surriscalda il forno"
         ]
       },
       "descale_dishwasher": {
@@ -1828,6 +2064,14 @@
           "Svuota la lavastoviglie",
           "Aggiungi decalcificante o aceto bianco",
           "Avvia un ciclo a caldo"
+        ],
+        "tools": [],
+        "products": [
+          "Decalcificante per lavastoviglie o 500 ml di aceto bianco"
+        ],
+        "safety_tips": [
+          "Avvia il ciclo di decalcificazione a lavastoviglie vuota",
+          "Non mescolare aceto con detergenti a base di candeggina"
         ]
       },
       "clean_spray_arms": {
@@ -1836,6 +2080,17 @@
           "Stacca i bracci irroratori",
           "Sciacqua gli ugelli sotto il rubinetto",
           "Rimonta saldamente"
+        ],
+        "tools": [
+          "Spillo sottile o stuzzicadenti",
+          "Spazzola morbida"
+        ],
+        "products": [
+          "Acqua tiepida e sapone"
+        ],
+        "safety_tips": [
+          "La lavastoviglie deve essere fredda e vuota",
+          "Rimonta i bracci con decisione — un braccio lento non ruota e i piatti escono sporchi"
         ]
       },
       "clean_milk_frother": {
@@ -1844,6 +2099,15 @@
           "Stacca il montalatte",
           "Lava con acqua calda saponata",
           "Sciacqua e ricollega"
+        ],
+        "tools": [
+          "Spazzolino piccolo"
+        ],
+        "products": [
+          "Acqua tiepida e sapone"
+        ],
+        "safety_tips": [
+          "I residui di latte in un cappuccinatore sporco sono un rischio alimentare — pulisci dopo ogni utilizzo"
         ]
       },
       "empty_robot_bin": {
@@ -1853,6 +2117,16 @@
           "Svuota",
           "Sciacqua e asciuga",
           "Rimonta"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua tiepida (NON sapone vicino al filtro)"
+        ],
+        "safety_tips": [
+          "Tieni il filtro ASCIUTTO — risciacqua solo il contenitore in plastica",
+          "Rimonta solo quando il contenitore è completamente asciutto"
         ]
       },
       "dust_tv_ports": {
@@ -1861,6 +2135,17 @@
           "Stacca la TV dalla presa",
           "Spolvera le porte con pennello morbido",
           "Pulisci il retro"
+        ],
+        "tools": [
+          "Spazzola morbida asciutta",
+          "Panno in microfibra",
+          "Aria compressa in bomboletta (opzionale, solo brevi erogazioni)"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Stacca sempre la spina della TV prima di pulire qualsiasi porta",
+          "Tieni la bomboletta di aria compressa in verticale, con brevi erogazioni, per evitare la fuoriuscita del propellente liquido",
+          "Non inserire mai strumenti metallici nelle porte HDMI o USB"
         ]
       },
       "check_boiler_pressure": {
@@ -1869,6 +2154,14 @@
           "Leggi il manometro",
           "Rabbocca se sotto 1 bar",
           "Verifica assenza di perdite"
+        ],
+        "tools": [
+          "Nessuno — solo controllo visivo"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Non sfiatare mai i radiatori a caldaia accesa",
+          "Se la pressione cala ripetutamente, chiama un tecnico abilitato"
         ]
       },
       "clean_hood_filter": {
@@ -1878,6 +2171,16 @@
           "Immergi in sgrassante",
           "Sciacqua e asciuga a fondo",
           "Rimonta"
+        ],
+        "tools": [
+          "Guanti in gomma"
+        ],
+        "products": [
+          "Sgrassatore o acqua calda e sapone per piatti"
+        ],
+        "safety_tips": [
+          "Le lampade della cappa devono essere fredde prima di toccarle",
+          "Verifica che il filtro sia asciutto al 100% prima di rimontarlo"
         ]
       },
       "degrease_hood": {
@@ -1886,6 +2189,17 @@
           "Spruzza sgrassante",
           "Pulisci con microfibra",
           "Lucida asciugando"
+        ],
+        "tools": [
+          "Panno in microfibra",
+          "Guanti in gomma"
+        ],
+        "products": [
+          "Sgrassatore da cucina spray"
+        ],
+        "safety_tips": [
+          "Le lampade della cappa devono essere fredde",
+          "Evita prodotti aggressivi sulle superfici in acciaio spazzolato — prova prima in un punto nascosto"
         ]
       },
       "replace_hood_carbon": {
@@ -1894,6 +2208,14 @@
           "Rimuovi il vecchio filtro ai carboni",
           "Inserisci quello nuovo",
           "Resetta l'indicatore filtro"
+        ],
+        "tools": [],
+        "products": [
+          "Filtro al carbone di ricambio compatibile"
+        ],
+        "safety_tips": [
+          "Spegni la cappa dall'interruttore prima di cambiare il filtro",
+          "I filtri al carbone NON sono lavabili — vanno sempre sostituiti, mai puliti"
         ]
       },
       "descale_kettle": {
@@ -1903,6 +2225,14 @@
           "Porta a ebollizione",
           "Lascia agire 20 min",
           "Sciacqua due volte"
+        ],
+        "tools": [],
+        "products": [
+          "Decalcificante per bollitore OPPURE acqua e aceto bianco in rapporto 1:1"
+        ],
+        "safety_tips": [
+          "Stacca la spina prima di versare",
+          "Risciacqua almeno due volte — la prima tazza dopo la decalcificazione va buttata"
         ]
       },
       "clean_microwave": {
@@ -1911,6 +2241,18 @@
           "Scalda una ciotola di acqua e limone per 3 min",
           "Pulisci l'interno con un panno",
           "Pulisci il piatto girevole"
+        ],
+        "tools": [
+          "Ciotola adatta al microonde",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua",
+          "Mezzo limone o 2 cucchiai di aceto bianco"
+        ],
+        "safety_tips": [
+          "Apri lo sportello con cautela — il vapore è bollente",
+          "Non usare mai pagliette metalliche all'interno del microonde"
         ]
       },
       "clean_iron_soleplate": {
@@ -1919,6 +2261,16 @@
           "Stacca la spina e lascia raffreddare",
           "Pulisci con pasta di bicarbonato",
           "Sciacqua e asciuga"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Pasta di bicarbonato e acqua"
+        ],
+        "safety_tips": [
+          "Il ferro deve essere completamente freddo e scollegato",
+          "Evita spugnette abrasive — graffiano il rivestimento antiaderente"
         ]
       },
       "descale_iron": {
@@ -1927,6 +2279,16 @@
           "Riempi il serbatoio con soluzione decalcificante",
           "Avvia il ciclo autopulente",
           "Sciacqua il serbatoio"
+        ],
+        "tools": [
+          "Vecchio asciugamano per lo scarico del self-clean"
+        ],
+        "products": [
+          "Soluzione decalcificante per ferro da stiro OPPURE acqua e aceto bianco 1:1"
+        ],
+        "safety_tips": [
+          "Punta il ferro nel lavandino o su un asciugamano vecchio durante il self-clean — esce acqua bollente con calcare",
+          "Non usare mai aceto puro a lungo termine — può danneggiare le guarnizioni interne"
         ]
       },
       "empty_vacuum_bag": {
@@ -1936,6 +2298,14 @@
           "Svuota nel cestino",
           "Pulisci il contenitore",
           "Rimonta"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Svuota in un sacco chiuso per evitare nuvole di polvere",
+          "Se soffri di allergie, indossa una mascherina quando svuoti aspirapolvere senza sacco"
         ]
       },
       "clean_vacuum_filter": {
@@ -1945,6 +2315,14 @@
           "Sciacqua sotto acqua",
           "Lascia asciugare completamente (24h)",
           "Rimonta"
+        ],
+        "tools": [],
+        "products": [
+          "Acqua fredda"
+        ],
+        "safety_tips": [
+          "Risciacqua solo i filtri etichettati come lavabili (controlla il manuale)",
+          "Un filtro bagnato può danneggiare il motore — asciugalo almeno 24 ore"
         ]
       },
       "clean_vacuum_brush": {
@@ -1954,6 +2332,15 @@
           "Rimuovi il rullo spazzola",
           "Taglia via i capelli avvolti",
           "Rimonta"
+        ],
+        "tools": [
+          "Forbici",
+          "Taglia-cuciture (opzionale, più sicuro delle forbici)"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Stacca sempre la spina dell'aspirapolvere prima",
+          "Taglia con attenzione — evita di danneggiare le setole della spazzola"
         ]
       },
       "clean_washer_gasket": {
@@ -1961,6 +2348,18 @@
         "checklist": [
           "Pulisci la guarnizione in gomma",
           "Lascia lo sportello aperto per asciugare"
+        ],
+        "tools": [
+          "Panno in microfibra",
+          "Spazzolino morbido"
+        ],
+        "products": [
+          "Acqua tiepida e sapone",
+          "Aceto bianco (opzionale)"
+        ],
+        "safety_tips": [
+          "Evita candeggina aggressiva vicino alle guarnizioni in gomma",
+          "Lascia lo sportello aperto dopo la pulizia così asciuga completamente"
         ]
       },
       "clean_detergent_drawer": {
@@ -1969,6 +2368,17 @@
           "Rimuovi il cassetto",
           "Strofina con acqua calda",
           "Asciuga e reinserisci"
+        ],
+        "tools": [
+          "Spazzolino morbido",
+          "Panno in microfibra"
+        ],
+        "products": [
+          "Acqua calda e sapone"
+        ],
+        "safety_tips": [
+          "Evita candeggina aggressiva sulle parti verniciate o in plastica",
+          "Asciuga bene prima di rimontare per prevenire muffe"
         ]
       },
       "robot_full_maintenance": {
@@ -1979,6 +2389,17 @@
           "Libera le ruote motrici da capelli avvolti",
           "Lucida i contatti di ricarica del robot e della base",
           "Controllo visivo finale della spazzola principale"
+        ],
+        "tools": [
+          "Panno in microfibra asciutto",
+          "Taglia-cuciture o forbicine",
+          "Cotton fioc (solo sensori)"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Spegni il robot prima di qualsiasi smontaggio",
+          "Tieni i sensori ASCIUTTI — mai spruzzare detergenti sulle lenti ottiche",
+          "Se una ruota rimane bloccata anche dopo aver rimosso i capelli, fermati e consulta l'assistenza del produttore"
         ]
       },
       "clean_air_purifier_prefilter": {
@@ -1988,6 +2409,14 @@
           "Rimuovi il pre-filtro",
           "Aspira entrambi i lati",
           "Rimonta"
+        ],
+        "tools": [
+          "Aspirapolvere con bocchetta a spazzola"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Stacca la spina prima di aprire l'unità",
+          "Non lavare mai il filtro HEPA — solo il pre-filtro"
         ]
       },
       "replace_air_purifier_hepa": {
@@ -1996,6 +2425,14 @@
           "Ordina il ricambio compatibile",
           "Sostituisci il vecchio filtro con quello nuovo",
           "Resetta l'indicatore filtro"
+        ],
+        "tools": [],
+        "products": [
+          "Set di ricambio HEPA/carbone compatibile"
+        ],
+        "safety_tips": [
+          "Usa il codice modello esatto — filtri generici spesso non sigillano bene",
+          "Butta il filtro vecchio in un sacchetto sigillato per non rilasciare le particelle raccolte"
         ]
       },
       "clean_humidifier_tank": {
@@ -2005,6 +2442,16 @@
           "Lava con acqua calda saponata",
           "Sciacqua abbondantemente",
           "Riempi con acqua fresca"
+        ],
+        "tools": [
+          "Spazzola morbida"
+        ],
+        "products": [
+          "Acqua tiepida e sapone"
+        ],
+        "safety_tips": [
+          "Una vaschetta sporca diffonde batteri nell'aria — pulisci ogni settimana",
+          "Non aggiungere oli essenziali a meno che il modello non lo supporti esplicitamente"
         ]
       },
       "descale_humidifier": {
@@ -2014,6 +2461,17 @@
           "Lascia agire 30 min",
           "Strofina delicatamente",
           "Sciacqua due volte"
+        ],
+        "tools": [
+          "Spazzola morbida"
+        ],
+        "products": [
+          "Aceto bianco",
+          "Acqua"
+        ],
+        "safety_tips": [
+          "Stacca la spina prima di pulire",
+          "Risciacqua due volte per evitare odore di aceto nella stanza"
         ]
       },
       "empty_dehumidifier_tank": {
@@ -2023,6 +2481,13 @@
           "Svuota nello scarico",
           "Pulisci il bordo",
           "Rimonta finché non si aggancia"
+        ],
+        "tools": [
+          "Panno in microfibra"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Svuota ogni giorno in ambienti umidi — una vaschetta piena spegne l'apparecchio"
         ]
       },
       "clean_dehumidifier_filter": {
@@ -2032,6 +2497,14 @@
           "Sciacqua sotto acqua tiepida",
           "Lascia asciugare all'aria",
           "Rimonta"
+        ],
+        "tools": [],
+        "products": [
+          "Acqua tiepida"
+        ],
+        "safety_tips": [
+          "Stacca la spina prima di aprire il pannello",
+          "Assicurati che il filtro sia asciutto al 100% prima di rimontarlo"
         ]
       },
       "clean_heat_pump_filter": {
@@ -2041,6 +2514,16 @@
           "Estrai il filtro",
           "Sciacqua e asciuga",
           "Rimonta"
+        ],
+        "tools": [
+          "Spazzola morbida"
+        ],
+        "products": [
+          "Acqua tiepida"
+        ],
+        "safety_tips": [
+          "Spegni l'unità dal telecomando e dall'interruttore prima di aprire",
+          "Rimonta solo quando il filtro è perfettamente asciutto"
         ]
       },
       "heat_pump_pro_service": {
@@ -2049,6 +2532,12 @@
           "Prenota tecnico certificato",
           "Verifica la carica del refrigerante",
           "Conserva il rapporto di intervento"
+        ],
+        "tools": [],
+        "products": [],
+        "safety_tips": [
+          "La gestione del refrigerante è regolamentata — è un intervento solo per tecnici abilitati",
+          "Conserva il rapporto di manutenzione annuale con i documenti di casa"
         ]
       },
       "refill_water_softener_salt": {
@@ -2057,6 +2546,19 @@
           "Controlla il livello del sale nel serbatoio",
           "Aggiungi pastiglie fino alla tacca",
           "Rompi eventuali croste di sale"
+        ],
+        "tools": [
+          "Paletta o piccola pala",
+          "Torcia (per vedere il livello del sale)",
+          "Manico di scopa (per spezzare delicatamente eventuali ponti di sale)"
+        ],
+        "products": [
+          "Sale in pastiglie compatibile con il tuo addolcitore (NON usare sale grosso da cucina o roccia)"
+        ],
+        "safety_tips": [
+          "Solleva i sacchi con le gambe, non con la schiena — i sacchi di sale sono pesanti",
+          "Non aggiungere mai altro oltre al sale corretto nel serbatoio di salamoia",
+          "Se l'addolcitore consuma sale più velocemente del solito, chiama l'installatore per un controllo"
         ]
       },
       "check_photovoltaic_output": {
@@ -2065,6 +2567,16 @@
           "Apri l'app installatore o il display dell'inverter",
           "Annota i kWh totali del mese",
           "Confronta con lo stesso mese dell'anno scorso"
+        ],
+        "tools": [
+          "Smartphone con app dell'installatore o dell'inverter",
+          "Note di produzione dell'anno scorso per il confronto"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Il controllo mensile è solo visivo/da remoto — non salire mai sul tetto da solo",
+          "Se la produzione cala oltre il 15% rispetto allo stesso mese dell'anno scorso, chiama un tecnico",
+          "Non cercare mai di pulire i pannelli, aprire l'inverter o toccare i cavi DC — è lavoro da elettricista qualificato"
         ]
       },
       "clean_robot_mop_pad": {
@@ -2074,6 +2586,17 @@
           "Sciacqua o lava",
           "Asciuga all'aria",
           "Rimonta quando completamente asciutto"
+        ],
+        "tools": [
+          "Panno di ricambio (opzionale, per ruotarne uno mentre l'altro asciuga)"
+        ],
+        "products": [
+          "Acqua tiepida",
+          "Detergente delicato se il panno è molto sporco"
+        ],
+        "safety_tips": [
+          "Lascia asciugare completamente — un panno umido su passaggi su tappeto può lasciare aloni",
+          "Sostituisci un panno sfilacciato, scolorito o che continua a puzzare dopo il lavaggio"
         ]
       },
       "descale_robot_water_tank": {
@@ -2083,6 +2606,15 @@
           "Riempi con soluzione decalcificante",
           "Lascia agire 15 min",
           "Sciacqua due volte"
+        ],
+        "tools": [],
+        "products": [
+          "Acqua + aceto bianco 1:1 OPPURE un decalcificante dedicato per elettrodomestici",
+          "Usa solo acqua distillata o filtrata per l'uso quotidiano — l'acqua del rubinetto accelera il calcare"
+        ],
+        "safety_tips": [
+          "Risciacqua almeno due volte così nessun residuo di aceto/decalcificante finisce sui pavimenti al prossimo giro",
+          "Non mettere mai il serbatoio in lavastoviglie — nella maggior parte dei modelli non è lavabile in lavastoviglie"
         ]
       },
       "sharpen_mower_blade": {
@@ -2092,6 +2624,22 @@
           "Rimuovi la lama in sicurezza",
           "Affila o sostituisci",
           "Rimonta e stringi"
+        ],
+        "tools": [
+          "Guanti da lavoro spessi",
+          "Chiave a bussola",
+          "Bilanciatore per lame (opzionale ma consigliato)",
+          "Lima o pietra per affilare"
+        ],
+        "products": [
+          "Lama di ricambio (se la lama ha superato il limite di affilatura)"
+        ],
+        "safety_tips": [
+          "Rasaerba a benzina: scollega la candela PRIMA di toccare la lama",
+          "Rasaerba elettrici/a batteria: togli la batteria o stacca la spina completamente",
+          "Indossa sempre guanti spessi — la lama resta tagliente anche se danneggiata",
+          "Se la lama è piegata, incrinata o profondamente intaccata, SOSTITUISCILA invece di affilarla",
+          "Se non sei sicuro di bilanciare la lama, portala da un tecnico qualificato — una lama sbilanciata può danneggiare il rasaerba"
         ]
       },
       "clean_mower_deck": {
@@ -2100,6 +2648,19 @@
           "Inclina il tosaerba in sicurezza (lato carburante in su)",
           "Raschia l'erba secca dal fondo",
           "Pulisci e lascia asciugare"
+        ],
+        "tools": [
+          "Guanti da lavoro spessi",
+          "Raschietto di plastica o legno",
+          "Spazzola rigida"
+        ],
+        "products": [
+          "Acqua (mai in pressione vicino a parti elettriche/motore)"
+        ],
+        "safety_tips": [
+          "Scollega la candela (benzina) o rimuovi la batteria (elettrico) per primo",
+          "Inclina i rasaerba a benzina con il tappo della benzina IN ALTO e il filtro aria IN ALTO per evitare perdite",
+          "Non mettere mai la mano sotto il piatto senza prima aver fermato la lama in sicurezza"
         ]
       },
       "oil_trimmer_blade": {
@@ -2108,6 +2669,18 @@
           "Pulisci la lama",
           "Applica olio da macchina leggero",
           "Rimuovi l'eccesso"
+        ],
+        "tools": [
+          "Guanti da lavoro spessi",
+          "Panno pulito"
+        ],
+        "products": [
+          "Olio minerale leggero o olio dedicato per lame tagliasiepi (NON olio vegetale)"
+        ],
+        "safety_tips": [
+          "Stacca il tagliasiepi dalla corrente / togli la batteria prima di toccare le lame",
+          "Tieni le mani dietro la linea delle lame anche quando applichi l'olio",
+          "Conserva il tagliasiepi con una protezione sulle lame per proteggere bambini e animali"
         ]
       }
     }

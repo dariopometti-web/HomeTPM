@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -58,6 +58,19 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   const router = useRouter();
   const { isPremium } = useSubscription();
   const [weather, setWeather] = useState<WeatherPayload | null>(null);
+  // HARDENING PASS 2 (June 2026) — SWR stale-closure fix.
+  // The old `load` useCallback captured `weather` from state via closure
+  // AND listed it in deps. That caused two bugs:
+  //   1. Infinite re-renders: every `setWeather(w)` recreated `load`,
+  //      which `useFocusEffect` would re-run, which called `load` again…
+  //   2. Stale decisions inside the same `load()` run: after reading the
+  //      cache + `setWeather(cached)`, subsequent `if (!weather)` checks
+  //      still saw the pre-update value (null) and either forced a loader
+  //      or wiped visible data on error.
+  // Fix: track "do we currently have a weather payload" via a ref that is
+  // mutated synchronously whenever we set weather. Keep `weather` in state
+  // for render, drop it from `load`'s deps.
+  const weatherRef = useRef<WeatherPayload | null>(null);
   const [advice, setAdvice] = useState<AiDailyAdviceResponse | null>(null);
   const [loadingW, setLoadingW] = useState(true);
   const [loadingA, setLoadingA] = useState(true);
@@ -95,14 +108,16 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   }, [isPremium, i18n.language, t]);
 
   const load = useCallback(async () => {
-    // SWR strategy (Phase 1, Oct 2026 · "Meteo non disponibile" fix).
+    // SWR strategy (Phase 1, Oct 2026 · "Meteo non disponibile" fix —
+    // hardened Jun 2026 after TestFlight 161 report of weather card
+    // disappearing on slow/failed networks).
     // 1. Read AsyncStorage cache immediately so the user sees the LAST good
     //    reading without any network wait. Dramatically reduces the "Meteo
     //    non disponibile" window on cold start / slow mobile networks.
     // 2. Then revalidate via /api/weather. On success → update + persist.
     // 3. On failure → KEEP the previous reading (DO NOT setWeather(null)).
-    //    This is the exact root cause of the user-reported bug: the old
-    //    implementation wiped the existing weather on every refresh error.
+    //    The decision is driven by `weatherRef.current`, mutated
+    //    synchronously, so stale closures can't accidentally wipe the UI.
     // 4. The backend also serves last-known-good with _meta.stale=true;
     //    the UI shows a soft "updated Xmin ago" badge in that case.
     try {
@@ -116,16 +131,19 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
           if (cached && cached.payload) {
             const ageMs = Date.now() - (cached.fetched_at || 0);
             if (ageMs < 24 * 3600 * 1000) {
-              setWeather({ ...cached.payload, _meta: { stale: ageMs > 15 * 60 * 1000, fetched_at: Math.floor(cached.fetched_at / 1000) } } as any);
+              const hydrated = { ...cached.payload, _meta: { stale: ageMs > 15 * 60 * 1000, fetched_at: Math.floor(cached.fetched_at / 1000) } } as any;
+              setWeather(hydrated);
+              weatherRef.current = hydrated;
               setLoadingW(false);
             }
           }
         }
       } catch { /* cache read failure non-fatal */ }
       // --- Phase 1b: revalidate from backend ---------------------------
-      if (!weather) setLoadingW(true);
+      if (!weatherRef.current) setLoadingW(true);
       const w = await HomeTPM.weather(undefined, undefined, i18n.language);
       setWeather(w);
+      weatherRef.current = w;
       // Persist for next cold start.
       try {
         const { storage } = await import('@/src/utils/storage');
@@ -133,17 +151,17 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
       } catch { /* persist failure non-fatal */ }
     } catch (e: any) {
       // CRITICAL: do NOT clear `weather` on a transient refresh error.
-      // We only set an error state when we have NO data to show (cold cache
-      // + first-ever fetch failed). Otherwise we keep the previous reading
-      // and let the "stale" badge communicate freshness.
+      // Set error ONLY when we have literally nothing to show (cold cache
+      // + first fetch failed). Otherwise keep the previous reading and let
+      // the "stale" badge communicate freshness.
       const detail = e?.response?.data?.detail || 'weather_unavailable';
-      if (!weather) {
+      if (!weatherRef.current) {
         setErrorW(detail);
       }
       // else: silent — stale data stays on screen
     } finally { setLoadingW(false); }
     await loadAdvice(false);
-  }, [i18n.language, loadAdvice, weather]);
+  }, [i18n.language, loadAdvice]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -209,9 +227,17 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   return (
     <View testID="weather-advice-block">
       {/* Weather card */}
-      <View style={[styles.weatherCard, { backgroundColor: colors.surfaceSecondary }]}>
+      <View style={[styles.weatherCard, { backgroundColor: colors.surfaceSecondary, minHeight: 112 }]}>
         {loadingW ? (
-          <ActivityIndicator color={colors.brandPrimary} />
+          // HARDENING PASS 2 (Jun 2026) — layout-shift fix. The loading
+          // spinner used to collapse the card to its minimum padding
+          // height (~40px) and then jump to ~112–180px when weather
+          // resolved, producing the visible "Home shifts/jumps on cold
+          // start" symptom. Pinning `minHeight` on the parent card
+          // keeps the box stable while the data hydrates in place.
+          <View style={{ minHeight: 72, alignItems: 'center', justifyContent: 'center' }}>
+            <ActivityIndicator color={colors.brandPrimary} />
+          </View>
         ) : weather && cur ? (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

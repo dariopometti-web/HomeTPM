@@ -384,7 +384,9 @@
         "1": "A clean fridge uses less energy: wipe the gasket every 3 months.",
         "2": "Washer gaskets hold moisture: dry them after every wash."
       }
-    }
+    },
+    "empty_week_title": "All clear this week",
+    "empty_week_body": "No scheduled tasks — enjoy your home."
   },
   "tasks": {
     "title": "Tasks",
@@ -1418,7 +1420,23 @@
         "safety_tips": []
       },
       "cat_litter_full_maintenance": {
-        "name": "Full cat litter box maintenance"
+        "name": "Full cat litter box maintenance",
+        "tools": [
+          "Disposable gloves",
+          "Scoop",
+          "Sealable rubbish bag",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Mild dish soap",
+          "Warm water",
+          "Pet-safe sanitiser spray (no bleach)"
+        ],
+        "safety_tips": [
+          "Always wear disposable gloves — cat litter can carry Toxoplasma gondii, especially risky for pregnant women",
+          "Never use bleach or ammonia on the litter box — mixed with cat urine they release toxic fumes",
+          "Wash hands thoroughly after the task, even if you wore gloves"
+        ]
       },
       "robot_full_maintenance": {
         "name": "Robot vacuum full maintenance"
@@ -1639,7 +1657,11 @@
       "add_shopping_list": "Add to shopping list",
       "pantry_rotate_stock": "Bring older items to the front",
       "pantry_discard_expired": "Discard anything past its date",
-      "pantry_note_restock": "Note what to restock"
+      "pantry_note_restock": "Note what to restock",
+      "litter_empty_all": "Empty the litter box completely",
+      "litter_wash_box": "Wash the box with warm water and mild soap",
+      "litter_sanitize_box": "Sanitise the box with pet-safe cleaner",
+      "litter_refill_fresh": "Refill with fresh litter"
     },
     "maintenance": {
       "clean_ac_filters": {
@@ -1649,6 +1671,20 @@
           "Remove the filters",
           "Wash and dry",
           "Reinstall"
+        ],
+        "tools": [
+          "Vacuum cleaner",
+          "Soft cloth",
+          "Mild soap"
+        ],
+        "products": [
+          "Lukewarm water",
+          "Neutral detergent"
+        ],
+        "safety_tips": [
+          "Turn off the AC at the wall before opening",
+          "Never spray water near electrical parts",
+          "Let filters dry completely before reinstalling"
         ]
       },
       "sanitize_ac": {
@@ -1658,6 +1694,19 @@
           "Access coils",
           "Apply sanitizer",
           "Rinse & dry"
+        ],
+        "tools": [
+          "Soft brush",
+          "Microfiber cloth",
+          "Protective gloves"
+        ],
+        "products": [
+          "AC coil sanitizer (no-rinse recommended)"
+        ],
+        "safety_tips": [
+          "Always cut power at the breaker before opening the unit",
+          "Never spray cleaner on electrical components",
+          "Call a certified technician if coils are visibly damaged"
         ]
       },
       "wash_drum_clean": {
@@ -1666,6 +1715,14 @@
           "Empty drum",
           "Add drum cleaner",
           "Run hot self-clean cycle"
+        ],
+        "tools": [],
+        "products": [
+          "Washing machine drum cleaner or white vinegar (250 ml)"
+        ],
+        "safety_tips": [
+          "Run the cycle with the drum empty — never with laundry inside",
+          "Keep children away while the hot cycle runs"
         ]
       },
       "clean_lint_filter": {
@@ -1674,6 +1731,17 @@
           "Place towel below",
           "Unscrew filter",
           "Rinse and reinstall"
+        ],
+        "tools": [
+          "Shallow tray or towel",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Warm water"
+        ],
+        "safety_tips": [
+          "The pump filter holds water — place a towel/tray underneath",
+          "Reinstall tightly to avoid leaks on the next wash"
         ]
       },
       "clean_lint_dryer": {
@@ -1682,6 +1750,12 @@
           "Remove lint trap",
           "Clear the lint",
           "Reinstall"
+        ],
+        "tools": [],
+        "products": [],
+        "safety_tips": [
+          "A clogged lint trap is the #1 cause of dryer fires — clean it every load",
+          "Never run the dryer without the lint trap installed"
         ]
       },
       "clean_fridge_coils": {
@@ -1691,6 +1765,15 @@
           "Vacuum coils",
           "Wipe down",
           "Plug back in"
+        ],
+        "tools": [
+          "Vacuum with brush attachment",
+          "Microfiber cloth"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Always unplug the fridge before touching the coils",
+          "Pull the fridge gently — the floor can scratch easily"
         ]
       },
       "clean_fridge_interior": {
@@ -1699,6 +1782,17 @@
           "Empty shelves",
           "Wash with mild soap",
           "Dry and restock"
+        ],
+        "tools": [
+          "Soft sponge",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Warm water + baking soda (1 tbsp per litre)"
+        ],
+        "safety_tips": [
+          "Keep perishables in a cooler while you clean",
+          "Avoid bleach near food surfaces — baking soda is safer"
         ]
       },
       "clean_oven": {
@@ -1708,6 +1802,19 @@
           "Apply oven cleaner",
           "Wipe interior",
           "Reinstall racks"
+        ],
+        "tools": [
+          "Rubber gloves",
+          "Soft sponge",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Oven cleaner or baking soda paste (water + bicarbonate)"
+        ],
+        "safety_tips": [
+          "Oven must be fully cold",
+          "Open a window — oven cleaners release strong fumes",
+          "Never spray cleaner on the heating element"
         ]
       },
       "clean_dishwasher_filter": {
@@ -1717,6 +1824,17 @@
           "Unscrew filter",
           "Rinse",
           "Reinstall"
+        ],
+        "tools": [
+          "Soft brush",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "Dishwasher must be cool and empty",
+          "Reinstall the filter firmly — a loose filter causes leaks"
         ]
       },
       "descale_coffee": {
@@ -1725,6 +1843,14 @@
           "Add descaler",
           "Run descale cycle",
           "Rinse twice"
+        ],
+        "tools": [],
+        "products": [
+          "Descaler compatible with your machine (see manual)"
+        ],
+        "safety_tips": [
+          "Follow the descaler ratio on the bottle — stronger is NOT better",
+          "Rinse at least twice before brewing"
         ]
       },
       "clean_robot_brushes": {
@@ -1734,6 +1860,15 @@
           "Remove main brush",
           "Clear hair",
           "Reinstall"
+        ],
+        "tools": [
+          "Seam ripper or small scissors",
+          "Microfiber cloth"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Turn the robot off before removing the brush",
+          "Be gentle with the sensors around the brush area"
         ]
       },
       "replace_hepa": {
@@ -1742,6 +1877,13 @@
           "Open filter compartment",
           "Replace filter",
           "Close"
+        ],
+        "tools": [],
+        "products": [
+          "Compatible replacement HEPA filter"
+        ],
+        "safety_tips": [
+          "HEPA filters are NOT washable in most robots — always replace with the correct model number"
         ]
       },
       "clean_tv_screen": {
@@ -1750,6 +1892,18 @@
           "Turn off TV",
           "Use microfiber cloth",
           "Wipe gently"
+        ],
+        "tools": [
+          "Dry microfiber cloth (clean, lint-free)"
+        ],
+        "products": [
+          "Distilled water on the cloth only — never spray the screen",
+          "Dedicated TV-screen cleaner for stubborn marks"
+        ],
+        "safety_tips": [
+          "TV must be OFF and cool before cleaning",
+          "Never use glass cleaner, alcohol, ammonia or paper towels on a TV panel",
+          "Spray the cloth, never the screen itself"
         ]
       },
       "boiler_service": {
@@ -1758,6 +1912,12 @@
           "Book qualified technician",
           "Perform service",
           "Store certificate"
+        ],
+        "tools": [],
+        "products": [],
+        "safety_tips": [
+          "Boiler service MUST be done by a certified technician — never DIY",
+          "Keep the service certificate; some insurances require it"
         ]
       },
       "check_ac_drainage": {
@@ -1767,6 +1927,17 @@
           "Flush with warm water",
           "Check for leaks",
           "Verify tray is dry"
+        ],
+        "tools": [
+          "Flashlight",
+          "Small funnel"
+        ],
+        "products": [
+          "Warm water"
+        ],
+        "safety_tips": [
+          "Place a towel under the drain tray to catch spills",
+          "If water keeps backing up, stop and call a technician"
         ]
       },
       "check_washer_hoses": {
@@ -1776,6 +1947,15 @@
           "Inspect hoses for cracks",
           "Tighten connections",
           "Turn water back on"
+        ],
+        "tools": [
+          "Flashlight",
+          "Adjustable wrench"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Shut off water supply before inspecting",
+          "If a hose shows cracks or bulges, replace it — do not patch"
         ]
       },
       "clean_dryer_vent": {
@@ -1785,6 +1965,16 @@
           "Detach vent hose",
           "Vacuum lint",
           "Reattach & verify airflow"
+        ],
+        "tools": [
+          "Vacuum with crevice tool",
+          "Screwdriver"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Unplug the dryer before pulling it from the wall",
+          "For gas dryers, do not disconnect the gas line — call a technician",
+          "Rigid metal duct lasts longer and is safer than foil flex"
         ]
       },
       "check_fridge_seal": {
@@ -1793,6 +1983,16 @@
           "Inspect gasket",
           "Clean seal with soapy water",
           "Test seal with paper strip"
+        ],
+        "tools": [
+          "A sheet of paper"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "A failing seal can double energy use — replace if the paper slides out easily",
+          "Do not stretch the gasket when cleaning"
         ]
       },
       "defrost_freezer": {
@@ -1803,6 +2003,18 @@
           "Let ice melt",
           "Wipe interior",
           "Restock"
+        ],
+        "tools": [
+          "Cooler for food",
+          "Towels",
+          "Plastic scraper (never metal)"
+        ],
+        "products": [
+          "Warm water"
+        ],
+        "safety_tips": [
+          "Never chip ice with a knife — you can puncture the lining",
+          "Place towels to catch meltwater and avoid floor damage"
         ]
       },
       "clean_oven_racks": {
@@ -1812,6 +2024,20 @@
           "Soak in warm water & degreaser",
           "Scrub",
           "Rinse and dry"
+        ],
+        "tools": [
+          "Bathtub or large tub",
+          "Old towels (protect bath)",
+          "Scrubbing pad"
+        ],
+        "products": [
+          "Dish soap",
+          "Baking soda",
+          "White vinegar (optional)"
+        ],
+        "safety_tips": [
+          "Line the tub with old towels to avoid scratches",
+          "Dry fully before putting racks back — wet racks can rust"
         ]
       },
       "check_oven_seal": {
@@ -1820,6 +2046,16 @@
           "Inspect gasket for damage",
           "Wipe seal",
           "Test door closure"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "Oven must be fully cold",
+          "Replace a torn gasket — a bad seal wastes energy and overheats the oven"
         ]
       },
       "descale_dishwasher": {
@@ -1828,6 +2064,14 @@
           "Empty dishwasher",
           "Add descaler / white vinegar",
           "Run hot cycle"
+        ],
+        "tools": [],
+        "products": [
+          "Dishwasher descaler or 500 ml white vinegar"
+        ],
+        "safety_tips": [
+          "Run the descale cycle with the dishwasher empty",
+          "Avoid mixing vinegar with bleach-based cleaners"
         ]
       },
       "clean_spray_arms": {
@@ -1836,6 +2080,17 @@
           "Detach spray arms",
           "Rinse nozzles under tap",
           "Reinstall firmly"
+        ],
+        "tools": [
+          "Thin pin or toothpick",
+          "Soft brush"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "Dishwasher must be cool and empty",
+          "Reinstall arms firmly — a loose arm will not rotate and dishes will come out dirty"
         ]
       },
       "clean_milk_frother": {
@@ -1844,6 +2099,15 @@
           "Detach frother",
           "Wash with warm soapy water",
           "Rinse & reattach"
+        ],
+        "tools": [
+          "Small brush"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "Dairy residue in a dirty frother is a food-safety risk — clean after every use"
         ]
       },
       "empty_robot_bin": {
@@ -1853,6 +2117,16 @@
           "Empty",
           "Rinse & dry",
           "Reinstall"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Warm water (NO soap near the filter)"
+        ],
+        "safety_tips": [
+          "Keep the filter DRY — only rinse the plastic bin",
+          "Reinstall only once the bin is completely dry"
         ]
       },
       "dust_tv_ports": {
@@ -1861,6 +2135,17 @@
           "Unplug TV",
           "Dust ports with soft brush",
           "Wipe back"
+        ],
+        "tools": [
+          "Soft dry brush",
+          "Microfiber cloth",
+          "Can of compressed air (optional, short bursts only)"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Always UNPLUG the TV before cleaning any port",
+          "Hold compressed air upright, in short bursts, to avoid liquid propellant",
+          "Never insert metal tools into HDMI or USB ports"
         ]
       },
       "check_boiler_pressure": {
@@ -1869,6 +2154,14 @@
           "Read pressure gauge",
           "Top up if below 1 bar",
           "Verify no leaks"
+        ],
+        "tools": [
+          "Nothing — visual check only"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Never bleed radiators while the boiler is on",
+          "If pressure drops repeatedly, call a certified technician"
         ]
       },
       "clean_hood_filter": {
@@ -1878,6 +2171,16 @@
           "Soak in degreaser",
           "Rinse & dry thoroughly",
           "Reinstall"
+        ],
+        "tools": [
+          "Rubber gloves"
+        ],
+        "products": [
+          "Degreaser or hot water + dish soap"
+        ],
+        "safety_tips": [
+          "Hood lamps must be cold before touching",
+          "Make sure the filter is 100% dry before reinstalling"
         ]
       },
       "degrease_hood": {
@@ -1886,6 +2189,17 @@
           "Spray degreaser",
           "Wipe with microfiber",
           "Buff dry"
+        ],
+        "tools": [
+          "Microfiber cloth",
+          "Rubber gloves"
+        ],
+        "products": [
+          "Kitchen degreaser spray"
+        ],
+        "safety_tips": [
+          "Hood lamps must be cold",
+          "Avoid harsh chemicals on brushed-steel surfaces — test on a hidden spot first"
         ]
       },
       "replace_hood_carbon": {
@@ -1894,6 +2208,14 @@
           "Remove old carbon filter",
           "Insert new one",
           "Reset filter indicator"
+        ],
+        "tools": [],
+        "products": [
+          "Compatible replacement carbon filter"
+        ],
+        "safety_tips": [
+          "Turn hood power off before changing the filter",
+          "Carbon filters are NOT washable — always replace, never clean"
         ]
       },
       "descale_kettle": {
@@ -1903,6 +2225,14 @@
           "Boil",
           "Let sit 20 min",
           "Rinse twice"
+        ],
+        "tools": [],
+        "products": [
+          "Kettle descaler OR 1:1 water and white vinegar"
+        ],
+        "safety_tips": [
+          "Unplug before pouring",
+          "Rinse at least twice — the first cup after descaling should be discarded"
         ]
       },
       "clean_microwave": {
@@ -1911,6 +2241,18 @@
           "Heat a bowl of lemon water for 3 min",
           "Wipe interior with cloth",
           "Clean turntable"
+        ],
+        "tools": [
+          "Microwave-safe bowl",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Water",
+          "Half a lemon or 2 tbsp white vinegar"
+        ],
+        "safety_tips": [
+          "Open the door carefully — the steam is hot",
+          "Never use metal pads inside the microwave"
         ]
       },
       "clean_iron_soleplate": {
@@ -1919,6 +2261,16 @@
           "Unplug & cool",
           "Wipe with baking soda paste",
           "Rinse & dry"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Baking soda + water paste"
+        ],
+        "safety_tips": [
+          "Iron must be fully cold and unplugged",
+          "Avoid abrasive pads — they scratch the non-stick coating"
         ]
       },
       "descale_iron": {
@@ -1927,6 +2279,16 @@
           "Fill tank with descaling solution",
           "Run self-clean cycle",
           "Rinse tank"
+        ],
+        "tools": [
+          "Old towel for self-clean discharge"
+        ],
+        "products": [
+          "Iron descaling solution OR 1:1 water + white vinegar"
+        ],
+        "safety_tips": [
+          "Point the iron into a sink or old towel during self-clean — hot limescale water comes out",
+          "Never use pure vinegar long-term — it can damage internal seals"
         ]
       },
       "empty_vacuum_bag": {
@@ -1936,6 +2298,14 @@
           "Empty into bin",
           "Wipe container",
           "Reattach"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Empty into a lined bin to avoid dust clouds",
+          "If allergy-sensitive, wear a mask when emptying bagless vacuums"
         ]
       },
       "clean_vacuum_filter": {
@@ -1945,6 +2315,14 @@
           "Rinse under water",
           "Let fully dry (24h)",
           "Reinstall"
+        ],
+        "tools": [],
+        "products": [
+          "Cold water"
+        ],
+        "safety_tips": [
+          "Only rinse filters labeled as washable (check the manual)",
+          "A wet filter can damage the motor — let dry at least 24h"
         ]
       },
       "clean_vacuum_brush": {
@@ -1954,6 +2332,15 @@
           "Remove brush roll",
           "Cut away tangled hair",
           "Reinstall"
+        ],
+        "tools": [
+          "Scissors",
+          "Seam ripper (optional, safer than scissors)"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Always unplug the vacuum first",
+          "Cut carefully — avoid damaging the brush bristles"
         ]
       },
       "clean_washer_gasket": {
@@ -1961,6 +2348,18 @@
         "checklist": [
           "Wipe the rubber gasket",
           "Leave the door open to dry"
+        ],
+        "tools": [
+          "Microfiber cloth",
+          "Soft brush"
+        ],
+        "products": [
+          "Warm soapy water",
+          "White vinegar (optional)"
+        ],
+        "safety_tips": [
+          "Avoid harsh bleach near rubber seals",
+          "Leave the door open after cleaning so it dries fully"
         ]
       },
       "clean_detergent_drawer": {
@@ -1969,6 +2368,17 @@
           "Remove the drawer",
           "Scrub with warm water",
           "Dry & reinstall"
+        ],
+        "tools": [
+          "Soft brush",
+          "Microfiber cloth"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "Avoid harsh bleach on painted or plastic parts",
+          "Dry fully before reinstalling to prevent mold"
         ]
       },
       "robot_full_maintenance": {
@@ -1979,6 +2389,17 @@
           "Free the drive wheels from wound-up hair",
           "Polish the charging contacts on the robot and dock",
           "Give the main brush a final visual check"
+        ],
+        "tools": [
+          "Soft dry microfiber cloth",
+          "Seam ripper or small scissors",
+          "Cotton bud (sensors only)"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Turn the robot off before any disassembly",
+          "Keep sensors DRY — never spray cleaner on optical lenses",
+          "If a wheel feels stuck even after hair removal, stop and consult the manufacturer's service page"
         ]
       },
       "clean_air_purifier_prefilter": {
@@ -1988,6 +2409,14 @@
           "Remove pre-filter",
           "Vacuum both sides",
           "Reinstall"
+        ],
+        "tools": [
+          "Vacuum with brush attachment"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Unplug before opening the unit",
+          "Never wash the HEPA filter — pre-filter only"
         ]
       },
       "replace_air_purifier_hepa": {
@@ -1996,6 +2425,14 @@
           "Order matching replacement",
           "Swap old filter for new",
           "Reset filter indicator"
+        ],
+        "tools": [],
+        "products": [
+          "Compatible HEPA/carbon replacement set"
+        ],
+        "safety_tips": [
+          "Use the exact model number — generic filters often don't seal properly",
+          "Dispose of the old filter sealed in a bag to avoid releasing collected particles"
         ]
       },
       "clean_humidifier_tank": {
@@ -2005,6 +2442,16 @@
           "Wash with warm soapy water",
           "Rinse thoroughly",
           "Refill with fresh water"
+        ],
+        "tools": [
+          "Soft brush"
+        ],
+        "products": [
+          "Warm soapy water"
+        ],
+        "safety_tips": [
+          "A dirty tank sprays bacteria into the air — clean weekly",
+          "Do not add essential oils unless the unit explicitly supports them"
         ]
       },
       "descale_humidifier": {
@@ -2014,6 +2461,17 @@
           "Let sit 30 min",
           "Scrub gently",
           "Rinse twice"
+        ],
+        "tools": [
+          "Soft brush"
+        ],
+        "products": [
+          "White vinegar",
+          "Water"
+        ],
+        "safety_tips": [
+          "Unplug before cleaning",
+          "Rinse twice to avoid vinegar smell in the room"
         ]
       },
       "empty_dehumidifier_tank": {
@@ -2023,6 +2481,13 @@
           "Empty into drain",
           "Wipe rim",
           "Reinsert until it clicks"
+        ],
+        "tools": [
+          "Microfiber cloth"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Empty daily in humid rooms — a full tank will shut the unit off"
         ]
       },
       "clean_dehumidifier_filter": {
@@ -2032,6 +2497,14 @@
           "Rinse under lukewarm water",
           "Let air-dry",
           "Reinstall"
+        ],
+        "tools": [],
+        "products": [
+          "Lukewarm water"
+        ],
+        "safety_tips": [
+          "Unplug before opening the panel",
+          "Make sure the filter is 100% dry before reinstalling"
         ]
       },
       "clean_heat_pump_filter": {
@@ -2041,6 +2514,16 @@
           "Slide filter out",
           "Rinse and dry",
           "Reinstall"
+        ],
+        "tools": [
+          "Soft brush"
+        ],
+        "products": [
+          "Lukewarm water"
+        ],
+        "safety_tips": [
+          "Turn the unit off at the remote and wall before opening",
+          "Reinstall only once the filter is bone dry"
         ]
       },
       "heat_pump_pro_service": {
@@ -2049,6 +2532,12 @@
           "Book certified technician",
           "Confirm refrigerant charge",
           "Store service report"
+        ],
+        "tools": [],
+        "products": [],
+        "safety_tips": [
+          "Refrigerant handling is regulated — this is a certified-technician job only",
+          "Keep the annual service report with your home documents"
         ]
       },
       "refill_water_softener_salt": {
@@ -2057,6 +2546,19 @@
           "Check salt level in the brine tank",
           "Add pellets up to the fill line",
           "Break up any salt bridge"
+        ],
+        "tools": [
+          "Measuring scoop or small shovel",
+          "Flashlight (to see salt level)",
+          "Broom handle (gentle salt-bridge break)"
+        ],
+        "products": [
+          "Softener salt pellets compatible with your unit (do NOT use rock or table salt)"
+        ],
+        "safety_tips": [
+          "Lift bags with your legs, not your back — salt bags are heavy",
+          "Never add anything other than the correct softener salt into the brine tank",
+          "If the softener keeps running out of salt faster than normal, call the installer for a check"
         ]
       },
       "check_photovoltaic_output": {
@@ -2065,6 +2567,16 @@
           "Open installer app or inverter display",
           "Note total kWh for the month",
           "Compare with the same month last year"
+        ],
+        "tools": [
+          "Smartphone with installer / inverter app",
+          "Previous year's production notes for comparison"
+        ],
+        "products": [],
+        "safety_tips": [
+          "Monthly check is a REMOTE/visual activity only — never go on the roof yourself",
+          "If output drops more than 15% vs the same month last year, book a technician for a panel/inverter inspection",
+          "Never attempt to clean panels, open the inverter or touch DC cabling — all of this is qualified-electrician work"
         ]
       },
       "clean_robot_mop_pad": {
@@ -2074,6 +2586,17 @@
           "Rinse or wash",
           "Air dry",
           "Reattach when fully dry"
+        ],
+        "tools": [
+          "Spare pad (optional, so you can rotate while one dries)"
+        ],
+        "products": [
+          "Warm water",
+          "Mild detergent if the pad is heavily soiled"
+        ],
+        "safety_tips": [
+          "Air-dry completely — a damp pad on carpet transitions can leave water marks",
+          "Replace a pad that is frayed, discoloured or still smells after washing"
         ]
       },
       "descale_robot_water_tank": {
@@ -2083,6 +2606,15 @@
           "Fill with descaling solution",
           "Let sit 15 min",
           "Rinse twice"
+        ],
+        "tools": [],
+        "products": [
+          "Water + 1:1 white vinegar OR a dedicated appliance descaler",
+          "Only distilled or filtered water for daily use — tap water accelerates scaling"
+        ],
+        "safety_tips": [
+          "Rinse at least twice so no vinegar/descaler reaches your floors on the next run",
+          "Never put the water tank in the dishwasher — most are not dishwasher-safe"
         ]
       },
       "sharpen_mower_blade": {
@@ -2092,6 +2624,22 @@
           "Remove blade safely",
           "Sharpen or replace",
           "Reinstall and torque"
+        ],
+        "tools": [
+          "Thick work gloves",
+          "Socket wrench",
+          "Blade balancer (optional but recommended)",
+          "Metal file or sharpening stone"
+        ],
+        "products": [
+          "Replacement blade (if sharpening past the service limit)"
+        ],
+        "safety_tips": [
+          "Petrol mowers: disconnect the spark plug cap BEFORE touching the blade",
+          "Electric/battery mowers: remove the battery / unplug fully",
+          "Always wear thick gloves — the blade stays sharp even when damaged",
+          "If the blade is bent, cracked or deeply nicked, REPLACE it instead of sharpening",
+          "If you are not confident balancing a mower blade, take it to a qualified technician — an unbalanced blade can damage the mower"
         ]
       },
       "clean_mower_deck": {
@@ -2100,6 +2648,19 @@
           "Tip the mower safely (fuel side up)",
           "Scrape dried grass from underside",
           "Wipe and let dry"
+        ],
+        "tools": [
+          "Thick work gloves",
+          "Plastic or wooden scraper",
+          "Stiff brush"
+        ],
+        "products": [
+          "Water (never pressurised near electrical/engine parts)"
+        ],
+        "safety_tips": [
+          "Disconnect spark plug cap (petrol) or remove the battery (electric) first",
+          "Tip petrol mowers with the fuel cap UP and air filter UP to avoid leaks",
+          "Never put your hand under the deck without securing the blade first"
         ]
       },
       "oil_trimmer_blade": {
@@ -2108,6 +2669,18 @@
           "Wipe blade clean",
           "Apply light machine oil",
           "Wipe off excess"
+        ],
+        "tools": [
+          "Thick work gloves",
+          "Clean rag"
+        ],
+        "products": [
+          "Light machine oil or dedicated hedge-trimmer blade oil (NOT vegetable oil)"
+        ],
+        "safety_tips": [
+          "Unplug corded trimmers / remove battery before touching the blades",
+          "Keep hands behind the blade line even when applying oil",
+          "Store the trimmer with a blade cover to protect children and pets"
         ]
       }
     }

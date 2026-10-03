@@ -932,8 +932,25 @@ export function translateChecklistLabel(taskKey: string | null | undefined, item
 }
 
 // Translate one of the string lists (products/tools/safety_tips) for a preset task.
+// HARDENING PASS 2 (Jun 2026) — maintenance.* keys are now routed to
+// `presets.maintenance.<preset>.<field>` so the UI can show tools/products/
+// safety_tips for appliance maintenance tasks. Before this change the
+// function returned the raw fallback (which was `[]` because the backend
+// didn't persist those fields on the Task doc), silently stripping the
+// mini-SOP down to just the checklist.
 export function translatePresetStringList(task: Pick<Task, 'key'>, listKey: 'products' | 'tools' | 'safety_tips', fallback: string[]): string[] {
-  if (!task.key || task.key.startsWith('maintenance.')) return fallback;
+  if (!task.key) return fallback;
+  if (task.key.startsWith('maintenance.')) {
+    const preset = task.key.slice('maintenance.'.length);
+    const val = i18n.t(`presets.maintenance.${preset}.${listKey}`, { returnObjects: true, defaultValue: fallback }) as any;
+    return Array.isArray(val) ? val.map(String) : (Array.isArray(fallback) ? fallback : []);
+  }
+  // Pet tasks: backend prefixes with "pet_"; the i18n table uses the raw key.
+  if (task.key.startsWith('pet_')) {
+    const stripped = task.key.slice('pet_'.length);
+    const val = i18n.t(`presets.tasks.${stripped}.${listKey}`, { returnObjects: true, defaultValue: fallback }) as any;
+    return Array.isArray(val) ? val.map(String) : (Array.isArray(fallback) ? fallback : []);
+  }
   const val = i18n.t(`presets.tasks.${task.key}.${listKey}`, { returnObjects: true, defaultValue: fallback }) as any;
-  return Array.isArray(val) ? val.map(String) : fallback;
+  return Array.isArray(val) ? val.map(String) : (Array.isArray(fallback) ? fallback : []);
 }

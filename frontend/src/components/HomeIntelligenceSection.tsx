@@ -13,7 +13,9 @@
  * flow (`/suggestions`), and if they say "Yes", we may offer them a
  * baseline-when prompt. We NEVER create a fake completion.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, {
+  forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState,
+} from 'react';
 import {
   View, Text, Pressable, StyleSheet, Modal, ScrollView, ActivityIndicator,
 } from 'react-native';
@@ -39,6 +41,16 @@ type Props = {
   onChanged: () => void;                              // refetch upstream
 };
 
+// Imperative handle so parents (e.g. HomeIntelligenceHero's onPress on the
+// Home screen) can request opening the primary Insight sheet without having
+// to lift all the sheet state up. HARDENING PASS 2 (June 2026) — fixes the
+// dead "Vedi attività / Rispondi" CTA on the Hero when a primary insight
+// was present. Before this fix the Hero's onPress was a no-op lambda, so
+// nothing happened on tap.
+export type HomeIntelligenceSectionHandle = {
+  openPrimary: () => void;
+};
+
 function renderInsightCopy(it: HomeInsight, t: (k: string, v?: any) => string) {
   const aiTitle = (it.body_vars as any)?.ai_title;
   const aiBody = (it.body_vars as any)?.ai_body;
@@ -51,7 +63,10 @@ function renderInsightCopy(it: HomeInsight, t: (k: string, v?: any) => string) {
   };
 }
 
-export default function HomeIntelligenceSection({ primary, secondary, onChanged }: Props) {
+export default forwardRef<HomeIntelligenceSectionHandle, Props>(function HomeIntelligenceSection(
+  { primary, secondary, onChanged }: Props,
+  ref,
+) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
@@ -60,6 +75,20 @@ export default function HomeIntelligenceSection({ primary, secondary, onChanged 
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Imperative API for the Hero CTA. Opens the primary insight sheet if a
+  // primary exists; otherwise, falls back to the first secondary insight.
+  // No-op when the Section has nothing to show (Hero should route to
+  // /(tabs)/tasks in that case — handled on the Home screen).
+  useImperativeHandle(ref, () => ({
+    openPrimary: () => {
+      if (primary?.id) {
+        setOpenId(primary.id);
+      } else if (secondary.length > 0) {
+        setOpenId(secondary[0].id);
+      }
+    },
+  }), [primary, secondary]);
 
   const openInsight = useMemo<HomeInsight | null>(() => {
     if (!openId) return null;
@@ -222,7 +251,7 @@ export default function HomeIntelligenceSection({ primary, secondary, onChanged 
       />
     </>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Interactive Insight Sheet — bottom sheet with Y/N/Dont-remember/Later.

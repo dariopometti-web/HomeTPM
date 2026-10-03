@@ -778,6 +778,10 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "cube-outline",
          "recurrence": {"frequency": "monthly", "interval": 1},
          "estimated_duration_min": 10, "difficulty": "easy",
+         "safety_tips": [
+             "Discard anything mouldy — do not taste or smell closely",
+             "Seal expired food in a bag before binning to avoid pests",
+         ],
          "checklist": [
              {"key": "pantry_rotate_stock", "label": "Bring older items to the front", "mandatory": False},
              {"key": "pantry_discard_expired", "label": "Discard anything past its date", "mandatory": True},
@@ -790,7 +794,13 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "water-outline",
          "recurrence": {"frequency": "monthly", "interval": 1},
          "estimated_duration_min": 20, "difficulty": "medium",
-         "products": ["Limescale remover"],
+         "tools": ["Adjustable wrench or hand grip", "Old toothbrush or soft brush", "Towel"],
+         "products": ["Limescale remover", "White vinegar (alternative)"],
+         "safety_tips": [
+             "If the shower head is stuck, do not force it — soak the base in warm water first",
+             "Wear gloves when handling limescale remover; avoid eye contact",
+             "Rinse thoroughly so no descaler is left on the first use",
+         ],
          "checklist": [
              {"key": "remove_shower_head", "label": "Detach shower head", "mandatory": True},
              {"key": "soak_descaler", "label": "Soak in descaler", "mandatory": True},
@@ -801,6 +811,12 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "swap-vertical-outline",
          "recurrence": {"frequency": "monthly", "interval": 1},
          "estimated_duration_min": 10, "difficulty": "easy",
+         "tools": ["Rubber gloves", "Hair catcher or small hook"],
+         "products": ["Baking soda", "White vinegar", "Hot (not boiling) water"],
+         "safety_tips": [
+             "Never mix bleach-based drain cleaners with vinegar or ammonia",
+             "If the drain is completely blocked, stop and call a plumber — forcing may crack old pipes",
+         ],
          "checklist": [
              {"key": "remove_hair", "label": "Remove hair from strainer", "mandatory": True},
              {"key": "flush_drain", "label": "Flush with hot water & baking soda", "mandatory": True},
@@ -812,6 +828,11 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "sync-outline",
          "recurrence": {"frequency": "monthly", "interval": 3},
          "estimated_duration_min": 10, "difficulty": "medium",
+         "safety_tips": [
+             "King/queen mattresses need two people — never lift a heavy mattress alone",
+             "Bend from the knees, not the back; wear closed shoes",
+             "Clear the floor around the bed first to avoid tripping",
+         ],
          "checklist": [
              {"key": "strip_mattress_rotate", "label": "Strip the mattress", "mandatory": True},
              {"key": "rotate_180", "label": "Rotate 180° (or flip if reversible)", "mandatory": True},
@@ -824,6 +845,11 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "water-outline",
          "recurrence": {"frequency": "monthly", "interval": 1},
          "estimated_duration_min": 5, "difficulty": "easy",
+         "tools": ["Hygrometer", "Flashlight"],
+         "safety_tips": [
+             "If you smell strong mould or see black spots, wear an FFP2 mask and ventilate before entering",
+             "Do NOT dry-dust visible mould — moist cloth only, to avoid spreading spores",
+         ],
          "checklist": [
              {"key": "read_hygrometer", "label": "Read the hygrometer", "mandatory": True},
              {"key": "check_dampness", "label": "Check for dampness on walls", "mandatory": True},
@@ -834,6 +860,12 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "cube-outline",
          "recurrence": {"frequency": "monthly", "interval": 6},
          "estimated_duration_min": 20, "difficulty": "easy",
+         "tools": ["Flashlight", "Work gloves", "Dust mask (if dusty)"],
+         "safety_tips": [
+             "Rodent droppings → mask and gloves ON before touching anything",
+             "Lift heavy boxes with your legs, not your back; stack no higher than shoulder level",
+             "If you spot wasp/hornet nests, STOP and call a professional — do not disturb them",
+         ],
          "checklist": [
              {"key": "check_moisture_damage", "label": "Check for moisture damage", "mandatory": True},
              {"key": "check_pests", "label": "Look for pest signs", "mandatory": True},
@@ -846,6 +878,13 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "cog-outline",
          "recurrence": {"frequency": "monthly", "interval": 6},
          "estimated_duration_min": 15, "difficulty": "medium",
+         "tools": ["Flashlight", "Dust mask (FFP2 recommended)", "Stable ladder", "Phone (for photos of any damage)"],
+         "safety_tips": [
+             "Never go into an attic alone — have someone within earshot in case of a fall",
+             "Walk only on joists or marked boards; drywall underneath will NOT support your weight",
+             "If you see suspected asbestos insulation (grey crumbly fibres), stop — do not disturb and call a specialist",
+             "Watch for wasp nests before using a flashlight close to the roofline",
+         ],
          "checklist": [
              {"key": "inspect_vents", "label": "Inspect vents", "mandatory": True},
              {"key": "check_insulation", "label": "Check the insulation", "mandatory": True},
@@ -859,6 +898,13 @@ ROOM_TASK_PRESETS: Dict[str, List[Dict[str, Any]]] = {
          "icon": "cog-outline",
          "recurrence": {"frequency": "monthly", "interval": 6},
          "estimated_duration_min": 15, "difficulty": "medium",
+         "tools": ["Flashlight", "Dust mask (FFP2 recommended)", "Stable ladder", "Phone (for photos of any damage)"],
+         "safety_tips": [
+             "Never go into a loft alone — have someone within earshot in case of a fall",
+             "Walk only on joists or marked boards; drywall underneath will NOT support your weight",
+             "If you see suspected asbestos insulation (grey crumbly fibres), stop — do not disturb and call a specialist",
+             "Watch for wasp nests before using a flashlight close to the roofline",
+         ],
          "checklist": [
              {"key": "inspect_vents", "label": "Inspect vents", "mandatory": True},
              {"key": "check_insulation", "label": "Check the insulation", "mandatory": True},
@@ -936,6 +982,15 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
             recurrence=RecurrenceRule(**recurrence),
             estimated_duration_min=p.get("estimated_duration_min", 15),
             difficulty=p.get("difficulty", "easy"),
+            # HARDENING PASS 2 (Jun 2026) — persist tools/products/safety_tips
+            # on the Task so the mini-SOP has substance in the UI (same fix
+            # as for appliance maintenance below). Localization happens on
+            # the client via i18n keyed on `task.key`; this list is the
+            # fallback that keeps content visible even in untranslated
+            # locales.
+            products=list(p.get("products") or []),
+            tools=list(p.get("tools") or []),
+            safety_tips=list(p.get("safety_tips") or []),
             checklist=checklist,
             robot_capability=p.get("robot_capability"),
             execution_mode="manual",
@@ -2178,6 +2233,18 @@ async def apply_suggestions(app_id: str, payload: ApplySuggestionsPayload):
             recurrence=rule,
             estimated_duration_min=s.get("duration", 15),
             difficulty=s.get("difficulty", "easy"),
+            # HARDENING PASS 2 (Jun 2026) — persist tools/products/safety_tips
+            # on the Task so the mini-SOP has substance in the UI. Before
+            # this fix these fields stayed empty on the Task doc, so the
+            # Task Detail screen could only show the checklist — the user
+            # correctly observed the preset was reduced to a 2-line stub.
+            # The strings are English in the DB and translated at render
+            # time via i18n `presets.maintenance.<preset>.<field>` keys;
+            # the English list is used as a fallback for locales that
+            # haven't translated the field yet.
+            products=list(s.get("products") or []),
+            tools=list(s.get("tools") or []),
+            safety_tips=list(s.get("safety_tips") or []),
             checklist=[ChecklistItem(key=f"maintenance.{preset_key}.step_{i}" if preset_key else None, label=c, mandatory=True)
                        for i, c in enumerate(s.get("checklist", []))],
             next_due=first_due,
@@ -2746,6 +2813,13 @@ PET_TASKS: Dict[str, List[Dict[str, Any]]] = {
          "recurrence": {"frequency": "custom_days", "interval": 14},
          "duration": 15, "difficulty": "easy",
          "room_key": "bathroom",
+         "tools": ["Disposable gloves", "Scoop", "Rubbish bag (sealable)", "Microfiber cloth"],
+         "products": ["Mild dish soap", "Warm water", "Pet-safe sanitiser spray (no bleach)"],
+         "safety_tips": [
+             "Always wear disposable gloves — cat litter can carry Toxoplasma gondii, especially risky for pregnant women",
+             "Never use bleach or ammonia on the litter box — mixed with cat urine they release toxic fumes",
+             "Wash hands thoroughly after the task, even if you wore gloves",
+         ],
          "checklist_keys": [
              "litter_empty_all",
              "litter_wash_box",
@@ -3636,6 +3710,12 @@ def _push_pet_task(
         "estimated_duration_min": max(3, int(round(tpl["duration"] * hh_bump))),
         "difficulty": tpl.get("difficulty", "easy"),
         "checklist_keys": tpl["checklist_keys"],
+        # HARDENING PASS 2 (Jun 2026) — propagate the mini-SOP fields so pet
+        # tasks render tools/products/safety_tips like every other preset.
+        # The downstream creator reads these keys when building the Task.
+        "tools": list(tpl.get("tools") or []),
+        "products": list(tpl.get("products") or []),
+        "safety_tips": list(tpl.get("safety_tips") or []),
         "_room_id": room_id,
         "_room_key": tpl.get("room_key"),
     }

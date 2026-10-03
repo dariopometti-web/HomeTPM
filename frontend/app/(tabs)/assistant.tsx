@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { View, Text, StyleSheet, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform, Alert, FlatList, ScrollView, Modal, Keyboard } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +31,10 @@ export default function AssistantScreen() {
   const [sessions, setSessions] = useState<{ session_id: string; title: string; message_count: number; created_at: string; updated_at: string }[]>([]);
   const listRef = useRef<any>(null);
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
+  // Jun 2026 HARDENING PASS 2 — removed `useBottomTabBarHeight()` use.
+  // The previous KAV `keyboardVerticalOffset={tabBarHeight}` overshot
+  // the correct padding by `tabBarHeight`, leaving a visible gap above
+  // the keyboard on iPhone. The correct offset is 0 (see KAV below).
   const nearBottomRef = useRef(true);
   // Dynamic composer height — Phase 3 (Nov 2026) keyboard fix.
   // The old code hard-coded `composerH = 68`, which was off whenever the
@@ -379,14 +381,19 @@ export default function AssistantScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        // Nov 2026 · 1.1 keyboard fix — the previous value of
-        // `insets.top + 64` was ADDED to the padding RN computes when the
-        // keyboard opens, producing a ~120 px phantom gap between the
-        // composer and the keyboard on iPhone. The correct compensation
-        // for our layout (KAV wraps the messages + composer only; the
-        // tab bar is OUTSIDE the KAV) is exactly the tab bar height, so
-        // the composer lands flush on top of the keyboard.
-        keyboardVerticalOffset={Platform.OS === 'ios' ? tabBarHeight : 0}
+        // Jun 2026 — HARDENING PASS 2 keyboard fix (TestFlight 161 report).
+        // Previous value `tabBarHeight` left a ~84–118px vertical gap
+        // between the composer and the top of the keyboard on iPhone,
+        // because RN's padding formula is:
+        //   padding = (viewBottomY) - (keyboardY - keyboardVerticalOffset)
+        // When the tab bar sits BELOW the Tab.Screen in normal flow,
+        // viewBottomY is already `screenHeight - tabBarHeight`, so RN
+        // naturally produces the exact padding needed to land the
+        // composer flush on top of the keyboard — any extra offset just
+        // overshoots. The correct value is therefore 0 on iOS. On
+        // Android we keep 0 for `behavior="height"` where KAV adjusts
+        // the frame itself.
+        keyboardVerticalOffset={0}
       >
         <View style={{ flex: 1, paddingHorizontal: spacing.md }}>
           {/* AI Quota indicator (Sept 2026) — discreet monthly usage
