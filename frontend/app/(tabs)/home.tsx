@@ -17,7 +17,7 @@ import HomeBrief from '@/src/components/HomeBrief';
 import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
-import HouseTypeHero from '@/src/components/HouseTypeHero';
+import HomeIntelligenceHero from '@/src/components/HomeIntelligenceHero';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // -----------------------------------------------------------------------
@@ -158,11 +158,27 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* ② LA TUA CASA — decorative Hero (post Digital Twin pivot).
-            Static image based on the user-selected house type. Not a
-            representation of the real floor plan. Tap → Settings pickup. */}
+        {/* ② HOME INTELLIGENCE HERO — HomeTPM 1.1 (Oct 2026).
+            Replaces the former HouseTypeHero decorative image. Phase 1
+            states are derived from existing deterministic task counts
+            (NORMAL / UPCOMING / ALERT). KNOWLEDGE deferred to Phase 4
+            when AI Vision enrichment becomes operational. The copy
+            intentionally avoids language that implies AI reasoning. */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
-          <HouseTypeHero />
+          {(() => {
+            const overdueCount = data?.overdue?.length ?? 0;
+            const upcomingCount = data?.upcoming?.length ?? data?.today?.length ?? 0;
+            const state: 'normal' | 'upcoming' | 'alert' =
+              overdueCount > 0 ? 'alert' : upcomingCount > 0 ? 'upcoming' : 'normal';
+            return (
+              <HomeIntelligenceHero
+                state={state}
+                overdueCount={overdueCount}
+                upcomingCount={upcomingCount}
+                onPress={state === 'normal' ? undefined : () => router.push('/(tabs)/tasks')}
+              />
+            );
+          })()}
         </View>
 
         {/* ③ FOCUS DI OGGI */}

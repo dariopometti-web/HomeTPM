@@ -7,11 +7,17 @@ endpoints:
   2. https://air-quality-api.open-meteo.com/v1/air-quality — PM2.5, PM10, AQI.
   3. https://geocoding-api.open-meteo.com/v1/search — city → lat/lon.
 
-Responses are cached in-memory for 15 minutes to stay well below the 10k
-requests/day soft-limit and keep the AI Assistant snappy.
+Resilience strategy (Phase 1, Oct 2026):
+  - Fresh cache: 15 min TTL per (lat,lon,lang)
+  - Last-known-good: up to 24h in memory per key — served with stale=true
+    when the provider is unreachable. Cheaper than persisting to Mongo and
+    matches our single-pod deployment. The authoritative resilience layer
+    is the AsyncStorage persistent cache on the client (survives pod restart).
+  - Concurrent dedup: at most one in-flight provider fetch per cache-key.
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any, Dict, List, Optional
 
@@ -19,6 +25,14 @@ import httpx
 
 _CACHE: Dict[str, Dict[str, Any]] = {}
 _CACHE_TTL_SEC = 15 * 60
+# Last-known-good fallback — same key space as _CACHE but longer TTL.
+# Served when the provider is unreachable so the UI never sees a hard
+# "weather unavailable" if we had a usable payload in the last 24h.
+_LKG: Dict[str, Dict[str, Any]] = {}
+_LKG_TTL_SEC = 24 * 60 * 60
+# Concurrent-fetch dedup: coalesce N parallel calls for the same key into
+# a single provider request. Prevents thundering-herd on cold start.
+_INFLIGHT: Dict[str, "asyncio.Future[Dict[str, Any]]"] = {}
 
 
 def _cache_get(key: str) -> Optional[Dict[str, Any]]:
@@ -33,27 +47,66 @@ def _cache_get(key: str) -> Optional[Dict[str, Any]]:
 
 def _cache_put(key: str, value: Dict[str, Any]) -> None:
     _CACHE[key] = {"t": time.time(), "v": value}
+    # Mirror into LKG so a subsequent provider failure can still answer.
+    _LKG[key] = {"t": time.time(), "v": value}
+
+
+def _lkg_get(key: str) -> Optional[Dict[str, Any]]:
+    entry = _LKG.get(key)
+    if not entry:
+        return None
+    if time.time() - entry["t"] > _LKG_TTL_SEC:
+        _LKG.pop(key, None)
+        return None
+    return entry["v"], entry["t"]  # type: ignore[return-value]
 
 
 async def fetch_weather(lat: float, lon: float, lang: str = "en") -> Dict[str, Any]:
     """Return the current weather + a 5-day daily forecast + a 24h hourly slice.
 
-    Response shape is intentionally kept flat for direct display in the UI:
+    On provider failure, returns the last-known-good payload (if any, up to
+    24h old) with `_meta: {stale: true, fetched_at: <epoch>}` attached so the
+    UI can show a 'Updated Xmin ago' badge instead of hiding the card.
 
-    ```
-    {
-      "current": {"temp": 27.4, "humidity": 58, "wind_kmh": 12, "code": 3, ...},
-      "hourly": [{"time": iso, "temp": 27.9, "precip": 0.0, "code": 3}, ...24 items],
-      "daily":  [{"date": iso, "tmax": 30, "tmin": 20, "code": 3, "precip_mm": 0.5}, ...5 items],
-      "air":    {"pm2_5": 12, "pm10": 22, "aqi_eu": 2, "aqi_us": 45}
-    }
-    ```
+    Raises `RuntimeError('weather_provider_error: ...')` ONLY when we have
+    neither fresh cache nor last-known-good data to serve.
     """
     ck = f"w:{round(lat, 3)}:{round(lon, 3)}:{lang}"
     cached = _cache_get(ck)
     if cached:
         return cached
 
+    # Coalesce concurrent fetches for the same key — all callers await the
+    # same future. Prevents 10 simultaneous Open-Meteo calls on cold start.
+    inflight = _INFLIGHT.get(ck)
+    if inflight is not None:
+        return await inflight
+
+    loop = asyncio.get_event_loop()
+    future: asyncio.Future[Dict[str, Any]] = loop.create_future()
+    _INFLIGHT[ck] = future
+    try:
+        payload = await _fetch_weather_uncached(lat, lon, lang, cache_key=ck)
+        future.set_result(payload)
+        return payload
+    except Exception as e:
+        # Before giving up, try last-known-good.
+        lkg = _lkg_get(ck)
+        if lkg is not None:
+            data, fetched_at = lkg
+            stale_payload = {
+                **data,
+                "_meta": {"stale": True, "fetched_at": fetched_at, "source": "last_known_good"},
+            }
+            future.set_result(stale_payload)
+            return stale_payload
+        future.set_exception(e)
+        raise
+    finally:
+        _INFLIGHT.pop(ck, None)
+
+
+async def _fetch_weather_uncached(lat: float, lon: float, lang: str, cache_key: str) -> Dict[str, Any]:
     weather_params = {
         "latitude": lat,
         "longitude": lon,
@@ -146,7 +199,7 @@ async def fetch_weather(lat: float, lon: float, lang: str = "en") -> Dict[str, A
         "timezone": w.get("timezone", "auto"),
         "timezone_abbreviation": w.get("timezone_abbreviation", ""),
     }
-    _cache_put(ck, payload)
+    _cache_put(cache_key, payload)
     return payload
 
 

@@ -77,6 +77,16 @@ class RuleContext:
     # generation entirely when redundant (rare — persist_drafts does the
     # heavy lifting).
     existing_suggestions: List[Dict[str, Any]] = field(default_factory=list)
+    # HomeTPM 1.1 (Oct 2026) — household composition modifiers for
+    # context-aware rules (e.g. robot vacuum frequency with toddlers).
+    adults_count: Optional[int] = None
+    children_count: Optional[int] = None
+    children_age_bands: List[str] = field(default_factory=list)
+    # Robot capability declared during onboarding — "none" | "vacuum" | "vacuum_mop".
+    # Rules that propose robot routines must honour this (never suggest a
+    # mop routine to someone with vacuum-only hardware).
+    robot_type: str = "none"
+    daily_pace: str = "steady"  # "minimum" | "light" | "steady" | "intense"
 
 
 @dataclass
@@ -626,6 +636,103 @@ def rule_bad_air_indoor(ctx: RuleContext) -> List[SuggestionDraft]:
         cooldown_days=1,
         dismiss_cooldown_days=2,
         task_dedup_keys=[],
+    )]
+
+
+# ---------------------------------------------------------------------------
+# HomeTPM 1.1 (Oct 2026) — Robot routine Suggestions.
+# These are proposed USAGE routines (not maintenance) for owners of a robot
+# vacuum / mop. They surface right after onboarding when the plan would
+# otherwise look empty, and let the user decide whether to actually convert
+# them into recurring Tasks.
+#
+# Frequency logic (deterministic, 0 AI calls):
+#   - Base cadence: 7 days (weekly) for vacuum, 14 days for mop
+#   - Boost if household has young children (0-3 or 4-10) → vacuum every 4d
+#   - Boost if household has >=2 pets or has_young_children → mop every 7d
+#   - Dampen if daily_pace="minimum" → vacuum every 10d, mop every 21d
+# All proposed as `task_type=routine, impact=optional` so Health Score is
+# never impacted by a user who prefers a lower cleaning rhythm.
+# ---------------------------------------------------------------------------
+
+def _household_has_young_children(ctx: RuleContext) -> bool:
+    bands = ctx.children_age_bands or []
+    return bool((ctx.children_count or 0) > 0 and any(b in ("0-3", "4-10") for b in bands))
+
+
+def _pet_count(ctx: RuleContext) -> int:
+    return int(ctx.pet_counts.get("cats", 0) or 0) + int(ctx.pet_counts.get("dogs", 0) or 0)
+
+
+@_rule
+def rule_robot_vacuum_routine(ctx: RuleContext) -> List[SuggestionDraft]:
+    """Propose a weekly (or more frequent) vacuum routine when a robot is present."""
+    if ctx.robot_type not in ("vacuum", "vacuum_mop"):
+        return []
+    # Decide cadence deterministically.
+    if ctx.daily_pace == "minimum":
+        every_days = 10
+    elif _household_has_young_children(ctx) or _pet_count(ctx) >= 2:
+        every_days = 4
+    else:
+        every_days = 7
+    return [SuggestionDraft(
+        key="robot_vacuum_routine",
+        title_en="Set up a robot vacuuming routine",
+        body_en=f"With your home context, running the robot every {every_days} days keeps floors clean effortlessly.",
+        category="cleaning",
+        icon="refresh-outline",
+        priority="medium",
+        scope="house",
+        scheduling_hint={"type": "every", "n": every_days, "unit": "day"},
+        schedulable=True,
+        suggested_task_type="routine",
+        suggested_impact="optional",
+        cooldown_days=30,
+        dismiss_cooldown_days=60,
+        task_dedup_keys=["robot_vacuum_routine"],
+        context_snapshot={
+            "robot_type": ctx.robot_type,
+            "every_days": every_days,
+            "has_young_children": _household_has_young_children(ctx),
+            "pets": _pet_count(ctx),
+            "daily_pace": ctx.daily_pace,
+        },
+    )]
+
+
+@_rule
+def rule_robot_mop_routine(ctx: RuleContext) -> List[SuggestionDraft]:
+    """Propose a mop routine when the user owns a combo vacuum+mop robot."""
+    if ctx.robot_type != "vacuum_mop":
+        return []
+    if ctx.daily_pace == "minimum":
+        every_days = 21
+    elif _household_has_young_children(ctx) or _pet_count(ctx) >= 2:
+        every_days = 7
+    else:
+        every_days = 14
+    return [SuggestionDraft(
+        key="robot_mop_routine",
+        title_en="Set up a robot mopping routine",
+        body_en=f"A mop pass every {every_days} days keeps hard floors shining.",
+        category="cleaning",
+        icon="water-outline",
+        priority="medium",
+        scope="house",
+        scheduling_hint={"type": "every", "n": every_days, "unit": "day"},
+        schedulable=True,
+        suggested_task_type="routine",
+        suggested_impact="optional",
+        cooldown_days=30,
+        dismiss_cooldown_days=60,
+        task_dedup_keys=["robot_mop_routine"],
+        context_snapshot={
+            "robot_type": ctx.robot_type,
+            "every_days": every_days,
+            "has_young_children": _household_has_young_children(ctx),
+            "pets": _pet_count(ctx),
+        },
     )]
 
 

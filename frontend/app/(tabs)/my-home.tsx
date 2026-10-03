@@ -11,7 +11,7 @@ import { spacing, radius, elevation, accentForRoom, typography } from '@/src/the
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Room, Task, Appliance, translateRoomName, getApplianceDisplayName, translateApplianceCategory } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
-import HouseTypeHero from '@/src/components/HouseTypeHero';
+// HouseTypeHero removed in Phase 1 (Oct 2026, HomeTPM 1.1).
 
 type Segment = 'rooms' | 'appliances';
 
@@ -199,13 +199,34 @@ export default function MyHomeScreen() {
         contentContainerStyle={{ padding: spacing.xl, paddingBottom: 140 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.brandPrimary} />}
       >
-        {/* Hero visuale della casa — mostra un'illustrazione statica in
-            base alla tipologia scelta dall'utente (monolocale, bilocale,
-            villa, etc.). NON rappresenta la planimetria reale: è solo
-            un elemento grafico/emozionale. La logica reale usa i dati
-            in `rooms` (sotto). Se non c'è tipologia impostata, l'utente
-            può sceglierla tappando la Hero → Settings → La tua casa. */}
-        <HouseTypeHero style={{ marginBottom: spacing.lg }} />
+        {/* HomeTPM 1.1 (Oct 2026) — the former HouseTypeHero decorative
+            image has been removed. "La mia casa" is now a structured
+            dashboard of the real home (rooms + appliances), not a
+            generic illustration. A compact summary header replaces it. */}
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+          padding: spacing.md, borderRadius: 14,
+          backgroundColor: colors.surfaceSecondary, marginBottom: spacing.lg,
+        }}>
+          <View style={{
+            width: 44, height: 44, borderRadius: 22,
+            backgroundColor: colors.brandPrimary + '18',
+            alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Ionicons name="home-outline" size={22} color={colors.brandPrimary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '700', fontSize: 15 }} numberOfLines={1}>
+              {t('my_home.header_title', { defaultValue: 'La tua casa' })}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+              {t('my_home.header_summary', {
+                rooms: rooms.length,
+                defaultValue: `${rooms.length} rooms`,
+              })}
+            </Text>
+          </View>
+        </View>
 
         {/* Cross-cut shortcut to the flat Consumables inventory. Placed
             above both segments because refills logically span rooms +

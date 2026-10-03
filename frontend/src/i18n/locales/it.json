@@ -152,7 +152,10 @@
     "aqi_good": "Buona",
     "aqi_moderate": "Discreta",
     "aqi_poor": "Scarsa",
-    "aqi_bad": "Cattiva"
+    "aqi_bad": "Cattiva",
+    "stale_prefix": "Aggiornato",
+    "stale_minutes": "{{n}} min fa",
+    "stale_hours": "{{n}} h fa"
   },
   "advice": {
     "title": "Consigli di oggi",
@@ -504,7 +507,9 @@
     "rename_room": "Rinomina stanza",
     "delete_room_title": "Eliminare la stanza?",
     "delete_room_body": "La stanza verrà rimossa. Le attività e gli elettrodomestici collegati resteranno ma senza stanza assegnata.",
-    "rename": "Rinomina"
+    "rename": "Rinomina",
+    "header_title": "La tua casa",
+    "header_summary": "{{rooms}} stanze"
   },
   "insights": {
     "title": "Statistiche",
@@ -2155,7 +2160,13 @@
       "people_label": "Persone in casa",
       "pets_label": "Animali domestici",
       "cats": "Gatti",
-      "dogs": "Cani"
+      "dogs": "Cani",
+      "adults": "Adulti",
+      "children": "Bambini",
+      "age_bands_label": "Fasce d'età (indicative)",
+      "age_band_0_3": "0–3 anni",
+      "age_band_4_10": "4–10 anni",
+      "age_band_11_17": "11–17 anni"
     },
     "rooms": {
       "title": "Quali stanze hai?",
@@ -2486,5 +2497,23 @@
   "auth": {
     "session_expired_title": "Sessione scaduta",
     "session_expired_body": "Effettua di nuovo l'accesso per continuare."
+  },
+  "home_intelligence": {
+    "title": "Home Intelligence",
+    "hero": {
+      "normal": {
+        "title": "Tutto sotto controllo",
+        "subtitle": "Nessuna manutenzione urgente. HomeTPM continua a prendersi cura della tua casa."
+      },
+      "upcoming": {
+        "title": "Una manutenzione si avvicina",
+        "subtitle": "{{count}} attività in programma nei prossimi giorni."
+      },
+      "alert": {
+        "title": "Richiede attenzione",
+        "subtitle": "{{count}} attività sono in ritardo e meritano uno sguardo."
+      },
+      "view_tasks": "Vedi attività"
+    }
   }
 }

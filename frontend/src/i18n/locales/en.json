@@ -152,7 +152,10 @@
     "aqi_good": "Good",
     "aqi_moderate": "Moderate",
     "aqi_poor": "Poor",
-    "aqi_bad": "Bad"
+    "aqi_bad": "Bad",
+    "stale_prefix": "Updated",
+    "stale_minutes": "{{n}} min ago",
+    "stale_hours": "{{n}} h ago"
   },
   "advice": {
     "title": "Today's tips",
@@ -504,7 +507,9 @@
     "rename_room": "Rename room",
     "delete_room_title": "Delete room?",
     "delete_room_body": "The room is removed. Tasks and appliances linked to it remain but become unassigned.",
-    "rename": "Rename"
+    "rename": "Rename",
+    "header_title": "Your home",
+    "header_summary": "{{rooms}} rooms"
   },
   "insights": {
     "title": "Insights",
@@ -2155,7 +2160,13 @@
       "people_label": "People in the household",
       "pets_label": "Any pets?",
       "cats": "Cats",
-      "dogs": "Dogs"
+      "dogs": "Dogs",
+      "adults": "Adults",
+      "children": "Children",
+      "age_bands_label": "Age bands (approximate)",
+      "age_band_0_3": "0–3 years",
+      "age_band_4_10": "4–10 years",
+      "age_band_11_17": "11–17 years"
     },
     "rooms": {
       "title": "Which rooms do you have?",
@@ -2485,5 +2496,23 @@
   "auth": {
     "session_expired_title": "Session expired",
     "session_expired_body": "Please sign in again to continue."
+  },
+  "home_intelligence": {
+    "title": "Home Intelligence",
+    "hero": {
+      "normal": {
+        "title": "All under control",
+        "subtitle": "No urgent maintenance. HomeTPM keeps looking after your home."
+      },
+      "upcoming": {
+        "title": "Something is coming up",
+        "subtitle": "{{count}} tasks scheduled in the next few days."
+      },
+      "alert": {
+        "title": "Needs attention",
+        "subtitle": "{{count}} tasks are overdue and could use a look."
+      },
+      "view_tasks": "View tasks"
+    }
   }
 }

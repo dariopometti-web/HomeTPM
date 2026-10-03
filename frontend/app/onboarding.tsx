@@ -159,7 +159,11 @@ const STEPS: { id: StepId; chapterKey: string }[] = [
   { id: 'appliance_baseline',  chapterKey: 'onboarding.chapter.history' }, // NEO iter 44
   { id: 'robot',               chapterKey: 'onboarding.chapter.helpers' },
   { id: 'profile',             chapterKey: 'onboarding.chapter.style' },
-  { id: 'house_type',          chapterKey: 'onboarding.chapter.identity' },
+  // Phase 1 (Oct 2026, HomeTPM 1.1): the `house_type` visual selector has
+  // been REMOVED from the onboarding wizard. The field is preserved in
+  // the DB and still editable via `/api/user/house-type` so existing
+  // accounts keep working, but new users no longer see the 8-render
+  // picker — real rooms + home_features are the source of truth.
   { id: 'pace',                chapterKey: 'onboarding.chapter.rhythm' },
   { id: 'features',            chapterKey: 'onboarding.chapter.details' },
   { id: 'location',            chapterKey: 'onboarding.chapter.place' },
@@ -234,6 +238,12 @@ export default function OnboardingScreen() {
 
   const [step, setStep] = useState(0);
   const [household, setHousehold] = useState<number>(1);
+  // HomeTPM 1.1 (Oct 2026) — household composition broken down into
+  // adults + children + age bands. `household` legacy state remains as
+  // a derived cache (adults + children) so downstream code keeps working.
+  const [adultsCount, setAdultsCount] = useState<number>(2);
+  const [childrenCount, setChildrenCount] = useState<number>(0);
+  const [childrenAgeBands, setChildrenAgeBands] = useState<string[]>([]);
   const [cats, setCats] = useState<number>(0);
   const [dogs, setDogs] = useState<number>(0);
   const [roomCounts, setRoomCounts] = useState<Record<string, number>>({
@@ -331,7 +341,10 @@ export default function OnboardingScreen() {
         house_profile: profile,
         daily_pace: pace,
         robot_type: robotType,
-        household_size: household,
+        household_size: Math.max(1, adultsCount + childrenCount),
+        adults_count: adultsCount,
+        children_count: childrenCount,
+        children_age_bands: childrenCount > 0 ? childrenAgeBands : undefined,
         pet_counts: { cats, dogs },
         has_pets: (cats + dogs) > 0,
         room_counts: compactRoomCounts,
@@ -585,14 +598,69 @@ export default function OnboardingScreen() {
 
               <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
                 <StepperCounter
-                  testID="hh"
+                  testID="hh-adults"
                   icon="people-outline"
-                  label={t('onboarding.household.people_label')}
-                  value={household}
-                  onChange={setHousehold}
+                  label={t('onboarding.household.adults', { defaultValue: 'Adults' })}
+                  value={adultsCount}
+                  onChange={(v) => { setAdultsCount(v); setHousehold(Math.max(1, v + childrenCount)); }}
                   min={1}
                   max={10}
                 />
+                <StepperCounter
+                  testID="hh-children"
+                  icon="happy-outline"
+                  label={t('onboarding.household.children', { defaultValue: 'Children' })}
+                  value={childrenCount}
+                  onChange={(v) => {
+                    setChildrenCount(v);
+                    setHousehold(Math.max(1, adultsCount + v));
+                    if (v === 0) setChildrenAgeBands([]);
+                  }}
+                  min={0}
+                  max={6}
+                />
+                {childrenCount > 0 && (
+                  <View style={{ marginTop: spacing.sm }}>
+                    <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginBottom: spacing.sm }]}>
+                      {t('onboarding.household.age_bands_label', { defaultValue: 'Age bands (approx.)' })}
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+                      {(['0-3', '4-10', '11-17'] as const).map((band) => {
+                        const selected = childrenAgeBands.includes(band);
+                        return (
+                          <Pressable
+                            key={band}
+                            testID={`age-band-${band}`}
+                            onPress={() => {
+                              setChildrenAgeBands((prev) =>
+                                prev.includes(band) ? prev.filter((b) => b !== band) : [...prev, band]
+                              );
+                            }}
+                            style={{
+                              paddingHorizontal: spacing.lg,
+                              paddingVertical: spacing.sm,
+                              borderRadius: 999,
+                              borderWidth: 1,
+                              borderColor: selected ? colors.brandPrimary : colors.divider,
+                              backgroundColor: selected ? colors.brandPrimary + '18' : 'transparent',
+                            }}
+                          >
+                            <Text style={{
+                              color: selected ? colors.brandPrimary : colors.onSurfaceSecondary,
+                              fontWeight: selected ? '700' : '500',
+                              fontSize: 13,
+                            }}>
+                              {t(`onboarding.household.age_band_${band.replace('-', '_')}`, {
+                                defaultValue:
+                                  band === '0-3' ? '0–3 yrs' : band === '4-10' ? '4–10 yrs' : '11–17 yrs',
+                              })}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
                 <StepperCounter
                   testID="cats"
                   icon="paw-outline"

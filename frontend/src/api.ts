@@ -265,6 +265,10 @@ export type OnboardingApplyPayload = {
   // Home features (June 2026, "Racconta la tua casa"). Optional; empty
   // list = no extras declared.
   home_features?: string[];
+  // HomeTPM 1.1 (Oct 2026) — household composition.
+  adults_count?: number;
+  children_count?: number;
+  children_age_bands?: string[];
   language?: string;
   location?: { lat: number; lon: number; label: string; country_code?: string } | null;
 };

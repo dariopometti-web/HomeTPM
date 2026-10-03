@@ -477,6 +477,15 @@ class Preferences(BaseModel):
     # and the corresponding tasks are neither generated nor shown in the
     # Task Library.
     home_features: List[str] = []
+    # Household composition (Phase 1, Oct 2026 — HomeTPM 1.1 Home Intelligence).
+    # Adults + children broken down by age band. `household_size` legacy field
+    # is kept but derived (adults_count + children_count) when both are set.
+    # Children bands drive Rules Engine modifiers (robot vacuum frequency,
+    # air filter priority, etc.). All fields optional for backward compat.
+    adults_count: Optional[int] = None
+    children_count: Optional[int] = None
+    # Multi-select bands — e.g. ["0-3", "4-10"]. No names, no DOBs.
+    children_age_bands: Optional[List[str]] = None
     updated_at: datetime = Field(default_factory=now_utc)
 
 
@@ -501,7 +510,14 @@ class PreferencesUpdate(BaseModel):
     # House type visual (2026 pivot from Digital Twin). Purely decorative,
     # drives which Hero image is shown on the "La tua casa" tab. Independent
     # from the real rooms configured by the user.
+    # DEPRECATED in Phase 1 (Oct 2026) — no longer collected during onboarding.
+    # Preserved for backward compat; `/api/user/house-type` endpoints still
+    # read/write it so existing users don't lose their saved choice.
     house_type: Optional[str] = None
+    # Household composition (Phase 1, Oct 2026 — HomeTPM 1.1 Home Intelligence).
+    adults_count: Optional[int] = None
+    children_count: Optional[int] = None
+    children_age_bands: Optional[List[str]] = None
 
 
 class HouseTypeUpdate(BaseModel):
@@ -538,6 +554,12 @@ class OnboardingApply(BaseModel):
     daily_pace: Optional[DailyPace] = None       # preferred over daily_time_budget_min
     robot_type: RobotType = "none"               # new
     household_size: int = 1
+    # HomeTPM 1.1 (Oct 2026) — adults + children with age bands.
+    # When both adults_count and children_count are provided, household_size
+    # is derived (= adults + children) so we never have contradictory data.
+    adults_count: Optional[int] = None
+    children_count: Optional[int] = None
+    children_age_bands: Optional[List[str]] = None
     has_pets: bool = False               # deprecated (kept for backward compat)
     pet_counts: Optional[Dict[str, int]] = None  # {cats: N, dogs: N}
     room_keys: List[str] = []            # deprecated (kept for backward compat)
@@ -2838,7 +2860,17 @@ async def onboarding_apply(payload: OnboardingApply):
             "onboarding_completed": True,
             "location": payload.location,
             "updated_at": now_utc(),
-            "household_size": max(1, int(payload.household_size)),
+            # HomeTPM 1.1 — household_size is derived from adults+children when
+            # the new fields are provided; otherwise we fall back to the legacy
+            # single-integer field so existing clients keep working.
+            "household_size": (
+                max(1, int(payload.adults_count or 0) + int(payload.children_count or 0))
+                if payload.adults_count is not None or payload.children_count is not None
+                else max(1, int(payload.household_size))
+            ),
+            "adults_count": payload.adults_count,
+            "children_count": payload.children_count,
+            "children_age_bands": payload.children_age_bands or None,
             "has_pets": total_pets > 0,
             "pet_counts": {"cats": cats, "dogs": dogs},
             "room_counts": {k: max(0, int(v)) for k, v in room_counts_in.items()},
@@ -3922,6 +3954,11 @@ async def _build_suggestions_context() -> RuleContext:
         },
         cleaning_level=_pref_cleaning_level(prefs or {}),
         household_size=int((prefs or {}).get("household_size") or 1),
+        adults_count=(prefs or {}).get("adults_count"),
+        children_count=(prefs or {}).get("children_count"),
+        children_age_bands=(prefs or {}).get("children_age_bands") or [],
+        robot_type=str((prefs or {}).get("robot_type") or "none"),
+        daily_pace=str((prefs or {}).get("daily_pace") or "steady"),
         tasks=tasks,
         existing_suggestions=existing_suggestions,
     )

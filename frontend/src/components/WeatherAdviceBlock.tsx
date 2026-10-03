@@ -95,16 +95,55 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
   }, [isPremium, i18n.language, t]);
 
   const load = useCallback(async () => {
+    // SWR strategy (Phase 1, Oct 2026 · "Meteo non disponibile" fix).
+    // 1. Read AsyncStorage cache immediately so the user sees the LAST good
+    //    reading without any network wait. Dramatically reduces the "Meteo
+    //    non disponibile" window on cold start / slow mobile networks.
+    // 2. Then revalidate via /api/weather. On success → update + persist.
+    // 3. On failure → KEEP the previous reading (DO NOT setWeather(null)).
+    //    This is the exact root cause of the user-reported bug: the old
+    //    implementation wiped the existing weather on every refresh error.
+    // 4. The backend also serves last-known-good with _meta.stale=true;
+    //    the UI shows a soft "updated Xmin ago" badge in that case.
     try {
-      setLoadingW(true); setErrorW(null);
+      setErrorW(null);
+      // --- Phase 1a: hydrate from local cache (instant UI) --------------
+      try {
+        const { storage } = await import('@/src/utils/storage');
+        const cachedStr = await storage.getItem<string | null>('weather:v1', null);
+        if (cachedStr) {
+          const cached = JSON.parse(cachedStr) as { payload: WeatherPayload; fetched_at: number };
+          if (cached && cached.payload) {
+            const ageMs = Date.now() - (cached.fetched_at || 0);
+            if (ageMs < 24 * 3600 * 1000) {
+              setWeather({ ...cached.payload, _meta: { stale: ageMs > 15 * 60 * 1000, fetched_at: Math.floor(cached.fetched_at / 1000) } } as any);
+              setLoadingW(false);
+            }
+          }
+        }
+      } catch { /* cache read failure non-fatal */ }
+      // --- Phase 1b: revalidate from backend ---------------------------
+      if (!weather) setLoadingW(true);
       const w = await HomeTPM.weather(undefined, undefined, i18n.language);
       setWeather(w);
+      // Persist for next cold start.
+      try {
+        const { storage } = await import('@/src/utils/storage');
+        await storage.setItem('weather:v1', JSON.stringify({ payload: w, fetched_at: Date.now() }));
+      } catch { /* persist failure non-fatal */ }
     } catch (e: any) {
-      setWeather(null);
-      setErrorW(e?.response?.data?.detail || 'weather_unavailable');
+      // CRITICAL: do NOT clear `weather` on a transient refresh error.
+      // We only set an error state when we have NO data to show (cold cache
+      // + first-ever fetch failed). Otherwise we keep the previous reading
+      // and let the "stale" badge communicate freshness.
+      const detail = e?.response?.data?.detail || 'weather_unavailable';
+      if (!weather) {
+        setErrorW(detail);
+      }
+      // else: silent — stale data stays on screen
     } finally { setLoadingW(false); }
     await loadAdvice(false);
-  }, [i18n.language, loadAdvice]);
+  }, [i18n.language, loadAdvice, weather]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
