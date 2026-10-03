@@ -2513,6 +2513,29 @@
   "home_intelligence": {
     "title": "Home Intelligence",
     "hero": {
+      "calm": {
+        "title": "Tutto sotto controllo",
+        "subtitle": "Nessuna manutenzione urgente. HomeTPM si prende cura della tua casa in silenzio."
+      },
+      "maintenance": {
+        "title": "Una manutenzione si avvicina",
+        "subtitle": "{{count}} attività in programma nei prossimi giorni."
+      },
+      "attention": {
+        "title": "Qualcosa richiede attenzione",
+        "subtitle": "{{count}} attività sono in ritardo. Uno sguardo veloce rimette tutto in riga."
+      },
+      "observation": {
+        "title": "Un'osservazione tranquilla",
+        "subtitle": "HomeTPM ha notato qualcosa che vale la pena guardare."
+      },
+      "question": {
+        "title": "Una domanda veloce",
+        "subtitle": "Vorrei imparare una cosa in più sulla tua casa."
+      },
+      "view_tasks": "Vedi attività",
+      "view_details": "Guarda dettagli",
+      "answer_cta": "Rispondi",
       "normal": {
         "title": "Tutto sotto controllo",
         "subtitle": "Nessuna manutenzione urgente. HomeTPM continua a prendersi cura della tua casa."
@@ -2524,8 +2547,40 @@
       "alert": {
         "title": "Richiede attenzione",
         "subtitle": "{{count}} attività sono in ritardo e meritano uno sguardo."
-      },
-      "view_tasks": "Vedi attività"
+      }
+    },
+    "section": {
+      "title": "Osservazioni",
+      "empty": "Tutto tranquillo. HomeTPM ti scriverà quando ci sarà qualcosa da notare."
+    },
+    "teaser": {
+      "title": "Scopri Home Intelligence",
+      "body": "Lascia che HomeTPM osservi la tua casa nel suo contesto — passa a Premium per avere osservazioni proattive e personalizzate.",
+      "cta": "Scopri Premium"
+    },
+    "answer": {
+      "yes": "Sì",
+      "no": "No",
+      "dont_remember": "Non ricordo",
+      "later": "Chiedimi più tardi",
+      "ok": "Capito"
+    },
+    "when": {
+      "question": "Quando, più o meno?",
+      "within_7d": "Negli ultimi 7 giorni",
+      "within_30d": "Nell'ultimo mese",
+      "within_90d": "Negli ultimi 3 mesi",
+      "over_90d": "Più di 3 mesi fa",
+      "skip": "Preferisco non dirlo"
+    },
+    "schedule": {
+      "question": "Vuoi programmarla come attività?",
+      "go_to_suggestions": "Sì, mostrami i suggerimenti",
+      "not_now": "Non adesso"
+    },
+    "action": {
+      "dismiss": "Ignora",
+      "dismiss_forever": "Non mostrare più"
     },
     "insight": {
       "appliance_missing_brand": {

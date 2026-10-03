@@ -62,9 +62,12 @@ def _ctx(**overrides):
     defaults.update(overrides)
     return ie.InsightContext(**defaults)
 
-@test('rule_welcome_after_onboarding fires when appliances exist and few completions')
+@test('rule_welcome_after_onboarding fires inside the welcome window (Phase 3: home_created_at based)')
 def _():
-    ctx = _ctx(appliances=[{'id': 'a1', 'category_key': 'ac'}])
+    # Phase 3 (Nov 2026): welcome is one-shot within `welcome_window_days`
+    # of `home_created_at` instead of relying on `completed <= 1`.
+    now = datetime.now(timezone.utc)
+    ctx = _ctx(appliances=[{'id': 'a1', 'category_key': 'ac'}], home_created_at=now - timedelta(days=2))
     out = ie.rule_welcome_after_onboarding(ctx)
     assert len(out) == 1 and out[0].reason_code == 'welcome_watching'
 

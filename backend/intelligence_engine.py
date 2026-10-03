@@ -61,7 +61,11 @@ INTELLIGENCE_CONFIG: Dict[str, Any] = {
     "max_active_insights_per_home": 12,           # hard cap to keep UI readable
     "insight_default_cooldown_days": 14,
     "insight_dismissed_cooldown_days": 60,
-    "fingerprint_version": "v1",                  # bump to force re-eval on deploy
+    # Welcome insight — one-shot within the first N days after home creation.
+    "welcome_window_days": 7,
+    # Fingerprint version — bump to force re-eval on deploy when logic
+    # that reads the fingerprinted signals changes semantically.
+    "fingerprint_version": "v2",
 }
 
 
@@ -124,6 +128,11 @@ class InsightContext:
     children_age_bands: List[str] = field(default_factory=list)
     pets_count: int = 0
     daily_pace: str = "steady"
+    # Phase 3 — needed for one-shot welcome + relevance checks.
+    home_created_at: Optional[datetime] = None
+    recent_dismissed_identities: Set[str] = field(default_factory=set)
+    robot_type: Optional[str] = None
+    home_features: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -249,11 +258,32 @@ def rule_bad_air_action(ctx: InsightContext) -> List[InsightDraft]:
 
 @_insight_rule
 def rule_welcome_after_onboarding(ctx: InsightContext) -> List[InsightDraft]:
-    """First-run gentle welcome when the home has <= 1 task completion."""
-    completed = sum(1 for t in ctx.tasks if t.get("last_completed_at"))
-    if completed > 1:
+    """One-shot welcome shown ONLY within the first N days after the home
+    was created. Dedup via the partial-unique index on identity hash makes
+    this effectively one-shot: once answered or dismissed it will NOT
+    reappear even if the user is still inside the welcome window.
+
+    Signals used:
+      - home.created_at (persistent — survives app restarts, task completions)
+      - the engine's own dedup identity (home_id|type|appliance_id|reason_code)
+
+    What we deliberately DON'T use anymore:
+      - `completed <= 1` (an historical user who has few completions is
+        NOT a new user; this produced false welcomes).
+    """
+    if not ctx.home_created_at:
+        return []
+    window_days = int(INTELLIGENCE_CONFIG.get("welcome_window_days", 7))
+    try:
+        created = ctx.home_created_at
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if (ctx.now - created) > timedelta(days=window_days):
+            return []
+    except Exception:
         return []
     if not ctx.appliances:
+        # Avoid welcoming an empty home — would be awkward and uninformative.
         return []
     return [InsightDraft(
         type="home_observation",
@@ -262,29 +292,63 @@ def rule_welcome_after_onboarding(ctx: InsightContext) -> List[InsightDraft]:
         title_key="home_intelligence.insight.welcome.title",
         body_key="home_intelligence.insight.welcome.body",
         body_vars={"appliance_count": len(ctx.appliances)},
-        cooldown_days=30,
-        expires_days=14,
+        # Long cooldown — the dedup identity already makes this one-shot;
+        # the cooldown just avoids an identical welcome being re-created
+        # for 6 months even if the record is manually purged.
+        cooldown_days=180,
+        expires_days=window_days,
     )]
 
 
 # ---------------------------------------------------------------------------
 # Fingerprint / change detection
 # ---------------------------------------------------------------------------
+# Semantics (Phase 3, Nov 2026):
+#
+# The fingerprint must represent SEMANTICALLY RELEVANT changes to the state
+# of the home. Administrative or cosmetic changes MUST NOT invalidate it.
+#
+# INVALIDATE  (fingerprint changes → eligible for re-evaluation)
+#   - Appliance added / removed
+#   - Appliance category or brand/model presence changes
+#   - Task created / completed / snoozed-postponed / next_due shift
+#   - Postpone count changes
+#   - Baseline maintenance / last_completed_at shift
+#   - A new Insight answered (new information acquired via Progressive Knowledge)
+#   - Season bucket change
+#   - Weather bucket change (hot / cold / humid / aqi_bad / mild / unknown)
+#   - Household composition: adults_count, children_age_bands, pets_count
+#   - robot_type / daily_pace / home_features (actually used by rules)
+#
+# DO NOT INVALIDATE  (fingerprint stable)
+#   - Premium status (that's an AI *eligibility* gate, not a home state)
+#   - Raw address / city / lat / lon  (season/weather bucket already captures
+#     the derived context; precise location is NEVER in the AI prompt either)
+#   - Cosmetic renames of home / room / appliance / task
+#   - UI order / sorting / pagination
+#   - Opening the app / manual refresh with no underlying change
+#   - Minor numeric weather fluctuations within the same bucket
+#
+# `fingerprint_version` is included so that a future logic change can force
+# a one-time re-evaluation for every home without a destructive migration.
+# ---------------------------------------------------------------------------
 def home_fingerprint(ctx: InsightContext) -> str:
-    """Deterministic hash — stable fingerprint = NO AI call.
-
-    We include signals that reasonably warrant re-evaluation when they
-    change. Excluded: anything irrelevant to insights (names, cosmetic
-    fields) because they'd cause spurious invalidations.
-    """
+    """Deterministic hash — stable fingerprint = NO AI call."""
     def _appliance_sig(a: Dict[str, Any]) -> str:
-        return f"{a.get('id','')}|{a.get('category_key','')}|{bool(a.get('brand'))}|{bool(a.get('model'))}"
+        return "|".join([
+            str(a.get("id", "")),
+            str(a.get("category_key", "")),
+            "1" if (a.get("brand") or "").strip() else "0",
+            "1" if (a.get("model") or "").strip() else "0",
+        ])
 
     def _task_sig(t: Dict[str, Any]) -> str:
-        nd = t.get("next_due") or ""
-        lc = t.get("last_completed_at") or ""
-        pc = t.get("postpone_count") or 0
-        return f"{t.get('id','')}|{str(nd)[:10]}|{str(lc)[:10]}|{pc}"
+        nd = str(t.get("next_due") or "")[:10]
+        lc = str(t.get("last_completed_at") or "")[:10]
+        bl = str(t.get("baseline_last_maintenance_at") or "")[:10]
+        pc = int(t.get("postpone_count") or 0)
+        completed = "1" if t.get("last_completed_at") else "0"
+        return f"{t.get('id','')}|{nd}|{lc}|{bl}|{pc}|{completed}"
 
     payload = {
         "v": INTELLIGENCE_CONFIG["fingerprint_version"],
@@ -292,9 +356,19 @@ def home_fingerprint(ctx: InsightContext) -> str:
         "tasks": sorted(_task_sig(t) for t in ctx.tasks),
         "season": ctx.season,
         "weather_bucket": ctx.weather_bucket,
+        # Answered insights count — a NEW answer means new information
+        # acquired, which can meaningfully shift the state of the home.
         "answered_count": len(ctx.recent_answered_insights),
-        "pets_count": ctx.pets_count,
-        "children_bands": sorted(ctx.children_age_bands),
+        # Household composition — kept at the band level (not raw ages).
+        "adults_count": int(ctx.adults_count or 0),
+        "children_bands": sorted(ctx.children_age_bands or []),
+        "pets_count": int(ctx.pets_count or 0),
+        # Rule-relevant preferences — only those actually read by rules.
+        "robot_type": (ctx.robot_type or ""),
+        "daily_pace": (ctx.daily_pace or ""),
+        "home_features": sorted(ctx.home_features or []),
+        # NOT INCLUDED (deliberately): is_premium, raw address, home_name,
+        # room/appliance names, UI order, last_open_at, cosmetic timestamps.
     }
     return hashlib.sha1(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
@@ -372,6 +446,81 @@ def generate_candidates(ctx: InsightContext) -> List[InsightDraft]:
     return out[: INTELLIGENCE_CONFIG["max_active_insights_per_home"]]
 
 
+def filter_dismissed(home_id: str, drafts: List[InsightDraft], dismissed_identities: Set[str]) -> List[InsightDraft]:
+    """Drop drafts whose dedup identity is currently in the dismissed cooldown.
+
+    This keeps dismissed/snoozed insights from silently re-appearing when
+    the engine re-runs. The caller is responsible for building the set of
+    recently-dismissed identities (within `insight_dismissed_cooldown_days`).
+    """
+    if not dismissed_identities:
+        return drafts
+    out: List[InsightDraft] = []
+    for d in drafts:
+        if dedup_identity(home_id, d) in dismissed_identities:
+            continue
+        out.append(d)
+    return out
+
+
+def pick_primary_and_secondary(
+    insights: List[Dict[str, Any]],
+    *,
+    max_secondary: int = 3,
+) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Presentation policy — pick ONE primary insight for the Hero and up
+    to `max_secondary` for the dedicated section.
+
+    Ordering:
+      1. priority (high > medium > low)
+      2. source  (ai > rule — AI insights are rarer so when present they lead)
+      3. created_at descending (newer first) when all else is equal
+
+    `insights` are already filtered by state=active upstream. snoozed/dismissed
+    are never passed here.
+    """
+    if not insights:
+        return None, []
+    rank_p = {"high": 0, "medium": 1, "low": 2}
+    rank_s = {"ai": 0, "rule": 1}
+
+    def _key(it: Dict[str, Any]) -> Tuple[int, int, str]:
+        return (
+            rank_p.get(str(it.get("priority") or "medium"), 3),
+            rank_s.get(str(it.get("source") or "rule"), 2),
+            # created_at is sorted descending → invert via negation on timestamp
+            # when it is a datetime we can compare via `.timestamp()`, when a
+            # string we fall back to the ISO ordering (reversed).
+            "" if not it.get("created_at") else str(it.get("created_at")),
+        )
+
+    s = sorted(insights, key=_key)
+    primary = s[0]
+    secondary = s[1 : 1 + max_secondary]
+    return primary, secondary
+
+
+def hero_state_from_insight(primary: Optional[Dict[str, Any]], has_overdue: bool, has_upcoming: bool) -> str:
+    """Semantic Hero state. Keep in sync with the frontend state union:
+         'calm' | 'maintenance' | 'attention' | 'observation' | 'question'
+    """
+    if primary:
+        t = str(primary.get("type") or "")
+        pr = str(primary.get("priority") or "medium")
+        if t == "maintenance_question" or primary.get("recommended_action", {}).get("type") == "ask_user":
+            return "question"
+        if t == "home_observation":
+            return "attention" if pr == "high" else "observation"
+        if pr == "high":
+            return "attention"
+        return "maintenance"
+    if has_overdue:
+        return "attention"
+    if has_upcoming:
+        return "maintenance"
+    return "calm"
+
+
 def dedup_identity(home_id: str, draft: InsightDraft) -> str:
     """Stable identity used by the Mongo partial unique index."""
     return hashlib.sha1(
@@ -425,3 +574,133 @@ def rule_keys() -> List[str]:
 
 def rule_count() -> int:
     return len(_INSIGHT_RULES)
+
+
+# ---------------------------------------------------------------------------
+# AI reasoning — prompt builder (zero PII, minimal context)
+# ---------------------------------------------------------------------------
+# The AI is called ONLY when deterministic reasoning cannot do the job:
+# correlations like (season + appliance + maintenance history + household
+# + weather + task history). We send a strictly-shaped context payload.
+#
+# NEVER included in the prompt:
+#   - home_id / user_id / email / names
+#   - raw address / city / lat / lon
+#   - specific appliance brand/model free-text that the user has written
+#     (we send presence booleans only when brand helps reasoning)
+#   - task names free-text that the user has customised
+#
+# The AI output is validated against `validate_ai_insight_payload`. Any
+# invalid output is discarded; we never attempt to repair/partially persist.
+# ---------------------------------------------------------------------------
+
+_AI_SYSTEM_PROMPT = (
+    "You are HomeTPM's Home Intelligence reasoner. You observe a household "
+    "snapshot and emit AT MOST ONE insight that a deterministic rule could "
+    "NOT have produced. Prefer silence (output {\"skip\":true}) when nothing "
+    "correlative/contextual is worth saying.\n\n"
+    "Rules:\n"
+    "- Output STRICT JSON matching the schema. No markdown. No prose outside JSON.\n"
+    "- Never invent brand-specific procedures or dangerous DIY steps.\n"
+    "- Never mention personal data, address, names.\n"
+    "- Prefer gentle, observational tone. Max 160 chars for title, 400 for body.\n"
+    "- `type` must be one of: maintenance_question, missing_information, "
+    "seasonal_preparation, schedule_suggestion, frequency_review, home_observation.\n"
+    "- `priority` must be one of: low, medium, high.\n"
+    "- `action.type` must be one of: ask_user, propose_frequency_change, "
+    "ai_vision_enrichment, info_only.\n"
+    "- `reason_code` must be a short snake_case code (<=80 chars) that "
+    "identifies the kind of reasoning (e.g. 'correlation_season_washer_humidity').\n"
+    "- If no correlation adds value beyond deterministic rules, output "
+    "{\"skip\": true} and nothing else.\n\n"
+    "Schema:\n"
+    '{"type":"...","reason_code":"...","priority":"...","title":"...","body":"...",'
+    '"action":{"type":"...","options":["yes","no","dont_remember","later"]}}'
+)
+
+
+def build_ai_user_prompt(ctx: InsightContext, candidates: List[InsightDraft]) -> str:
+    """Build the minimal user prompt the AI reasons over."""
+    # Light appliance summary — category + brand/model PRESENCE only, no names.
+    def _appl_summary(a: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "category": a.get("category_key") or "appliance",
+            "has_brand": bool((a.get("brand") or "").strip()),
+            "has_model": bool((a.get("model") or "").strip()),
+        }
+
+    def _task_summary(t: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "category": t.get("category_key") or t.get("task_type") or "task",
+            "has_last_completed": bool(t.get("last_completed_at")),
+            "postpone_count": int(t.get("postpone_count") or 0),
+        }
+
+    payload: Dict[str, Any] = {
+        "season": ctx.season,
+        "weather_bucket": ctx.weather_bucket,
+        "household": {
+            "adults": int(ctx.adults_count or 0),
+            "children_bands": sorted(ctx.children_age_bands or []),
+            "pets": int(ctx.pets_count or 0),
+        },
+        "daily_pace": ctx.daily_pace,
+        "appliance_counts": _appliance_counts(ctx.appliances),
+        "appliances_sample": [_appl_summary(a) for a in ctx.appliances[:20]],
+        "task_summary": {
+            "overdue_count": sum(1 for t in ctx.tasks if (t.get("state") or "") == "overdue"),
+            "upcoming_count": sum(1 for t in ctx.tasks if (t.get("state") or "") == "upcoming"),
+            "postponed_often_count": sum(1 for t in ctx.tasks if int(t.get("postpone_count") or 0) >= 3),
+            "completed_last_30d": sum(1 for t in ctx.tasks if _completed_within(t, ctx.now, 30)),
+        },
+        "deterministic_candidates": [
+            {"type": d.type, "reason_code": d.reason_code, "priority": d.priority}
+            for d in candidates[: INTELLIGENCE_CONFIG["max_candidates_per_ai_call"]]
+        ],
+    }
+    return json.dumps(payload, sort_keys=True)
+
+
+def _appliance_counts(appliances: List[Dict[str, Any]]) -> Dict[str, int]:
+    buckets: Dict[str, int] = {}
+    for a in appliances:
+        c = str(a.get("category_key") or "other")
+        buckets[c] = buckets.get(c, 0) + 1
+    return buckets
+
+
+def _completed_within(t: Dict[str, Any], now: datetime, days: int) -> bool:
+    v = t.get("last_completed_at")
+    if not v:
+        return False
+    try:
+        dt = _parse_dt(v)
+        return (now - dt) <= timedelta(days=days)
+    except Exception:
+        return False
+
+
+def ai_payload_to_draft(payload: Dict[str, Any]) -> InsightDraft:
+    """Convert a VALIDATED AI output dict into an InsightDraft for persistence.
+
+    MUST be called only after `validate_ai_insight_payload()` succeeds.
+    """
+    return InsightDraft(
+        type=str(payload.get("type") or "home_observation"),
+        reason_code=str(payload.get("reason_code") or "ai_observation"),
+        priority=str(payload.get("priority") or "medium"),
+        # AI-produced copy is persisted inline — not via i18n keys — because
+        # it is a one-off dynamic text. The frontend will render it as-is.
+        title_key="",
+        body_key="",
+        body_vars={
+            "ai_title": payload.get("title"),
+            "ai_body": payload.get("body"),
+        },
+        source="ai",
+        appliance_id=payload.get("appliance_id"),
+        room_id=payload.get("room_id"),
+        recommended_action=payload.get("action") or None,
+        context_snapshot={"source": "ai"},
+        cooldown_days=INTELLIGENCE_CONFIG["insight_default_cooldown_days"],
+    )

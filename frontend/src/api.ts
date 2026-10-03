@@ -500,6 +500,99 @@ export const HomeTPM = {
     api.get<{ house_type: string | null }>('/user/house-type').then(r => r.data.house_type),
   updateHouseType: (house_type: string) =>
     api.put<{ house_type: string }>('/user/house-type', { house_type }).then(r => r.data.house_type),
+
+  // ---- Home Intelligence (Phase 3 · HomeTPM 1.1, Nov 2026) ----------
+  // Deterministic-first engine with carefully-gated AI reasoning. All
+  // calls are tenant-scoped by home_id on the backend; the client just
+  // calls these — no home_id is ever sent from the client.
+  intelligenceInsights: (state: 'active' | 'answered' | 'dismissed' | 'snoozed' = 'active', limit = 20) =>
+    api.get<{
+      insights: HomeInsight[];
+      primary: HomeInsight | null;
+      secondary: HomeInsight[];
+      hero_state: HeroState;
+      state: string;
+    }>('/intelligence/insights', { params: { state, limit } }).then(r => r.data),
+  intelligenceRefresh: () =>
+    api.post<{
+      counters: { created: number; refreshed: number; skipped: number };
+      candidates: number;
+      fingerprint: string;
+      gate: { allowed: boolean; reason: string; ai_outcome: string };
+      ai_calls_today: number;
+    }>('/intelligence/insights/refresh', {}, { timeout: 25000 }).then(r => r.data),
+  intelligenceAnswer: (id: string, choice: 'yes' | 'no' | 'dont_remember' | 'later' | 'ok', followup?: Record<string, any>) =>
+    api.post<{ insight: HomeInsight }>(`/intelligence/insights/${id}/answer`, { choice, followup }).then(r => r.data.insight),
+  intelligenceDismiss: (id: string) =>
+    api.post<{ insight: HomeInsight }>(`/intelligence/insights/${id}/dismiss`).then(r => r.data.insight),
+  intelligenceState: () =>
+    api.get<{
+      last_fingerprint: string | null;
+      last_ai_eval_at: string | null;
+      last_ai_outcome: string | null;
+      last_gate_reason: string | null;
+      fingerprint_version: string | null;
+      ai_calls_today: number;
+      ai_cap_per_day: number;
+    }>('/intelligence/state').then(r => r.data),
+  intelligenceConfig: () =>
+    api.get<{
+      enabled: boolean;
+      max_ai_insights_per_home_per_day: number;
+      min_hours_between_ai_evaluations: number;
+      max_candidates_per_ai_call: number;
+      max_active_insights_per_home: number;
+      fingerprint_version: string;
+    }>('/intelligence/config').then(r => r.data),
+};
+
+// ---- Home Intelligence types (Phase 3) ----
+export type HeroState = 'calm' | 'maintenance' | 'attention' | 'observation' | 'question';
+export type HomeInsightType =
+  | 'maintenance_question'
+  | 'missing_information'
+  | 'seasonal_preparation'
+  | 'schedule_suggestion'
+  | 'frequency_review'
+  | 'appliance_enrichment'
+  | 'home_observation';
+export type HomeInsightPriority = 'low' | 'medium' | 'high';
+export type HomeInsightState = 'active' | 'answered' | 'dismissed' | 'snoozed' | 'expired';
+export type HomeInsightSource = 'rule' | 'ai';
+export type HomeInsightAnswerChoice = 'yes' | 'no' | 'dont_remember' | 'later' | 'ok';
+export type HomeInsight = {
+  id: string;
+  home_id: string;
+  user_id?: string;
+  identity?: string;
+  type: HomeInsightType;
+  reason_code: string;
+  priority: HomeInsightPriority;
+  state: HomeInsightState;
+  source: HomeInsightSource;
+  title_key: string;                                  // '' when source=ai
+  body_key: string;                                   // '' when source=ai
+  body_vars?: Record<string, any> & {
+    ai_title?: string;                                // populated when source=ai
+    ai_body?: string;
+  };
+  recommended_action?: null | {
+    type?: 'ask_user' | 'propose_frequency_change' | 'ai_vision_enrichment' | 'info_only';
+    options?: HomeInsightAnswerChoice[];
+    task_id?: string | null;
+    appliance_id?: string | null;
+  };
+  appliance_id?: string | null;
+  room_id?: string | null;
+  task_id?: string | null;
+  context_snapshot?: Record<string, any> | null;
+  cooldown_days?: number;
+  created_at?: string;
+  updated_at?: string;
+  expires_at?: string | null;
+  answered_at?: string | null;
+  dismissed_at?: string | null;
+  snoozed_until?: string | null;
 };
 
 export type SubscriptionTier = 'free' | 'premium' | 'lifetime' | 'family' | 'business';

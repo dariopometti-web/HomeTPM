@@ -255,16 +255,23 @@ results.append(_)
 print('\n  Section E — HomeIntelligenceHero component')
 
 
-@test('HomeIntelligenceHero.tsx exists and exports HeroState')
+@test('HomeIntelligenceHero.tsx exists and exports HeroState (Phase 3 semantic states)')
 def _():
     p = '/app/frontend/src/components/HomeIntelligenceHero.tsx'
     assert os.path.exists(p)
     with open(p) as f:
         src = f.read()
-    assert 'export type HeroState' in src
-    assert "'normal'" in src and "'upcoming'" in src and "'alert'" in src
-    # KNOWLEDGE state intentionally deferred to Phase 4
-    assert "'knowledge'" not in src.lower() or 'KNOWLEDGE' in src  # OK if only in comments
+    # Phase 3 (Nov 2026) replaced the legacy 'normal' / 'upcoming' / 'alert'
+    # Hero state union with semantic states derived from the Insight engine:
+    # 'calm' | 'maintenance' | 'attention' | 'observation' | 'question'.
+    # The HeroState type is now imported from `@/src/api` rather than defined
+    # in this file.
+    assert "import type { HeroState" in src or "export type HeroState" in src
+    # Must handle every Phase 3 state visually. The state names appear as
+    # keys in a per-state map (icon/colour/period lookups) rather than as
+    # quoted literals, so we search for the bare identifier.
+    for s in ('calm', 'maintenance', 'attention', 'observation', 'question'):
+        assert s in src, f'missing Hero state branch {s}'
 
 
 results.append(_)

@@ -1132,6 +1132,16 @@ async def seed_if_empty():
     except Exception:
         logging.exception("home_insights indexes failed (non-fatal)")
 
+    # Home Intelligence state (Phase 3, Nov 2026 — HomeTPM 1.1).
+    # Singleton per home. Persists `last_fingerprint`, `last_ai_eval_at`,
+    # `ai_calls_date`, `ai_calls_count`, `fingerprint_version` so that the
+    # daily hard cap + fingerprint change detection survive backend / app
+    # restarts. Everything server-side; the frontend never writes here.
+    try:
+        await db.intelligence_state.create_index("home_id", unique=True, name="is_home_unique")
+    except Exception:
+        logging.exception("intelligence_state indexes failed (non-fatal)")
+
 
 # ---------- Maintenance suggestions catalog ----------
 MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
@@ -1141,18 +1151,30 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
          "checklist": ["Turn off the unit", "Remove the filters", "Wash and dry", "Reinstall"], "tools": ['Vacuum cleaner', 'Soft cloth', 'Mild soap'], "products": ['Lukewarm water', 'Neutral detergent'], "safety_tips": ['Turn off the AC at the wall before opening', 'Never spray water near electrical parts', 'Let filters dry completely before reinstalling']},
         {"name_key": "sanitize_ac", "default_name": "Sanitize AC coils", "task_type": "maintenance",
          "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 60, "difficulty": "medium",
-         "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"]},
+         "checklist": ["Turn off breaker", "Access coils", "Apply sanitizer", "Rinse & dry"],
+         "tools": ['Soft brush', 'Microfiber cloth', 'Protective gloves'],
+         "products": ['AC coil sanitizer (no-rinse recommended)'],
+         "safety_tips": ['Always cut power at the breaker before opening the unit', 'Never spray cleaner on electrical components', 'Call a certified technician if coils are visibly damaged']},
         {"name_key": "check_ac_drainage", "default_name": "Check AC drainage", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Locate drain line", "Flush with warm water", "Check for leaks", "Verify tray is dry"]},
+         "checklist": ["Locate drain line", "Flush with warm water", "Check for leaks", "Verify tray is dry"],
+         "tools": ['Flashlight', 'Small funnel'],
+         "products": ['Warm water'],
+         "safety_tips": ['Place a towel under the drain tray to catch spills', 'If water keeps backing up, stop and call a technician']},
     ],
     "washer": [
         {"name_key": "wash_drum_clean", "default_name": "Drum self-clean cycle", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 90, "difficulty": "easy",
-         "checklist": ["Empty drum", "Add drum cleaner", "Run hot self-clean cycle"]},
+         "checklist": ["Empty drum", "Add drum cleaner", "Run hot self-clean cycle"],
+         "tools": [],
+         "products": ['Washing machine drum cleaner or white vinegar (250 ml)'],
+         "safety_tips": ['Run the cycle with the drum empty — never with laundry inside', 'Keep children away while the hot cycle runs']},
         {"name_key": "clean_lint_filter", "default_name": "Clean lint / pump filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"]},
+         "checklist": ["Place towel below", "Unscrew filter", "Rinse and reinstall"],
+         "tools": ['Shallow tray or towel', 'Microfiber cloth'],
+         "products": ['Warm water'],
+         "safety_tips": ['The pump filter holds water — place a towel/tray underneath', 'Reinstall tightly to avoid leaks on the next wash']},
         {"name_key": "check_washer_hoses", "default_name": "Check washer hoses", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 15, "difficulty": "medium",
          "checklist": ["Turn off water supply", "Inspect hoses for cracks", "Tighten connections", "Turn water back on"], "tools": ['Flashlight', 'Adjustable wrench'], "products": [], "safety_tips": ['Shut off water supply before inspecting', 'If a hose shows cracks or bulges, replace it — do not patch']},
@@ -1163,40 +1185,70 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
          "checklist": ["Wipe the rubber gasket", "Leave the door open to dry"], "tools": ['Microfiber cloth', 'Soft brush'], "products": ['Warm soapy water', 'White vinegar (optional)'], "safety_tips": ['Avoid harsh bleach near rubber seals', 'Leave the door open after cleaning so it dries fully']},
         {"name_key": "clean_detergent_drawer", "default_name": "Clean detergent drawer", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Remove the drawer", "Scrub with warm water", "Dry & reinstall"]},
+         "checklist": ["Remove the drawer", "Scrub with warm water", "Dry & reinstall"],
+         "tools": ['Soft brush', 'Microfiber cloth'],
+         "products": ['Warm soapy water'],
+         "safety_tips": ['Avoid harsh bleach on painted or plastic parts', 'Dry fully before reinstalling to prevent mold']},
     ],
     "dryer": [
         {"name_key": "clean_lint_dryer", "default_name": "Clean lint trap", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 3, "difficulty": "easy",
-         "checklist": ["Remove lint trap", "Clear the lint", "Reinstall"]},
+         "checklist": ["Remove lint trap", "Clear the lint", "Reinstall"],
+         "tools": [],
+         "products": [],
+         "safety_tips": ['A clogged lint trap is the #1 cause of dryer fires — clean it every load', 'Never run the dryer without the lint trap installed']},
         {"name_key": "clean_dryer_vent", "default_name": "Clean dryer vent", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 30, "difficulty": "medium",
-         "checklist": ["Unplug the dryer", "Detach vent hose", "Vacuum lint", "Reattach & verify airflow"]},
+         "checklist": ["Unplug the dryer", "Detach vent hose", "Vacuum lint", "Reattach & verify airflow"],
+         "tools": ['Vacuum with crevice tool', 'Screwdriver'],
+         "products": [],
+         "safety_tips": ['Unplug the dryer before pulling it from the wall', 'For gas dryers, do not disconnect the gas line — call a technician', 'Rigid metal duct lasts longer and is safer than foil flex']},
     ],
     "fridge": [
         {"name_key": "clean_fridge_coils", "default_name": "Clean condenser coils", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 20, "difficulty": "medium",
-         "checklist": ["Unplug fridge", "Vacuum coils", "Wipe down", "Plug back in"]},
+         "checklist": ["Unplug fridge", "Vacuum coils", "Wipe down", "Plug back in"],
+         "tools": ['Vacuum with brush attachment', 'Microfiber cloth'],
+         "products": [],
+         "safety_tips": ['Always unplug the fridge before touching the coils', 'Pull the fridge gently — the floor can scratch easily']},
         {"name_key": "clean_fridge_interior", "default_name": "Deep clean interior", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 30, "difficulty": "easy",
-         "checklist": ["Empty shelves", "Wash with mild soap", "Dry and restock"]},
+         "checklist": ["Empty shelves", "Wash with mild soap", "Dry and restock"],
+         "tools": ['Soft sponge', 'Microfiber cloth'],
+         "products": ['Warm water + baking soda (1 tbsp per litre)'],
+         "safety_tips": ['Keep perishables in a cooler while you clean', 'Avoid bleach near food surfaces — baking soda is safer']},
         {"name_key": "check_fridge_seal", "default_name": "Check door seal", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Inspect gasket", "Clean seal with soapy water", "Test seal with paper strip"]},
+         "checklist": ["Inspect gasket", "Clean seal with soapy water", "Test seal with paper strip"],
+         "tools": ['A sheet of paper'],
+         "products": ['Warm soapy water'],
+         "safety_tips": ['A failing seal can double energy use — replace if the paper slides out easily', 'Do not stretch the gasket when cleaning']},
         {"name_key": "defrost_freezer", "default_name": "Defrost freezer", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 90, "difficulty": "medium",
-         "checklist": ["Move food to cooler", "Unplug", "Let ice melt", "Wipe interior", "Restock"]},
+         "checklist": ["Move food to cooler", "Unplug", "Let ice melt", "Wipe interior", "Restock"],
+         "tools": ['Cooler for food', 'Towels', 'Plastic scraper (never metal)'],
+         "products": ['Warm water'],
+         "safety_tips": ['Never chip ice with a knife — you can puncture the lining', 'Place towels to catch meltwater and avoid floor damage']},
     ],
     "oven": [
         {"name_key": "clean_oven", "default_name": "Clean oven interior", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 45, "difficulty": "medium",
-         "checklist": ["Remove racks", "Apply oven cleaner", "Wipe interior", "Reinstall racks"]},
+         "checklist": ["Remove racks", "Apply oven cleaner", "Wipe interior", "Reinstall racks"],
+         "tools": ['Rubber gloves', 'Soft sponge', 'Microfiber cloth'],
+         "products": ['Oven cleaner or baking soda paste (water + bicarbonate)'],
+         "safety_tips": ['Oven must be fully cold', 'Open a window — oven cleaners release strong fumes', 'Never spray cleaner on the heating element']},
         {"name_key": "clean_oven_racks", "default_name": "Deep clean oven racks", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 30, "difficulty": "medium",
-         "checklist": ["Remove racks", "Soak in warm water & degreaser", "Scrub", "Rinse and dry"]},
+         "checklist": ["Remove racks", "Soak in warm water & degreaser", "Scrub", "Rinse and dry"],
+         "tools": ['Bathtub or large tub', 'Old towels (protect bath)', 'Scrubbing pad'],
+         "products": ['Dish soap', 'Baking soda', 'White vinegar (optional)'],
+         "safety_tips": ['Line the tub with old towels to avoid scratches', 'Dry fully before putting racks back — wet racks can rust']},
         {"name_key": "check_oven_seal", "default_name": "Check oven door seal", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Inspect gasket for damage", "Wipe seal", "Test door closure"]},
+         "checklist": ["Inspect gasket for damage", "Wipe seal", "Test door closure"],
+         "tools": ['Microfiber cloth'],
+         "products": ['Warm soapy water'],
+         "safety_tips": ['Oven must be fully cold', 'Replace a torn gasket — a bad seal wastes energy and overheats the oven']},
     ],
     "dishwasher": [
         {"name_key": "clean_dishwasher_filter", "default_name": "Clean dishwasher filter", "task_type": "maintenance",
@@ -1204,29 +1256,50 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
          "checklist": ["Remove bottom rack", "Unscrew filter", "Rinse", "Reinstall"], "tools": ['Soft brush', 'Microfiber cloth'], "products": ['Warm soapy water'], "safety_tips": ['Dishwasher must be cool and empty', 'Reinstall the filter firmly — a loose filter causes leaks']},
         {"name_key": "descale_dishwasher", "default_name": "Descale dishwasher", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 90, "difficulty": "easy",
-         "checklist": ["Empty dishwasher", "Add descaler / white vinegar", "Run hot cycle"]},
+         "checklist": ["Empty dishwasher", "Add descaler / white vinegar", "Run hot cycle"],
+         "tools": [],
+         "products": ['Dishwasher descaler or 500 ml white vinegar'],
+         "safety_tips": ['Run the descale cycle with the dishwasher empty', 'Avoid mixing vinegar with bleach-based cleaners']},
         {"name_key": "clean_spray_arms", "default_name": "Clean spray arms", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 3}, "duration": 15, "difficulty": "medium",
-         "checklist": ["Detach spray arms", "Rinse nozzles under tap", "Reinstall firmly"]},
+         "checklist": ["Detach spray arms", "Rinse nozzles under tap", "Reinstall firmly"],
+         "tools": ['Thin pin or toothpick', 'Soft brush'],
+         "products": ['Warm soapy water'],
+         "safety_tips": ['Dishwasher must be cool and empty', 'Reinstall arms firmly — a loose arm will not rotate and dishes will come out dirty']},
     ],
     "coffee": [
         {"name_key": "descale_coffee", "default_name": "Descale coffee machine", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 30, "difficulty": "easy",
-         "checklist": ["Add descaler", "Run descale cycle", "Rinse twice"]},
+         "checklist": ["Add descaler", "Run descale cycle", "Rinse twice"],
+         "tools": [],
+         "products": ['Descaler compatible with your machine (see manual)'],
+         "safety_tips": ['Follow the descaler ratio on the bottle — stronger is NOT better', 'Rinse at least twice before brewing']},
         {"name_key": "clean_milk_frother", "default_name": "Clean milk frother", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Detach frother", "Wash with warm soapy water", "Rinse & reattach"]},
+         "checklist": ["Detach frother", "Wash with warm soapy water", "Rinse & reattach"],
+         "tools": ['Small brush'],
+         "products": ['Warm soapy water'],
+         "safety_tips": ['Dairy residue in a dirty frother is a food-safety risk — clean after every use']},
     ],
     "robot_vacuum": [
         {"name_key": "clean_robot_brushes", "default_name": "Clean brushes and rollers", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Turn off", "Remove main brush", "Clear hair", "Reinstall"]},
+         "checklist": ["Turn off", "Remove main brush", "Clear hair", "Reinstall"],
+         "tools": ['Seam ripper or small scissors', 'Microfiber cloth'],
+         "products": [],
+         "safety_tips": ['Turn the robot off before removing the brush', 'Be gentle with the sensors around the brush area']},
         {"name_key": "replace_hepa", "default_name": "Replace HEPA filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Open filter compartment", "Replace filter", "Close"]},
+         "checklist": ["Open filter compartment", "Replace filter", "Close"],
+         "tools": [],
+         "products": ['Compatible replacement HEPA filter'],
+         "safety_tips": ['HEPA filters are NOT washable in most robots — always replace with the correct model number']},
         {"name_key": "empty_robot_bin", "default_name": "Empty & wash dust bin", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Remove dust bin", "Empty", "Rinse & dry", "Reinstall"]},
+         "checklist": ["Remove dust bin", "Empty", "Rinse & dry", "Reinstall"],
+         "tools": ['Microfiber cloth'],
+         "products": ['Warm water (NO soap near the filter)'],
+         "safety_tips": ['Keep the filter DRY — only rinse the plastic bin', 'Reinstall only once the bin is completely dry']},
         # Nov 2026 · 1.1 — Aggregated monthly full-maintenance so we don't spawn
         # 5-6 separate weekly cards. Bundles all the small checks (side brush,
         # sensors, wheels, contacts, bumper) in a single durable ritual.
@@ -1251,7 +1324,10 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
     "boiler": [
         {"name_key": "boiler_service", "default_name": "Annual boiler service", "task_type": "maintenance",
          "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 90, "difficulty": "hard",
-         "checklist": ["Book qualified technician", "Perform service", "Store certificate"]},
+         "checklist": ["Book qualified technician", "Perform service", "Store certificate"],
+         "tools": [],
+         "products": [],
+         "safety_tips": ['Boiler service MUST be done by a certified technician — never DIY', 'Keep the service certificate; some insurances require it']},
         {"name_key": "check_boiler_pressure", "default_name": "Check boiler pressure", "task_type": "inspection",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
          "checklist": ["Read pressure gauge", "Top up if below 1 bar", "Verify no leaks"], "tools": ['Nothing — visual check only'], "products": [], "safety_tips": ['Never bleed radiators while the boiler is on', 'If pressure drops repeatedly, call a certified technician']},
@@ -1262,39 +1338,66 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
          "checklist": ["Detach filter", "Soak in degreaser", "Rinse & dry thoroughly", "Reinstall"], "tools": ['Rubber gloves'], "products": ['Degreaser or hot water + dish soap'], "safety_tips": ['Hood lamps must be cold before touching', 'Make sure the filter is 100% dry before reinstalling']},
         {"name_key": "degrease_hood", "default_name": "Degrease hood surface", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Spray degreaser", "Wipe with microfiber", "Buff dry"]},
+         "checklist": ["Spray degreaser", "Wipe with microfiber", "Buff dry"],
+         "tools": ['Microfiber cloth', 'Rubber gloves'],
+         "products": ['Kitchen degreaser spray'],
+         "safety_tips": ['Hood lamps must be cold', 'Avoid harsh chemicals on brushed-steel surfaces — test on a hidden spot first']},
         {"name_key": "replace_hood_carbon", "default_name": "Replace carbon filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 6}, "duration": 10, "difficulty": "medium",
-         "checklist": ["Remove old carbon filter", "Insert new one", "Reset filter indicator"]},
-    ],
-    "kettle": [
-        {"name_key": "descale_kettle", "default_name": "Descale kettle", "task_type": "maintenance",
-         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
-         "checklist": ["Fill halfway with water + descaler", "Boil", "Let sit 20 min", "Rinse twice"]},
+         "checklist": ["Remove old carbon filter", "Insert new one", "Reset filter indicator"],
+         "tools": [],
+         "products": ['Compatible replacement carbon filter'],
+         "safety_tips": ['Turn hood power off before changing the filter', 'Carbon filters are NOT washable — always replace, never clean']},
     ],
     "microwave": [
         {"name_key": "clean_microwave", "default_name": "Clean microwave interior", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 2}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Heat a bowl of lemon water for 3 min", "Wipe interior with cloth", "Clean turntable"]},
+         "checklist": ["Heat a bowl of lemon water for 3 min", "Wipe interior with cloth", "Clean turntable"],
+         "tools": ['Microwave-safe bowl', 'Microfiber cloth'],
+         "products": ['Water', 'Half a lemon or 2 tbsp white vinegar'],
+         "safety_tips": ['Open the door carefully — the steam is hot', 'Never use metal pads inside the microwave']},
+    ],
+    "kettle": [
+        {"name_key": "descale_kettle", "default_name": "Descale kettle", "task_type": "maintenance",
+         "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
+         "checklist": ["Fill halfway with water + descaler", "Boil", "Let sit 20 min", "Rinse twice"],
+         "tools": [],
+         "products": ['Kettle descaler OR 1:1 water and white vinegar'],
+         "safety_tips": ['Unplug before pouring', 'Rinse at least twice — the first cup after descaling should be discarded']},
     ],
     "steam_iron": [
         {"name_key": "clean_iron_soleplate", "default_name": "Clean iron soleplate", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Unplug & cool", "Wipe with baking soda paste", "Rinse & dry"]},
+         "checklist": ["Unplug & cool", "Wipe with baking soda paste", "Rinse & dry"],
+         "tools": ['Microfiber cloth'],
+         "products": ['Baking soda + water paste'],
+         "safety_tips": ['Iron must be fully cold and unplugged', 'Avoid abrasive pads — they scratch the non-stick coating']},
         {"name_key": "descale_iron", "default_name": "Descale steam iron", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 2}, "duration": 15, "difficulty": "easy",
-         "checklist": ["Fill tank with descaling solution", "Run self-clean cycle", "Rinse tank"]},
+         "checklist": ["Fill tank with descaling solution", "Run self-clean cycle", "Rinse tank"],
+         "tools": ['Old towel for self-clean discharge'],
+         "products": ['Iron descaling solution OR 1:1 water + white vinegar'],
+         "safety_tips": ['Point the iron into a sink or old towel during self-clean — hot limescale water comes out', 'Never use pure vinegar long-term — it can damage internal seals']},
     ],
     "vacuum_cleaner": [
         {"name_key": "empty_vacuum_bag", "default_name": "Empty vacuum bag / bin", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Detach dust container", "Empty into bin", "Wipe container", "Reattach"]},
+         "checklist": ["Detach dust container", "Empty into bin", "Wipe container", "Reattach"],
+         "tools": ['Microfiber cloth'],
+         "products": [],
+         "safety_tips": ['Empty into a lined bin to avoid dust clouds', 'If allergy-sensitive, wear a mask when emptying bagless vacuums']},
         {"name_key": "clean_vacuum_filter", "default_name": "Wash vacuum filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 15, "difficulty": "easy",
-         "checklist": ["Remove filter", "Rinse under water", "Let fully dry (24h)", "Reinstall"]},
+         "checklist": ["Remove filter", "Rinse under water", "Let fully dry (24h)", "Reinstall"],
+         "tools": [],
+         "products": ['Cold water'],
+         "safety_tips": ['Only rinse filters labeled as washable (check the manual)', 'A wet filter can damage the motor — let dry at least 24h']},
         {"name_key": "clean_vacuum_brush", "default_name": "Clean vacuum brush roll", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "medium",
-         "checklist": ["Unplug", "Remove brush roll", "Cut away tangled hair", "Reinstall"]},
+         "checklist": ["Unplug", "Remove brush roll", "Cut away tangled hair", "Reinstall"],
+         "tools": ['Scissors', 'Seam ripper (optional, safer than scissors)'],
+         "products": [],
+         "safety_tips": ['Always unplug the vacuum first', 'Cut carefully — avoid damaging the brush bristles']},
     ],
     # Nov 2026 · 1.1 — Coverage expansion for previously dead asset categories.
     # Kept intentionally minimal (one or two tasks each) and conservative on
@@ -1302,34 +1405,58 @@ MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
     "air_purifier": [
         {"name_key": "clean_air_purifier_prefilter", "default_name": "Vacuum air purifier pre-filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 5, "difficulty": "easy",
-         "checklist": ["Turn off and unplug", "Remove pre-filter", "Vacuum both sides", "Reinstall"]},
+         "checklist": ["Turn off and unplug", "Remove pre-filter", "Vacuum both sides", "Reinstall"],
+         "tools": ['Vacuum with brush attachment'],
+         "products": [],
+         "safety_tips": ['Unplug before opening the unit', 'Never wash the HEPA filter — pre-filter only']},
         {"name_key": "replace_air_purifier_hepa", "default_name": "Replace HEPA / carbon filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 12}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Order matching replacement", "Swap old filter for new", "Reset filter indicator"]},
+         "checklist": ["Order matching replacement", "Swap old filter for new", "Reset filter indicator"],
+         "tools": [],
+         "products": ['Compatible HEPA/carbon replacement set'],
+         "safety_tips": ['Use the exact model number — generic filters often don\'t seal properly', 'Dispose of the old filter sealed in a bag to avoid releasing collected particles']},
     ],
     "humidifier": [
         {"name_key": "clean_humidifier_tank", "default_name": "Clean humidifier tank", "task_type": "maintenance",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 8, "difficulty": "easy",
-         "checklist": ["Empty tank", "Wash with warm soapy water", "Rinse thoroughly", "Refill with fresh water"]},
+         "checklist": ["Empty tank", "Wash with warm soapy water", "Rinse thoroughly", "Refill with fresh water"],
+         "tools": ['Soft brush'],
+         "products": ['Warm soapy water'],
+         "safety_tips": ['A dirty tank sprays bacteria into the air — clean weekly', 'Do not add essential oils unless the unit explicitly supports them']},
         {"name_key": "descale_humidifier", "default_name": "Descale humidifier", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 20, "difficulty": "easy",
-         "checklist": ["Fill with 50/50 water and white vinegar", "Let sit 30 min", "Scrub gently", "Rinse twice"]},
+         "checklist": ["Fill with 50/50 water and white vinegar", "Let sit 30 min", "Scrub gently", "Rinse twice"],
+         "tools": ['Soft brush'],
+         "products": ['White vinegar', 'Water'],
+         "safety_tips": ['Unplug before cleaning', 'Rinse twice to avoid vinegar smell in the room']},
     ],
     "dehumidifier": [
         {"name_key": "empty_dehumidifier_tank", "default_name": "Empty dehumidifier tank", "task_type": "routine",
          "recurrence": {"frequency": "weekly", "interval": 1}, "duration": 3, "difficulty": "easy",
-         "checklist": ["Slide tank out", "Empty into drain", "Wipe rim", "Reinsert until it clicks"]},
+         "checklist": ["Slide tank out", "Empty into drain", "Wipe rim", "Reinsert until it clicks"],
+         "tools": ['Microfiber cloth'],
+         "products": [],
+         "safety_tips": ['Empty daily in humid rooms — a full tank will shut the unit off']},
         {"name_key": "clean_dehumidifier_filter", "default_name": "Clean dehumidifier filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 8, "difficulty": "easy",
-         "checklist": ["Remove filter", "Rinse under lukewarm water", "Let air-dry", "Reinstall"]},
+         "checklist": ["Remove filter", "Rinse under lukewarm water", "Let air-dry", "Reinstall"],
+         "tools": [],
+         "products": ['Lukewarm water'],
+         "safety_tips": ['Unplug before opening the panel', 'Make sure the filter is 100% dry before reinstalling']},
     ],
     "heat_pump": [
         {"name_key": "clean_heat_pump_filter", "default_name": "Clean heat pump filter", "task_type": "maintenance",
          "recurrence": {"frequency": "monthly", "interval": 1}, "duration": 10, "difficulty": "easy",
-         "checklist": ["Open front panel", "Slide filter out", "Rinse and dry", "Reinstall"]},
+         "checklist": ["Open front panel", "Slide filter out", "Rinse and dry", "Reinstall"],
+         "tools": ['Soft brush'],
+         "products": ['Lukewarm water'],
+         "safety_tips": ['Turn the unit off at the remote and wall before opening', 'Reinstall only once the filter is bone dry']},
         {"name_key": "heat_pump_pro_service", "default_name": "Annual heat pump service", "task_type": "maintenance",
          "recurrence": {"frequency": "yearly", "interval": 1}, "duration": 90, "difficulty": "hard",
-         "checklist": ["Book certified technician", "Confirm refrigerant charge", "Store service report"]},
+         "checklist": ["Book certified technician", "Confirm refrigerant charge", "Store service report"],
+         "tools": [],
+         "products": [],
+         "safety_tips": ['Refrigerant handling is regulated — this is a certified-technician job only', 'Keep the annual service report with your home documents']},
     ],
     "water_softener": [
         {"name_key": "refill_water_softener_salt", "default_name": "Refill softener salt", "task_type": "maintenance",
@@ -4285,29 +4412,172 @@ async def suggestions_refresh():
 
 
 # =============================================================================
-# HOME INTELLIGENCE (Phase 2, Oct 2026 — HomeTPM 1.1)
+# HOME INTELLIGENCE (Phase 3, Nov 2026 — HomeTPM 1.1)
 # =============================================================================
-# Deterministic-first engine. All AI budget guardrails are enforced in
-# `intelligence_engine.should_call_ai`. Candidate generation is zero-cost.
-# Endpoints are tenant-scoped and NEVER cross home_id boundaries.
+# Deterministic-first engine with carefully gated AI reasoning.
+#
+#   HOME SIGNALS
+#        │
+#        ▼
+#   DETERMINISTIC CANDIDATES   (zero-cost rules)
+#        │
+#        ▼
+#   FINGERPRINT CHECK          (persisted state; unchanged → no AI call)
+#        │
+#        ▼
+#   AI GATE                    (premium + 20h min + 1/day hard cap + has candidates)
+#        │
+#        ▼
+#   AI REASONING               (gpt-5.4-mini, strict JSON, ≤5 candidates in context)
+#        │
+#        ▼
+#   STRUCTURED-OUTPUT VALIDATE (invalid → DISCARD; fallback to deterministic only)
+#        │
+#        ▼
+#   PERSIST                    (home_insights; partial unique index prevents dupes)
+#        │
+#        ▼
+#   STATE UPDATE               (intelligence_state; survives restart)
+#        │
+#        ▼
+#   AI USAGE EVENT             (ai_usage_events flow="home_intelligence")
+#
+# Guardrails are centralised in `intelligence_engine.INTELLIGENCE_CONFIG`.
+# "1 AI call/home/day" is a HARD CAP, not a frequency: with a stable
+# fingerprint the engine makes ZERO AI calls regardless of elapsed time.
 # =============================================================================
 import intelligence_engine as _ie  # noqa: E402
+import ai_provider as _aip  # noqa: E402
+import ai_quota as _aiq  # noqa: E402
 
 
-def _build_insight_context(home_doc, prefs, appliances, rooms, tasks, recent_answered, account, weather_bucket="unknown"):
+def _derive_weather_bucket(w: Optional[Dict[str, Any]]) -> str:
+    """Collapse the raw weather snapshot into a stable semantic bucket.
+
+    Only transitions between buckets invalidate the fingerprint — minor
+    numeric fluctuations within the same bucket DO NOT.
+    """
+    if not w or not isinstance(w, dict):
+        return "unknown"
+    try:
+        aqi = w.get("aqi") or w.get("air_quality_index")
+        if aqi is not None and float(aqi) >= 100:
+            return "aqi_bad"
+    except Exception:
+        pass
+    try:
+        humidity = w.get("humidity") or w.get("relative_humidity")
+        if humidity is not None and float(humidity) >= 80:
+            return "humid"
+    except Exception:
+        pass
+    try:
+        temp = w.get("temperature_c") or w.get("current_temp") or w.get("temperature")
+        if temp is None:
+            return "mild"
+        temp_f = float(temp)
+        if temp_f >= 28:
+            return "hot"
+        if temp_f <= 2:
+            return "cold"
+        return "mild"
+    except Exception:
+        return "mild"
+
+
+async def _get_home_doc(home_id: str) -> Dict[str, Any]:
+    """Fetch the homes doc (unscoped collection) for home_created_at tracking."""
+    try:
+        return (await _raw_db.homes.find_one({"id": home_id}, {"_id": 0})) or {}
+    except Exception:
+        return {}
+
+
+async def _get_intelligence_state(home_id: str) -> Dict[str, Any]:
+    try:
+        doc = await _raw_db.intelligence_state.find_one({"home_id": home_id}, {"_id": 0})
+        return doc or {}
+    except Exception:
+        return {}
+
+
+async def _save_intelligence_state(home_id: str, patch: Dict[str, Any]) -> None:
+    """Atomic upsert of the per-home intelligence state."""
+    patch = {**patch, "updated_at": now_utc()}
+    try:
+        await _raw_db.intelligence_state.update_one(
+            {"home_id": home_id},
+            {"$set": patch, "$setOnInsert": {"home_id": home_id, "created_at": now_utc()}},
+            upsert=True,
+        )
+    except Exception:
+        logging.exception("intelligence_state upsert failed (continuing)")
+
+
+def _utc_date_key(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d")
+
+
+async def _dismissed_identity_set(home_id: str) -> set:
+    """Set of insight identities currently in dismissed-cooldown.
+
+    An identity is in cooldown when there is a `state == 'dismissed'` row
+    whose dismissed_at is within `insight_dismissed_cooldown_days`.
+    """
+    try:
+        cutoff = now_utc() - timedelta(days=_ie.INTELLIGENCE_CONFIG["insight_dismissed_cooldown_days"])
+        ids = set()
+        async for d in _raw_db.home_insights.find(
+            {"home_id": home_id, "state": "dismissed", "dismissed_at": {"$gte": cutoff}},
+            {"_id": 0, "identity": 1},
+        ):
+            if d.get("identity"):
+                ids.add(d["identity"])
+        return ids
+    except Exception:
+        return set()
+
+
+async def _build_insight_context(home_id, home_doc, prefs, appliances, rooms, tasks, recent_answered, account):
     now = now_utc()
     m = now.month
     season = "winter" if m in (12, 1, 2) else "spring" if m in (3, 4, 5) else "summer" if m in (6, 7, 8) else "autumn"
     pets_count = int((prefs.get("pet_counts") or {}).get("cats", 0)) + int((prefs.get("pet_counts") or {}).get("dogs", 0))
+    # Weather bucket — resilient: on failure we land on "unknown" and the
+    # engine won't gate anything on it. We use the already-cached last_known_good
+    # fallback inside weather.fetch_weather.
+    bucket = "unknown"
+    try:
+        loc = prefs.get("location") or {}
+        lat, lon = loc.get("latitude"), loc.get("longitude")
+        if lat is not None and lon is not None:
+            w = await fetch_weather(float(lat), float(lon))
+            bucket = _derive_weather_bucket(w)
+    except Exception:
+        bucket = "unknown"
+
+    dismissed_set = await _dismissed_identity_set(home_id)
+
     return _ie.InsightContext(
-        now=now, home_id=str(home_doc.get("id", "")), user_id=str(account.get("id", "")),
+        now=now,
+        home_id=str(home_id or ""),
+        user_id=str(account.get("id", "") if isinstance(account, dict) else ""),
         is_premium=bool((prefs.get("tier") == "premium")),
-        season=season, weather_bucket=weather_bucket,
-        appliances=appliances or [], rooms=rooms or [], tasks=tasks or [],
+        season=season,
+        weather_bucket=bucket,
+        appliances=appliances or [],
+        rooms=rooms or [],
+        tasks=tasks or [],
         recent_answered_insights=recent_answered or [],
-        adults_count=prefs.get("adults_count"), children_count=prefs.get("children_count"),
-        children_age_bands=prefs.get("children_age_bands") or [], pets_count=pets_count,
+        adults_count=prefs.get("adults_count"),
+        children_count=prefs.get("children_count"),
+        children_age_bands=prefs.get("children_age_bands") or [],
+        pets_count=pets_count,
         daily_pace=str(prefs.get("daily_pace") or "steady"),
+        home_created_at=home_doc.get("created_at") if isinstance(home_doc, dict) else None,
+        recent_dismissed_identities=dismissed_set,
+        robot_type=prefs.get("robot_type"),
+        home_features=list(prefs.get("home_features") or []),
     )
 
 
@@ -4317,12 +4587,12 @@ async def _persist_insight_drafts(home_id, user_id, drafts):
     for d in drafts:
         identity = _ie.dedup_identity(home_id, d)
         try:
-            existing = await db.home_insights.find_one({
+            existing = await _raw_db.home_insights.find_one({
                 "home_id": home_id, "identity": identity,
                 "state": {"$in": ["active", "snoozed"]},
             })
             if existing:
-                await db.home_insights.update_one(
+                await _raw_db.home_insights.update_one(
                     {"id": existing["id"]},
                     {"$set": {"body_vars": d.body_vars, "recommended_action": d.recommended_action, "updated_at": now}},
                 )
@@ -4339,7 +4609,7 @@ async def _persist_insight_drafts(home_id, user_id, drafts):
                 "created_at": now, "updated_at": now,
                 "expires_at": (now + timedelta(days=d.expires_days)) if d.expires_days else None,
             }
-            await db.home_insights.insert_one(doc)
+            await _raw_db.home_insights.insert_one(doc)
             counters["created"] += 1
         except Exception as e:
             if "duplicate key" in str(e).lower() or "E11000" in str(e):
@@ -4350,40 +4620,260 @@ async def _persist_insight_drafts(home_id, user_id, drafts):
     return counters
 
 
+async def _log_home_intelligence_event(
+    *, account_id: str, tier: str, outcome: str,
+    cost_usd: float = 0.0, latency_ms: int = 0,
+    input_tokens: int = 0, output_tokens: int = 0, total_tokens: int = 0,
+    model: str = "", provider: str = "", gate_reason: Optional[str] = None,
+    error_type: Optional[str] = None,
+) -> None:
+    """Observability — register one row in `ai_usage_events` for every
+    Home Intelligence decision (including gated-off decisions).
+
+    We DO NOT charge the ai_quota bucket for Home Intelligence (it has
+    its own hard cap). This event stream is purely for cost measurement
+    and debugging.
+    """
+    try:
+        await _aiq.log_event(
+            _raw_db,
+            account_id=account_id or "_system_",
+            tier=tier or "unknown",
+            flow="home_intelligence",
+            model=model,
+            provider=provider,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            cost_usd=cost_usd,
+            latency_ms=latency_ms,
+            status=outcome,
+            extra={
+                "gate_reason": gate_reason,
+                "error_type": error_type,
+            },
+        )
+    except Exception:
+        logging.exception("home_intelligence usage event log failed (non-fatal)")
+
+
 @api_router.get("/intelligence/insights")
 async def intelligence_insights_list(state: str = "active", limit: int = 20):
+    """Return insights for the current home + presentation policy helpers.
+
+    Response shape:
+      {
+        "insights": [...],       # full list filtered by `state`
+        "primary":  {...}|None,  # Hero-ready insight (state=active only)
+        "secondary":[...],       # up to 3 for the Insights section
+        "hero_state": "calm" | "maintenance" | "attention" | "observation" | "question",
+        "state": "active"
+      }
+    """
     try:
         home_id = _current_home_id.get() or "_default_"
-        cursor = db.home_insights.find({"home_id": home_id, "state": state}).sort("created_at", -1).limit(max(1, min(int(limit), 50)))
+        cursor = _raw_db.home_insights.find(
+            {"home_id": home_id, "state": state},
+        ).sort("created_at", -1).limit(max(1, min(int(limit), 50)))
         items = []
         async for d in cursor:
             d.pop("_id", None)
             items.append(d)
-        return {"insights": items, "state": state}
+        primary, secondary = (None, [])
+        hero_state = "calm"
+        if state == "active":
+            primary, secondary = _ie.pick_primary_and_secondary(items, max_secondary=3)
+            # Quick overdue/upcoming peek for Hero fallback when no insight.
+            try:
+                overdue = await _raw_db.tasks.count_documents({
+                    "home_id": home_id,
+                    "next_due": {"$lt": now_utc()},
+                    "last_completed_at": None,
+                })
+            except Exception:
+                overdue = 0
+            try:
+                upcoming = await _raw_db.tasks.count_documents({
+                    "home_id": home_id,
+                    "next_due": {"$gte": now_utc(), "$lte": now_utc() + timedelta(days=7)},
+                    "last_completed_at": None,
+                })
+            except Exception:
+                upcoming = 0
+            hero_state = _ie.hero_state_from_insight(primary, has_overdue=overdue > 0, has_upcoming=upcoming > 0)
+        return {
+            "insights": items,
+            "primary": primary,
+            "secondary": secondary,
+            "hero_state": hero_state,
+            "state": state,
+        }
     except Exception:
         logging.exception("intelligence_insights_list failed")
-        return {"insights": [], "state": state}
+        return {"insights": [], "primary": None, "secondary": [], "hero_state": "calm", "state": state}
 
 
 @api_router.post("/intelligence/insights/refresh")
 async def intelligence_insights_refresh():
+    """Full pipeline: deterministic → fingerprint → gate → AI → persist."""
     try:
         home_id = _current_home_id.get() or "_default_"
+        account_id = _current_account_id.get() or "_system_"
         prefs = (await db.preferences.find_one({"id": PREFS_ID})) or {}
         appliances = [a async for a in db.appliances.find({})]
         rooms = [r async for r in db.rooms.find({})]
         tasks = [t async for t in db.tasks.find({})]
         for a in appliances + rooms + tasks:
             a.pop("_id", None)
-        recent = [i async for i in db.home_insights.find({
+        recent = [i async for i in _raw_db.home_insights.find({
+            "home_id": home_id,
             "state": {"$in": ["answered", "dismissed"]},
         }).sort("updated_at", -1).limit(20)]
         for i in recent:
             i.pop("_id", None)
-        ctx = _build_insight_context({"id": home_id}, prefs, appliances, rooms, tasks, recent, {"id": home_id})
+        home_doc = await _get_home_doc(home_id)
+        ctx = await _build_insight_context(home_id, home_doc, prefs, appliances, rooms, tasks, recent, {"id": account_id})
+        # Deterministic drafts
         drafts = _ie.generate_candidates(ctx)
+        drafts = _ie.filter_dismissed(home_id, drafts, ctx.recent_dismissed_identities)
+
+        # Fingerprint + state
+        fp = _ie.home_fingerprint(ctx)
+        state = await _get_intelligence_state(home_id)
+        last_fp = state.get("last_fingerprint")
+        last_eval = state.get("last_ai_eval_at")
+        date_key = _utc_date_key(ctx.now)
+        if state.get("ai_calls_date") != date_key:
+            calls_today = 0
+        else:
+            calls_today = int(state.get("ai_calls_count") or 0)
+        fp_version = state.get("fingerprint_version") or ""
+        current_fp_version = _ie.INTELLIGENCE_CONFIG["fingerprint_version"]
+
+        allowed, reason = _ie.should_call_ai(
+            is_premium=ctx.is_premium,
+            last_ai_eval_at=last_eval,
+            last_fingerprint=last_fp if fp_version == current_fp_version else None,
+            current_fingerprint=fp,
+            ai_calls_today=calls_today,
+            now=ctx.now,
+        )
+        # Extra sanity gate: only call AI when there's at least ONE deterministic
+        # candidate — the AI reasons OVER the deterministic layer, it doesn't
+        # replace it. Prevents calls on genuinely empty homes.
+        if allowed and not drafts:
+            allowed, reason = False, "no_candidates"
+
+        ai_payload = None
+        ai_outcome = "gated"
+        ai_cost = 0.0
+        ai_latency = 0
+        ai_model = ""
+        ai_provider_name = ""
+        ai_input_tokens = 0
+        ai_output_tokens = 0
+        ai_total_tokens = 0
+
+        if allowed:
+            try:
+                system = _ie._AI_SYSTEM_PROMPT
+                user = _ie.build_ai_user_prompt(ctx, drafts)
+                resp = await _aip.chat_json(
+                    flow="advice",   # routed via AI_MODEL_ADVICE (gpt-5.4-mini by default)
+                    system=system,
+                    user=user,
+                    max_tokens=400,
+                    timeout_s=20.0,
+                    force_json_mode=True,
+                )
+                ai_cost = float(resp.cost_usd or 0.0)
+                ai_latency = int(resp.latency_ms or 0)
+                ai_model = resp.model
+                ai_provider_name = resp.provider
+                ai_input_tokens = resp.usage.input_tokens
+                ai_output_tokens = resp.usage.output_tokens
+                ai_total_tokens = resp.usage.total_tokens
+                parsed = resp.parsed
+                if isinstance(parsed, dict) and parsed.get("skip") is True:
+                    ai_outcome = "skipped"
+                else:
+                    validated = _ie.validate_ai_insight_payload(parsed)
+                    if validated:
+                        ai_payload = validated
+                        ai_outcome = "ok"
+                    else:
+                        ai_outcome = "invalid_output"
+            except _aip.AIDisabledError:
+                allowed, reason, ai_outcome = False, "ai_disabled", "ai_disabled"
+            except _aip.AITimeoutError:
+                ai_outcome = "timeout"
+            except _aip.AIRateLimitedError:
+                ai_outcome = "rate_limited"
+            except _aip.AIBudgetExhaustedError:
+                ai_outcome = "budget"
+            except _aip.AIProviderError:
+                ai_outcome = "provider_error"
+            except Exception:
+                logging.exception("home_intelligence AI call failed")
+                ai_outcome = "provider_error"
+
+            # Register the AI event (also for failures). Observability.
+            await _log_home_intelligence_event(
+                account_id=account_id,
+                tier=("premium" if ctx.is_premium else "free"),
+                outcome=ai_outcome,
+                cost_usd=ai_cost, latency_ms=ai_latency,
+                input_tokens=ai_input_tokens,
+                output_tokens=ai_output_tokens,
+                total_tokens=ai_total_tokens,
+                model=ai_model, provider=ai_provider_name,
+                gate_reason=None,
+            )
+
+            # Update the state ONLY when we actually called the AI (regardless
+            # of outcome). "Called" here means we attempted the provider call,
+            # which uses one slot of the daily budget.
+            calls_today += 1
+            await _save_intelligence_state(home_id, {
+                "last_fingerprint": fp,
+                "fingerprint_version": current_fp_version,
+                "last_ai_eval_at": ctx.now,
+                "ai_calls_date": date_key,
+                "ai_calls_count": calls_today,
+                "last_ai_outcome": ai_outcome,
+            })
+
+            if ai_payload:
+                try:
+                    drafts.append(_ie.ai_payload_to_draft(ai_payload))
+                except Exception:
+                    logging.exception("ai_payload_to_draft failed")
+        else:
+            # No AI call — still log a gated event so we can measure how
+            # often we're saving calls (and WHY).
+            await _log_home_intelligence_event(
+                account_id=account_id,
+                tier=("premium" if ctx.is_premium else "free"),
+                outcome="gated",
+                gate_reason=reason,
+            )
+            # Still update fingerprint snapshot so a later refresh with no
+            # changes stays "no_change". But only update the fingerprint
+            # itself, not the eval timestamp (we didn't eval).
+            await _save_intelligence_state(home_id, {
+                "last_fingerprint": fp,
+                "fingerprint_version": current_fp_version,
+                "last_gate_reason": reason,
+            })
+
         counters = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
-        return {"counters": counters, "candidates": len(drafts), "fingerprint": _ie.home_fingerprint(ctx)}
+        return {
+            "counters": counters,
+            "candidates": len(drafts),
+            "fingerprint": fp,
+            "gate": {"allowed": allowed, "reason": reason, "ai_outcome": ai_outcome},
+            "ai_calls_today": calls_today,
+        }
     except Exception:
         logging.exception("intelligence_insights_refresh failed")
         return {"counters": {"created": 0, "refreshed": 0, "skipped": 0}, "error": True}
@@ -4391,17 +4881,31 @@ async def intelligence_insights_refresh():
 
 @api_router.post("/intelligence/insights/{insight_id}/answer")
 async def intelligence_insight_answer(insight_id: str, payload: Dict[str, Any]):
+    """Record the user's answer to an interactive insight.
+
+    Answer semantics (Phase 3):
+      - yes            → mark answered, store `followup` (when-approx), caller
+                         may update baselines but we NEVER create a fake
+                         completion.
+      - no             → mark answered. Caller may offer "schedule a task"
+                         via the existing Suggestion→Task flow.
+      - dont_remember  → mark answered. Treated as progressive-knowledge
+                         loss (we won't re-prompt immediately).
+      - later / snooze → state=snoozed, snoozed_until=+3d.
+      - ok             → simple acknowledgment (home_observation).
+    """
     home_id = _current_home_id.get() or "_default_"
     answer = str((payload or {}).get("choice") or "").strip()
     if answer not in ("yes", "no", "dont_remember", "later", "ok"):
         raise HTTPException(status_code=422, detail="invalid_choice")
-    res = await db.home_insights.find_one_and_update(
+    now = now_utc()
+    res = await _raw_db.home_insights.find_one_and_update(
         {"id": insight_id, "home_id": home_id, "state": "active"},
         {"$set": {
             "state": "answered" if answer != "later" else "snoozed",
             "answer": {"choice": answer, "followup": (payload or {}).get("followup")},
-            "answered_at": now_utc(), "updated_at": now_utc(),
-            "snoozed_until": (now_utc() + timedelta(days=3)) if answer == "later" else None,
+            "answered_at": now, "updated_at": now,
+            "snoozed_until": (now + timedelta(days=3)) if answer == "later" else None,
         }},
         return_document=True,
     )
@@ -4414,7 +4918,7 @@ async def intelligence_insight_answer(insight_id: str, payload: Dict[str, Any]):
 @api_router.post("/intelligence/insights/{insight_id}/dismiss")
 async def intelligence_insight_dismiss(insight_id: str):
     home_id = _current_home_id.get() or "_default_"
-    res = await db.home_insights.find_one_and_update(
+    res = await _raw_db.home_insights.find_one_and_update(
         {"id": insight_id, "home_id": home_id, "state": {"$in": ["active", "snoozed"]}},
         {"$set": {"state": "dismissed", "dismissed_at": now_utc(), "updated_at": now_utc()}},
         return_document=True,
@@ -4433,6 +4937,27 @@ async def intelligence_config():
         "min_hours_between_ai_evaluations": _ie.INTELLIGENCE_CONFIG["min_hours_between_ai_evaluations"],
         "max_candidates_per_ai_call": _ie.INTELLIGENCE_CONFIG["max_candidates_per_ai_call"],
         "max_active_insights_per_home": _ie.INTELLIGENCE_CONFIG["max_active_insights_per_home"],
+        "fingerprint_version": _ie.INTELLIGENCE_CONFIG["fingerprint_version"],
+    }
+
+
+@api_router.get("/intelligence/state")
+async def intelligence_state_get():
+    """Returns the persisted intelligence state for the current home.
+    Used by the frontend to show "last analyzed" and remaining AI budget."""
+    home_id = _current_home_id.get() or "_default_"
+    doc = await _get_intelligence_state(home_id)
+    doc.pop("_id", None)
+    today_key = _utc_date_key(now_utc())
+    calls_today = int(doc.get("ai_calls_count") or 0) if doc.get("ai_calls_date") == today_key else 0
+    return {
+        "last_fingerprint": doc.get("last_fingerprint"),
+        "last_ai_eval_at": doc.get("last_ai_eval_at"),
+        "last_ai_outcome": doc.get("last_ai_outcome"),
+        "last_gate_reason": doc.get("last_gate_reason"),
+        "fingerprint_version": doc.get("fingerprint_version"),
+        "ai_calls_today": calls_today,
+        "ai_cap_per_day": _ie.INTELLIGENCE_CONFIG["max_ai_insights_per_home_per_day"],
     }
 
 

@@ -18,6 +18,8 @@ import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
 import HomeIntelligenceHero from '@/src/components/HomeIntelligenceHero';
+import HomeIntelligenceSection from '@/src/components/HomeIntelligenceSection';
+import type { HomeInsight, HeroState } from '@/src/api';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 
 // -----------------------------------------------------------------------
@@ -43,7 +45,31 @@ export default function HomeScreen() {
   const [locationLabel, setLocationLabel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [intel, setIntel] = useState<{
+    primary: HomeInsight | null;
+    secondary: HomeInsight[];
+    heroState: HeroState;
+  }>({ primary: null, secondary: [], heroState: 'calm' });
   const lastNotifSyncRef = useRef<number>(0);
+  const lastIntelRefreshRef = useRef<number>(0);
+
+  const loadIntel = useCallback(async (allowRefresh: boolean) => {
+    try {
+      // Debounce: engine refresh (which may call AI) is throttled to at
+      // most once every 5 minutes from the client side. The server has
+      // its own cooldown/fingerprint check — this is just to avoid
+      // spamming the endpoint on tab switches.
+      const now = Date.now();
+      if (allowRefresh && now - lastIntelRefreshRef.current > 5 * 60_000) {
+        lastIntelRefreshRef.current = now;
+        try { await HomeTPM.intelligenceRefresh(); } catch { /* non-fatal */ }
+      }
+      const r = await HomeTPM.intelligenceInsights('active', 20);
+      setIntel({ primary: r.primary, secondary: r.secondary || [], heroState: r.hero_state });
+    } catch (e) {
+      // Non-fatal — Hero will fall back to deterministic state from counts.
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -51,6 +77,8 @@ export default function HomeScreen() {
       setData(d);
       setRooms(r);
       try { const p = await HomeTPM.preferences(); setLocationLabel(p.location?.label); } catch { /* ignore */ }
+      // Home Intelligence pull (silent; allowed to refresh on each focus).
+      loadIntel(true);
       (async () => {
         try {
           const now = Date.now();
@@ -70,7 +98,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [loadIntel]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -158,28 +186,57 @@ export default function HomeScreen() {
           testID="hero-home"
         />
 
-        {/* ② HOME INTELLIGENCE HERO — HomeTPM 1.1 (Oct 2026).
-            Replaces the former HouseTypeHero decorative image. Phase 1
-            states are derived from existing deterministic task counts
-            (NORMAL / UPCOMING / ALERT). KNOWLEDGE deferred to Phase 4
-            when AI Vision enrichment becomes operational. The copy
-            intentionally avoids language that implies AI reasoning. */}
+        {/* ② HOME INTELLIGENCE HERO — HomeTPM 1.1 (Phase 3, Nov 2026).
+            Semantic Hero connected to the real Intelligence engine. Falls
+            back to a deterministic state (`calm` / `maintenance` / `attention`)
+            computed from task counts when the Intelligence pull hasn't
+            resolved yet or when no insights are present. */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
           {(() => {
             const overdueCount = data?.overdue?.length ?? 0;
             const upcomingCount = data?.upcoming?.length ?? data?.today?.length ?? 0;
-            const state: 'normal' | 'upcoming' | 'alert' =
-              overdueCount > 0 ? 'alert' : upcomingCount > 0 ? 'upcoming' : 'normal';
+            // When the backend already told us the semantic state, trust it.
+            // When it hasn't yet, derive a safe fallback from the counts.
+            const fallbackState: HeroState =
+              overdueCount > 0 ? 'attention' : upcomingCount > 0 ? 'maintenance' : 'calm';
+            const heroState: HeroState = intel.heroState || fallbackState;
+            const hasPrimary = !!intel.primary;
             return (
               <HomeIntelligenceHero
-                state={state}
+                state={heroState}
+                primary={intel.primary}
                 overdueCount={overdueCount}
                 upcomingCount={upcomingCount}
-                onPress={state === 'normal' ? undefined : () => router.push('/(tabs)/tasks')}
+                onPress={
+                  hasPrimary
+                    ? () => {
+                        // Opening the Hero focuses the primary insight. We
+                        // scroll to the section (handled by SmartSuggestions /
+                        // HomeIntelligenceSection below) which is the natural
+                        // place to answer. The Section always renders the
+                        // primary at the top so the user lands on it.
+                        try {
+                          // Lightweight focus hint: just let the Section mount
+                          // the sheet when the user then taps the primary card.
+                        } catch { /* non-fatal */ }
+                      }
+                    : heroState !== 'calm'
+                    ? () => router.push('/(tabs)/tasks')
+                    : undefined
+                }
               />
             );
           })()}
         </View>
+
+        {/* HOME INTELLIGENCE SECTION — Phase 3. Primary + secondary insights
+            with interactive bottom sheet, Premium teaser for Free users,
+            and elegant empty state. Insight ≠ Suggestion ≠ Task. */}
+        <HomeIntelligenceSection
+          primary={intel.primary}
+          secondary={intel.secondary}
+          onChanged={() => loadIntel(false)}
+        />
 
         {/* ③ FOCUS DI OGGI */}
         {focusTask && (

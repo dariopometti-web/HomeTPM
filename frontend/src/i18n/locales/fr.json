@@ -1231,5 +1231,100 @@
       "title": "Air quality is poor today",
       "body": "Consider keeping windows closed and running the air purifier if you have one."
     }
+  },
+  "home_intelligence": {
+    "title": "Home Intelligence",
+    "hero": {
+      "calm": {
+        "title": "Everything on track",
+        "subtitle": "No urgent maintenance. HomeTPM is quietly looking after your home."
+      },
+      "maintenance": {
+        "title": "Something's coming up",
+        "subtitle": "{{count}} tasks scheduled in the next few days."
+      },
+      "attention": {
+        "title": "A couple of things need attention",
+        "subtitle": "{{count}} tasks are overdue. A quick look will keep things on track."
+      },
+      "observation": {
+        "title": "A quiet observation",
+        "subtitle": "HomeTPM noticed something worth a glance."
+      },
+      "question": {
+        "title": "A quick question",
+        "subtitle": "I'd like to learn one thing more about your home."
+      },
+      "view_tasks": "View tasks",
+      "view_details": "See details",
+      "answer_cta": "Answer",
+      "normal": {
+        "title": "All under control",
+        "subtitle": "No urgent maintenance. HomeTPM keeps looking after your home."
+      },
+      "upcoming": {
+        "title": "Something is coming up",
+        "subtitle": "{{count}} tasks scheduled in the next few days."
+      },
+      "alert": {
+        "title": "Needs attention",
+        "subtitle": "{{count}} tasks are overdue and could use a look."
+      }
+    },
+    "section": {
+      "title": "Insights",
+      "empty": "All quiet. HomeTPM will reach out when something's worth noting."
+    },
+    "teaser": {
+      "title": "Discover Home Intelligence",
+      "body": "Let HomeTPM observe your home in context — upgrade to Premium for proactive, personalised insights.",
+      "cta": "Discover Premium"
+    },
+    "answer": {
+      "yes": "Yes",
+      "no": "No",
+      "dont_remember": "I don't remember",
+      "later": "Ask me later",
+      "ok": "Got it"
+    },
+    "when": {
+      "question": "When approximately?",
+      "within_7d": "In the last 7 days",
+      "within_30d": "In the last month",
+      "within_90d": "In the last 3 months",
+      "over_90d": "More than 3 months ago",
+      "skip": "Prefer not to say"
+    },
+    "schedule": {
+      "question": "Want to schedule it as a task?",
+      "go_to_suggestions": "Yes, show me suggestions",
+      "not_now": "Not now"
+    },
+    "action": {
+      "dismiss": "Dismiss",
+      "dismiss_forever": "Don't show again"
+    },
+    "insight": {
+      "appliance_missing_brand": {
+        "title": "I can learn more about one appliance",
+        "body": "I don't know the brand and model of your {{category}} yet. Snap the label to help me."
+      },
+      "ac_season_start": {
+        "title": "AC season is starting",
+        "body": "I have no recent maintenance for your AC. Have you cleaned the filters?"
+      },
+      "frequency_review": {
+        "title": "Should we rethink this cadence?",
+        "body": "You've postponed \"{{task_name}}\" several times. Want a different frequency?"
+      },
+      "bad_air": {
+        "title": "Poor air quality today",
+        "body": "Keep windows mostly closed and make sure the air purifier is running."
+      },
+      "welcome": {
+        "title": "Welcome to HomeTPM",
+        "body": "I'm watching over your {{appliance_count}} appliances. I'll flag anything worth attention."
+      }
+    }
   }
 }

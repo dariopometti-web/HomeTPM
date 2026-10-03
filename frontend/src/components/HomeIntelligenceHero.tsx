@@ -1,27 +1,21 @@
 /**
- * HomeIntelligenceHero — Phase 1 (Oct 2026, HomeTPM 1.1).
+ * HomeIntelligenceHero — Phase 3 (Nov 2026, HomeTPM 1.1).
  *
- * The main hero of the Home tab. Replaces the former HouseTypeHero image
- * with a dynamic, deterministic representation of what HomeTPM is doing
- * for the user's home. In Phase 1 the states are derived purely from
- * existing deterministic data (task counts). In Phase 2/3 the same
- * component will be plugged into the Insight engine without visual
- * refactor.
+ * Semantically-dynamic Hero connected to the Home Intelligence engine.
  *
- * States (Phase 1):
- *   - NORMAL: no urgent task, no overdue
- *   - UPCOMING: >= 1 task with next_due within 7 days
- *   - ALERT: >= 1 overdue task
+ * States (keep in sync with backend `_ie.hero_state_from_insight`):
+ *   - calm         : nothing urgent, nothing new. Soft pulse, zen tone.
+ *   - maintenance  : upcoming tasks within 7 days OR a non-question insight.
+ *   - attention    : overdue tasks OR high-priority insight.
+ *   - observation  : AI/rule observation that invites a read, not a tap.
+ *   - question     : interactive insight that requests the user's input.
  *
- * KNOWLEDGE state is deferred to Phase 4 (needs AI Vision enrichment).
+ * The copy avoids chatbot register. The Hero is NOT a message list — it is
+ * HomeTPM "watching over the home". A single primary insight can be surfaced
+ * right under the Hero via a tap-through to the Interactive Insight sheet.
  *
- * The copy intentionally AVOIDS language that implies AI analysis has
- * happened. Phase 1 is deterministic. The copy will be updated in
- * Phase 3 when the Insight engine comes online.
- *
- * Perf budget: ~60fps on iPhone SE 3. All animations on transform/opacity
- * via Reanimated 3, no WebGL, no Lottie, no Skia. Respects system
- * Reduced Motion (via AccessibilityInfo).
+ * Perf budget: ~60fps on iPhone SE 3. Transform/opacity only via Reanimated 3.
+ * Respects system Reduced Motion.
  */
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, AccessibilityInfo, StyleSheet } from 'react-native';
@@ -42,18 +36,29 @@ import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '@/src/theme-context';
 import { spacing, radius, typography } from '@/src/theme';
-
-export type HeroState = 'normal' | 'upcoming' | 'alert';
+import type { HeroState, HomeInsight } from '@/src/api';
 
 type Props = {
-  state?: HeroState;
+  state: HeroState;
+  /** When set and state ∈ {question, observation, attention/high} the Hero
+   * invites a tap-through to the Interactive Insight sheet. */
+  primary?: HomeInsight | null;
   upcomingCount?: number;
   overdueCount?: number;
   onPress?: () => void;
 };
 
+const ICON_PER_STATE: Record<HeroState, keyof typeof Ionicons.glyphMap> = {
+  calm: 'leaf-outline',
+  maintenance: 'calendar-outline',
+  attention: 'alert-circle-outline',
+  observation: 'eye-outline',
+  question: 'help-circle-outline',
+};
+
 export default function HomeIntelligenceHero({
-  state = 'normal',
+  state,
+  primary,
   upcomingCount = 0,
   overdueCount = 0,
   onPress,
@@ -71,16 +76,21 @@ export default function HomeIntelligenceHero({
     return () => { mounted = false; sub?.remove?.(); };
   }, []);
 
-  // Scan-ring rotation (one full revolution per cycle).
   const ringRotation = useSharedValue(0);
-  // Three pulse nodes with phase-shifted scale animations.
   const pulse1 = useSharedValue(1);
   const pulse2 = useSharedValue(1);
   const pulse3 = useSharedValue(1);
 
   useEffect(() => {
     if (reduceMotion) return;
-    const ringPeriod = state === 'alert' ? 6000 : state === 'upcoming' ? 8000 : 12000;
+    // Faster scanning when state is "attention" / "question" to give a
+    // subtle urgency without being annoying.
+    const ringPeriod =
+      state === 'attention' ? 5000 :
+      state === 'question'  ? 6500 :
+      state === 'maintenance' ? 8000 :
+      state === 'observation' ? 9000 :
+      12000; // calm
     ringRotation.value = withRepeat(
       withTiming(360, { duration: ringPeriod, easing: Easing.linear }),
       -1,
@@ -118,22 +128,50 @@ export default function HomeIntelligenceHero({
   const p2Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse2.value }], opacity: 2 - pulse2.value }));
   const p3Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse3.value }], opacity: 2 - pulse3.value }));
 
-  // Accent colour per state. ALERT uses the theme warning tone, UPCOMING
-  // and NORMAL both use the HomeTPM brand green but with slightly
-  // different intensity through the subtitle wording.
+  // Accent colour per state.
   const accentColor =
-    state === 'alert' ? (colors.warning || '#E89C3E') : colors.brandPrimary;
+    state === 'attention' ? (colors.warning || '#E89C3E') :
+    state === 'question'  ? (colors.brandPrimary) :
+    state === 'observation' ? (colors.brandPrimary) :
+    colors.brandPrimary;
 
-  const titleKey = `home_intelligence.hero.${state}.title` as const;
-  const subtitleKey = `home_intelligence.hero.${state}.subtitle` as const;
-  const subtitleVars =
-    state === 'upcoming' ? { count: upcomingCount } : state === 'alert' ? { count: overdueCount } : {};
+  // Resolve copy. AI insights carry their own copy via body_vars; rule
+  // insights use i18n keys. When no primary insight is present we fall
+  // back to the state-level copy.
+  let title: string;
+  let subtitle: string;
+  if (primary) {
+    const aiTitle = (primary.body_vars as any)?.ai_title;
+    const aiBody = (primary.body_vars as any)?.ai_body;
+    if (primary.source === 'ai' && (aiTitle || aiBody)) {
+      title = String(aiTitle || t('home_intelligence.hero.observation.title'));
+      subtitle = String(aiBody || t('home_intelligence.hero.observation.subtitle'));
+    } else {
+      title = t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {});
+      subtitle = t(primary.body_key || `home_intelligence.hero.${state}.subtitle`, primary.body_vars || {});
+    }
+  } else {
+    title = t(`home_intelligence.hero.${state}.title` as const);
+    const vars =
+      state === 'maintenance' ? { count: upcomingCount } :
+      state === 'attention' ? { count: overdueCount } :
+      {};
+    subtitle = t(`home_intelligence.hero.${state}.subtitle` as const, vars);
+  }
+
+  const iconName = ICON_PER_STATE[state];
+  const ctaLabel =
+    state === 'question' ? t('home_intelligence.hero.answer_cta') :
+    state === 'observation' ? t('home_intelligence.hero.view_details') :
+    state === 'attention' ? t('home_intelligence.hero.view_tasks') :
+    state === 'maintenance' ? t('home_intelligence.hero.view_tasks') :
+    '';
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="header"
-      accessibilityLabel={`${t('home_intelligence.title')} — ${t(titleKey)}`}
+      accessibilityLabel={`${t('home_intelligence.title')} — ${title}`}
       accessibilityLiveRegion="polite"
       style={({ pressed }) => [
         styles.card,
@@ -143,18 +181,15 @@ export default function HomeIntelligenceHero({
           opacity: pressed && onPress ? 0.92 : 1,
         },
       ]}
+      testID="home-intelligence-hero"
     >
-      {/* Decorative scan ring + pulses. Pointer-events none so taps go to the card. */}
       <View style={styles.decoration} pointerEvents="none">
         <Animated.View style={[styles.ringWrap, ringStyle]}>
           <Svg width={160} height={160} viewBox="0 0 160 160">
-            {/* Outer dashed ring */}
             <Circle cx={80} cy={80} r={74} stroke={accentColor} strokeWidth={1} strokeOpacity={0.35} fill="none" strokeDasharray="4 10" />
-            {/* Inner thinner ring */}
             <Circle cx={80} cy={80} r={52} stroke={accentColor} strokeWidth={1} strokeOpacity={0.2} fill="none" strokeDasharray="2 6" />
           </Svg>
         </Animated.View>
-        {/* 3 pulse nodes positioned around the right side */}
         <Animated.View style={[styles.node, { backgroundColor: accentColor, top: 28, right: 44 }, p1Style]} />
         <Animated.View style={[styles.node, { backgroundColor: accentColor, top: 72, right: 18 }, p2Style]} />
         <Animated.View style={[styles.node, { backgroundColor: accentColor, top: 118, right: 56 }, p3Style]} />
@@ -162,21 +197,21 @@ export default function HomeIntelligenceHero({
 
       <View style={styles.content}>
         <View style={styles.headerRow}>
-          <Ionicons name="sparkles" size={14} color={accentColor} />
+          <Ionicons name={iconName} size={14} color={accentColor} />
           <Text style={[styles.eyebrow, { color: colors.onSurfaceTertiary }]}>
             {t('home_intelligence.title')}
           </Text>
         </View>
         <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.xs }]} numberOfLines={2}>
-          {t(titleKey)}
+          {title}
         </Text>
         <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: spacing.xs, maxWidth: '82%' }]} numberOfLines={3}>
-          {t(subtitleKey, subtitleVars)}
+          {subtitle}
         </Text>
-        {state !== 'normal' && onPress && (
+        {ctaLabel !== '' && onPress && (
           <View style={[styles.ctaRow, { marginTop: spacing.md }]}>
             <Text style={{ color: accentColor, fontWeight: '600', fontSize: 14 }}>
-              {t('home_intelligence.hero.view_tasks')}
+              {ctaLabel}
             </Text>
             <Ionicons name="chevron-forward" size={16} color={accentColor} style={{ marginLeft: 2 }} />
           </View>
