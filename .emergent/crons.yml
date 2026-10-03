@@ -1,0 +1,44 @@
+# ─────────────────────────────────────────────────────────────────────────
+# HomeTPM 1.1 · Emergent webhook-cron declarations
+# ─────────────────────────────────────────────────────────────────────────
+# File watched by `/app/.emergent/cron/watch_crons.sh` every minute. When
+# its sha256 changes, the watcher POSTs a reconcile request to the
+# Emergent agent-service (`CRON_API_URL/internal/crons/reconcile` with
+# `scope=preview` by default). The reconciler renders a crontab line per
+# enabled entry into `/app/.emergent/cron/webhook-crons`, which the pod
+# syscron (`/etc/cron.d/webhook-crons`) picks up on the next tick.
+#
+# Each dispatched invocation:
+#   * reads `WEBHOOK_CRON_SECRET` from `/app/backend/.env` at fire time
+#   * sends `Authorization: Bearer <secret>` to the configured endpoint
+#   * fires `X-Webhook-Id: <schedule>-<YYYYMMDDTHHMM>` for idempotency
+#   * is fire-and-forget (no retry) — endpoints must be idempotent
+#
+# Endpoints below are RELATIVE paths. The reconciler prefixes them with
+# the Emergent-exposed app base URL for the current environment:
+#   * `scope=preview`  → preview URL (dev test harness)
+#   * `scope=production` → prod base URL
+# No build or deploy is needed to deploy new cron entries — just edit this
+# file and the watcher will reconcile within ~60s.
+# ─────────────────────────────────────────────────────────────────────────
+
+schedules:
+  # Proactive Home Intelligence background evaluation.
+  #
+  # Fires at 00:15 and 12:15 UTC every day (two passes/day). The endpoint
+  # itself is idempotent and respects the per-home atomic claim lock, so
+  # overlapping fires from upstream retries never produce duplicate AI
+  # calls or duplicate push notifications.
+  #
+  # Rationale for the 15-minute offset: avoids colliding with any top-of-
+  # the-hour cron that the Emergent base image or other apps might run.
+  - name: hometpm-intelligence-evaluate
+    description: >
+      Scans eligible homes for new signals (fingerprint change,
+      overdue clusters, seasonal transitions) and dispatches push
+      notifications when the relevance gate allows it. See
+      /app/memory/PHASE5_REPORT.md for the full gating pipeline.
+    schedule: "15 */12 * * *"
+    method: POST
+    endpoint: /api/internal/intelligence/evaluate-due
+    enabled: true
