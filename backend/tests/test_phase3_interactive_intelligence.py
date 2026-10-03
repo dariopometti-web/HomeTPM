@@ -615,5 +615,173 @@ def _():
         assert k in SRC, f'missing {k} in event payload'
 
 
+# ============ Q — Phase 3.1 AI eligibility gate ============
+print('\n  Section Q — AI eligibility (Phase 3.1)')
+
+def _ctx_q(**over):
+    base = dict(
+        now=NOW, home_id=HOME, user_id='u1', is_premium=True,
+        season='autumn', weather_bucket='mild',
+        appliances=[], rooms=[], tasks=[], recent_answered_insights=[],
+        adults_count=1, children_count=0, children_age_bands=[], pets_count=0,
+        daily_pace='steady', home_created_at=NOW - timedelta(days=200),
+        recent_dismissed_identities=set(),
+    )
+    base.update(over); return ie.InsightContext(**base)
+
+@test('InsightDraft has ai_eligible field defaulting to False')
+def _():
+    d = ie.InsightDraft(type='home_observation', reason_code='x')
+    assert hasattr(d, 'ai_eligible')
+    assert d.ai_eligible is False
+
+@test('All 5 current deterministic rules emit ai_eligible=False drafts')
+def _():
+    # Build a context that triggers every rule.
+    c = _ctx_q(
+        season='summer',
+        weather_bucket='aqi_bad',
+        appliances=[
+            {'id': 'a1', 'category_key': 'ac', 'brand': '', 'created_at': '2026-01-01'},
+            {'id': 'a2', 'category_key': 'washer', 'brand': '', 'created_at': '2026-01-02'},
+        ],
+        tasks=[{'id': 't1', 'postpone_count': 5, 'name': 'X'}],
+        home_created_at=NOW - timedelta(days=2),
+    )
+    drafts = ie.generate_candidates(c)
+    assert drafts, 'expected several drafts for this stacked context'
+    for d in drafts:
+        assert d.ai_eligible is False, f'rule-produced draft {d.reason_code} must not be ai_eligible'
+
+@test('has_ai_opportunity: 2+ appliances + autumn/spring → seasonal correlation')
+def _():
+    c = _ctx_q(season='autumn', appliances=[
+        {'id': 'a1', 'category_key': 'ac', 'brand': 'X'},
+        {'id': 'a2', 'category_key': 'hood', 'brand': 'Y'},
+    ])
+    ok, r = ie.has_ai_opportunity(c)
+    assert ok and r == 'seasonal_appliance_correlation'
+
+@test('has_ai_opportunity: 2+ appliances + strong weather → weather correlation')
+def _():
+    c = _ctx_q(season='winter', weather_bucket='humid', appliances=[
+        {'id': 'a1', 'category_key': 'washer', 'brand': 'X'},
+        {'id': 'a2', 'category_key': 'dishwasher', 'brand': 'Y'},
+    ])
+    ok, r = ie.has_ai_opportunity(c)
+    assert ok and r == 'weather_appliance_correlation'
+
+@test('has_ai_opportunity: multiple postponed-often tasks')
+def _():
+    c = _ctx_q(tasks=[
+        {'id': 't1', 'postpone_count': 4, 'appliance_id': 'a1'},
+        {'id': 't2', 'postpone_count': 3, 'appliance_id': 'a2'},
+    ])
+    ok, r = ie.has_ai_opportunity(c)
+    assert ok and r == 'multi_postpone_pattern'
+
+@test('has_ai_opportunity: young children + strong weather')
+def _():
+    c = _ctx_q(weather_bucket='aqi_bad', children_age_bands=['0-2'])
+    ok, r = ie.has_ai_opportunity(c)
+    assert ok and r == 'household_weather_correlation'
+
+@test('has_ai_opportunity: pets + seasonal transition')
+def _():
+    c = _ctx_q(season='spring', pets_count=2)
+    ok, r = ie.has_ai_opportunity(c)
+    assert ok and r == 'pets_seasonal_correlation'
+
+@test('has_ai_opportunity: lonely home (1 appliance, mild, no kids/pets) → no opportunity')
+def _():
+    c = _ctx_q(appliances=[{'id': 'a1', 'category_key': 'washer', 'brand': 'X'}])
+    ok, r = ie.has_ai_opportunity(c)
+    assert not ok and r == 'no_opportunity'
+
+@test('has_ai_opportunity: weather bucket alone (no appliances) → no opportunity')
+def _():
+    c = _ctx_q(weather_bucket='hot')
+    ok, r = ie.has_ai_opportunity(c)
+    assert not ok
+
+@test('has_ai_opportunity: single postponed task → no opportunity')
+def _():
+    c = _ctx_q(tasks=[{'id': 't1', 'postpone_count': 5}])
+    ok, r = ie.has_ai_opportunity(c)
+    assert not ok
+
+@test('is_ai_eligible_batch: ai_eligible draft → True (draft_ai_eligible)')
+def _():
+    c = _ctx_q()
+    drafts = [ie.InsightDraft(type='home_observation', reason_code='x', ai_eligible=True)]
+    ok, r = ie.is_ai_eligible_batch(drafts, c)
+    assert ok and r == 'draft_ai_eligible'
+
+@test('is_ai_eligible_batch: only deterministic_only drafts + no opportunity → False')
+def _():
+    # Lonely home, 1 appliance missing brand → only the deterministic
+    # draft is produced, and the context has no correlation signal.
+    c = _ctx_q(appliances=[{'id': 'a1', 'category_key': 'washer', 'brand': '', 'created_at': '2026-01-01'}])
+    drafts = ie.generate_candidates(c)
+    assert drafts, 'expected the appliance_missing_brand draft'
+    assert all(not d.ai_eligible for d in drafts)
+    ok, r = ie.is_ai_eligible_batch(drafts, c)
+    assert not ok, f'expected gated, got allowed with reason={r}'
+
+@test('is_ai_eligible_batch: deterministic drafts but context opportunity → True')
+def _():
+    # Same deterministic draft, but now 2+ appliances + spring/autumn.
+    c = _ctx_q(season='autumn', appliances=[
+        {'id': 'a1', 'category_key': 'ac', 'brand': '', 'created_at': '2026-01-01'},
+        {'id': 'a2', 'category_key': 'hood', 'brand': 'X'},
+    ])
+    drafts = ie.generate_candidates(c)
+    assert all(not d.ai_eligible for d in drafts)
+    ok, r = ie.is_ai_eligible_batch(drafts, c)
+    assert ok and r == 'seasonal_appliance_correlation'
+
+@test('server refresh wires is_ai_eligible_batch after should_call_ai')
+def _():
+    assert 'is_ai_eligible_batch' in SRC
+    assert 'no_ai_opportunity' in SRC
+
+@test('ai_payload_to_draft marks AI drafts as ai_eligible=True (symmetry)')
+def _():
+    v = ie.validate_ai_insight_payload({
+        'type': 'home_observation', 'reason_code': 'x',
+        'priority': 'medium', 'title': 'T', 'body': 'B', 'action': {},
+    })
+    d = ie.ai_payload_to_draft(v)
+    assert d.ai_eligible is True
+
+
+# ============ R — Phase 3.1 Insight → Suggestion routing ============
+print('\n  Section R — Insight→Suggestion routing (Phase 3.1)')
+
+with open('/app/frontend/src/components/HomeIntelligenceSection.tsx') as _f:
+    SECTION_SRC = _f.read()
+
+@test('Schedule flow prefers appliance detail when appliance_id is set')
+def _():
+    assert '`/appliance/${insight.appliance_id}`' in SECTION_SRC
+
+@test('Schedule flow routes to room detail when only room_id is set')
+def _():
+    assert '`/room/${insight.room_id}`' in SECTION_SRC
+
+@test('Schedule flow still falls back to Home when no appliance/room scope')
+def _():
+    assert "router.push('/(tabs)/home')" in SECTION_SRC
+
+@test('Schedule flow still submits `no` with followup — insight is marked answered')
+def _():
+    assert "onSubmit('no', { route: 'schedule' })" in SECTION_SRC
+
+@test('Schedule flow NEVER calls HomeTPM.createTask / HomeTPM.scheduleSuggestion from the sheet')
+def _():
+    for forbidden in ('HomeTPM.createTask', 'HomeTPM.scheduleSuggestion'):
+        assert forbidden not in SECTION_SRC, f'sheet must not auto-create: {forbidden}'
+
+
 print(f'\n▸ Result: {passed} passed, {failed} failed\n')
 if failed: sys.exit(1)

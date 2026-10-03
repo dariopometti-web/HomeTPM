@@ -346,11 +346,26 @@ function InteractiveInsightSheet({ insight, onClose, onSubmit, onDismiss, submit
                   disabled={submitting}
                   label={t('home_intelligence.schedule.go_to_suggestions')}
                   onPress={() => {
+                    // Record the "no, but schedule" answer first; the backend
+                    // will mark the insight as answered with the followup payload.
                     onSubmit('no', { route: 'schedule' });
-                    // Route to the existing Suggestion→Task flow. The user will
-                    // schedule the task there — HomeTPM NEVER converts an
-                    // Insight directly into a Task.
-                    router.push('/(tabs)/home');
+                    // Phase 3.1 routing — route to the most specific place
+                    // where the Suggestion→Task flow is available, in order
+                    // of preference. HomeTPM NEVER converts an Insight directly
+                    // into a Task — the user still has to tap "Schedule" on the
+                    // Suggestion card at the destination.
+                    try {
+                      if (insight.appliance_id) {
+                        // Appliance detail renders maintenance suggestions
+                        // specific to that appliance → best deep-link.
+                        router.push(`/appliance/${insight.appliance_id}`);
+                      } else if (insight.room_id) {
+                        router.push(`/room/${insight.room_id}`);
+                      } else {
+                        // Fallback: the Home has the global SmartSuggestionsBlock.
+                        router.push('/(tabs)/home');
+                      }
+                    } catch { /* non-fatal */ }
                   }}
                   testID="insight-schedule-go"
                 />

@@ -4793,6 +4793,17 @@ async def intelligence_insights_refresh():
         # replace it. Prevents calls on genuinely empty homes.
         if allowed and not drafts:
             allowed, reason = False, "no_candidates"
+        # Phase 3.1 gate — relevance check. A deterministic candidate alone
+        # is NOT enough to justify an AI call: missing_brand, welcome,
+        # postpone_count, bad_air etc. are already fully handled by rules.
+        # We only call the AI when either (a) a draft is explicitly marked
+        # `ai_eligible=True`, or (b) the home context has a real correlation
+        # opportunity (multi-signal stacking). This is enforced after the
+        # `should_call_ai` check so Premium/cap/fingerprint still gate first.
+        if allowed:
+            ai_elig, ai_elig_reason = _ie.is_ai_eligible_batch(drafts, ctx)
+            if not ai_elig:
+                allowed, reason = False, f"no_ai_opportunity:{ai_elig_reason}"
 
         ai_payload = None
         ai_outcome = "gated"

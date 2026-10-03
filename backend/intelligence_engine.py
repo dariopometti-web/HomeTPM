@@ -92,6 +92,20 @@ class InsightDraft:
 
     Dedup identity is `(home_id, type, appliance_id, reason_code)` — same
     identity + state in {active, snoozed} → refresh, not duplicate.
+
+    `ai_eligible` controls whether this candidate (or the context around it)
+    is a good reason to call the AI. Default is False: a deterministic
+    candidate alone must NOT justify an AI call. The AI should only be
+    invoked when at least one `ai_eligible=True` candidate exists OR when
+    the engine has detected a correlational "AI opportunity" in the home
+    context (see `has_ai_opportunity`).
+
+    Rule of thumb:
+      - Fully-resolvable, single-signal observations → ai_eligible=False
+        (e.g. missing brand, welcome, postpone count, single-signal AQI).
+      - Multi-signal, context-rich observations that benefit from
+        correlation → ai_eligible=True (e.g. seasonal preparation across
+        multiple appliances, humid+season+appliance stacking).
     """
     type: str
     reason_code: str
@@ -108,6 +122,11 @@ class InsightDraft:
     context_snapshot: Optional[Dict[str, Any]] = None
     cooldown_days: int = 14
     expires_days: Optional[int] = None            # None → no expiry
+    # Phase 3.1 (Nov 2026) — AI eligibility classification.
+    # False = this draft is fully-resolvable deterministically, so it must
+    # NOT by itself justify an AI call. See `has_ai_opportunity` for the
+    # context-level signal.
+    ai_eligible: bool = False
 
 
 @dataclass
@@ -703,4 +722,73 @@ def ai_payload_to_draft(payload: Dict[str, Any]) -> InsightDraft:
         recommended_action=payload.get("action") or None,
         context_snapshot={"source": "ai"},
         cooldown_days=INTELLIGENCE_CONFIG["insight_default_cooldown_days"],
+        # AI-sourced drafts are inherently ai_eligible (they already are
+        # the AI's output). This flag is mostly meaningful for the pre-AI
+        # gate; here it just stays consistent for symmetry.
+        ai_eligible=True,
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 3.1 — AI opportunity detector (Nov 2026)
+# ---------------------------------------------------------------------------
+# The AI must only be called when reasoning adds VALUE beyond deterministic
+# rules. There are two ways we classify a refresh as "AI-worthy":
+#
+#   (a) at least one deterministic draft is `ai_eligible=True`
+#       (today: none — all 5 current rules are fully resolvable by code);
+#   (b) `has_ai_opportunity(ctx)` returns True — i.e. the home context
+#       has enough signal richness that CORRELATION reasoning can produce
+#       a non-trivial observation that no single rule could.
+#
+# This keeps homes with only trivial, single-signal candidates (missing
+# brand, welcome, postpone count, single-signal AQI) from spending the
+# AI budget on something a deterministic rule already handled perfectly.
+# ---------------------------------------------------------------------------
+def has_ai_opportunity(ctx: "InsightContext") -> Tuple[bool, str]:
+    """Return (eligible, reason).
+
+    Signals that justify AI reasoning (any single one is enough):
+      - 2+ appliances AND a season change window (seasonal correlation)
+      - 2+ appliances AND a strong weather bucket (hot / cold / humid / aqi_bad)
+      - 2+ postponed-often tasks across different appliances/rooms
+      - Household with young children (0-5 band) AND strong weather bucket
+      - Pets present AND seasonal transition (fur/dust interplay)
+
+    Deliberately NOT a signal on its own:
+      - Just "has appliances" or "has tasks" — too noisy.
+      - Weather bucket alone with no appliance context.
+      - Missing brand only (deterministic rule already handles it).
+    """
+    appl_count = len(ctx.appliances or [])
+    tasks = ctx.tasks or []
+    strong_weather = ctx.weather_bucket in ("hot", "cold", "humid", "aqi_bad")
+    season_transition_window = ctx.season in ("spring", "autumn")   # most-correlative seasons
+    postponed_often = sum(1 for t in tasks if int(t.get("postpone_count") or 0) >= 3)
+    has_young_children = any(b in ("0-2", "3-5") for b in (ctx.children_age_bands or []))
+    has_pets = int(ctx.pets_count or 0) > 0
+
+    if appl_count >= 2 and season_transition_window:
+        return True, "seasonal_appliance_correlation"
+    if appl_count >= 2 and strong_weather:
+        return True, "weather_appliance_correlation"
+    if postponed_often >= 2:
+        return True, "multi_postpone_pattern"
+    if has_young_children and strong_weather:
+        return True, "household_weather_correlation"
+    if has_pets and season_transition_window:
+        return True, "pets_seasonal_correlation"
+    return False, "no_opportunity"
+
+
+def is_ai_eligible_batch(drafts: List[InsightDraft], ctx: "InsightContext") -> Tuple[bool, str]:
+    """Return (eligible, reason) for the whole batch.
+
+    The gate accepts if ANY draft is `ai_eligible=True` OR if the context
+    has a correlational AI opportunity. This is used in addition to (not
+    instead of) `should_call_ai` — it's the FINAL relevance check between
+    "fingerprint changed" and "AI call made".
+    """
+    if any(getattr(d, "ai_eligible", False) for d in drafts):
+        return True, "draft_ai_eligible"
+    return has_ai_opportunity(ctx)
