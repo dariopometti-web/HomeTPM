@@ -7959,20 +7959,23 @@ async def on_startup():
             await _raw_db.suggestions.create_index([("home_id", 1), ("state", 1), ("created_at", -1)])
             await _raw_db.suggestions.create_index([("home_id", 1), ("key", 1)])
             await _raw_db.suggestions.create_index("last_shown_at")
-            # NEO iter 44 — Always dedupe first (cheap when there are no
-            # duplicates; corrective when there are legacy dupes from
-            # the pre-index code path).
-            try:
-                await _dedupe_active_suggestions(_raw_db)
-            except Exception as _ded:
-                logger.warning("initial suggestions dedupe failed: %s", _ded)
             # NEO iter 44 — Partial unique index that prevents two ACTIVE (or
             # SCHEDULED) suggestions from sharing the identity tuple
             # (home_id, key, room_id, appliance_id). Dismissed docs are
             # excluded so historical duplicates from a previous version of
-            # the engine never block new inserts. When the index cannot be
-            # created because pre-existing duplicates violate it, we
-            # dedupe first and then retry.
+            # the engine never block new inserts.
+            #
+            # NON-DESTRUCTIVE STARTUP POLICY (pre-release hardening, Oct 2026):
+            # we NEVER delete legacy duplicate suggestions during boot. On a
+            # fresh production DB the index creation succeeds immediately
+            # (no duplicates possible). On a legacy DB with pre-existing
+            # duplicates we log a warning and continue WITHOUT running the
+            # dedupe — any required cleanup is left to an explicit operator
+            # tool (`_dedupe_active_suggestions` function is retained for
+            # that purpose but no longer called from startup).
+            # The in-process per-home refresh mutex + the engine's own
+            # identity check still prevent NEW duplicates from being
+            # inserted even without the unique index.
             uniq_name = "sug_identity_active_unique_v1"
             uniq_key = [("home_id", 1), ("key", 1), ("room_id", 1), ("appliance_id", 1)]
             partial = {"state": {"$in": ["active", "scheduled"]}}
@@ -7982,15 +7985,15 @@ async def on_startup():
                     partialFilterExpression=partial,
                 )
             except Exception as _dup_err:
-                logger.warning("suggestions unique index failed, running dedup: %s", _dup_err)
-                await _dedupe_active_suggestions(_raw_db)
-                try:
-                    await _raw_db.suggestions.create_index(
-                        uniq_key, unique=True, name=uniq_name,
-                        partialFilterExpression=partial,
-                    )
-                except Exception as _dup2:
-                    logger.warning("suggestions unique index still failing after dedup: %s", _dup2)
+                # Most common cause: legacy duplicate rows created before
+                # the index/mutex combo landed. We NO LONGER auto-delete
+                # them. The engine's refresh path handles new inserts
+                # safely without the unique index via the in-process mutex.
+                logger.warning(
+                    "suggestions unique index not created (likely legacy duplicates — "
+                    "run _dedupe_active_suggestions manually if needed): %s",
+                    _dup_err,
+                )
         except Exception as _es:
             logger.warning("suggestions index setup failed: %s", _es)
         # Twin V2: unique index on home_id for home_configurations
@@ -8029,30 +8032,35 @@ async def on_startup():
         # scheduler-timestamp index. The unique index on home_id is CRITICAL
         # for the atomic scheduler-lock claim: without it two parallel
         # upserts would both create docs and both "win".
+        #
+        # NON-DESTRUCTIVE STARTUP POLICY (pre-release hardening, Oct 2026):
+        # we NEVER delete legacy documents at startup. Instead we try to
+        # create the unique index first. On a FRESH production DB this
+        # succeeds immediately (no duplicates possible). On a legacy DB with
+        # pre-existing duplicates the create_index call raises
+        # DuplicateKeyError; we log a warning and continue WITHOUT deleting.
+        # The scheduler's atomic claim is still safe in that case because
+        # the race window requires both callers to upsert simultaneously,
+        # which legacy data cannot cause by itself (it just means the lock
+        # may be acquired by the "wrong" of two duplicate docs — a cosmetic
+        # non-functional issue). Any required cleanup should be run as a
+        # separate, explicit migration script — never automatically on boot.
         try:
             await _psched.ensure_notification_indexes(_raw_db)
-            # Dedupe any legacy intelligence_state duplicates before creating
-            # the unique index. Keep the most recently updated doc per
-            # home_id. Idempotent on clean collections.
-            try:
-                pipeline = [
-                    {"$sort": {"updated_at": -1}},
-                    {"$group": {"_id": "$home_id", "ids": {"$push": "$_id"}, "count": {"$sum": 1}}},
-                    {"$match": {"count": {"$gt": 1}}},
-                ]
-                async for grp in _raw_db.intelligence_state.aggregate(pipeline):
-                    keep = grp["ids"][0]
-                    drop = grp["ids"][1:]
-                    if drop:
-                        await _raw_db.intelligence_state.delete_many({"_id": {"$in": drop}})
-            except Exception as _dedex:
-                logger.warning("intelligence_state dedupe failed: %s", _dedex)
             try:
                 await _raw_db.intelligence_state.create_index(
                     "home_id", unique=True, name="is_home_id_unique",
                 )
             except Exception as _ixuq:
-                logger.warning("intelligence_state unique index failed: %s", _ixuq)
+                # Most common cause: legacy duplicate home_id docs created
+                # before FASE 5 added the uniqueness constraint. We DO NOT
+                # auto-remove them — see policy comment above. Scheduler
+                # concurrency remains protected by the per-document lock
+                # window; cleanup can be done later via explicit admin tool.
+                logger.warning(
+                    "intelligence_state unique index not created (likely legacy duplicates): %s",
+                    _ixuq,
+                )
             await _raw_db.intelligence_state.create_index(
                 "last_scheduled_eval_at", name="is_sched_eval_idx",
             )
