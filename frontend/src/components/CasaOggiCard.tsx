@@ -82,6 +82,8 @@ export default function CasaOggiCard({ reloadKey }: Props) {
       router.push(`/task/${act.target_id}`);
     } else if (act.type === 'open_appliance' && act.target_id) {
       router.push(`/appliance/${act.target_id}`);
+    } else if (act.type === 'open_knowledge_question' && act.target_id) {
+      router.push(`/intelligence/question/${act.target_id}`);
     } else if (act.type === 'open_intelligence') {
       router.push('/intelligence');
     } else if (act.type === 'open_insight') {

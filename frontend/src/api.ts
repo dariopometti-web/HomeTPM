@@ -599,6 +599,34 @@ export const HomeTPM = {
       max_active_insights_per_home: number;
       fingerprint_version: string;
     }>('/intelligence/config').then(r => r.data),
+
+  // B7 — Progressive Home Knowledge (June 2026).
+  householdContextList: () =>
+    api.get<{ fields: HouseholdContextField[] }>('/household-context').then(r => r.data),
+  householdContextAnswer: (fieldKey: HouseholdFieldKey, value: any) =>
+    api.post<HouseholdContextField>(`/household-context/${fieldKey}`, { action: 'answer', value }).then(r => r.data),
+  householdContextDecline: (fieldKey: HouseholdFieldKey) =>
+    api.post<HouseholdContextField>(`/household-context/${fieldKey}`, { action: 'decline' }).then(r => r.data),
+  householdContextClear: (fieldKey: HouseholdFieldKey) =>
+    api.delete<{ field_key: string; state: string }>(`/household-context/${fieldKey}`).then(r => r.data),
+};
+
+// B7 types
+export type HouseholdFieldKey =
+  | 'most_used_room_id'
+  | 'outdoor_spaces'
+  | 'daytime_home_presence'
+  | 'winter_target_temp'
+  | 'home_ventilation_habit'
+  | 'heating_type';
+export type HouseholdFieldState = 'unknown' | 'answered' | 'declined' | 'cleared';
+export type HouseholdContextField = {
+  field_key: HouseholdFieldKey;
+  display_name: string;
+  value: any;
+  display_value: string;
+  state: HouseholdFieldState;
+  last_answered_at: string | null;
 };
 
 // ---- Home Intelligence types (Phase 3) ----
@@ -641,7 +669,8 @@ export type DailyFamily =
 
 export type DailyActionCtaType =
   | 'open_task' | 'open_appliance' | 'open_insight'
-  | 'open_intelligence' | 'answer_question' | 'none';
+  | 'open_intelligence' | 'open_knowledge_question'
+  | 'answer_question' | 'none';
 
 export type DailyAction = {
   family: DailyFamily;

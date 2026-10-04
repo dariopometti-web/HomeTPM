@@ -217,6 +217,8 @@ export default function RootLayout() {
             <Stack.Screen name="new-appliance" options={{ presentation: "modal" }} />
             <Stack.Screen name="timeline" options={{ presentation: "card" }} />
             <Stack.Screen name="settings" options={{ presentation: "card" }} />
+            <Stack.Screen name="settings/casa" options={{ presentation: "card" }} />
+            <Stack.Screen name="intelligence/question/[field_key]" options={{ presentation: "modal" }} />
             <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
             <Stack.Screen name="premium" options={{ presentation: "modal" }} />
           </Stack>

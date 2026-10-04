@@ -1197,6 +1197,17 @@ async def seed_if_empty():
     except Exception:
         logging.exception("intelligence_state indexes failed (non-fatal)")
 
+    # B7 — Progressive Home Knowledge (June 2026). One row per (home_id,
+    # field_key); the resolver updates `last_asked_at` here and the API
+    # writes value/state when the user answers/declines/clears.
+    try:
+        await db.household_context.create_index(
+            [("home_id", 1), ("field_key", 1)],
+            unique=True, name="hc_home_field_unique",
+        )
+    except Exception:
+        logging.exception("household_context indexes failed (non-fatal)")
+
 
 # ---------- Maintenance suggestions catalog ----------
 MAINTENANCE_SUGGESTIONS: Dict[str, List[Dict[str, Any]]] = {
@@ -4774,6 +4785,7 @@ async def suggestions_refresh():
 # fingerprint the engine makes ZERO AI calls regardless of elapsed time.
 # =============================================================================
 import intelligence_engine as _ie  # noqa: E402
+import household_context as _hc  # noqa: E402 — B7 progressive knowledge
 import ai_provider as _aip  # noqa: E402
 import ai_quota as _aiq  # noqa: E402
 import notification_gate as _ngate  # noqa: E402 — FASE 5 relevance policy
@@ -4888,6 +4900,22 @@ async def _build_insight_context(home_id, home_doc, prefs, appliances, rooms, ta
 
     dismissed_set = await _dismissed_identity_set(home_id)
 
+    # B7 Progressive Knowledge — load rows and the home-level last_asked_at.
+    hc_rows: Dict[str, Dict[str, Any]] = {}
+    last_prog_asked: Optional[datetime] = None
+    try:
+        async for r in _raw_db.household_context.find({"home_id": home_id}, {"_id": 0}):
+            fk = r.get("field_key")
+            if fk:
+                hc_rows[fk] = r
+                la = r.get("last_asked_at")
+                if isinstance(la, datetime):
+                    if last_prog_asked is None or la > last_prog_asked:
+                        last_prog_asked = la
+    except Exception:
+        hc_rows = {}
+        last_prog_asked = None
+
     return _ie.InsightContext(
         now=now,
         home_id=str(home_id or ""),
@@ -4908,6 +4936,8 @@ async def _build_insight_context(home_id, home_doc, prefs, appliances, rooms, ta
         recent_dismissed_identities=dismissed_set,
         robot_type=prefs.get("robot_type"),
         home_features=list(prefs.get("home_features") or []),
+        household_context_rows=hc_rows,
+        last_progressive_asked_at=last_prog_asked,
     )
 
 
@@ -5059,6 +5089,36 @@ async def home_today():
 
         action = _ie.select_daily_action(ctx, drafts, lang=lang)
 
+        # B7 — if the resolver picked a progressive-knowledge question,
+        # record last_asked_at on the row so the per-field cooldown kicks
+        # in even if the user never answers. The home-wide cooldown is
+        # derived from the max(last_asked_at) across all rows (see
+        # _build_insight_context).
+        if action.family == "progressive_knowledge":
+            fk = (action.cta_action or {}).get("target_id")
+            if fk:
+                try:
+                    await _raw_db.household_context.update_one(
+                        {"home_id": home_id, "field_key": fk},
+                        {
+                            "$set": {"last_asked_at": now_utc(), "updated_at": now_utc()},
+                            "$setOnInsert": {
+                                "home_id": home_id,
+                                "account_id": account_id,
+                                "field_key": fk,
+                                "value": None,
+                                "state": _hc.STATE_UNKNOWN,
+                                "dismissed_count": 0,
+                                "last_answered_at": None,
+                                "updated_by": None,
+                                "created_at": now_utc(),
+                            },
+                        },
+                        upsert=True,
+                    )
+                except Exception:
+                    logging.exception("household_context last_asked_at update failed (continuing)")
+
         return {
             "family": action.family,
             "priority_rank": action.priority_rank,
@@ -5088,6 +5148,175 @@ async def home_today():
             "source_insight_id": None,
             "source_appliance_id": None,
         }
+
+
+# ---------------------------------------------------------------------------
+# B7 — Progressive Home Knowledge endpoints (June 2026)
+# ---------------------------------------------------------------------------
+# Six home-level context fields the user may fill progressively, one at a
+# time, when the Daily Action resolver has nothing more urgent to show. See
+# /app/memory/B7_FINAL_DESIGN.md for the full spec and
+# /app/backend/household_context.py for the canonical taxonomies.
+
+@api_router.get("/household-context")
+async def household_context_list():
+    """Return all 6 field rows (filling in UNKNOWN placeholders for missing
+    ones). Used by Settings → Casa to render the "Quello che HomeTPM sa
+    della tua casa" screen with human copy.
+    """
+    try:
+        account_id = _current_account_id.get()
+        home_id = _current_home_id.get() or "_default_"
+        prefs_doc = await _raw_db.preferences.find_one({"account_id": account_id}) or {}
+        lang = (prefs_doc.get("language") or "it").split("-")[0].lower()
+
+        existing: Dict[str, Dict[str, Any]] = {}
+        async for r in _raw_db.household_context.find({"home_id": home_id}, {"_id": 0}):
+            existing[r.get("field_key", "")] = r
+
+        # Resolve most_used_room_id to a human-readable room name when answered.
+        rooms_cursor = _raw_db.rooms.find({"home_id": home_id}, {"_id": 0, "id": 1, "name": 1, "key": 1})
+        rooms = [r async for r in rooms_cursor]
+        rooms_by_id: Dict[str, Dict[str, Any]] = {str(r.get("id")): r for r in rooms}
+
+        fields: List[Dict[str, Any]] = []
+        for fk in _hc.FIELD_KEYS:
+            row = existing.get(fk) or {}
+            state = row.get("state") or _hc.STATE_UNKNOWN
+            value = row.get("value")
+            display_value = ""
+            if state == _hc.STATE_ANSWERED and value is not None:
+                if fk == "most_used_room_id":
+                    r = rooms_by_id.get(str(value))
+                    display_value = str(r.get("name") or "") if r else _hc.human_label_for_value(fk, value, lang)
+                else:
+                    display_value = _hc.human_label_for_value(fk, value, lang)
+            fields.append({
+                "field_key": fk,
+                "display_name": _hc.field_display_name(fk, lang),
+                "value": value,
+                "display_value": display_value,
+                "state": state,
+                "last_answered_at": (row.get("last_answered_at").isoformat()
+                                     if isinstance(row.get("last_answered_at"), datetime) else None),
+            })
+
+        return {"fields": fields}
+    except Exception:
+        logging.exception("household_context_list failed")
+        raise HTTPException(status_code=500, detail="household_context_list_failed")
+
+
+@api_router.post("/household-context/{field_key}")
+async def household_context_set(field_key: str, payload: Dict[str, Any] = Body(default_factory=dict)):
+    """Answer or decline a knowledge question.
+
+    Body:
+      { "action": "answer" | "decline", "value": <value> }
+
+    - action="answer" → value required and validated; state → "answered".
+    - action="decline" → value ignored; state → "declined"; dismissed_count++.
+    """
+    if field_key not in _hc.FIELD_KEYS:
+        raise HTTPException(status_code=404, detail="unknown_field_key")
+
+    action = str(payload.get("action") or "").lower()
+    if action not in ("answer", "decline"):
+        raise HTTPException(status_code=400, detail="invalid_action")
+
+    account_id = _current_account_id.get()
+    home_id = _current_home_id.get() or "_default_"
+
+    update: Dict[str, Any] = {"updated_at": now_utc(), "updated_by": "user"}
+    inc: Dict[str, int] = {}
+
+    if action == "answer":
+        value = payload.get("value")
+        ok, canonical_or_err = _hc.validate_value(field_key, value)
+        if not ok:
+            raise HTTPException(status_code=400, detail=str(canonical_or_err))
+        # If answering most_used_room_id, verify the room belongs to this home.
+        if field_key == "most_used_room_id":
+            room = await _raw_db.rooms.find_one({"home_id": home_id, "id": canonical_or_err}, {"_id": 0, "id": 1})
+            if not room:
+                raise HTTPException(status_code=400, detail="room_not_found")
+        update["value"] = canonical_or_err
+        update["state"] = _hc.STATE_ANSWERED
+        update["last_answered_at"] = now_utc()
+    else:  # decline
+        update["state"] = _hc.STATE_DECLINED
+        inc["dismissed_count"] = 1
+
+    mongo_update: Dict[str, Any] = {
+        "$set": update,
+        "$setOnInsert": {
+            "home_id": home_id,
+            "account_id": account_id,
+            "field_key": field_key,
+            "created_at": now_utc(),
+            "dismissed_count": 0,
+            "last_asked_at": None,
+            "last_answered_at": None,
+        },
+    }
+    if inc:
+        mongo_update["$inc"] = inc
+
+    try:
+        await _raw_db.household_context.update_one(
+            {"home_id": home_id, "field_key": field_key},
+            mongo_update,
+            upsert=True,
+        )
+    except Exception:
+        logging.exception("household_context upsert failed")
+        raise HTTPException(status_code=500, detail="household_context_write_failed")
+
+    row = await _raw_db.household_context.find_one(
+        {"home_id": home_id, "field_key": field_key}, {"_id": 0},
+    )
+    return row or {"field_key": field_key, "state": update.get("state")}
+
+
+@api_router.delete("/household-context/{field_key}")
+async def household_context_clear(field_key: str):
+    """Remove an answer. Sets state=cleared, value=null. HomeTPM stops
+    consuming the field and will not re-ask it for `cooldown_after_clear`
+    days.
+    """
+    if field_key not in _hc.FIELD_KEYS:
+        raise HTTPException(status_code=404, detail="unknown_field_key")
+
+    account_id = _current_account_id.get()
+    home_id = _current_home_id.get() or "_default_"
+
+    try:
+        await _raw_db.household_context.update_one(
+            {"home_id": home_id, "field_key": field_key},
+            {
+                "$set": {
+                    "value": None,
+                    "state": _hc.STATE_CLEARED,
+                    "updated_at": now_utc(),
+                    "updated_by": "settings_clear",
+                },
+                "$setOnInsert": {
+                    "home_id": home_id,
+                    "account_id": account_id,
+                    "field_key": field_key,
+                    "created_at": now_utc(),
+                    "dismissed_count": 0,
+                    "last_asked_at": None,
+                    "last_answered_at": None,
+                },
+            },
+            upsert=True,
+        )
+    except Exception:
+        logging.exception("household_context clear failed")
+        raise HTTPException(status_code=500, detail="household_context_clear_failed")
+
+    return {"field_key": field_key, "state": _hc.STATE_CLEARED}
 
 
 @api_router.get("/intelligence/insights")

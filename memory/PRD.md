@@ -266,3 +266,39 @@ Verificato su seed `qa_seed_empty_home` (home creato ma nessun onboarding applic
 ### Ora del pass finale
 Backend + Frontend sono verdi. Nessun blocker aperto. In attesa di user manual test su iPhone.
 
+
+---
+
+## HomeTPM 1.1 · Phase 2 · B7 Progressive Home Knowledge (Jun 2026) · CHIUSURA SCOPE
+
+### Scope
+Dopo i fix di Hardening Pass 3 (A1–A8) e l'implementazione delle parti approvate di Phase 2 (B1–B6, B8–B10), questa iterazione completa la Phase 2 con B7 "Progressive Home Knowledge" con 6 campi approvati dall'utente, chiudendo lo scope funzionale della release 1.1.
+
+### I 6 field di household_context
+1. `most_used_room_id` (single-select, chiesto quando ≥2 stanze)
+2. `outdoor_spaces` (multi-select, balcony/terrace/garden/courtyard/none mutex)
+3. `daytime_home_presence` (rarely/some_hours/often)
+4. `winter_target_temp` (int 16-24 °C, solo winter + heating generator)
+5. `home_ventilation_habit` (rarely/occasional/daily) — rules anti-muffa/polline/caldo SOLO quando WeatherContext ha segnale reale
+6. `heating_type` (radiators/underfloor/fan_coil/air_only/other/unknown — sistema di emissione, distinto dal generator)
+
+### State semantics
+`unknown` / `answered` / `declined` / `cleared`. Rules consumano SOLO `answered`. `declined` mai più chiesto automaticamente. `cleared` re-chiedibile dopo 90g. Zero inferenze su proxy non supportati.
+
+### Guardrail UX
+- Una domanda alla volta, mai questionario.
+- Rank 7 (sotto safety/maintenance/weather/quick/check/optimize).
+- Home-level cooldown 14g tra due card progressive-knowledge.
+- Per-field cooldown 14g; max 3 decline → silenzio permanente.
+- Settings → "Quello che HomeTPM sa della tua casa" (human copy, modifica/rimuove).
+- Zero AI calls.
+
+### Infrastruttura implementata
+- Backend: `household_context.py` modulo, 3 endpoint `/api/household-context`, indice unique, resolver Family 7 attivo, integrazione context loader.
+- Frontend: `/intelligence/question/[field_key]` modal con UI appropriata per field (chip/multi-chip/stepper), `/settings/casa` screen, entry Settings, CTA `open_knowledge_question` in CasaOggiCard.
+
+### Regression finale
+855/855 test passing (817 esistenti + 53 nuovi B7 + 2 aggiustamenti Phase 2 obsoleti → ora 21/21).
+
+### Scope freeze 1.1
+B7 chiude la Phase 2 della release 1.1. Nessuna nuova feature verrà aggiunta a questa release salvo bug fix o regression. Guardrail (no Publish/deploy/build/submission/push reali/RevenueCat/AI/SIWA/JWT changes) tutti rispettati.

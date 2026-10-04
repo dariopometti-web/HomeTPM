@@ -46,6 +46,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Literal, Optional, Set, Tuple
 
+import household_context as _hc  # B7 Progressive Home Knowledge
+
 # ---------------------------------------------------------------------------
 # Configuration — SERVER-SIDE CENTRALISED CAPS
 # ---------------------------------------------------------------------------
@@ -152,6 +154,12 @@ class InsightContext:
     recent_dismissed_identities: Set[str] = field(default_factory=set)
     robot_type: Optional[str] = None
     home_features: List[str] = field(default_factory=list)
+    # B7 Progressive Home Knowledge (Jun 2026). The rows_by_key dict carries
+    # the current household_context snapshot (one row per field_key); the
+    # resolver uses it at rank 7 to decide whether to ask something. Rules
+    # downstream read only values whose state == "answered".
+    household_context_rows: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    last_progressive_asked_at: Optional[datetime] = None
 
 
 # ---------------------------------------------------------------------------
@@ -1356,9 +1364,38 @@ def select_daily_action(
     # Reserved for future comfort/energy signals. We keep the rank slot so
     # the resolver remains stable; today it always falls through.
 
-    # --- Family 7: PROGRESSIVE_KNOWLEDGE — DISABLED (awaiting approval) --
-    # The 5 proposed fields are documented in the design doc. Nothing is
-    # persisted or asked until the user approves the exact set.
+    # --- Family 7: PROGRESSIVE_KNOWLEDGE — B7 (June 2026) ----------------
+    # Ask ONE useful knowledge question when ranks 1-6 produced nothing.
+    # Guardrails (see household_context.select_progressive_candidate):
+    #   - at most ONE progressive-knowledge card per home per 14 days,
+    #   - at most 3 declines per field before auto-ask stops,
+    #   - only when the specific field is contextually useful right now,
+    #   - cleared (user removed in Settings) → waits 90 days before re-ask.
+    try:
+        appliance_cats = {str(a.get("category_key") or "").lower() for a in (ctx.appliances or [])}
+        rooms_count = len(ctx.rooms or [])
+        candidate_key = _hc.select_progressive_candidate(
+            rows_by_key=ctx.household_context_rows or {},
+            last_progressive_asked_at=ctx.last_progressive_asked_at,
+            season=ctx.season or "",
+            appliance_categories=appliance_cats,
+            rooms_count=rooms_count,
+            now=ctx.now,
+        )
+    except Exception:
+        candidate_key = None
+
+    if candidate_key:
+        copy = _hc.question_copy(candidate_key, lang)
+        return DailyAction(
+            family="progressive_knowledge",
+            priority_rank=_FAMILY_RANK["progressive_knowledge"],
+            reason_code=f"daily.progressive_knowledge.{candidate_key}",
+            title=copy["title"],
+            subtitle=copy["subtitle"],
+            cta_label=copy["cta_label"],
+            cta_action={"type": "open_knowledge_question", "target_id": candidate_key},
+        )
 
     # --- Family 8: DISCOVER — AI-gated, Premium ONLY ---------------------
     # We DO NOT trigger AI here. The AI pipeline in server.py already

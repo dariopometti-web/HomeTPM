@@ -95,19 +95,37 @@ else:
     fail("quick_action selection", f"got {action.family}")
 
 # -------------------------------------------------------------------
-# 5. Resolver falls through to NOTHING for a quiet home
+# 5. Resolver falls through — now may hit progressive_knowledge (B7 Jun 2026)
+#    before "nothing", because quiet-home ctx now triggers progressive_knowledge.
+#    "nothing" fallback only when ALL knowledge fields are declined/answered OR
+#    we're inside the home-level 14-day cooldown.
 # -------------------------------------------------------------------
-print("\n[5] Nothing: quiet home")
-ctx = _ctx()
+print("\n[5] Nothing: fully-quiet home")
+# To actually hit "nothing" we must pass a context with the knowledge rows
+# marked as declined / within cooldown. Simulate that.
+quiet_rows = {k: {"state": "declined", "dismissed_count": 1} for k in (
+    "most_used_room_id", "outdoor_spaces", "daytime_home_presence",
+    "winter_target_temp", "home_ventilation_habit", "heating_type",
+)}
+ctx = _ctx(household_context_rows=quiet_rows)
 action = ie.select_daily_action(ctx, [], lang="it")
 if action.family == "nothing":
-    ok(f"nothing picked for quiet home: '{action.title}'")
+    ok(f"nothing picked for truly quiet home (no knowledge to ask): '{action.title}'")
 else:
     fail("nothing fallback", f"got {action.family}")
 if "goditi" in action.subtitle.lower() or "enjoy" in action.subtitle.lower():
     ok("honest 'enjoy your home' tone")
 else:
     fail("tone", f"got '{action.subtitle}'")
+
+# Separate check: baseline quiet ctx with empty knowledge rows should now hit
+# progressive_knowledge (B7 behaviour).
+ctx = _ctx()
+action = ie.select_daily_action(ctx, [], lang="it")
+if action.family == "progressive_knowledge":
+    ok(f"quiet home + unknown knowledge → progressive_knowledge: '{action.subtitle[:60]}...'")
+else:
+    fail("progressive_knowledge", f"got {action.family}")
 
 # -------------------------------------------------------------------
 # 6. Localisation: EN

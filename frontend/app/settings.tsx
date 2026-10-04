@@ -519,6 +519,33 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
         </Pressable>
 
+        {/* B7 — Progressive Home Knowledge · "Quello che HomeTPM sa della
+            tua casa". Human-copy surface to review/edit/remove the 6
+            progressive-knowledge answers. */}
+        <Pressable
+          testID="settings-casa-knowledge"
+          onPress={() => router.push('/settings/casa')}
+          style={[styles.card, {
+            backgroundColor: colors.surfaceSecondary,
+            flexDirection: 'row',
+            alignItems: 'center',
+            marginTop: spacing.sm,
+            padding: spacing.md,
+            borderRadius: radius.md,
+          }]}
+        >
+          <Ionicons name="sparkles-outline" size={20} color={colors.brandPrimary} />
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }}>
+              {t('settings.casa_knowledge', { defaultValue: 'Quello che HomeTPM sa della tua casa' })}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {t('settings.casa_knowledge_hint', { defaultValue: 'Modifica o rimuovi le informazioni apprese sulla tua casa' })}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
         {/* Regenerate plan — respects the ACTIVE rooms, appliances and profile.
             Only auto-generated tasks are recycled; user-created ones stay. */}
         <Pressable
