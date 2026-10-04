@@ -339,6 +339,21 @@ function DiffRow({
     model: t('appliance.vision.field.model', { defaultValue: 'Model' }),
     category_key: t('appliance.vision.field.category', { defaultValue: 'Category' }),
   }[field];
+  // HARDENING PASS 3 (Jun 2026) — A4 structural leak-guard.
+  // When the field is a canonical identifier (`category_key`) we must
+  // translate the raw value through the appliance.categories i18n table
+  // before rendering, otherwise the user sees raw EN keys like "washer"
+  // in an Italian UI. For brand/model/name we keep the value as-is
+  // (brand/model are proper nouns, name is user-facing already).
+  const renderValue = (raw: any): string => {
+    if (!raw) return '';
+    const s = String(raw);
+    if (field === 'category_key') {
+      const translated = t(`appliance.categories.${s}`, { defaultValue: '' });
+      return translated || s;
+    }
+    return s;
+  };
   return (
     <View style={[styles.diffCard, { borderColor: isConflict ? (colors.warning || '#E89C3E') : colors.divider }]}>
       <Pressable onPress={onToggleChecked} style={styles.diffHeader} testID={`vision-row-${field}`}>
@@ -361,7 +376,7 @@ function DiffRow({
               {t('appliance.vision.current', { defaultValue: 'Current' })}
             </Text>
             <Text style={[typography.body, { color: colors.onSurface, flexShrink: 1 }]} numberOfLines={1}>
-              {diff.existing_value}
+              {renderValue(diff.existing_value)}
             </Text>
           </View>
         )}
@@ -370,7 +385,7 @@ function DiffRow({
             {t('appliance.vision.detected', { defaultValue: 'Detected' })}
           </Text>
           <Text style={[typography.body, { color: colors.onSurface, flexShrink: 1 }]} numberOfLines={1}>
-            {diff.detected_value}
+            {renderValue(diff.detected_value)}
           </Text>
         </View>
       </View>

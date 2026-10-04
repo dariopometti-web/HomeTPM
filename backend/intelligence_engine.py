@@ -323,15 +323,139 @@ def rule_appliance_missing_brand(ctx: InsightContext) -> List[InsightDraft]:
         locale = "en" if str(lang).lower().startswith("en") else "it"
     except Exception:
         pass
+    # HARDENING PASS 3 (Jun 2026) — A2 + A3 structural fix.
+    # Previously `category_label` was pre-composed as "del tuo climatizzatore"
+    # and interpolated inside an i18n template that already added "di",
+    # producing broken Italian ("di del tuo climatizzatore"). Worse, when
+    # the DB-stored `body_vars.category` was stale from an earlier release
+    # the user saw the raw category key ("di ac").
+    #
+    # The structural fix is to STOP interpolating a pre-composed phrase.
+    # Instead we build a grammatically complete sentence here, using
+    # proper Italian preposition-agreement (`sul`/`sulla`/`sull'`) when
+    # we have a canonical category label, and plain `su "<name>"` when
+    # the user named the appliance. The template becomes a dumb
+    # "{{headline}}" slot, so the UI cannot leak raw keys or produce
+    # broken grammar — ever.
+    _CATEGORY_PHRASE_IT = {
+        # value = bare noun with its correct Italian article; the
+        # headline builder picks the proper preposition at render time.
+        "ac": ("il", "climatizzatore"),
+        "washer": ("la", "lavatrice"),
+        "dryer": ("l'", "asciugatrice"),
+        "fridge": ("il", "frigorifero"),
+        "freezer": ("il", "congelatore"),
+        "oven": ("il", "forno"),
+        "dishwasher": ("la", "lavastoviglie"),
+        "coffee": ("la", "macchina del caffè"),
+        "coffee_machine": ("la", "macchina del caffè"),
+        "robot_vacuum": ("il", "robot aspirapolvere"),
+        "robot_mop": ("il", "robot lavapavimenti"),
+        "tv": ("il", "televisore"),
+        "boiler": ("la", "caldaia"),
+        "hood": ("la", "cappa"),
+        "range_hood": ("la", "cappa"),
+        "microwave": ("il", "microonde"),
+        "kettle": ("il", "bollitore"),
+        "steam_iron": ("il", "ferro da stiro"),
+        "vacuum_cleaner": ("l'", "aspirapolvere"),
+        "vacuum": ("l'", "aspirapolvere"),
+        "air_purifier": ("il", "purificatore d'aria"),
+        "humidifier": ("l'", "umidificatore"),
+        "dehumidifier": ("il", "deumidificatore"),
+        "heat_pump": ("la", "pompa di calore"),
+        "water_softener": ("l'", "addolcitore"),
+        "photovoltaic": ("l'", "impianto fotovoltaico"),
+        "lawn_mower": ("il", "tagliaerba"),
+        "hedge_trimmer": ("il", "tagliasiepi"),
+        "water_heater": ("lo", "scaldabagno"),
+        "solar_water_heater": ("lo", "scaldabagno solare"),
+        "fan": ("il", "ventilatore"),
+        "heater": ("il", "riscaldamento"),
+        "cooktop": ("il", "piano cottura"),
+        "induction_hob": ("il", "piano a induzione"),
+        "wine_cellar": ("la", "cantinetta vino"),
+        "toaster": ("il", "tostapane"),
+        "blender": ("il", "frullatore"),
+        "window_bot": ("il", "pulisci-vetri"),
+        "sound_system": ("l'", "impianto audio"),
+        "gaming_console": ("la", "console"),
+        "smart_speaker": ("lo", "smart speaker"),
+        "router": ("il", "router"),
+        "security_camera": ("la", "videocamera"),
+        "alarm_system": ("l'", "antifurto"),
+        "doorbell": ("il", "campanello smart"),
+        "smart_lock": ("la", "serratura smart"),
+        "thermostat": ("il", "termostato"),
+        "electric_bike": ("la", "bici elettrica"),
+        "e_scooter": ("il", "monopattino"),
+        "pressure_washer": ("l'", "idropulitrice"),
+        "irrigation": ("l'", "impianto di irrigazione"),
+        "pool_pump": ("la", "pompa piscina"),
+        "barbecue": ("il", "barbecue"),
+        "fireplace": ("il", "camino"),
+        "wood_stove": ("la", "stufa a legna"),
+        "other": ("il", "dispositivo"),
+    }
+
+    def _it_about(article: str, noun: str) -> str:
+        # Italian preposition `su` + article → sul / sullo / sulla / sull'
+        mapping = {
+            "il": f"sul {noun}",
+            "lo": f"sullo {noun}",
+            "la": f"sulla {noun}",
+            "l'": f"sull'{noun}",
+            "i": f"sui {noun}",
+            "gli": f"sugli {noun}",
+            "le": f"sulle {noun}",
+        }
+        return mapping.get(article, f"su {noun}")
+
+    # Resolve room name once (used in the headline for extra context).
+    room_name = ""
+    try:
+        if target.get("room_id"):
+            for r in (ctx.rooms or []):
+                if r.get("id") == target.get("room_id"):
+                    room_name = (r.get("name") or "").strip()
+                    break
+    except Exception:
+        pass
+
+    # Build grammatically complete sentences (never a template concatenation).
+    if locale == "it":
+        if appl_name:
+            headline = f'Mi manca qualche informazione su "{appl_name}".'
+        elif cat_key in _CATEGORY_PHRASE_IT:
+            art, noun = _CATEGORY_PHRASE_IT[cat_key]
+            about = _it_about(art, noun)
+            if room_name:
+                headline = f"Mi manca qualche informazione {about} in {room_name}."
+            else:
+                headline = f"Mi manca qualche informazione {about}."
+        else:
+            # Unknown category — fall back to a neutral but complete sentence.
+            headline = "Mi manca qualche informazione su un dispositivo."
+        sub = "Fotografa l'etichetta e posso riconoscere marca e modello."
+    else:  # EN
+        if appl_name:
+            headline = f'I\'m missing some info about "{appl_name}".'
+        else:
+            en_label = _CATEGORY_LABELS["en"].get(cat_key, "an appliance")
+            # strip the "your " prefix if present so we can prepend "about"
+            if en_label.startswith("your "):
+                en_label = en_label[len("your "):]
+            if room_name:
+                headline = f"I'm missing some info about your {en_label} in {room_name}."
+            else:
+                headline = f"I'm missing some info about your {en_label}."
+        sub = "Snap the label and I can recognise the brand and model."
+
+    # Keep the deprecated `category` field alive for a release so stale UI
+    # bundles don't regress. The frontend 1.1.1+ uses `headline`/`sub`.
     cat_map = _CATEGORY_LABELS.get(locale, _CATEGORY_LABELS["it"])
-    if appl_name:
-        # User's own name wins — "del tuo <name>" / "your <name>".
-        category_label = f"del tuo {appl_name}" if locale == "it" else f"your {appl_name}"
-    else:
-        category_label = cat_map.get(
-            cat_key,
-            "del tuo elettrodomestico" if locale == "it" else "your appliance",
-        )
+    legacy_category = cat_map.get(cat_key, "del tuo elettrodomestico" if locale == "it" else "your appliance")
+
     return [InsightDraft(
         type="appliance_enrichment",
         reason_code="appliance_missing_brand",
@@ -339,16 +463,17 @@ def rule_appliance_missing_brand(ctx: InsightContext) -> List[InsightDraft]:
         title_key="home_intelligence.insight.appliance_missing_brand.title",
         body_key="home_intelligence.insight.appliance_missing_brand.body",
         body_vars={
-            # Primary interpolation value — ALWAYS natural language.
-            "category": category_label,
-            # Extra context for presentation layer (unused today, kept for
-            # future smarter UI).
+            # NEW primary slots — grammatically complete, no template math.
+            "headline": headline,
+            "sub": sub,
+            # Legacy slots (deprecated, retained for backward compat only).
+            "category": legacy_category,
             "appliance_name": appl_name,
             "appliance_i18n_key": f"appliance.category.{cat_key}.label" if cat_key else "",
         },
         appliance_id=target.get("id"),
         recommended_action={"type": "ai_vision_enrichment", "appliance_id": target.get("id")},
-        context_snapshot={"total_missing": len(missing)},
+        context_snapshot={"total_missing": len(missing), "category_key": cat_key, "room_name": room_name},
         cooldown_days=21,
     )]
 

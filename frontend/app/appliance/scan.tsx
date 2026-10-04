@@ -298,7 +298,15 @@ export default function ApplianceScanScreen() {
                   </View>
 
                   <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-                    <Row c={colors} label={t('appliance.category')} value={result.category} />
+                    <Row
+                      c={colors}
+                      label={t('appliance.category')}
+                      // HARDENING PASS 3 (Jun 2026) — A4 fix. Translate raw
+                      // canonical category key (e.g. "washer") to the
+                      // user's locale so AI Vision never shows raw EN
+                      // slugs on the confirmation card.
+                      value={t(`appliance.categories.${result.category}`, { defaultValue: result.category }) as string}
+                    />
                     {!!result.brand && <Row c={colors} label={t('appliance.brand')} value={result.brand} />}
                     {!!result.model && <Row c={colors} label={t('appliance.model')} value={result.model} />}
                   </View>

@@ -319,6 +319,17 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
           </View>
         </Pressable>
       ) : (
+        // HARDENING PASS 3 (Jun 2026) — A8 ridondanza empty states.
+        // Previously an EMPTY `Consigli di oggi` section rendered a
+        // 100px card saying "Nessun consiglio disponibile", adding yet
+        // another "nothing to do" surface alongside the Home Intelligence
+        // empty state and the consolidated Weekly empty state. We now
+        // hide the ENTIRE Advice section when premium users have zero
+        // tips AND no error — the AI genuinely had nothing to say today,
+        // which is a perfectly valid state and does not need a card to
+        // announce itself. If an error is present (quota / provider down)
+        // we DO surface the message so the user understands why.
+        (tips.length > 0 || loadingA || errorA) ? (
         <>
           <View style={styles.adviceHeader}>
             <View style={{ flex: 1 }}>
@@ -413,6 +424,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
             </View>
           )}
         </>
+        ) : null
       )}
 
       <TipDetailSheet

@@ -205,7 +205,13 @@ export default function HomeScreen() {
           greeting={greeting}
           headline={headline}
           status={statusLine}
-          healthScore={data?.health_score ?? 100}
+          // HARDENING PASS 3 (Jun 2026) A1 fix — pass `null` while dashboard
+          // is still loading so the Hero shows "—/100" instead of a
+          // misleading "100/100" that disagreed with the Health detail
+          // screen on real devices. Source of truth is `compute_health_score()`
+          // which is the SAME function behind /api/dashboard, /api/stats
+          // and /api/health-score — no divergence possible on the backend.
+          healthScore={data ? data.health_score : null}
           onPress={() => router.push('/health-detail')}
           testID="hero-home"
         />

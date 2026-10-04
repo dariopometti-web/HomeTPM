@@ -47,13 +47,20 @@ type Props = {
   greeting: string;
   headline: string;
   status: string;
-  healthScore: number;
+  // HARDENING PASS 3 (Jun 2026) — Health score loading state.
+  // `null` means "not loaded yet" and the ring renders a neutral placeholder
+  // instead of the misleading "100". This fixes the real-device bug where
+  // the Home briefly displayed 100/100 while the Health detail screen was
+  // showing ~40, destroying trust in the number.
+  healthScore: number | null;
   onPress?: () => void;
   testID?: string;
 };
 
 export default function HeroHome({ greeting, headline, status, healthScore, onPress, testID }: Props) {
   const { colors, dark } = useTheme();
+  const isLoading = healthScore === null || healthScore === undefined;
+  const effectiveScore = isLoading ? 0 : healthScore;
 
   // Overlay palette. In LIGHT mode we lay down warm ivory tints so the
   // creamy hero background stays cinematic. In DARK mode we lay down
@@ -110,7 +117,7 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
                   {headline}
                 </Text>
                 <View style={styles.statusRow}>
-                  <View style={[styles.statusDot, { backgroundColor: statusColor(healthScore) }]} />
+                  <View style={[styles.statusDot, { backgroundColor: statusColor(effectiveScore) }]} />
                   <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, flex: 1 }]} numberOfLines={2}>
                     {status}
                   </Text>
@@ -122,7 +129,7 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
               <View style={styles.ringWrap}>
                 <View style={[styles.ringHalo, { backgroundColor: colors.brandPrimary + '18' }]} />
                 <View style={[styles.ringHaloOuter, { borderColor: colors.brandPrimary + '25' }]} />
-                <MinimalHealthRing value={healthScore} colors={colors} />
+                <MinimalHealthRing value={effectiveScore} isLoading={isLoading} colors={colors} />
               </View>
             </View>
           </ImageBackground>
@@ -132,7 +139,7 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
   );
 }
 
-function MinimalHealthRing({ value, colors }: { value: number; colors: any }) {
+function MinimalHealthRing({ value, isLoading, colors }: { value: number; isLoading?: boolean; colors: any }) {
   const size = 88;
   const stroke = 4;
   const r = (size - stroke) / 2;
@@ -149,22 +156,36 @@ function MinimalHealthRing({ value, colors }: { value: number; colors: any }) {
           strokeWidth={stroke}
           fill="none"
         />
-        {/* Progress */}
-        <Circle
-          cx={size / 2} cy={size / 2} r={r}
-          stroke={progressColor(pct, colors)}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${dash} ${c}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          fill="none"
-        />
+        {/* Progress — hidden during loading so we never flash a misleading
+            value before the real score arrives. */}
+        {!isLoading && (
+          <Circle
+            cx={size / 2} cy={size / 2} r={r}
+            stroke={progressColor(pct, colors)}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${dash} ${c}`}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            fill="none"
+          />
+        )}
       </Svg>
       <View style={{ position: 'absolute', alignItems: 'center' }}>
-        <Text style={[typography.number, { color: colors.onSurface, fontSize: 26, lineHeight: 28 }]}>
-          {pct}
-        </Text>
-        <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: -1 }]}>/ 100</Text>
+        {isLoading ? (
+          <>
+            <Text style={[typography.number, { color: colors.onSurfaceTertiary, fontSize: 26, lineHeight: 28 }]}>
+              —
+            </Text>
+            <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: -1 }]}>/ 100</Text>
+          </>
+        ) : (
+          <>
+            <Text style={[typography.number, { color: colors.onSurface, fontSize: 26, lineHeight: 28 }]}>
+              {pct}
+            </Text>
+            <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: -1 }]}>/ 100</Text>
+          </>
+        )}
       </View>
     </View>
   );

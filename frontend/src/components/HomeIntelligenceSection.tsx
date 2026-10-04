@@ -57,6 +57,22 @@ function renderInsightCopy(it: HomeInsight, t: (k: string, v?: any) => string) {
   if (it.source === 'ai' && (aiTitle || aiBody)) {
     return { title: String(aiTitle || ''), body: String(aiBody || '') };
   }
+  // HARDENING PASS 3 (Jun 2026) — A2/A3 structural leak-guard.
+  // The backend now emits pre-composed `headline` + `sub` strings for the
+  // appliance_missing_brand rule (and will do so for future rules too) so
+  // the UI never has to compose preposition+article+noun. If those slots
+  // are present we use them verbatim, bypassing the i18n template entirely
+  // — this guarantees that stale/legacy `category` fields can NEVER leak
+  // raw category keys like "ac" or broken grammar like "di del tuo".
+  const bv: any = it.body_vars || {};
+  if (bv.headline || bv.sub) {
+    const title = t(it.title_key, bv);
+    const parts: string[] = [];
+    if (bv.headline) parts.push(String(bv.headline));
+    if (bv.sub) parts.push(String(bv.sub));
+    return { title, body: parts.join(' ').trim() };
+  }
+  // Legacy pathway (deprecated — kept until all stored insights refresh).
   return {
     title: t(it.title_key, it.body_vars || {}),
     body: t(it.body_key, it.body_vars || {}),

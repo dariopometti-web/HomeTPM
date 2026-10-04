@@ -2692,7 +2692,17 @@ async def compute_health_score() -> Dict[str, Any]:
     consistency_score_display = int(min(100, 80 + consistency_bonus * 4))  # for UI ring only
 
     total_overdue = core_overdue_count
-    is_new_user = (total_overdue == 0 and len(completions_30d) == 0)
+    # HARDENING PASS 3 (Jun 2026) A7 fix — `is_new_user` is used by the Home
+    # headline to show "La tua casa inizia qui." That copy is wrong for a
+    # user who already configured rooms + appliances but just hasn't
+    # completed anything in 30 days. We now also require the household
+    # to be genuinely empty (no appliances AND no non-default rooms) to
+    # flip to the "new user" branch. For a populated-but-quiet home the
+    # Home will fall back to the standard "all good" status.
+    appliance_count = await db.appliances.count_documents({})
+    room_count = await db.rooms.count_documents({})
+    household_is_empty = (appliance_count == 0 and room_count <= 1)
+    is_new_user = (total_overdue == 0 and len(completions_30d) == 0 and household_is_empty)
 
     # ---- Reasons ---------------------------------------------------------
     reasons_down: List[Dict[str, Any]] = []

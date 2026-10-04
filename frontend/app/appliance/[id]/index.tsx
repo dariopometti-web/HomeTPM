@@ -48,7 +48,7 @@ export default function ApplianceDetail() {
   const params = useLocalSearchParams<{ id: string; openVision?: string }>();
   const id = params.id;
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
 
   const [appliance, setAppliance] = useState<Appliance | null>(null);
@@ -193,22 +193,41 @@ export default function ApplianceDetail() {
       const qr = await captureQrDataUrl();
       if (!qr) throw new Error('qr_capture_failed');
       const base64 = qr.replace(/^data:image\/png;base64,/, '');
-      // Write to a temp file first — MediaLibrary needs a file URI.
+      // HARDENING PASS 3 (Jun 2026) — A5 fix. Previously we read
+      // `(FileSystem as any).cacheDirectory` which is `undefined` on
+      // expo-file-system v19 (Expo SDK 54). The resulting path was
+      // `"undefinedHomeTPM_QR_xxx.png"`, which the native layer rejected
+      // but the exception was swallowed by the broad try/catch and the
+      // user only saw "Could not save the image". We now use the modern
+      // `Paths.cache` + `File` API and fall back to the legacy
+      // `writeAsStringAsync` only when the modern path isn't available.
       const safeName = `HomeTPM_QR_${(appliance.qr_token || 'appliance').slice(0, 10)}.png`;
-      // `expo-file-system` v19 moved File/Directory to `legacy` namespace.
-      const dir = (FileSystem as any).cacheDirectory ?? (FileSystem as any).CacheDirectory;
-      const path = `${dir}${safeName}`;
-      // Use the legacy writeAsStringAsync when present; fall back to `File` API otherwise.
-      if (typeof (FileSystem as any).writeAsStringAsync === 'function') {
-        await (FileSystem as any).writeAsStringAsync(path, base64, {
-          encoding: (FileSystem as any).EncodingType?.Base64 || 'base64',
-        });
-      } else {
-        const File = (FileSystem as any).File;
-        const f = new File(path);
-        await f.writeAsync(base64, { encoding: 'base64' });
+      let fileUri = '';
+      try {
+        const Paths = (FileSystem as any).Paths;
+        const FileCtor = (FileSystem as any).File;
+        if (Paths && Paths.cache && FileCtor) {
+          const file = new FileCtor(Paths.cache, safeName);
+          // v19: `write` accepts a base64 string with options; `create` first.
+          try { file.create?.({ overwrite: true }); } catch { /* already exists is fine */ }
+          await file.write(base64, { encoding: 'base64' });
+          fileUri = file.uri;
+        }
+      } catch {
+        fileUri = '';
       }
-      const asset = await MediaLibrary.createAssetAsync(path);
+      if (!fileUri) {
+        // Legacy fallback — load the legacy namespace lazily so the modern
+        // code path doesn't pull it on devices that don't need it.
+        const legacy = await import('expo-file-system/legacy');
+        const dir = (legacy as any).cacheDirectory;
+        if (!dir) throw new Error('fs_cache_dir_unavailable');
+        fileUri = `${dir}${safeName}`;
+        await (legacy as any).writeAsStringAsync(fileUri, base64, {
+          encoding: (legacy as any).EncodingType?.Base64 || 'base64',
+        });
+      }
+      const asset = await MediaLibrary.createAssetAsync(fileUri);
       // Try to put it in a HomeTPM album for discoverability; non-fatal.
       try {
         const album = await MediaLibrary.getAlbumAsync('HomeTPM');
@@ -222,6 +241,11 @@ export default function ApplianceDetail() {
       );
     } catch (e: any) {
       const msg = String(e?.message || '');
+      // HARDENING PASS 3 (Jun 2026) — surface the real failure cause in
+      // dev logs so future device-only failures are debuggable. The
+      // user-facing alert stays short; the console carries the detail.
+      // eslint-disable-next-line no-console
+      console.log('[QR save] failed:', msg);
       if (!msg.toLowerCase().includes('cancel')) {
         Alert.alert(t('appliance.qr_save_error', { defaultValue: 'Could not save the image' }));
       }
@@ -621,6 +645,12 @@ export default function ApplianceDetail() {
       <ApplianceVisionEnrichmentSheet
         visible={visionOpen}
         applianceId={appliance.id}
+        // HARDENING PASS 3 (Jun 2026) — A4 fix. Previously the language
+        // prop was never passed, so the backend defaulted to "en" and
+        // the AI returned EN hints/name_suggestions ("Front-loading
+        // washing machine") in an IT UI. Now we forward the active i18n
+        // language so AI Vision replies in Italian.
+        language={(i18n.language || 'en').split('-')[0].toLowerCase()}
         onClose={() => setVisionOpen(false)}
         onApplied={() => { setVisionOpen(false); load(); }}
       />

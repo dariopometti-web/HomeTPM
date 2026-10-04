@@ -143,9 +143,17 @@ export default function HomeIntelligenceHero({
   if (primary) {
     const aiTitle = (primary.body_vars as any)?.ai_title;
     const aiBody = (primary.body_vars as any)?.ai_body;
+    const bvHeadline = (primary.body_vars as any)?.headline;
+    const bvSub = (primary.body_vars as any)?.sub;
     if (primary.source === 'ai' && (aiTitle || aiBody)) {
       title = String(aiTitle || t('home_intelligence.hero.observation.title'));
       subtitle = String(aiBody || t('home_intelligence.hero.observation.subtitle'));
+    } else if (bvHeadline || bvSub) {
+      // HARDENING PASS 3 (Jun 2026) — A2/A3 structural leak-guard.
+      // Backend-emitted pre-composed sentences bypass template math so
+      // raw category keys / broken grammar can never reach the Hero.
+      title = t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {});
+      subtitle = [bvHeadline, bvSub].filter(Boolean).join(' ').trim();
     } else {
       title = t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {});
       subtitle = t(primary.body_key || `home_intelligence.hero.${state}.subtitle`, primary.body_vars || {});
