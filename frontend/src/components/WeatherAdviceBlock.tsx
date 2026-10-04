@@ -329,7 +329,7 @@ export default function WeatherAdviceBlock({ locationLabel }: { locationLabel?: 
         // which is a perfectly valid state and does not need a card to
         // announce itself. If an error is present (quota / provider down)
         // we DO surface the message so the user understands why.
-        (tips.length > 0 || loadingA || errorA) ? (
+        (tips.length > 0 || errorA) ? (
         <>
           <View style={styles.adviceHeader}>
             <View style={{ flex: 1 }}>
