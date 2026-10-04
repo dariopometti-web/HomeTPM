@@ -38,6 +38,8 @@ import { useTheme } from '@/src/theme-context';
 import { spacing, radius, typography } from '@/src/theme';
 import type { HeroState, HomeInsight } from '@/src/api';
 
+export type NucleusOrigin = { x: number; y: number; size: number };
+
 type Props = {
   state: HeroState;
   /** When set and state ∈ {question, observation, attention/high} the Hero
@@ -45,7 +47,15 @@ type Props = {
   primary?: HomeInsight | null;
   upcomingCount?: number;
   overdueCount?: number;
+  /** Fallback tap handler, used when the Hero does NOT open the Home
+   * Intelligence Presence (e.g. when a primary insight sheet should
+   * open instead). */
   onPress?: () => void;
+  /** Presence activation callback. When provided, tapping the card opens
+   * the Home Intelligence Presence layer with the orbital graphic as its
+   * REAL on-screen origin. If both `onPress` and `onActivatePresence`
+   * are provided, `onPress` wins (used by the primary-insight sheet). */
+  onActivatePresence?: (origin: NucleusOrigin) => void;
 };
 
 const ICON_PER_STATE: Record<HeroState, keyof typeof Ionicons.glyphMap> = {
@@ -62,10 +72,16 @@ export default function HomeIntelligenceHero({
   upcomingCount = 0,
   overdueCount = 0,
   onPress,
+  onActivatePresence,
 }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const [reduceMotion, setReduceMotion] = useState(false);
+  // Native handle for the orbital decoration — used to measure its
+  // REAL window position when the user taps the card, so the Home
+  // Intelligence Presence layer can expand from the exact pixel the
+  // user was looking at (no estimates, no hardcoded coordinates).
+  const orbRef = React.useRef<View | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -184,14 +200,19 @@ export default function HomeIntelligenceHero({
     state === 'maintenance' ? t('home_intelligence.hero.view_tasks') :
     '';
 
-  // Activation handler — called when the user taps the card. Accelerates
-  // the already-running orbital rotation, grows the ring slightly,
-  // triggers a stronger pulse on the three nodes, then forwards the tap
-  // to the parent (which pushes the /intelligence overlay). The whole
-  // boost completes within ~220ms so the overlay opens on the peak of
-  // the motion, not after a lull.
+  // Activation handler — called when the user taps the card.
+  // Jun 2026: HOME INTELLIGENCE AS A PRESENCE, NOT A PAGE.
+  // When the parent provides `onActivatePresence`, we MEASURE the real
+  // on-screen position of the orbital graphic (not of the whole card)
+  // and hand that origin to the parent so the Presence layer can grow
+  // the nucleus from EXACTLY that pixel. The previous behaviour (push
+  // to a /intelligence screen with hardcoded entry coordinates) is kept
+  // as a safety fallback.
   const handleActivation = React.useCallback(() => {
-    if (!onPress) return;
+    // No activation at all if neither handler is wired.
+    const hasPresence = !!onActivatePresence;
+    const hasFallback = !!onPress;
+    if (!hasPresence && !hasFallback) return;
     if (!reduceMotion) {
       // Accelerate rotation: compress 60° in ~140ms (≈15× faster than
       // the calm 12s period) so the ring visibly reacts to the tap.
@@ -220,8 +241,24 @@ export default function HomeIntelligenceHero({
     }
     // Forward to parent at the peak of the burst, so the overlay enters
     // while the orbital graphic is at its most active state.
-    setTimeout(() => { onPress(); }, 180);
-  }, [onPress, reduceMotion, ringRotation, activationScale, pulse1, pulse2, pulse3]);
+    const delay = reduceMotion ? 0 : 180;
+    setTimeout(() => {
+      if (hasPresence && orbRef.current) {
+        // Measure the ACTUAL orbital graphic position in the window.
+        // measureInWindow fires async on the native side — the Presence
+        // layer waits for the result to position its entry transform.
+        orbRef.current.measureInWindow((x, y, w, h) => {
+          // The orbital decoration is 160×160 and lives top-right of the
+          // card (see `styles.ringWrap`). We center the origin on the
+          // mid-point of the measured frame to avoid aim drift.
+          const size = Math.min(w, h) || 160;
+          onActivatePresence!({ x: x + w / 2, y: y + h / 2, size });
+        });
+      } else if (hasFallback) {
+        onPress!();
+      }
+    }, delay);
+  }, [onPress, onActivatePresence, reduceMotion, ringRotation, activationScale, pulse1, pulse2, pulse3]);
 
   return (
     <Pressable
@@ -239,7 +276,7 @@ export default function HomeIntelligenceHero({
       ]}
       testID="home-intelligence-hero"
     >
-      <View style={styles.decoration} pointerEvents="none">
+      <View ref={orbRef} style={styles.decoration} pointerEvents="none" collapsable={false}>
         <Animated.View style={[styles.ringWrap, ringStyle]}>
           <Svg width={160} height={160} viewBox="0 0 160 160">
             <Circle cx={80} cy={80} r={74} stroke={accentColor} strokeWidth={1} strokeOpacity={0.35} fill="none" strokeDasharray="4 10" />

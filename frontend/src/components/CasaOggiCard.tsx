@@ -16,7 +16,7 @@
  *     fine because the resolver will rerun next time and may pick a
  *     different action.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme-context';
@@ -24,6 +24,7 @@ import { typography, spacing, radius, elevation } from '@/src/theme';
 import { HomeTPM, type DailyAction } from '@/src/api';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import type { NucleusOrigin } from '@/src/components/HomeIntelligenceHero';
 
 const FAMILY_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   safety: 'alert-circle-outline',
@@ -37,13 +38,21 @@ const FAMILY_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   nothing: 'home-outline',
 };
 
-type Props = { reloadKey?: number };
+type Props = {
+  reloadKey?: number;
+  /** When provided, "open Home Intelligence" CTAs trigger the inline
+   * Presence layer on the Home instead of a legacy navigation. The
+   * card's own View ref is used to compute the origin so the nucleus
+   * expands from this card, not from the Hero's orbital graphic. */
+  onOpenPresence?: (origin: NucleusOrigin) => void;
+};
 
-export default function CasaOggiCard({ reloadKey }: Props) {
+export default function CasaOggiCard({ reloadKey, onOpenPresence }: Props) {
   const { colors } = useTheme();
   const router = useRouter();
   const [data, setData] = useState<DailyAction | null>(null);
   const [loading, setLoading] = useState(true);
+  const cardRef = useRef<View | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +67,20 @@ export default function CasaOggiCard({ reloadKey }: Props) {
   }, []);
 
   useEffect(() => { load(); }, [load, reloadKey]);
+
+  const openPresenceFromCard = useCallback(() => {
+    if (!onOpenPresence || !cardRef.current) {
+      // Legacy fallback: do nothing to avoid pushing a dead route.
+      return;
+    }
+    cardRef.current.measureInWindow((x, y, w, h) => {
+      // Approximate origin at the right-center of the Casa Oggi card —
+      // feels natural because the nucleus visually "escapes" from the
+      // card the user just tapped.
+      const size = Math.min(w, h) || 120;
+      onOpenPresence({ x: x + w * 0.78, y: y + h / 2, size: Math.min(140, size) });
+    });
+  }, [onOpenPresence]);
 
   // Loading placeholder keeps a stable height to prevent layout shifts
   // (same discipline as Pass 2 WeatherAdviceBlock fix).
@@ -76,7 +99,7 @@ export default function CasaOggiCard({ reloadKey }: Props) {
 
   const onPressCta = () => {
     try { Haptics.selectionAsync(); } catch {}
-    const act = data.cta_action;
+    const act = data?.cta_action;
     if (!act || !act.type || act.type === 'none') return;
     if (act.type === 'open_task' && act.target_id) {
       router.push(`/task/${act.target_id}`);
@@ -85,16 +108,17 @@ export default function CasaOggiCard({ reloadKey }: Props) {
     } else if (act.type === 'open_knowledge_question' && act.target_id) {
       router.push(`/intelligence/question/${act.target_id}`);
     } else if (act.type === 'open_intelligence') {
-      router.push('/intelligence');
+      // PRESENCE (Jun 2026): open the Home Intelligence presence layer
+      // inline on the Home — no page navigation. Legacy `router.push`
+      // kept as fallback only if the parent did not wire the callback.
+      openPresenceFromCard();
     } else if (act.type === 'open_insight') {
-      // No standalone insight route; land on Intelligence screen which
-      // surfaces the matching insight.
-      router.push('/intelligence');
+      openPresenceFromCard();
     }
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.surfaceSecondary }]} testID="casa-oggi-card">
+    <View ref={cardRef} collapsable={false} style={[styles.card, { backgroundColor: colors.surfaceSecondary }]} testID="casa-oggi-card">
       <View style={styles.headerRow}>
         <View style={[styles.iconWrap, { backgroundColor: colors.brandPrimary + '18' }]}>
           <Ionicons name={icon} size={18} color={colors.brandPrimary} />
@@ -127,7 +151,7 @@ export default function CasaOggiCard({ reloadKey }: Props) {
 
       {isNothing && (
         <Pressable
-          onPress={() => router.push('/intelligence')}
+          onPress={openPresenceFromCard}
           style={({ pressed }) => [
             styles.ctaGhost,
             { borderColor: colors.border, opacity: pressed ? 0.7 : 1 },

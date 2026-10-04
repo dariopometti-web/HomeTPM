@@ -77,30 +77,25 @@ function withAlpha(hex: string, a: number): string {
   return `rgba(${r},${g},${b},${a})`;
 }
 
-export default function HomeIntelligenceSkiaNucleus({
-  size,
-  phase,
-  reduceMotion,
-  brandColor,
-  onActivationComplete,
-}: Props) {
+export default function HomeIntelligenceSkiaNucleus(props: Props) {
   // Web preview fallback — @shopify/react-native-skia relies on
   // canvaskit-wasm which does not initialize synchronously in the
   // browser. We render a lightweight SVG stand-in so the overlay
   // keeps rendering during web preview. On iOS/Android native the
   // full Skia cinematic experience is used.
   if (Platform.OS === 'web') {
-    return (
-      <HomeIntelligenceWebNucleus
-        size={size}
-        phase={phase}
-        reduceMotion={reduceMotion}
-        brandColor={brandColor}
-        onActivationComplete={onActivationComplete}
-      />
-    );
+    return <HomeIntelligenceWebNucleus {...props} />;
   }
+  return <NativeSkiaNucleus {...props} />;
+}
 
+function NativeSkiaNucleus({
+  size,
+  phase,
+  reduceMotion,
+  brandColor,
+  onActivationComplete,
+}: Props) {
   const cx = size / 2;
   const cy = size / 2;
 
@@ -324,6 +319,45 @@ export default function HomeIntelligenceSkiaNucleus({
     return in1 * (1 - out1);
   });
 
+  // --- Radial "wave" pulses — emanate from the core every few seconds.
+  // Two waves in antiphase give the AI field a living, breathing cadence
+  // without ever looking busy. Each wave: ring expanding from the core,
+  // opacity fading as it travels out. Shown only once the sphere is
+  // visible (sphereProgress > ~0.5).
+  const wave1T = useSharedValue(0);
+  const wave2T = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    wave1T.value = withRepeat(withTiming(1, { duration: 5200, easing: Easing.out(Easing.cubic) }), -1, false);
+    wave2T.value = withDelay(2400, withRepeat(withTiming(1, { duration: 5200, easing: Easing.out(Easing.cubic) }), -1, false));
+    return () => {
+      cancelAnimation(wave1T);
+      cancelAnimation(wave2T);
+    };
+  }, [reduceMotion, wave1T, wave2T]);
+  const wave1R = useDerivedValue(() => {
+    'worklet';
+    const t = wave1T.value;
+    const base = size * (0.14 + t * 0.32);
+    return base * sub(igniteT.value, 0.55, 0.95);
+  });
+  const wave1Alpha = useDerivedValue(() => {
+    'worklet';
+    const t = wave1T.value;
+    return (1 - t) * 0.35 * sub(igniteT.value, 0.6, 0.95);
+  });
+  const wave2R = useDerivedValue(() => {
+    'worklet';
+    const t = wave2T.value;
+    const base = size * (0.12 + t * 0.30);
+    return base * sub(igniteT.value, 0.55, 0.95);
+  });
+  const wave2Alpha = useDerivedValue(() => {
+    'worklet';
+    const t = wave2T.value;
+    return (1 - t) * 0.26 * sub(igniteT.value, 0.6, 0.95);
+  });
+
   // --- Nebula "inside the sphere" opacity --------------------------------
   // The internal swirl only shows up as the sphere is forming/formed.
   const nebulaAlpha = useDerivedValue(() => {
@@ -351,6 +385,30 @@ export default function HomeIntelligenceSkiaNucleus({
       list.push({ angle: (i * 51.4) % 360, delay: (i % 3) * 0.04 });
     }
     return list;
+  }, []);
+
+  // --- Orbital dust — persistent AI field around the sphere ------------
+  // 10 tiny dots living on pseudo-random orbits at varied radii, each
+  // moving at its own angular velocity. These make the scene look ALIVE
+  // during THINKING without being busy: particles are small, dim, and
+  // appear only once the sphere exists (sphereProgress > ~0.4).
+  // All animation is driven by three shared time values (slow/med/fast)
+  // multiplied by the dot's per-slot speed factor.
+  const dustSlots = useMemo(() => {
+    // Hand-picked angles+radii so no two dots sit on the same visual
+    // line, breaking any radar-like symmetry.
+    return [
+      { angleDeg:  12, rNorm: 0.33, speedK:  1.0, phase: 0.0,  blink: 0.0  },
+      { angleDeg:  73, rNorm: 0.38, speedK: -0.6, phase: 0.3,  blink: 0.6  },
+      { angleDeg: 142, rNorm: 0.29, speedK:  1.4, phase: 0.1,  blink: 0.2  },
+      { angleDeg: 198, rNorm: 0.41, speedK: -0.9, phase: 0.5,  blink: 0.8  },
+      { angleDeg: 255, rNorm: 0.26, speedK:  0.7, phase: 0.2,  blink: 0.4  },
+      { angleDeg: 310, rNorm: 0.36, speedK: -1.2, phase: 0.6,  blink: 0.1  },
+      { angleDeg:  40, rNorm: 0.47, speedK:  0.5, phase: 0.7,  blink: 0.9  },
+      { angleDeg: 100, rNorm: 0.44, speedK: -0.4, phase: 0.4,  blink: 0.3  },
+      { angleDeg: 220, rNorm: 0.32, speedK:  1.1, phase: 0.8,  blink: 0.5  },
+      { angleDeg: 335, rNorm: 0.28, speedK: -0.8, phase: 0.9,  blink: 0.7  },
+    ];
   }, []);
 
   // We can't easily animate position inside a `.map(...).map(SkiaValue)`
@@ -449,6 +507,29 @@ export default function HomeIntelligenceSkiaNucleus({
             strokeCap="round"
           />
         </Group>
+
+        {/* ------- Radial waves emanating from the core ------- */}
+        <Circle cx={cx} cy={cy} r={wave1R} style="stroke" strokeWidth={1.2} color={colorBrightGreen} opacity={wave1Alpha}>
+          <BlurMask blur={2.5} style="normal" />
+        </Circle>
+        <Circle cx={cx} cy={cy} r={wave2R} style="stroke" strokeWidth={1} color={withAlpha(brand, 0.9)} opacity={wave2Alpha}>
+          <BlurMask blur={2} style="normal" />
+        </Circle>
+
+        {/* ------- Orbital dust — persistent AI field around the sphere ------- */}
+        {dustSlots.map((d, i) => (
+          <OrbitalDust
+            key={`dust-${i}`}
+            cx={cx}
+            cy={cy}
+            size={size}
+            slot={d}
+            rotT={rotT}
+            fastT={fastT}
+            igniteT={igniteT}
+            color={brand}
+          />
+        ))}
 
         {/* ------- Convergent particles (fed into the core) ------- */}
         {particles.map((pt, i) => (
@@ -620,6 +701,61 @@ function ConvergingParticle({
   return (
     <Circle cx={px} cy={py} r={r} opacity={particleAlpha} color={color}>
       <BlurMask blur={1.4} style="solid" />
+    </Circle>
+  );
+}
+
+/**
+ * OrbitalDust — a single tiny dot living on a pseudo-orbit around the
+ * nucleus. Movement is driven by shared time values on the UI thread.
+ * The dot has its own radial offset, angular speed and blink cycle so
+ * no two dots look alike. Visible only once the sphere exists.
+ */
+function OrbitalDust({
+  cx, cy, size, slot, rotT, fastT, igniteT, color,
+}: {
+  cx: number;
+  cy: number;
+  size: number;
+  slot: { angleDeg: number; rNorm: number; speedK: number; phase: number; blink: number };
+  rotT: { value: number };
+  fastT: { value: number };
+  igniteT: { value: number };
+  color: string;
+}) {
+  const baseR = size * slot.rNorm;
+  const px = useDerivedValue(() => {
+    'worklet';
+    const deg = slot.angleDeg + rotT.value * slot.speedK;
+    const rad = (deg * Math.PI) / 180;
+    return cx + baseR * Math.cos(rad);
+  });
+  const py = useDerivedValue(() => {
+    'worklet';
+    const deg = slot.angleDeg + rotT.value * slot.speedK;
+    const rad = (deg * Math.PI) / 180;
+    return cy + baseR * Math.sin(rad);
+  });
+  const alpha = useDerivedValue(() => {
+    'worklet';
+    // Only visible once the sphere has formed.
+    const visible = Math.max(0, Math.min(1, (igniteT.value - 0.45) / 0.3));
+    // Each dot has a sinusoidal blink driven by fastT with a phase
+    // offset per slot. Blink amplitude is modulated by slot.blink.
+    const t = (fastT.value / 360) + slot.phase;
+    const blink = 0.55 + 0.45 * Math.sin(t * Math.PI * 2);
+    const amp = 0.5 + 0.5 * slot.blink;
+    return visible * (0.35 + 0.5 * blink * amp);
+  });
+  const r = useDerivedValue(() => {
+    'worklet';
+    // Tiny: 0.6–1.8 px. Depth illusion via radius variation.
+    const t = (fastT.value / 360) + slot.phase;
+    return 0.9 + 0.6 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2 + 1.3));
+  });
+  return (
+    <Circle cx={px} cy={py} r={r} opacity={alpha} color={color}>
+      <BlurMask blur={1.0} style="solid" />
     </Circle>
   );
 }

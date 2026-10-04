@@ -16,10 +16,11 @@ import SmartSuggestionsBlock from '@/src/components/SmartSuggestionsBlock';
 import HomeBrief from '@/src/components/HomeBrief';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
-import HomeIntelligenceHero from '@/src/components/HomeIntelligenceHero';
+import HomeIntelligenceHero, { type NucleusOrigin } from '@/src/components/HomeIntelligenceHero';
 import HomeIntelligenceSection, { type HomeIntelligenceSectionHandle } from '@/src/components/HomeIntelligenceSection';
+import HomeIntelligencePresence, { type SignalItem } from '@/src/components/HomeIntelligencePresence';
 import CasaOggiCard from '@/src/components/CasaOggiCard';
-import type { HomeInsight, HeroState } from '@/src/api';
+import type { HomeInsight, HeroState, DailyAction } from '@/src/api';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 import { maybeRegisterPushContextual } from '@/src/notifications/push';
 
@@ -58,6 +59,18 @@ export default function HomeScreen() {
   // present. Fixes the "Vedi attività / Rispondi" dead-tap bug reported on
   // TestFlight build 161.
   const intelSectionRef = useRef<HomeIntelligenceSectionHandle | null>(null);
+
+  // ─── Home Intelligence PRESENCE (Jun 2026 — presence-not-page revision) ───
+  // Home Intelligence is NOT a page. It is an AI presence that lives on top
+  // of the Home. When the user taps the HI card, we measure the real
+  // on-screen position of the orbital graphic and open the Presence layer
+  // inline here. The Home stays mounted underneath with its scroll offset
+  // intact; only the Presence layer renders above with blur/dim backdrop.
+  const [presenceVisible, setPresenceVisible] = useState(false);
+  const [presenceOrigin, setPresenceOrigin] = useState<NucleusOrigin | null>(null);
+  const [presenceDaily, setPresenceDaily] = useState<DailyAction | null>(null);
+  const [presenceInsights, setPresenceInsights] = useState<HomeInsight[]>([]);
+  const [presenceLoading, setPresenceLoading] = useState(false);
 
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
@@ -128,6 +141,59 @@ export default function HomeScreen() {
 
   const onRefresh = () => { setRefreshing(true); Haptics.selectionAsync(); load(); };
   const roomById = (id?: string | null) => translateRoomName(rooms.find(r => r.id === id));
+
+  // ─── PRESENCE: open callback + real signal field + dismiss ────────────
+  const openPresence = useCallback(async (origin: NucleusOrigin) => {
+    Haptics.selectionAsync().catch(() => {});
+    setPresenceOrigin(origin);
+    setPresenceVisible(true);
+    setPresenceLoading(true);
+    setPresenceDaily(null);
+    try {
+      // Fetch in parallel. We already have `intel` in state but we re-pull
+      // to make sure the Presence sees the freshest reading. The fetch is
+      // cheap and HI is already cooldown-protected server-side.
+      const [daily, ins] = await Promise.all([
+        HomeTPM.homeToday().catch(() => null),
+        HomeTPM.intelligenceInsights('active', 10).catch(() => ({ insights: [] as HomeInsight[] })),
+      ]);
+      setPresenceDaily(daily);
+      setPresenceInsights(ins.insights || []);
+    } finally {
+      setPresenceLoading(false);
+    }
+  }, []);
+  const closePresence = useCallback(() => {
+    setPresenceVisible(false);
+    setPresenceOrigin(null);
+  }, []);
+
+  // Signals = REAL counts from the dashboard. Strict: no invented numbers,
+  // no AI reasoning. Only shown as discreet labels peripheral to the
+  // nucleus during THINKING.
+  const presenceSignals = useMemo<SignalItem[]>(() => {
+    const overdueCount = data?.overdue?.length ?? 0;
+    const upcomingCount = data?.upcoming?.length ?? data?.today?.length ?? 0;
+    const roomsCount = rooms.length;
+    const items: SignalItem[] = [];
+    items.push({
+      label: overdueCount === 0
+        ? t('hi_presence.signal.no_alert', { defaultValue: 'Nessun alert' })
+        : t('hi_presence.signal.alerts', { defaultValue: '{{count}} da verificare', count: overdueCount }),
+      weight: overdueCount > 0 ? 'high' : 'normal',
+    });
+    items.push({
+      label: upcomingCount === 0
+        ? t('hi_presence.signal.no_upcoming', { defaultValue: 'Niente in arrivo' })
+        : t('hi_presence.signal.upcoming', { defaultValue: '{{count}} in arrivo', count: upcomingCount }),
+    });
+    if (roomsCount > 0) {
+      items.push({ label: t('hi_presence.signal.rooms', { defaultValue: '{{count}} ambienti', count: roomsCount }) });
+    }
+    items.push({ label: t('hi_presence.signal.home_label', { defaultValue: 'Casa' }) });
+    items.push({ label: t('hi_presence.signal.observing', { defaultValue: 'Osservazione' }) });
+    return items;
+  }, [data, rooms, t]);
 
   // HARDENING PASS 3 Phase 2 (Jun 2026) — `focusTask` was deprecated by
   // the new Casa Oggi resolver which picks a Daily Action from a 9-family
@@ -267,14 +333,16 @@ export default function HomeScreen() {
                         Haptics.selectionAsync();
                         intelSectionRef.current?.openPrimary();
                       }
-                    : // HARDENING PASS 3 Phase 2 (June 2026) — when there's
-                      // no primary insight, the Hero becomes the entry
-                      // point to the Home Intelligence Experience screen.
-                      // This gives the user the implicit answer to
-                      // "What's the best thing I can do for my home now?"
-                      // instead of silently routing to the Tasks tab.
-                      () => { Haptics.selectionAsync(); router.push('/intelligence'); }
+                    : undefined
                 }
+                // PRESENCE (Jun 2026) — when there's no primary insight,
+                // tapping the Hero opens the Home Intelligence PRESENCE
+                // layer INLINE on top of the Home. We fetch the data in
+                // parallel so the nucleus thinks naturally while the real
+                // state is pulled. See HomeIntelligencePresence for the
+                // full state machine (activating → materializing →
+                // thinking → reacting → communicating → dismissing).
+                onActivatePresence={hasPrimary ? undefined : openPresence}
               />
             );
           })()}
@@ -298,7 +366,7 @@ export default function HomeScreen() {
             from a 9-family ordered chain (safety → maintenance → weather
             → quick → check → optimize → learn → discover → nothing). */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
-          <CasaOggiCard reloadKey={refreshing ? Date.now() : 0} />
+          <CasaOggiCard reloadKey={refreshing ? Date.now() : 0} onOpenPresence={openPresence} />
         </View>
 
         {/* ④ WEATHER + AI */}
@@ -398,6 +466,20 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
         </Pressable>
       </ScrollView>
+
+      {/* ─── HOME INTELLIGENCE PRESENCE LAYER ─────────────────────────────
+          Absolute overlay rendered as a sibling of the ScrollView. The
+          Home stays mounted BEHIND it (same scroll offset preserved).
+          Dismisses via tap on empty backdrop or swipe-down gesture. */}
+      <HomeIntelligencePresence
+        visible={presenceVisible}
+        origin={presenceOrigin}
+        onDismiss={closePresence}
+        signals={presenceSignals}
+        daily={presenceDaily}
+        insights={presenceInsights}
+        loading={presenceLoading}
+      />
     </View>
   );
 }
