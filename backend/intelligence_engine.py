@@ -832,7 +832,14 @@ def hero_state_from_insight(primary: Optional[Dict[str, Any]], has_overdue: bool
     if primary:
         t = str(primary.get("type") or "")
         pr = str(primary.get("priority") or "medium")
-        if t == "maintenance_question" or primary.get("recommended_action", {}).get("type") == "ask_user":
+        # Legacy-safe guard (Oct 2026 production audit) — some persisted
+        # insights have `recommended_action` stored as literal null in
+        # Mongo (either because the AI output had no action or because
+        # of an older schema). `dict.get("k", {})` returns the default
+        # ONLY when the key is MISSING; it returns `None` when the key
+        # exists with a null value. Normalize both shapes.
+        _ra = primary.get("recommended_action") or {}
+        if t == "maintenance_question" or (_ra.get("type") if isinstance(_ra, dict) else None) == "ask_user":
             return "question"
         if t == "home_observation":
             return "attention" if pr == "high" else "observation"

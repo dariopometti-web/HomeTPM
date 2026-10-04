@@ -101,6 +101,16 @@ async def fetch_weather(lat: float, lon: float, lang: str = "en") -> Dict[str, A
             future.set_result(stale_payload)
             return stale_payload
         future.set_exception(e)
+        # Oct 2026 production audit — mark the exception as retrieved so
+        # asyncio does NOT log "Future exception was never retrieved" when
+        # the future is garbage-collected without any additional awaiter.
+        # The exception is already being re-raised to the current caller
+        # (the only guaranteed awaiter) via the `raise` below; any extra
+        # awaiter from the coalesce path receives it the normal way.
+        try:
+            future.exception()
+        except Exception:
+            pass
         raise
     finally:
         _INFLIGHT.pop(ck, None)
