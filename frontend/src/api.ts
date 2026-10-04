@@ -404,7 +404,8 @@ export const HomeTPM = {
   aiTips: (payload: { task_id?: string; task_name?: string; context?: string; floor_type?: string; language?: string }) =>
     api.post('/ai/tips', { ...payload, language: payload.language || i18n.language || 'en' }).then(r => r.data),
   floorRec: (t: string) => api.get(`/floor-recommendations/${t}`).then(r => r.data),
-  resetDemo: () => api.post('/admin/reset-demo').then(r => r.data),
+  resetDemo: () => api.post<{ ok: boolean; deleted?: Record<string, number>; reseeded?: boolean }>('/admin/reset-demo').then(r => r.data),
+  resetHome: () => api.post<{ ok: boolean; deleted?: Record<string, number>; reseeded: false }>('/account/reset-home').then(r => r.data),
   preferences: () => api.get<Preferences>('/preferences').then(r => r.data),
   updatePreferences: (data: Partial<Preferences>) => api.put<Preferences>('/preferences', data).then(r => r.data),
   rescaleRecurrence: (house_profile: HouseProfile) =>

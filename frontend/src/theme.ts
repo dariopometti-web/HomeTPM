@@ -1,5 +1,3 @@
-import { useColorScheme } from 'react-native';
-
 // HomeTPM design tokens — "warm minimal" premium palette.
 // Inspired by Apple Home, Notion and Home Assistant: warm off-white surface,
 // pure white cards floated with a very soft shadow, sage-green brand, and
@@ -200,9 +198,13 @@ export const haptic = {
 
 export type ThemeColors = typeof lightColors;
 
-export function useTheme(): { colors: ThemeColors; dark: boolean } {
-  // Re-exported here for backwards compatibility. Prefer importing from '@/src/theme-context'.
-  const scheme = useColorScheme();
-  const dark = scheme === 'dark';
-  return { colors: dark ? darkColors : lightColors, dark };
-}
+// Legacy `useTheme()` helper. Historically it read `useColorScheme()`
+// directly from react-native which bypassed the user-chosen theme pref
+// (Dark/Light/System in Settings). All current callers import `useTheme`
+// from `@/src/theme-context` which is the single source of truth that
+// honours the preference. We keep this named export to avoid breaking
+// any late-added import, but it now routes through the context so a
+// stray import can never again desynchronise the UI from the user
+// preference. React hook rules allow re-exporting as long as the
+// identity is preserved.
+export { useTheme } from './theme-context';

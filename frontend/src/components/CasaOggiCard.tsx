@@ -19,7 +19,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/src/theme';
+import { useTheme } from '@/src/theme-context';
 import { typography, spacing, radius, elevation } from '@/src/theme';
 import { HomeTPM, type DailyAction } from '@/src/api';
 import { useRouter } from 'expo-router';

@@ -207,7 +207,14 @@ export default function HomeBrief({
         showsHorizontalScrollIndicator={false}
         snapToInterval={cardWidth + gap}
         decelerationRate="fast"
-        onMomentumScrollEnd={onScroll}
+        // QA Jun 2026 — the paging dot was previously updated only on
+        // `onMomentumScrollEnd`, which caused a visible lag between the
+        // finger moving and the dot catching up. Switching to `onScroll`
+        // with a 16ms throttle (≈60fps) makes the indicator follow the
+        // scroll offset continuously without extra re-renders when the
+        // rounded page index doesn't change.
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: spacing.xl, gap }}
       >
         {pills.map(p => (

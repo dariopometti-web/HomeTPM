@@ -358,6 +358,7 @@ export default function SettingsScreen() {
           setBusyReset(true);
           try {
             await HomeTPM.resetDemo();
+            try { await cancelAllHomeTPMNotifications(); } catch {}
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             Alert.alert(t('settings.reset_success'));
           } catch (e) {
@@ -366,6 +367,52 @@ export default function SettingsScreen() {
         }
       },
     ]);
+  };
+
+  // QA Jun 2026 — "Riparti da zero" (start-over) is a separate destructive
+  // action: wipes all home-scoped data WITHOUT re-seeding the demo content.
+  // After the wipe we also cancel any locally-scheduled notifications so
+  // the device doesn't surface reminders for tasks that no longer exist,
+  // and we route the user to onboarding so they can re-configure the home.
+  const onStartOver = () => {
+    Alert.alert(
+      t('settings.start_over', { defaultValue: 'Riparti da zero' }),
+      t('settings.start_over_body', { defaultValue: 'Elimina i dati della tua casa, incluse stanze, dispositivi, attività e cronologia. Il tuo account e l\'abbonamento rimarranno attivi.' }),
+      [
+        { text: t('common.cancel', { defaultValue: 'Annulla' }), style: 'cancel' },
+        {
+          text: t('settings.start_over_cta', { defaultValue: 'Elimina e ricomincia' }),
+          style: 'destructive',
+          onPress: () => {
+            // Double-confirm as required for a destructive, irreversible action.
+            Alert.alert(
+              t('settings.start_over_confirm_title', { defaultValue: 'Sei sicuro?' }),
+              t('settings.start_over_confirm_body', { defaultValue: 'Questa azione non può essere annullata.' }),
+              [
+                { text: t('common.cancel', { defaultValue: 'Annulla' }), style: 'cancel' },
+                {
+                  text: t('settings.start_over_cta', { defaultValue: 'Elimina e ricomincia' }),
+                  style: 'destructive',
+                  onPress: async () => {
+                    setBusyReset(true);
+                    try {
+                      await HomeTPM.resetHome();
+                      try { await cancelAllHomeTPMNotifications(); } catch {}
+                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                      // Route the user back to onboarding so they can
+                      // re-configure the home from scratch.
+                      router.replace('/onboarding');
+                    } catch (e) {
+                      Alert.alert(String(e));
+                    } finally { setBusyReset(false); }
+                  },
+                },
+              ],
+            );
+          },
+        },
+      ],
+    );
   };
 
   const onToggleNotif = async (value: boolean) => {
@@ -493,31 +540,10 @@ export default function SettingsScreen() {
           </View>
         )}
 
-        {/* House type — decorative Hero image on the "La tua casa" tab.
-            Independent from real rooms; drives visual only. */}
-        <Pressable
-          testID="settings-house-type"
-          onPress={() => router.push('/settings/house-type')}
-          style={[styles.card, {
-            backgroundColor: colors.surfaceSecondary,
-            flexDirection: 'row',
-            alignItems: 'center',
-            marginTop: spacing.sm,
-            padding: spacing.md,
-            borderRadius: radius.md,
-          }]}
-        >
-          <Ionicons name="home-outline" size={20} color={colors.brandPrimary} />
-          <View style={{ flex: 1, marginLeft: spacing.md }}>
-            <Text style={{ color: colors.onSurface, fontWeight: '600', fontSize: 15 }}>
-              {t('settings.house_type', { defaultValue: 'La tua casa' })}
-            </Text>
-            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
-              {t('settings.house_type_hint', { defaultValue: 'Scegli la tipologia visualizzata sulla Home (monolocale, villa…)' })}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
-        </Pressable>
+        {/* QA (June 2026): legacy house-type selector removed. The
+            `house_type` field remains in preferences for backward
+            compatibility with existing users but is no longer offered
+            to the user as a visible setting. */}
 
         {/* B7 — Progressive Home Knowledge · "Quello che HomeTPM sa della
             tua casa". Human-copy surface to review/edit/remove the 6
@@ -742,6 +768,35 @@ export default function SettingsScreen() {
           <Ionicons name="sparkles-outline" size={20} color={colors.brandPrimary} />
           <Text style={{ color: colors.onSurface, fontWeight: '600', marginLeft: spacing.md, flex: 1 }}>{t('settings.restart_onboarding')}</Text>
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
+        </Pressable>
+
+        {/* QA Jun 2026 — "Riparti da zero": destructive but tenant-safe
+            reset. Wipes all home-scoped data (rooms, appliances, tasks,
+            completions, suggestions, insights, intelligence state,
+            household context, consumables, home configurations) without
+            touching the account or subscription. Double confirmation. */}
+        <Pressable
+          testID="start-over-btn"
+          onPress={onStartOver}
+          disabled={busyReset}
+          style={({ pressed }) => [styles.card, {
+            backgroundColor: colors.surfaceSecondary,
+            flexDirection: 'row', alignItems: 'center',
+            opacity: pressed ? 0.7 : 1, marginTop: spacing.sm,
+          }]}
+        >
+          <Ionicons name="trash-outline" size={20} color={colors.error} />
+          <View style={{ flex: 1, marginLeft: spacing.md }}>
+            <Text style={{ color: colors.onSurface, fontWeight: '600' }}>
+              {t('settings.start_over', { defaultValue: 'Riparti da zero' })}
+            </Text>
+            <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: 2 }}>
+              {t('settings.start_over_hint', { defaultValue: "Elimina i dati della casa senza toccare account o abbonamento." })}
+            </Text>
+          </View>
+          {busyReset
+            ? <ActivityIndicator color={colors.error} />
+            : <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />}
         </Pressable>
 
         {/* Privacy & Data (GDPR + App Store 5.1.1(v)) */}

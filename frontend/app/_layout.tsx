@@ -219,6 +219,16 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ presentation: "card" }} />
             <Stack.Screen name="settings/casa" options={{ presentation: "card" }} />
             <Stack.Screen name="intelligence/question/[field_key]" options={{ presentation: "modal" }} />
+            {/* QA Jun 2026 — Home Intelligence must feel like an overlay on
+                top of the Home, not a brand-new page. `transparentModal`
+                keeps the Home visible underneath so the user perceives
+                they're "entering" the home's brain. The screen itself
+                paints its own dim/overlay. */}
+            <Stack.Screen name="intelligence" options={{
+              presentation: "transparentModal",
+              animation: "fade",
+              headerShown: false,
+            }} />
             <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
             <Stack.Screen name="premium" options={{ presentation: "modal" }} />
           </Stack>

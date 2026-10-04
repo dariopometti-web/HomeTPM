@@ -38,7 +38,7 @@ import { maybeRegisterPushContextual } from '@/src/notifications/push';
 export default function HomeScreen() {
   const { colors } = useTheme();
   const { width: winWidth } = useWindowDimensions();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
 
   const [data, setData] = useState<Dashboard | null>(null);
@@ -148,6 +148,23 @@ export default function HomeScreen() {
     return t('home.greeting_evening', { defaultValue: 'Good evening' });
   }, [t]);
 
+  // QA Jun 2026 — micro temporal context on the Hero. Uses the device's
+  // active locale via toLocaleDateString, so IT and EN get natural output
+  // ("Dom 5 ott" vs "Sun 5 Oct") without hand-rolled translations. We
+  // memoize per-day so the string doesn't churn on every render.
+  const dateLabel = useMemo(() => {
+    try {
+      const now = new Date();
+      const locale = (i18n.language || 'it').toLowerCase().startsWith('en') ? 'en-GB' : 'it-IT';
+      const s = now.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+      return s.replace(/\.$/, '');
+    } catch {
+      return '';
+    }
+    // Re-compute at least when the language toggles — the day change is
+    // naturally picked up on the next Home focus (useFocusEffect reloads).
+  }, [i18n.language]);
+
   const headline = useMemo(() => {
     if (!data) return t('home.headline_gentle');
     const s = data.health_score;
@@ -205,6 +222,7 @@ export default function HomeScreen() {
           greeting={greeting}
           headline={headline}
           status={statusLine}
+          dateLabel={dateLabel}
           // HARDENING PASS 3 (Jun 2026) A1 fix — pass `null` while dashboard
           // is still loading so the Hero shows "—/100" instead of a
           // misleading "100/100" that disagreed with the Health detail

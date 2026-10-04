@@ -55,11 +55,15 @@ type Props = {
   // the Home briefly displayed 100/100 while the Health detail screen was
   // showing ~40, destroying trust in the number.
   healthScore: number | null;
+  // QA Jun 2026 — optional micro date caption rendered above the eyebrow.
+  // Localised by the parent (locale timezone, format). Omit to keep the
+  // old layout unchanged.
+  dateLabel?: string;
   onPress?: () => void;
   testID?: string;
 };
 
-export default function HeroHome({ greeting, headline, status, healthScore, onPress, testID }: Props) {
+export default function HeroHome({ greeting, headline, status, healthScore, dateLabel, onPress, testID }: Props) {
   const { colors, dark } = useTheme();
   const isLoading = healthScore === null || healthScore === undefined;
   const effectiveScore = isLoading ? 0 : healthScore;
@@ -139,6 +143,19 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
 
             <View style={styles.content}>
               <View style={{ flex: 1, paddingRight: spacing.md }}>
+                {!!dateLabel && (
+                  <Text
+                    style={[typography.caption, {
+                      color: colors.onSurfaceTertiary,
+                      letterSpacing: 1,
+                      textTransform: 'uppercase',
+                      marginBottom: 4,
+                    }]}
+                    numberOfLines={1}
+                  >
+                    {dateLabel}
+                  </Text>
+                )}
                 <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
                   {greeting}
                 </Text>

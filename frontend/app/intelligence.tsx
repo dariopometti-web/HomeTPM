@@ -153,19 +153,43 @@ export default function IntelligenceScreen() {
     return items.slice(0, 3);
   }, [daily, insights, router, t]);
 
-  return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={16} style={{ padding: 6 }}>
-          <Ionicons name="close" size={24} color={colors.onSurface} />
-        </Pressable>
-        <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
-          {t('intelligence.eyebrow', { defaultValue: 'Home Intelligence' })}
-        </Text>
-        <View style={{ width: 32 }} />
-      </View>
+  // QA Jun 2026 — Home Intelligence is now presented as a transparentModal
+  // overlay. The Home stays visible underneath; we paint a brand-tinted
+  // dim backdrop that can be tapped to dismiss, then layer the actual
+  // Intelligence content inside a safe-area frame with a theme-aware
+  // translucent surface so the user perceives entering the home's brain
+  // rather than navigating to a new page.
+  const backdropColor = colors.surface === '#0E1310'  // dark palette surface
+    ? 'rgba(14,19,16,0.72)'
+    : 'rgba(26,31,27,0.42)';
+  const panelColor = colors.surface === '#0E1310'
+    ? 'rgba(14,19,16,0.96)'
+    : 'rgba(250,247,242,0.98)';
 
-      <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.xxl }}>
+  return (
+    <View style={{ flex: 1, backgroundColor: 'transparent' }}>
+      {/* Backdrop: fades the Home behind without hiding it; tap to close. */}
+      <Pressable
+        onPress={() => router.back()}
+        accessibilityRole="button"
+        accessibilityLabel={t('common.close', { defaultValue: 'Chiudi' })}
+        style={[StyleSheet.absoluteFill, { backgroundColor: backdropColor }]}
+      />
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'transparent' }}>
+        <View style={[styles.header, { backgroundColor: panelColor }]}>
+          <Pressable onPress={() => router.back()} hitSlop={16} style={{ padding: 6 }}>
+            <Ionicons name="close" size={24} color={colors.onSurface} />
+          </Pressable>
+          <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
+            {t('intelligence.eyebrow', { defaultValue: 'Home Intelligence' })}
+          </Text>
+          <View style={{ width: 32 }} />
+        </View>
+
+        <ScrollView
+          style={{ backgroundColor: panelColor }}
+          contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.xxl }}
+        >
         <HouseGlyph colors={colors} animated={!reduceMotion && !introDone} />
 
         <Text style={[typography.title, { color: colors.onSurface, textAlign: 'center', marginTop: spacing.lg }]}>
@@ -233,6 +257,7 @@ export default function IntelligenceScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+    </View>
   );
 }
 

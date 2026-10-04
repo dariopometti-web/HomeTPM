@@ -4226,26 +4226,103 @@ async def floor_rec_all():
 # the middleware in `scope_middleware`).
 @api_router.post("/admin/reset-demo")
 async def reset_demo(request: Request):
-    # Fail-closed on prod / any env other than explicit development.
-    if not IS_DEV_ENV:
-        raise HTTPException(status_code=403, detail="dev-only endpoint")
+    """Wipe all home-scoped data for the current home and re-seed demo starter
+    content. Available to the home OWNER/ADMIN (QA, support, personal use).
+
+    Semantics (June 2026, QA fix): the previous implementation only cleared
+    4 collections (tasks/completions/rooms/appliances). That left suggestions,
+    insights, intelligence_state and household_context dangling, which the
+    user perceived as "ghost overdue maintenance" after reset. We now wipe
+    EVERY home-scoped collection returned by `_wipe_home_scoped_data` so a
+    reset leaves nothing stale behind.
+    """
     # Enforce auth + home membership via the standard dependency.
     from auth_module import require_home_scope as _rhs  # local import — see NOTE
     scope = await _rhs(request)
-    # Require admin role on the authenticated home membership.
-    if (scope.get("role") or "").lower() != "admin":
-        raise HTTPException(status_code=403, detail="admin only")
+    role = (scope.get("role") or "").lower()
+    # SIWA / self-provisioned homes persist the first member as "owner";
+    # we accept both so this endpoint actually works for the real user.
+    if role not in ("owner", "admin"):
+        raise HTTPException(status_code=403, detail="not_owner")
     home_id = scope.get("home_id")
     if not home_id:
         raise HTTPException(status_code=400, detail="home_id required")
     # Tenant-scope every delete. NEVER use {} as a filter on tenant data.
-    tenant = {"home_id": home_id}
-    await db.tasks.delete_many(tenant)
-    await db.completions.delete_many(tenant)
-    await db.rooms.delete_many(tenant)
-    await db.appliances.delete_many(tenant)
+    deleted = await _wipe_home_scoped_data(home_id)
     await seed_if_empty()
-    return {"ok": True, "scope": home_id}
+    return {"ok": True, "scope": home_id, "deleted": deleted, "reseeded": True}
+
+
+# ---------------------------------------------------------------------------
+# "Start over" — destructive but tenant-safe home-scoped data wipe.
+# Unlike reset-demo this does NOT re-seed starter content; the user is
+# expected to re-run the onboarding wizard afterwards.
+# NEVER touches: accounts, sessions, subscriptions, home_memberships, homes,
+# preferences — those belong to the account, not the home-scoped data.
+# ---------------------------------------------------------------------------
+# Collections that are explicitly home-scoped (every doc carries a
+# `home_id` field). We iterate this list from both /admin/reset-demo and
+# /account/reset-home to guarantee parity — if a new home-scoped collection
+# is added later, add it HERE and both reset paths pick it up.
+HOME_SCOPED_COLLECTIONS: tuple = (
+    "tasks",
+    "completions",
+    "rooms",
+    "appliances",
+    "suggestions",
+    "home_insights",
+    "intelligence_state",
+    "household_context",
+    "consumables",
+    "home_configurations",
+    "ai_chats",
+    "ai_daily_advice",
+    "ai_tip_states",
+)
+
+
+async def _wipe_home_scoped_data(home_id: str) -> Dict[str, int]:
+    """Delete every home-scoped document for `home_id`.
+
+    Returns a dict {collection_name: deleted_count} for observability.
+    Pure best-effort — a missing collection or a permission error on one
+    collection does NOT abort the others.
+    """
+    out: Dict[str, int] = {}
+    tenant = {"home_id": home_id}
+    for coll in HOME_SCOPED_COLLECTIONS:
+        try:
+            res = await db[coll].delete_many(tenant)
+            out[coll] = int(getattr(res, "deleted_count", 0) or 0)
+        except Exception:
+            # Best-effort: skip broken collection but keep going.
+            out[coll] = -1
+    return out
+
+
+@api_router.post("/account/reset-home")
+async def account_reset_home(request: Request):
+    """Destructive but tenant-safe reset: wipe all home-scoped data WITHOUT
+    re-seeding starter content.
+
+    Explicit user action triggered from Settings → "Riparti da zero".
+    After this call:
+      - The user keeps their account, auth session, subscription,
+        preferences (language/theme/notifications toggle) and home record.
+      - All rooms, appliances, tasks, completions, suggestions, insights,
+        intelligence state, household context and derived state is gone.
+      - The client is expected to re-run the onboarding wizard.
+    """
+    from auth_module import require_home_scope as _rhs
+    scope = await _rhs(request)
+    role = (scope.get("role") or "").lower()
+    if role not in ("owner", "admin"):
+        raise HTTPException(status_code=403, detail="not_owner")
+    home_id = scope.get("home_id")
+    if not home_id:
+        raise HTTPException(status_code=400, detail="home_id required")
+    deleted = await _wipe_home_scoped_data(home_id)
+    return {"ok": True, "scope": home_id, "deleted": deleted, "reseeded": False}
 
 
 # ---------- Insights timeseries (Block 6 — June 2026) ----------
