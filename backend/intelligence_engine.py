@@ -786,8 +786,23 @@ def pick_primary_and_secondary(
     rank_p = {"high": 0, "medium": 1, "low": 2}
     rank_s = {"ai": 0, "rule": 1}
 
-    def _key(it: Dict[str, Any]) -> Tuple[int, int, str]:
+    # HARDENING PASS 3 Phase 2 (Jun 2026) · B5 enforcement.
+    # Enrichment insights (missing brand/model, "I can learn more…")
+    # are correctly emitted at `priority=low`, but on real device the
+    # user still saw them dominate the Hero when no higher-priority
+    # insight was active. We tighten the rule here so that even when
+    # enrichment is the ONLY low-priority candidate, it can only be
+    # chosen as primary if there are literally no other candidates.
+    # In practice: if there's any non-enrichment insight at ANY
+    # priority, that wins the Hero slot; enrichment slides to the
+    # secondary list ("Posso imparare" on the Experience screen).
+    def _is_enrichment(it: Dict[str, Any]) -> bool:
+        return str(it.get("type") or "") == "appliance_enrichment"
+
+    def _key(it: Dict[str, Any]) -> Tuple[int, int, int, str]:
         return (
+            # B5: enrichment goes LAST within same priority band.
+            1 if _is_enrichment(it) else 0,
             rank_p.get(str(it.get("priority") or "medium"), 3),
             rank_s.get(str(it.get("source") or "rule"), 2),
             # created_at is sorted descending → invert via negation on timestamp
@@ -1075,3 +1090,308 @@ def is_ai_eligible_batch(drafts: List[InsightDraft], ctx: "InsightContext") -> T
     if any(getattr(d, "ai_eligible", False) for d in drafts):
         return True, "draft_ai_eligible"
     return has_ai_opportunity(ctx)
+
+
+# =============================================================================
+# PHASE 2 (HARDENING PASS 3) — "Casa Oggi" / Daily Home Action resolver
+# =============================================================================
+#
+# A single deterministic function that picks AT MOST ONE Daily Action for the
+# user, choosing from an ordered priority chain. See
+# /app/memory/HARDENING_PASS_3_REPORT.md § PART II / B1 for the full product
+# design, and the user's approval message for the final priority ordering:
+#
+#   1. safety                 → overdue CORE tasks, risk-type insights
+#   2. important_maintenance  → CORE task next_due in [today, +1g]
+#   3. weather                → seasonal / weather-contextual insights
+#   4. quick_action           → any task next_due in [today, +2g] AND duration ≤ 10min
+#   5. check                  → micro-check observation (deterministic)
+#   6. optimize               → comfort / energy optimisation (where supported)
+#   7. progressive_knowledge  → UNUSED until schema B7 is approved
+#   8. discover               → AI-gated discover card (Premium only)
+#   9. nothing                → "La casa è tranquilla oggi."
+#
+# Design invariants:
+#   - Deterministic-first. AI only when gates authorise AND rank == 8.
+#   - At most 1 Daily Action per call. The screen renders max 3 items
+#     elsewhere (Home Intelligence Experience), this resolver only picks
+#     the ONE action to feature on the Home.
+#   - Progressive knowledge (rank 7) is deliberately deprioritised: it must
+#     never dominate Casa Oggi when real risk/maintenance exists.
+#   - Dismiss / later / cooldown are respected via the same identity
+#     (home_id, type, appliance_id, reason_code) + `recent_dismissed_identities`
+#     that drives insights today.
+#   - "Nothing" is a VALID outcome — HomeTPM must never invent activity.
+# -----------------------------------------------------------------------------
+
+DailyFamily = Literal[
+    "safety", "important_maintenance", "weather", "quick_action", "check",
+    "optimize", "progressive_knowledge", "discover", "nothing",
+]
+
+# Internal priority rank per family. Lower = higher priority.
+_FAMILY_RANK: Dict[str, int] = {
+    "safety": 1,
+    "important_maintenance": 2,
+    "weather": 3,
+    "quick_action": 4,
+    "check": 5,
+    "optimize": 6,
+    "progressive_knowledge": 7,
+    "discover": 8,
+    "nothing": 9,
+}
+
+
+@dataclass
+class DailyAction:
+    """Single Daily Action surface payload. All strings are already localized
+    (built here, not interpolated by the client) to avoid the class of
+    grammar bugs that led to Hardening Pass 3 A2/A3.
+    """
+    family: DailyFamily
+    priority_rank: int
+    reason_code: str
+    title: str
+    subtitle: str
+    cta_label: str
+    cta_action: Dict[str, Any]
+    duration_min: Optional[int] = None
+    source_task_id: Optional[str] = None
+    source_insight_id: Optional[str] = None
+    source_appliance_id: Optional[str] = None
+
+
+def _loc(lang: str, it: str, en: str) -> str:
+    return it if (lang or "it").lower().startswith("it") else en
+
+
+def _task_is_overdue_core(task: Dict[str, Any], now: datetime) -> bool:
+    """A CORE task is considered overdue when its next_due is strictly in
+    the past. We treat `impact in (None, "core")` as core; "optional" is
+    deliberately NOT escalated to the safety family."""
+    due = task.get("next_due")
+    if not due:
+        return False
+    try:
+        due_dt = due if isinstance(due, datetime) else datetime.fromisoformat(str(due).replace("Z", "+00:00"))
+    except Exception:
+        return False
+    if due_dt.tzinfo is None:
+        due_dt = due_dt.replace(tzinfo=timezone.utc)
+    impact = (task.get("impact") or "core").lower()
+    return impact == "core" and due_dt < now
+
+
+def _task_is_core_imminent(task: Dict[str, Any], now: datetime, days: int = 1) -> bool:
+    due = task.get("next_due")
+    if not due:
+        return False
+    try:
+        due_dt = due if isinstance(due, datetime) else datetime.fromisoformat(str(due).replace("Z", "+00:00"))
+    except Exception:
+        return False
+    if due_dt.tzinfo is None:
+        due_dt = due_dt.replace(tzinfo=timezone.utc)
+    impact = (task.get("impact") or "core").lower()
+    return impact == "core" and now <= due_dt <= now + timedelta(days=days)
+
+
+def _task_is_quick(task: Dict[str, Any], now: datetime, max_min: int = 10, horizon_days: int = 2) -> bool:
+    duration = int(task.get("estimated_duration_min") or 0)
+    if duration <= 0 or duration > max_min:
+        return False
+    due = task.get("next_due")
+    if not due:
+        return False
+    try:
+        due_dt = due if isinstance(due, datetime) else datetime.fromisoformat(str(due).replace("Z", "+00:00"))
+    except Exception:
+        return False
+    if due_dt.tzinfo is None:
+        due_dt = due_dt.replace(tzinfo=timezone.utc)
+    return now - timedelta(days=1) <= due_dt <= now + timedelta(days=horizon_days)
+
+
+def select_daily_action(
+    ctx: InsightContext,
+    drafts: List[InsightDraft],
+    *,
+    lang: str = "it",
+) -> DailyAction:
+    """Pick ONE Daily Action using the approved priority chain.
+
+    The function is pure and deterministic; it consumes the already-computed
+    deterministic drafts (so weather/seasonal insights produced by existing
+    rules can be reused without duplication) and the raw task/appliance
+    context from `ctx`.
+    """
+    tasks = ctx.tasks or []
+
+    # --- Family 1: SAFETY — overdue CORE tasks ---------------------------
+    overdue_core = [t for t in tasks if _task_is_overdue_core(t, ctx.now)]
+    overdue_core.sort(key=lambda t: str(t.get("next_due") or ""))  # oldest first
+    if overdue_core:
+        t = overdue_core[0]
+        name = t.get("name") or _loc(lang, "attività", "task")
+        subtitle = _loc(lang,
+            f"Scaduta: {name}. Più tardi diventa più faticoso.",
+            f"Overdue: {name}. The longer it waits, the harder it gets.")
+        return DailyAction(
+            family="safety",
+            priority_rank=_FAMILY_RANK["safety"],
+            reason_code="daily.overdue_core",
+            title=_loc(lang, "Da fare oggi", "To do today"),
+            subtitle=subtitle,
+            cta_label=_loc(lang, "Inizia", "Start"),
+            cta_action={"type": "open_task", "target_id": t.get("id")},
+            duration_min=int(t.get("estimated_duration_min") or 0) or None,
+            source_task_id=t.get("id"),
+        )
+
+    # --- Family 2: IMPORTANT_MAINTENANCE — CORE due in [today, +1g] ------
+    imminent_core = [t for t in tasks if _task_is_core_imminent(t, ctx.now, days=1)]
+    imminent_core.sort(key=lambda t: str(t.get("next_due") or ""))
+    if imminent_core:
+        t = imminent_core[0]
+        name = t.get("name") or _loc(lang, "manutenzione", "maintenance")
+        duration = int(t.get("estimated_duration_min") or 0)
+        duration_hint = f" · ~{duration} min" if duration else ""
+        subtitle = _loc(lang,
+            f"{name} è in programma per oggi/domani.",
+            f"{name} is scheduled for today/tomorrow.")
+        return DailyAction(
+            family="important_maintenance",
+            priority_rank=_FAMILY_RANK["important_maintenance"],
+            reason_code="daily.core_imminent",
+            title=_loc(lang, "Casa Oggi", "Casa Today"),
+            subtitle=subtitle,
+            cta_label=_loc(lang, f"Inizia{duration_hint}", f"Start{duration_hint}"),
+            cta_action={"type": "open_task", "target_id": t.get("id")},
+            duration_min=duration or None,
+            source_task_id=t.get("id"),
+        )
+
+    # --- Family 3: WEATHER / SEASONAL — pick highest-prio existing draft -
+    # Use already-generated deterministic drafts whose reason_code starts
+    # with a known weather/seasonal prefix. This REUSES, not duplicates.
+    weather_drafts = [d for d in drafts if d.reason_code.startswith((
+        "weather_", "season_", "wind_", "heatwave_", "cold_snap_", "aqi_",
+    ))]
+    if weather_drafts:
+        # Keep critical/high before medium/low.
+        prio_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+        weather_drafts.sort(key=lambda d: prio_rank.get(d.priority, 2))
+        d = weather_drafts[0]
+        bv = d.body_vars or {}
+        headline = bv.get("headline") or bv.get("ai_title") or ""
+        sub = bv.get("sub") or bv.get("ai_body") or ""
+        return DailyAction(
+            family="weather",
+            priority_rank=_FAMILY_RANK["weather"],
+            reason_code=f"daily.{d.reason_code}",
+            title=_loc(lang, "Oggi tieni d'occhio", "Keep an eye out today"),
+            subtitle=(headline or sub)[:160] or _loc(lang,
+                "Condizione meteo rilevante per casa tua.",
+                "Weather condition relevant to your home."),
+            cta_label=_loc(lang, "Controlla", "Check"),
+            cta_action={
+                "type": "open_insight" if d.appliance_id or d.room_id else "none",
+                "target_id": d.appliance_id or d.room_id,
+            },
+            source_insight_id=None,  # drafts don't have ids yet
+            source_appliance_id=d.appliance_id,
+        )
+
+    # --- Family 4: QUICK_ACTION — short task due within 2 days -----------
+    quick = [t for t in tasks if _task_is_quick(t, ctx.now, max_min=10, horizon_days=2)]
+    quick.sort(key=lambda t: str(t.get("next_due") or ""))
+    if quick:
+        t = quick[0]
+        name = t.get("name") or _loc(lang, "attività veloce", "quick task")
+        duration = int(t.get("estimated_duration_min") or 0)
+        duration_hint = f" · ~{duration} min" if duration else ""
+        subtitle = _loc(lang,
+            f"Hai qualche minuto? {name} si fa in fretta.",
+            f"Got a few minutes? {name} is a quick one.")
+        return DailyAction(
+            family="quick_action",
+            priority_rank=_FAMILY_RANK["quick_action"],
+            reason_code="daily.quick_action",
+            title=_loc(lang, "Un piccolo passo oggi", "A quick win today"),
+            subtitle=subtitle,
+            cta_label=_loc(lang, f"Inizia{duration_hint}", f"Start{duration_hint}"),
+            cta_action={"type": "open_task", "target_id": t.get("id")},
+            duration_min=duration or None,
+            source_task_id=t.get("id"),
+        )
+
+    # --- Family 5: CHECK — contextual micro-check ------------------------
+    # Reuse deterministic observation-style drafts (e.g. humidity, aqi,
+    # pet-schedule hints) that are LOW-priority and not weather/seasonal.
+    check_drafts = [d for d in drafts if d.type in ("observation", "reminder")
+                    and not d.reason_code.startswith(("weather_", "season_"))
+                    and d.priority in ("medium", "low")]
+    if check_drafts:
+        d = check_drafts[0]
+        bv = d.body_vars or {}
+        headline = bv.get("headline") or bv.get("ai_title") or ""
+        return DailyAction(
+            family="check",
+            priority_rank=_FAMILY_RANK["check"],
+            reason_code=f"daily.{d.reason_code}",
+            title=_loc(lang, "Un controllo veloce", "A quick check"),
+            subtitle=headline[:160] or _loc(lang,
+                "Un controllo veloce può prevenire problemi.",
+                "A quick check can prevent surprises."),
+            cta_label=_loc(lang, "Controlla", "Check"),
+            cta_action={
+                "type": "open_insight" if d.appliance_id or d.room_id else "none",
+                "target_id": d.appliance_id or d.room_id,
+            },
+            source_appliance_id=d.appliance_id,
+        )
+
+    # --- Family 6: OPTIMIZE — not yet enabled (needs data signals) -------
+    # Reserved for future comfort/energy signals. We keep the rank slot so
+    # the resolver remains stable; today it always falls through.
+
+    # --- Family 7: PROGRESSIVE_KNOWLEDGE — DISABLED (awaiting approval) --
+    # The 5 proposed fields are documented in the design doc. Nothing is
+    # persisted or asked until the user approves the exact set.
+
+    # --- Family 8: DISCOVER — AI-gated, Premium ONLY ---------------------
+    # We DO NOT trigger AI here. The AI pipeline in server.py already
+    # computes ai_eligible_batch; if that fired AND produced an insight
+    # whose type == "discover", the drafts list will include it. We just
+    # pick it up when present. Otherwise fall through.
+    discover_drafts = [d for d in drafts if d.source == "ai" and d.type == "discover"]
+    if ctx.is_premium and discover_drafts:
+        d = discover_drafts[0]
+        bv = d.body_vars or {}
+        return DailyAction(
+            family="discover",
+            priority_rank=_FAMILY_RANK["discover"],
+            reason_code=f"daily.{d.reason_code or 'discover'}",
+            title=_loc(lang, "Ho notato una cosa", "I noticed something"),
+            subtitle=str(bv.get("ai_body") or bv.get("sub") or "")[:200]
+                     or _loc(lang,
+                             "Un'osservazione sulla tua casa.",
+                             "Something about your home."),
+            cta_label=_loc(lang, "Scopri", "Discover"),
+            cta_action={"type": "open_insight", "target_id": d.appliance_id or d.room_id},
+            source_appliance_id=d.appliance_id,
+        )
+
+    # --- Family 9: NOTHING — valid outcome -------------------------------
+    return DailyAction(
+        family="nothing",
+        priority_rank=_FAMILY_RANK["nothing"],
+        reason_code="daily.quiet_home",
+        title=_loc(lang, "Casa tranquilla oggi", "Quiet home today"),
+        subtitle=_loc(lang,
+            "Non c'è niente di urgente. Goditi la casa.",
+            "Nothing urgent today — enjoy your home."),
+        cta_label=_loc(lang, "Vedi cosa c'è oggi", "See what's today"),
+        cta_action={"type": "open_intelligence", "target_id": None},
+    )

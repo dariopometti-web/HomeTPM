@@ -553,6 +553,13 @@ export const HomeTPM = {
   // Deterministic-first engine with carefully-gated AI reasoning. All
   // calls are tenant-scoped by home_id on the backend; the client just
   // calls these — no home_id is ever sent from the client.
+  //
+  // Phase 2 (HARDENING PASS 3, Jun 2026) — "Casa Oggi" / Daily Home Action.
+  // Single-slot deterministic resolver backing the new Home surface.
+  // See /app/memory/HARDENING_PASS_3_REPORT.md § PART II.
+  homeToday: () =>
+    api.get<DailyAction>('/home/today').then(r => r.data),
+
   intelligenceInsights: (state: 'active' | 'answered' | 'dismissed' | 'snoozed' = 'active', limit = 20) =>
     api.get<{
       insights: HomeInsight[];
@@ -626,6 +633,30 @@ export type ApplianceVisionApplyResult = {
   appliance?: Appliance;
 };
 export type HeroState = 'calm' | 'maintenance' | 'attention' | 'observation' | 'question';
+
+// HARDENING PASS 3 (Jun 2026) · Phase 2 — Casa Oggi types.
+export type DailyFamily =
+  | 'safety' | 'important_maintenance' | 'weather' | 'quick_action'
+  | 'check' | 'optimize' | 'progressive_knowledge' | 'discover' | 'nothing';
+
+export type DailyActionCtaType =
+  | 'open_task' | 'open_appliance' | 'open_insight'
+  | 'open_intelligence' | 'answer_question' | 'none';
+
+export type DailyAction = {
+  family: DailyFamily;
+  priority_rank: number;
+  reason_code: string;
+  title: string;
+  subtitle: string;
+  cta_label: string;
+  cta_action: { type: DailyActionCtaType; target_id: string | null };
+  duration_min: number | null;
+  source_task_id: string | null;
+  source_insight_id: string | null;
+  source_appliance_id: string | null;
+};
+
 export type HomeInsightType =
   | 'maintenance_question'
   | 'missing_information'

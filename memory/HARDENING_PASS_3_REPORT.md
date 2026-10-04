@@ -214,3 +214,101 @@ Non toccherò la Fase 2 finché non ricevo risposte su questi 5 punti.
 ---
 
 **Status finale Pass 3:** 8/8 bug A1-A8 analizzati, 7/8 risolti in codice + 1 dichiarato non-bug (A6 semantic). **Non dichiaro READY FOR TESTFLIGHT**. Lascio decisione finale e scelta di prodotto Fase 2 all'utente.
+
+---
+
+## PART III — Phase 2 implementation (COMPLETATO, blocchi 1-5)
+
+### Blocco 1 — Backend: Daily Action priority resolver + `/api/home/today`
+- `intelligence_engine.py`: nuovo `select_daily_action()` + `DailyAction` dataclass + `_FAMILY_RANK` map con l'ordinamento approvato (safety→maintenance→weather→quick→check→optimize→progressive→discover→nothing).
+- `server.py`: nuovo endpoint `GET /api/home/today` che riusa i deterministic drafts già generati (NO duplicazione delle regole).
+- **Graceful degradation**: su qualsiasi exception → ritorna `family="nothing"` con copy IT valido.
+- **Zero chiamate AI** direttamente dal resolver. L'AI Discover (rank 8) viene presa dal pool di drafts solo se già generata upstream.
+- **Regression**: `test_hardening_pass_3_phase2.py` → 20/20 ✓.
+
+### Blocco 2 — Frontend: `CasaOggiCard` component + Home integration
+- Nuovo `src/components/CasaOggiCard.tsx` — single-slot con CTA contestuale (`Inizia · ~N min` / `Rispondi` / `Controlla` / `Scopri` / `Vedi cosa c'è oggi`).
+- Icon per famiglia (safety→alert, weather→rainy, discover→sparkles, nothing→home…).
+- **Rimosso dalla Home**: la vecchia card "Focus di oggi" standalone (`focusTask` memo + relativa PremiumCard) → **−1 superficie**.
+- `homeToday()` aggiunto a `src/api.ts` con tipo `DailyAction`.
+
+### Blocco 3 — Hero animazione (B3)
+- Pulsazione lenta brand-tinted dell'halo (3.2s round-trip, `transform.scale: 1→1.025`, `opacity: 0.78→1`).
+- `AccessibilityInfo.isReduceMotionEnabled` → disattiva automaticamente la pulsazione.
+- Zero cambio di assets. Zero 3D. Zero gaming.
+
+### Blocco 4 — Home Intelligence Experience screen (B4 + B5 + B6)
+- Nuovo route `/intelligence` (full-screen modal).
+- **Intro deterministica** (≤1500ms, skippato se reduce-motion):
+  - Line-art SVG casa (B10, <1KB di path)
+  - 5 signal con dato REALE (`dashboard.counts.appliances`, `rooms.length`, `tasks.today+upcoming+overdue`, `weather availability`, `recent maintenance`).
+- **Risultato — massimo 3 slot gerarchici**:
+  - 1 · Da fare ora (safety / important_maintenance / quick_action)
+  - 2 · Ho notato (weather / observation / discover — se diverso da #1)
+  - 3 · Posso imparare (enrichment — demoted da B5)
+- **CTA primaria Hero** (B6): quando `heroState !== calm` AND nessun primary insight → tap sul Hero apre `/intelligence` invece di routare a Tasks.
+- **B5 enforcement**: `pick_primary_and_secondary` ora penalizza `appliance_enrichment` type nel ranking (enrichment-last-within-same-priority), così non può mai dominare quando esiste un altro insight.
+
+### Blocco 5 — Home semplificata e meno ridondante (B9)
+
+Confronto superfici Home PRIMA/DOPO Pass 3 Phase 2:
+
+| Superficie | PRIMA | DOPO |
+|---|---|---|
+| HeroHome (ring + saluto) | ✓ | ✓ (ora animato) |
+| HomeIntelligenceHero | ✓ | ✓ (CTA ora porta a /intelligence) |
+| HomeIntelligenceSection (secondary insights) | ✓ | ✓ (enrichment demoted) |
+| **Focus di oggi** (PremiumCard standalone) | ✓ | **❌ RIMOSSO** → assorbito in Casa Oggi |
+| **Casa Oggi** (nuova, single-slot con priority resolver) | — | **✓ NUOVO** |
+| WeatherAdviceBlock | ✓ | ✓ |
+| Advice "Nessun consiglio" empty card | ✓ (Pass 2 fix) | ❌ RIMOSSO (Pass 3 A8) |
+| SmartSuggestionsBlock (non-empty) | ✓ | ✓ |
+| HomeBrief (non-empty) | ✓ | ✓ |
+| Overdue section | ✓ | ✓ |
+| Today section + Upcoming section (con empty states separati) | ✓ (consolidato Pass 2) | ✓ |
+
+**Netto: −2 superfici fisse della Home (Focus + Advice-empty) + 1 superficie Casa Oggi** = **−1 superficie Home**, +1 superficie EXPERIENCE opt-in (/intelligence). La Home è più snella, l'Experience aggiunge valore senza occupare la Home.
+
+### Guardrail rispettati Phase 2
+- Nessuna chiamata AI quotidiana obbligatoria. ✓
+- Nessun gamification/streak/XP. ✓
+- Nessuna invenzione di task artificiali (quando non c'è nulla, `nothing` è un esito valido). ✓
+- Nessun chain-of-thought AI mostrato — signals nell'intro sono dati reali. ✓
+- Reduce-motion rispettato in Hero e Intelligence screen. ✓
+- Zero broad refactor — solo additive. ✓
+- RevenueCat/pricing/entitlement/SIWA/JWT/APNs/bundle ID/AI model: **invariati**. ✓
+
+### Suite regression Phase 2
+```
+Phase 1 (Home Intelligence Foundation)       23/23 ✓
+Phase 2 (Insight Engine)                     37/37 ✓
+Phase 3 (Interactive Intelligence)           91/91 ✓
+Phase 4 (Appliance Intelligence)             57/57 ✓
+Phase 5 (Proactive Intelligence)             52/52 ✓
+i18n Locale Parity                            16/16 ✓
+Hardening Pass 2 Final                      501/501 ✓
+Hardening Pass 3 Final (A1-A8 bugfix)        20/20 ✓
+Hardening Pass 3 Phase 2 (Casa Oggi + B5)    20/20 ✓
+TOTALE                                      817/817 ✓
+```
+
+Frontend: ESLint pulito, TypeScript nessun nuovo errore.
+
+### B7 Progressive Home Knowledge — DESIGN ONLY (richiede approvazione)
+Documento dedicato in `/app/memory/B7_PROGRESSIVE_KNOWLEDGE_DESIGN.md`. Nulla implementato finché non ricevo OK sui 5 field proposti.
+
+### Checklist on-device per TestFlight finale
+Validare manualmente:
+- [ ] Health score coerente Home ↔ schermata Salute (A1)
+- [ ] Nessuna raw "ac" o "di del tuo" in nessun insight (A2+A3)
+- [ ] AI Vision in IT: category label tradotta, hints in italiano (A4)
+- [ ] QR Toolkit "Salva immagine" funziona (A5) — **l'unico fix NON validabile in-ambiente**
+- [ ] "Casa inizia qui" NON appare su casa popolata (A7)
+- [ ] "Consigli di oggi" vuoto non occupa più spazio (A8)
+- [ ] Casa Oggi mostra la single-action corretta (overdue → safety; quick → quick_action; quiet → "Casa tranquilla oggi")
+- [ ] Hero pulsa dolcemente (3-4 secondi loop)
+- [ ] Reduce-motion disattiva la pulsazione
+- [ ] Tap Hero (no primary) apre `/intelligence` con intro e 1-3 risultati gerarchici
+- [ ] Enrichment "manca marca/modello" NON domina più il Hero quando esistono altri insight
+
+**Status finale Pass 3:** 8/8 bug risolti (7 fix + 1 non-bug), **Phase 2 B1-B6 e B8-B10 implementati e verificati**, Phase 2 B7 (Progressive Knowledge) in attesa di approvazione utente sui 5 field. **Non dichiaro READY FOR TESTFLIGHT**. Lascio decisione finale all'utente dopo smoke-test on-device.

@@ -1365,5 +1365,24 @@
         "body": "I'm watching over your {{appliance_count}} appliances. I'll flag anything worth attention."
       }
     }
+  },
+  "intelligence": {
+    "eyebrow": "Home Intelligence",
+    "title_scanning": "Scanning your home…",
+    "title_ready": "Here's what I see",
+    "subtitle": "Real signals, no fabricated magic.",
+    "signal": {
+      "appliances_one": "1 device",
+      "appliances_other": "{{count}} devices",
+      "rooms_one": "1 room",
+      "rooms_other": "{{count}} rooms",
+      "tasks": "Scheduled tasks",
+      "weather": "Today's weather",
+      "history": "Recent maintenance"
+    },
+    "slot_now": "To do now",
+    "slot_observe": "I noticed",
+    "slot_learn": "I can learn",
+    "slot_learn_fallback": "There's a device I'd like to know more about."
   }
 }

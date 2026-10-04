@@ -3216,5 +3216,24 @@
         "body": "Sto osservando i tuoi {{appliance_count}} dispositivi. Ti avviserò quando qualcosa merita attenzione."
       }
     }
+  },
+  "intelligence": {
+    "eyebrow": "Home Intelligence",
+    "title_scanning": "Sto controllando la tua casa…",
+    "title_ready": "Ecco cosa osservo",
+    "subtitle": "Segnali reali, zero magia inventata.",
+    "signal": {
+      "appliances_one": "1 dispositivo",
+      "appliances_other": "{{count}} dispositivi",
+      "rooms_one": "1 stanza",
+      "rooms_other": "{{count}} stanze",
+      "tasks": "Attività programmate",
+      "weather": "Meteo oggi",
+      "history": "Manutenzioni recenti"
+    },
+    "slot_now": "Da fare ora",
+    "slot_observe": "Ho notato",
+    "slot_learn": "Posso imparare",
+    "slot_learn_fallback": "C'è un dispositivo di cui vorrei sapere di più."
   }
 }

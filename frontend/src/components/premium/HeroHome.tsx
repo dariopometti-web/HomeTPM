@@ -1,7 +1,9 @@
-import React from 'react';
-import { View, Text, StyleSheet, ImageBackground, Pressable } from 'react-native';
+import React, { useEffect } from 'react';
+import { AccessibilityInfo, View, Text, StyleSheet, ImageBackground, Pressable } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, {
+  Easing, FadeIn, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
+} from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 
@@ -61,6 +63,33 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
   const { colors, dark } = useTheme();
   const isLoading = healthScore === null || healthScore === undefined;
   const effectiveScore = isLoading ? 0 : healthScore;
+
+  // HARDENING PASS 3 Phase 2 (Jun 2026) — Hero animation. Very slow,
+  // premium pulse on the halo so the Hero feels alive without becoming
+  // a gaming/cyberpunk gimmick. Respects reduce-motion automatically.
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled();
+        if (reduceMotion || cancelled) return;
+        pulse.value = withRepeat(
+          withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.ease) }),
+          -1, // infinite
+          true, // reverse
+        );
+      } catch { /* reduce motion check failed → stay static */ }
+    })();
+    return () => {
+      cancelled = true;
+      cancelAnimation(pulse);
+    };
+  }, [pulse]);
+  const haloStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + pulse.value * 0.025 }],
+    opacity: 0.78 + pulse.value * 0.22,
+  }));
 
   // Overlay palette. In LIGHT mode we lay down warm ivory tints so the
   // creamy hero background stays cinematic. In DARK mode we lay down
@@ -125,9 +154,16 @@ export default function HeroHome({ greeting, headline, status, healthScore, onPr
               </View>
 
               {/* Health Ring wrapped in a soft brand-tinted halo so it feels
-                  part of the atmosphere, not a widget dropped on top. */}
+                  part of the atmosphere, not a widget dropped on top.
+                  HARDENING PASS 3 Phase 2 (Jun 2026) — the halo pulses
+                  very slowly on the brand colour. Reduce-motion disables
+                  the animation. */}
               <View style={styles.ringWrap}>
-                <View style={[styles.ringHalo, { backgroundColor: colors.brandPrimary + '18' }]} />
+                <Animated.View
+                  style={[styles.ringHalo, { backgroundColor: colors.brandPrimary + '18' }, haloStyle]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                />
                 <View style={[styles.ringHaloOuter, { borderColor: colors.brandPrimary + '25' }]} />
                 <MinimalHealthRing value={effectiveScore} isLoading={isLoading} colors={colors} />
               </View>

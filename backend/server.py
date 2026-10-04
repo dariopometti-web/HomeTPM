@@ -5001,6 +5001,95 @@ async def _log_home_intelligence_event(
         logging.exception("home_intelligence usage event log failed (non-fatal)")
 
 
+@api_router.get("/home/today")
+async def home_today():
+    """HARDENING PASS 3 (Jun 2026) — "Casa Oggi" / Daily Home Action.
+
+    Returns at most ONE Daily Action selected via the deterministic priority
+    resolver in `intelligence_engine.select_daily_action()`. The resolver
+    REUSES the deterministic drafts produced by the existing rules engine
+    (so weather / seasonal / observation insights are not duplicated) plus
+    raw task context from the user's home. AI is never called by this
+    endpoint — if a Premium `discover`-type insight already exists in the
+    draft list it is picked up at rank 8, otherwise the resolver falls
+    through to "nothing" cleanly.
+
+    Response:
+      {
+        "family": "safety" | "important_maintenance" | ... | "nothing",
+        "priority_rank": 1..9,
+        "reason_code": "daily.*",
+        "title": str,             # already localized
+        "subtitle": str,          # already localized
+        "cta_label": str,         # contextual: Inizia · ~5 min / Rispondi / Controlla / Vedi…
+        "cta_action": { "type": str, "target_id": str|None },
+        "duration_min": int|None,
+        "source_task_id": str|None,
+        "source_insight_id": str|None,
+        "source_appliance_id": str|None,
+      }
+    """
+    try:
+        account_id = _current_account_id.get()
+        home_id = _current_home_id.get() or "_default_"
+        prefs_doc = await _raw_db.preferences.find_one({"account_id": account_id}) or {}
+        lang = (prefs_doc.get("language") or "it").split("-")[0].lower()
+
+        # Build context the SAME way the /insights/refresh endpoint does so
+        # the resolver sees identical signals (zero divergence between
+        # Casa Oggi and the Insight pipeline).
+        prefs = prefs_doc
+        appliances = [a async for a in _raw_db.appliances.find({"home_id": home_id})]
+        for a in appliances: a.pop("_id", None)
+        rooms = [r async for r in _raw_db.rooms.find({"home_id": home_id})]
+        for r in rooms: r.pop("_id", None)
+        tasks = [t async for t in _raw_db.tasks.find({"home_id": home_id})]
+        for t in tasks: t.pop("_id", None)
+        recent_cursor = _raw_db.home_insights.find(
+            {"home_id": home_id, "state": {"$in": ["active", "snoozed", "answered"]}},
+        ).sort("updated_at", -1).limit(20)
+        recent = [i async for i in recent_cursor]
+        for i in recent: i.pop("_id", None)
+        home_doc = await _get_home_doc(home_id)
+        ctx = await _build_insight_context(
+            home_id, home_doc, prefs, appliances, rooms, tasks, recent, {"id": account_id},
+        )
+        drafts = _ie.generate_candidates(ctx)
+        drafts = _ie.filter_dismissed(home_id, drafts, ctx.recent_dismissed_identities)
+
+        action = _ie.select_daily_action(ctx, drafts, lang=lang)
+
+        return {
+            "family": action.family,
+            "priority_rank": action.priority_rank,
+            "reason_code": action.reason_code,
+            "title": action.title,
+            "subtitle": action.subtitle,
+            "cta_label": action.cta_label,
+            "cta_action": action.cta_action,
+            "duration_min": action.duration_min,
+            "source_task_id": action.source_task_id,
+            "source_insight_id": action.source_insight_id,
+            "source_appliance_id": action.source_appliance_id,
+        }
+    except Exception:
+        logging.exception("home_today failed")
+        # Graceful degradation — Home never breaks because Casa Oggi failed.
+        return {
+            "family": "nothing",
+            "priority_rank": 9,
+            "reason_code": "daily.resolver_error",
+            "title": "Casa tranquilla oggi",
+            "subtitle": "Non c'è niente di urgente. Goditi la casa.",
+            "cta_label": "Vedi cosa c'è oggi",
+            "cta_action": {"type": "open_intelligence", "target_id": None},
+            "duration_min": None,
+            "source_task_id": None,
+            "source_insight_id": None,
+            "source_appliance_id": None,
+        }
+
+
 @api_router.get("/intelligence/insights")
 async def intelligence_insights_list(state: str = "active", limit: int = 20):
     """Return insights for the current home + presentation policy helpers.

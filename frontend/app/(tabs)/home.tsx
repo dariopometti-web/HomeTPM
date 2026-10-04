@@ -9,16 +9,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Dashboard, Room, Task, translateRoomName, translateTaskName } from '@/src/api';
+import { HomeTPM, Dashboard, Room, translateRoomName } from '@/src/api';
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import SmartSuggestionsBlock from '@/src/components/SmartSuggestionsBlock';
 import HomeBrief from '@/src/components/HomeBrief';
-import PremiumCard from '@/src/components/premium/PremiumCard';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
 import HomeIntelligenceHero from '@/src/components/HomeIntelligenceHero';
 import HomeIntelligenceSection, { type HomeIntelligenceSectionHandle } from '@/src/components/HomeIntelligenceSection';
+import CasaOggiCard from '@/src/components/CasaOggiCard';
 import type { HomeInsight, HeroState } from '@/src/api';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 import { maybeRegisterPushContextual } from '@/src/notifications/push';
@@ -129,12 +129,12 @@ export default function HomeScreen() {
   const onRefresh = () => { setRefreshing(true); Haptics.selectionAsync(); load(); };
   const roomById = (id?: string | null) => translateRoomName(rooms.find(r => r.id === id));
 
-  const focusTask: Task | undefined = useMemo(() => {
-    if (!data) return undefined;
-    if (data.overdue.length > 0) return data.overdue[0];
-    if (data.today.length > 0) return data.today[0];
-    return undefined;
-  }, [data]);
+  // HARDENING PASS 3 Phase 2 (Jun 2026) — `focusTask` was deprecated by
+  // the new Casa Oggi resolver which picks a Daily Action from a 9-family
+  // priority chain on the backend. We keep the local memo stripped to a
+  // noop so any downstream snapshot/debug reader stays stable, but the
+  // UI no longer renders the "Focus di oggi" card.
+  // (Removal, not refactor: see /app/memory/HARDENING_PASS_3_REPORT.md § B9.)
 
   // Room-level status: `statusById` era usato solo dal legacy HouseTwin che
   // non è più montato nella Home. Lasciato commentato come rollback tecnico.
@@ -249,9 +249,13 @@ export default function HomeScreen() {
                         Haptics.selectionAsync();
                         intelSectionRef.current?.openPrimary();
                       }
-                    : heroState !== 'calm'
-                    ? () => { Haptics.selectionAsync(); router.push('/(tabs)/tasks'); }
-                    : undefined
+                    : // HARDENING PASS 3 Phase 2 (June 2026) — when there's
+                      // no primary insight, the Hero becomes the entry
+                      // point to the Home Intelligence Experience screen.
+                      // This gives the user the implicit answer to
+                      // "What's the best thing I can do for my home now?"
+                      // instead of silently routing to the Tasks tab.
+                      () => { Haptics.selectionAsync(); router.push('/intelligence'); }
                 }
               />
             );
@@ -268,42 +272,16 @@ export default function HomeScreen() {
           onChanged={() => loadIntel(false)}
         />
 
-        {/* ③ FOCUS DI OGGI */}
-        {focusTask && (
-          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
-            <Text style={[typography.eyebrow, { color: colors.brandPrimary, marginBottom: spacing.sm }]}>
-              {t('home.focus_today_eyebrow')}
-            </Text>
-            <PremiumCard
-              testID="focus-card"
-              onPress={() => router.push(`/task/${focusTask.id}`)}
-              elevated="floating"
-              bordered
-              padded={false}
-              style={{
-                padding: spacing.lg,
-                backgroundColor: colors.brandPrimary + '10',
-                borderColor: colors.brandPrimary + '35',
-                borderWidth: 1,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={[styles.focusIcon, { backgroundColor: colors.brandPrimary }]}>
-                  <Ionicons name="star" size={22} color={colors.onBrandPrimary} />
-                </View>
-                <View style={{ flex: 1, marginLeft: spacing.md }}>
-                  <Text style={[typography.emphasized, { color: colors.onSurface }]} numberOfLines={1}>
-                    {translateTaskName(focusTask)}
-                  </Text>
-                  <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: 3 }]} numberOfLines={1}>
-                    {roomById(focusTask.room_id)}{focusTask.estimated_duration_min ? ` · ${focusTask.estimated_duration_min} min` : ''}
-                  </Text>
-                </View>
-                <Ionicons name="arrow-forward-circle" size={26} color={colors.brandPrimary} />
-              </View>
-            </PremiumCard>
-          </View>
-        )}
+        {/* ③ CASA OGGI — Daily Home Action (HARDENING PASS 3 Phase 2, Jun 2026).
+            Single-slot deterministic resolver. REPLACES the standalone
+            "Focus di oggi" PremiumCard: the old card was ALWAYS a task
+            pulled from `dashboard.focus` without a priority chain, so it
+            could outrank an overdue CORE task. The new Casa Oggi picks
+            from a 9-family ordered chain (safety → maintenance → weather
+            → quick → check → optimize → learn → discover → nothing). */}
+        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+          <CasaOggiCard reloadKey={refreshing ? Date.now() : 0} />
+        </View>
 
         {/* ④ WEATHER + AI */}
         <View style={{ marginTop: spacing.xxl, paddingHorizontal: spacing.xl }}>
