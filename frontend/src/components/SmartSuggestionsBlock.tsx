@@ -220,7 +220,22 @@ function SuggestionCard({
   const { t } = useTranslation();
 
   const title = t(`suggestions.${suggestion.key}.title`, { defaultValue: suggestion.title });
-  const body = t(`suggestions.${suggestion.key}.body`, { defaultValue: suggestion.body });
+  // B7 Consumer 6 — heating_pre_winter_check carries an optional
+  // `context.heating_variant` set by the backend when the user
+  // answered the heating-distribution question. Prefer the specialised
+  // body variant; fall back cleanly to the generic body if the variant
+  // key is missing from the locale (older bundle) or the user has not
+  // answered yet.
+  const ctxSnap: Record<string, any> = (suggestion as any).context || {};
+  const variantKey: string | undefined = typeof ctxSnap.heating_variant === 'string'
+    ? ctxSnap.heating_variant
+    : undefined;
+  const bodyFromVariant = variantKey
+    ? t(`suggestions.${suggestion.key}.body_${variantKey}`, { defaultValue: '' })
+    : '';
+  const body = (variantKey && bodyFromVariant)
+    ? bodyFromVariant
+    : t(`suggestions.${suggestion.key}.body`, { defaultValue: suggestion.body });
 
   const iconName =
     (suggestion.icon as any) ||

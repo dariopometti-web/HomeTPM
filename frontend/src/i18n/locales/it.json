@@ -3081,7 +3081,11 @@
     },
     "heating_pre_winter_check": {
       "title": "Controlla il riscaldamento prima del freddo",
-      "body": "Testa i termosifoni, sfiatali se serve e verifica la manutenzione della caldaia."
+      "body": "Testa i termosifoni, sfiatali se serve e verifica la manutenzione della caldaia.",
+      "body_radiators": "Controlla che tutti i termosifoni scaldino in modo uniforme. Se uno resta freddo nella parte alta, può essere utile sfiatarlo.",
+      "body_underfloor": "Prima della stagione fredda vale la pena controllare che il riscaldamento a pavimento sia pronto, ad esempio con un giro di prova a bassa temperatura.",
+      "body_fan_coil": "Un controllo dei filtri dei ventilconvettori prima dell’inverno aiuta a scaldare meglio e consumare meno.",
+      "body_air_only": "Prima dell’inverno dai un’occhiata ai filtri delle unità interne: una pulizia veloce e saranno pronte."
     },
     "terrace_furniture_clean": {
       "title": "Rinfresca l’arredo esterno",

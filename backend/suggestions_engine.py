@@ -87,6 +87,11 @@ class RuleContext:
     # mop routine to someone with vacuum-only hardware).
     robot_type: str = "none"
     daily_pace: str = "steady"  # "minimum" | "light" | "steady" | "intense"
+    # HomeTPM 1.1 B7 Rules Consumer Wiring (Jun 2026). Only ANSWERED values.
+    # UNKNOWN / DECLINED / CLEARED are omitted so rules reading
+    # `.get("heating_type")` naturally see None and skip. See
+    # household_context.answered_values_only() for the invariant.
+    household_context_answered: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -215,6 +220,41 @@ def _rooms_by_key(ctx: RuleContext, key: str) -> List[Dict[str, Any]]:
 
 def _appliances_by_cat(ctx: RuleContext, cat: str) -> List[Dict[str, Any]]:
     return [a for a in ctx.appliances if a.get("category_key") == cat]
+
+
+# ---------------------------------------------------------------------------
+# B7 Rules Consumer Wiring helpers (Jun 2026)
+# ---------------------------------------------------------------------------
+# Outdoor-feature keys that count as structured evidence of outdoor space.
+# If any of these are present in the home model, outdoor_spaces=["none"]
+# is ignored (we don't let a stale declaration silently retire rules).
+_B7_OUTDOOR_FEATURE_KEYS = {"outdoor", "terrace", "garden", "pool", "barbecue"}
+_B7_OUTDOOR_ROOM_KEYS = {"terrace", "balcony", "garden"}
+# Appliance categories that only make sense outdoors (treated as evidence).
+_B7_OUTDOOR_APPLIANCE_CATEGORIES = {"lawn_mower", "pool_pump", "hedge_trimmer"}
+
+
+def _b7_outdoor_denied(ctx: RuleContext) -> bool:
+    """Return True iff the user explicitly declared `outdoor_spaces == ['none']`
+    AND the structured home model offers NO contradicting evidence.
+
+    Any outdoor feature, outdoor-type room, or outdoor-only appliance
+    overrides the declaration — HomeTPM never silently rewrites user data.
+    """
+    val = (ctx.household_context_answered or {}).get("outdoor_spaces")
+    if val != ["none"]:
+        return False
+    # Check for structured evidence of outdoor presence.
+    for k in _B7_OUTDOOR_FEATURE_KEYS:
+        if k in (ctx.features or set()):
+            return False
+    for r in (ctx.rooms or []):
+        if r.get("room_key") in _B7_OUTDOOR_ROOM_KEYS or r.get("key") in _B7_OUTDOOR_ROOM_KEYS:
+            return False
+    for a in (ctx.appliances or []):
+        if a.get("category_key") in _B7_OUTDOOR_APPLIANCE_CATEGORIES:
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -518,6 +558,15 @@ def rule_heating_pre_winter(ctx: RuleContext) -> List[SuggestionDraft]:
     # two boilers, ...) never yield two "Check your heating" cards. The
     # `primary` metadata is preserved in `context_snapshot` for the UI.
     primary = heating_appliances[0]
+    # B7 Consumer 6 — specialise the body for the user's declared heating
+    # distribution system. `heating_type` answers describe EMISSION only
+    # (radiators, underfloor, fan_coil, air_only, other, unknown). The
+    # GENERATOR is still tracked via appliance category — never conflate
+    # the two. If no answer or an unsupported value, fall back to the
+    # generic body (`body` without variant).
+    heating_type_val = (ctx.household_context_answered or {}).get("heating_type")
+    allowed_variants = {"radiators", "underfloor", "fan_coil", "air_only"}
+    variant = heating_type_val if heating_type_val in allowed_variants else None
     return [SuggestionDraft(
         key="heating_pre_winter_check", suggested_task_type="maintenance", suggested_impact="core",
         title_en="Check your heating before it gets cold",
@@ -535,6 +584,9 @@ def rule_heating_pre_winter(ctx: RuleContext) -> List[SuggestionDraft]:
             "heat_source": primary.get("category_key"),
             "primary_appliance_id": primary.get("id"),
             "primary_room_id": primary.get("room_id"),
+            # B7 — the UI reads this to pick a specialised i18n body variant.
+            # Omitted when the user hasn't answered → generic body applies.
+            "heating_variant": variant,
         },
         scheduling_hint={"frequency": "yearly", "interval": 1},
         cooldown_days=180,
@@ -552,6 +604,12 @@ def rule_terrace_furniture(ctx: RuleContext) -> List[SuggestionDraft]:
         outdoor_rooms = [r for r in ctx.rooms if r.get("room_key") in ("terrace", "balcony", "garden")]
         if not outdoor_rooms:
             return []
+    # B7 Consumer 2 — safety-net silence gate. Only honoured when the
+    # structured home model has NO contradicting evidence (no outdoor
+    # feature/room/appliance). The user's declaration never silently
+    # overrides evidence; it only reinforces an already-empty signal.
+    if _b7_outdoor_denied(ctx):
+        return []
     return [SuggestionDraft(
         key="terrace_furniture_clean", suggested_task_type="routine", suggested_impact="optional",
         title_en="Give your outdoor furniture a refresh",
@@ -574,6 +632,10 @@ def rule_bbq_clean(ctx: RuleContext) -> List[SuggestionDraft]:
         return []
     if "barbecue" not in ctx.features:
         return []
+    # B7 Consumer 2 — honour the outdoor_spaces=none silence gate (only
+    # when no contradicting structured evidence exists).
+    if _b7_outdoor_denied(ctx):
+        return []
     return [SuggestionDraft(
         key="bbq_clean", suggested_task_type="routine", suggested_impact="optional",
         title_en="Deep-clean the barbecue",
@@ -595,6 +657,11 @@ def rule_pool_water_test(ctx: RuleContext) -> List[SuggestionDraft]:
     if ctx.season != "summer":
         return []
     if "pool" not in ctx.features:
+        return []
+    # B7 Consumer 2 — honour outdoor_spaces=none silence gate. A pool is
+    # inherently outdoor; if the user declared no outdoor spaces AND no
+    # structured evidence contradicts them, respect the declaration.
+    if _b7_outdoor_denied(ctx):
         return []
     return [SuggestionDraft(
         key="pool_water_test", suggested_task_type="inspection", suggested_impact="core",

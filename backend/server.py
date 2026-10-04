@@ -4427,6 +4427,18 @@ async def _build_suggestions_context() -> RuleContext:
     )
     pet_counts = (prefs or {}).get("pet_counts") or {"cats": 0, "dogs": 0}
 
+    # B7 Rules Consumer Wiring (Jun 2026) — collect only ANSWERED values.
+    hc_rows: Dict[str, Dict[str, Any]] = {}
+    try:
+        current_home = _current_home_id.get() or "_default_"
+        async for r in _raw_db.household_context.find({"home_id": current_home}, {"_id": 0}):
+            fk = r.get("field_key")
+            if fk:
+                hc_rows[fk] = r
+    except Exception:
+        hc_rows = {}
+    hc_answered = _hc.answered_values_only(hc_rows)
+
     return RuleContext(
         now=now,
         season=compute_season(now),
@@ -4449,6 +4461,7 @@ async def _build_suggestions_context() -> RuleContext:
         daily_pace=str((prefs or {}).get("daily_pace") or "steady"),
         tasks=tasks,
         existing_suggestions=existing_suggestions,
+        household_context_answered=hc_answered,
     )
 
 
@@ -4685,7 +4698,11 @@ async def _dedupe_active_suggestions(raw_db) -> int:
     return removed
 
 
-def _sort_suggestions_for_display(docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _sort_suggestions_for_display(
+    docs: List[Dict[str, Any]],
+    *,
+    most_used_room_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
     """Deterministic display sort for Smart Suggestions.
 
     BLOCCO F hardening — the previous naive `last_shown_at DESC` sort
@@ -4694,13 +4711,20 @@ def _sort_suggestions_for_display(docs: List[Dict[str, Any]]) -> List[Dict[str, 
 
       1. priority: high > medium > low
       2. schedulable=True over schedulable=False (actionable first)
-      3. freshness: last_shown_at DESC as tie-breaker
+      3. B7 (Jun 2026) tie-breaker — ONLY within the SAME priority+schedulable
+         bucket, a suggestion whose room_id matches the user's declared
+         "most-lived-in room" ranks before an equally-prioritised one.
+         By construction this NEVER lets a low-priority item overtake
+         a medium/high one — the first key still dominates.
+      4. freshness: last_shown_at DESC as tie-breaker
 
     Pure function, no I/O. Stable — ties preserve insertion order.
     """
     def _key(d: Dict[str, Any]):
         pr = _PRIORITY_RANK.get(d.get("priority") or "low", 2)
         sched = 0 if d.get("schedulable", True) else 1
+        # B7 — tie-breaker inside the same (pr, sched) bucket. 0 wins over 1.
+        favored = 0 if (most_used_room_id and d.get("room_id") == most_used_room_id) else 1
         ts_raw = d.get("last_shown_at") or d.get("created_at")
         if isinstance(ts_raw, datetime):
             ts_neg = -ts_raw.timestamp()
@@ -4711,7 +4735,7 @@ def _sort_suggestions_for_display(docs: List[Dict[str, Any]]) -> List[Dict[str, 
                 ts_neg = 0.0
         else:
             ts_neg = 0.0
-        return (pr, sched, ts_neg)
+        return (pr, sched, favored, ts_neg)
     return sorted(docs, key=_key)
 
 
@@ -6176,7 +6200,20 @@ async def suggestions_list(state: str = "active", limit: int = 40):
     query: Dict[str, Any] = {} if state == "all" else {"state": state}
     if state == "active":
         docs = await db.suggestions.find(query, {"_id": 0}).to_list(200)
-        docs = _sort_suggestions_for_display(docs)[:limit]
+        # B7 Consumer 1 — tie-breaker boost for the user's "most-lived-in room".
+        # Reads only the ANSWERED value; absent / declined / cleared → no boost.
+        most_used: Optional[str] = None
+        try:
+            home_id = _current_home_id.get() or "_default_"
+            hc_row = await _raw_db.household_context.find_one(
+                {"home_id": home_id, "field_key": "most_used_room_id", "state": "answered"},
+                {"_id": 0, "value": 1},
+            )
+            if hc_row and isinstance(hc_row.get("value"), str):
+                most_used = hc_row["value"]
+        except Exception:
+            most_used = None
+        docs = _sort_suggestions_for_display(docs, most_used_room_id=most_used)[:limit]
     else:
         docs = await db.suggestions.find(query, {"_id": 0}).sort("last_shown_at", -1).to_list(limit)
     return {"suggestions": docs}

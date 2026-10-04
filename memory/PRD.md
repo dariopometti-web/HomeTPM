@@ -302,3 +302,27 @@ Dopo i fix di Hardening Pass 3 (A1–A8) e l'implementazione delle parti approva
 
 ### Scope freeze 1.1
 B7 chiude la Phase 2 della release 1.1. Nessuna nuova feature verrà aggiunta a questa release salvo bug fix o regression. Guardrail (no Publish/deploy/build/submission/push reali/RevenueCat/AI/SIWA/JWT changes) tutti rispettati.
+
+---
+
+## HomeTPM 1.1 · B7 Rules Consumer Wiring (Jun 2026) · ULTIMO PASS 1.1
+
+### Scope
+Dopo B7 Progressive Home Knowledge, questa iterazione completa il wiring deterministico dei consumer per i 6 field. Nessuna rule inventata, nessuna inferenza non supportata, nessuna AI call. Scope 1.1 chiuso.
+
+### Consumer attivi (3)
+1. **most_used_room_id** → tie-breaker in `_sort_suggestions_for_display` (mai supera priority più alta)
+2. **outdoor_spaces=['none']** → silence gate in rule_terrace_furniture/bbq_clean/pool_water_test, ignorata se c'è evidenza contraria nel modello strutturato
+3. **heating_type** → specializzazione del body di rule_heating_pre_winter con 4 varianti IT+EN (radiators/underfloor/fan_coil/air_only), fallback generico per other/unknown. Zero nuove rule/task.
+
+### Future-context (3)
+Collected ma NON auto-asked, modificabili solo manualmente in Settings → Casa:
+- daytime_home_presence (no occupancy signal)
+- winter_target_temp (no energy data)
+- home_ventilation_habit (no indoor humidity sensor, no hourly forecast)
+
+### Regression finale
+892/892 test passing (37 nuovi B7 Consumer Wiring).
+
+### FEATURE FREEZE 1.1
+Dopo questo pass, nessuna nuova feature. Solo bugfix/regression dal QA reale.

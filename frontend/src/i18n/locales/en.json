@@ -3080,7 +3080,11 @@
     },
     "heating_pre_winter_check": {
       "title": "Check your heating before it gets cold",
-      "body": "Test each radiator, bleed if needed, and confirm the boiler is due for service."
+      "body": "Test each radiator, bleed if needed, and confirm the boiler is due for service.",
+      "body_radiators": "Make sure all radiators heat evenly. If one stays cold at the top, bleeding it can help.",
+      "body_underfloor": "Before the cold hits, it's worth checking that your underfloor heating is ready — a short low-temperature test cycle is enough.",
+      "body_fan_coil": "A quick look at the fan-coil filters before winter helps you heat better and use less energy.",
+      "body_air_only": "Before winter, take a look at the filters on your indoor units — a quick clean and they're ready to go."
     },
     "terrace_furniture_clean": {
       "title": "Give your outdoor furniture a refresh",

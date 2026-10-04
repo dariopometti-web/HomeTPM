@@ -70,6 +70,40 @@ MAX_DISMISSED_COUNT = 3               # beyond this, never auto-ask again (setti
 # or heating_type can be asked at all.
 HEATING_GENERATOR_CATEGORIES = {"boiler", "heat_pump", "fireplace", "wood_stove"}
 
+# -----------------------------------------------------------------------------
+# B7 Rules Consumer Wiring (Jun 2026 — final 1.1):
+#
+# A field is auto-asked by the resolver ONLY if it has an ACTIVE deterministic
+# consumer that would change user-visible behaviour in the 1.1 release. Fields
+# collected only for future context MUST NOT be surfaced as progressive
+# questions — they remain editable manually in Settings → Casa.
+#
+# Decided after the Rules Consumer Wiring audit:
+#   - most_used_room_id      → ACTIVE (tie-breaker priority boost)
+#   - outdoor_spaces         → ACTIVE (safety-net silence gate)
+#   - heating_type           → ACTIVE (specialised heating pre-winter copy)
+#   - daytime_home_presence  → FUTURE-CONTEXT (no safe consumer today;
+#                               user explicitly forbade inferring presence)
+#   - winter_target_temp     → FUTURE-CONTEXT (no energy data; user forbade
+#                               consumption/efficiency inference)
+#   - home_ventilation_habit → FUTURE-CONTEXT (humidity is outdoor-only; no
+#                               indoor sensor; no hourly forecast)
+#
+# Rules downstream still only read `state == "answered"`, so even FUTURE-CONTEXT
+# fields the user fills manually in Settings cannot accidentally trigger
+# unsupported inferences — nothing consumes them in the 1.1 release.
+# -----------------------------------------------------------------------------
+FIELDS_WITH_ACTIVE_CONSUMER_1_1: Tuple[str, ...] = (
+    "most_used_room_id",
+    "outdoor_spaces",
+    "heating_type",
+)
+FUTURE_CONTEXT_FIELDS: Tuple[str, ...] = (
+    "daytime_home_presence",
+    "winter_target_temp",
+    "home_ventilation_habit",
+)
+
 
 # -----------------------------------------------------------------------------
 # Pure validators — easy to unit-test
@@ -145,8 +179,13 @@ def _is_contextually_useful(
 ) -> bool:
     """Return True if asking this field RIGHT NOW would unlock a decision.
 
-    These checks mirror the per-field "When asked" clauses in B7_FINAL_DESIGN.md.
+    Rules Consumer Wiring (1.1): fields without an active consumer in this
+    release return False here — they are collected only when the user
+    manually fills them from Settings → Casa.
     """
+    if field_key in FUTURE_CONTEXT_FIELDS:
+        return False
+
     if field_key == "most_used_room_id":
         # Useful only if the user has at least 2 rooms (otherwise there's
         # nothing to prioritize).
@@ -158,25 +197,9 @@ def _is_contextually_useful(
         # season. No seasonal gate.
         return True
 
-    if field_key == "daytime_home_presence":
-        # Always contextual: it informs scheduler windows. No seasonal gate.
-        return True
-
-    if field_key == "winter_target_temp":
-        # Only when season == winter AND user has a heating generator.
-        if season != "winter":
-            return False
-        return bool(appliance_categories & HEATING_GENERATOR_CATEGORIES)
-
-    if field_key == "home_ventilation_habit":
-        # Always contextually useful: the rules it enables (anti-condensation,
-        # pollen, heatwave) are seasonal, but the field itself is a stable
-        # habit so we can collect it any season.
-        return True
-
     if field_key == "heating_type":
         # Only when user has a heating generator AND season in {autumn, winter}.
-        if season not in ("autumn", "winter"):
+        if season not in ("autumn", "winter", "fall"):  # season name differs by caller
             return False
         return bool(appliance_categories & HEATING_GENERATOR_CATEGORIES)
 
@@ -214,15 +237,14 @@ def _field_is_eligible_for_ask(
     return True
 
 
-# Stable priority order — tie-breaker when more than one field is eligible.
-# Rationale documented in B7_FINAL_DESIGN.md §3.
+# Stable priority order for the 3 fields with an ACTIVE consumer in 1.1.
+# Tie-breaker when more than one field is eligible. The future-context
+# fields are intentionally NOT listed — they can only be edited manually
+# from Settings → Casa.
 _PRIORITY_ORDER: Tuple[str, ...] = (
-    "heating_type",            # critical: enables maintenance rules
-    "outdoor_spaces",          # gates many suggestions
-    "most_used_room_id",       # improves cadence
-    "daytime_home_presence",   # improves push windowing
-    "home_ventilation_habit",  # enables weather-combined rules
-    "winter_target_temp",      # comfort/AI enabler, lowest utility
+    "heating_type",            # critical: enables maintenance rule specialisation
+    "outdoor_spaces",          # gates outdoor-seasonal suggestions
+    "most_used_room_id",       # tie-breaker priority boost
 )
 
 
@@ -383,3 +405,31 @@ def field_display_name(field_key: str, lang: str) -> str:
     }
     pair = labels.get(field_key, (field_key, field_key))
     return pair[0] if it else pair[1]
+
+
+# -----------------------------------------------------------------------------
+# Consumer helpers — downstream rules (suggestions_engine, intelligence_engine)
+# must call this to get a safe view of what the user actually CONFIRMED.
+# UNKNOWN, DECLINED and CLEARED all collapse to "no signal available" —
+# honours the invariant that rules never infer from missing data.
+# -----------------------------------------------------------------------------
+def answered_values_only(rows_by_key: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Return a dict {field_key: value} containing ONLY fields with
+    state == "answered" and a non-null value. UNKNOWN / DECLINED / CLEARED
+    are omitted entirely so a caller using `.get(key)` sees `None` for
+    anything that is not explicitly confirmed.
+    """
+    out: Dict[str, Any] = {}
+    for key, row in (rows_by_key or {}).items():
+        if not isinstance(row, dict):
+            continue
+        if row.get("state") != STATE_ANSWERED:
+            continue
+        value = row.get("value")
+        if value is None:
+            continue
+        if isinstance(value, list) and not value:
+            continue
+        out[key] = value
+    return out
+
