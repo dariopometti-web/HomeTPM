@@ -169,26 +169,27 @@ export default function HomeIntelligencePresence({
       return;
     }
 
-    // Activation (0–480ms): origin orbit stays mostly in place, backdrop
-    // starts dimming. We do NOT translate the nucleus yet — the growth
-    // IS the expansion. Only after a short delay the center converges
-    // dolcemente.
-    backdropA.value = withTiming(1, { duration: 1400, easing: Easing.out(Easing.cubic) });
+    // Activation (0–600ms): origin orbit stays in place, backdrop
+    // starts dimming (slower, 2000ms total). We do NOT translate the
+    // nucleus yet — the growth IS the expansion. Only after a longer
+    // delay the center converges, so the user clearly perceives the
+    // nucleus GROWING from where it was tapped, not flying in.
+    backdropA.value = withTiming(1, { duration: 2000, easing: Easing.out(Easing.cubic) });
     // Materialization — the nucleus GROWS where it is, THEN softly
-    // converges to a composed center. We use withDelay to keep the
-    // first ~360ms as pure in-place expansion. Then over the rest we
-    // reach center+full-scale. Total: ~1800ms.
+    // converges to a composed center. Timings: ~2200ms scale, ~1500ms
+    // translate starting after 480ms. Total materialization ~2200ms,
+    // then the Skia ignition continues internally up to ~4.2s.
     nScale.value = withDelay(
-      100,
-      withTiming(1, { duration: 1600, easing: Easing.out(Easing.cubic) }),
+      120,
+      withTiming(1, { duration: 2100, easing: Easing.out(Easing.cubic) }),
     );
     nx.value = withDelay(
-      360,
-      withTiming(0, { duration: 1250, easing: Easing.inOut(Easing.cubic) }),
+      480,
+      withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.cubic) }),
     );
     ny.value = withDelay(
-      360,
-      withTiming(0, { duration: 1250, easing: Easing.inOut(Easing.cubic) }),
+      480,
+      withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.cubic) }),
     );
   }, [visible, origin, reduceMotion, centerX, centerY, nx, ny, nScale, backdropA, dragY, dismissProgress]);
 
@@ -202,7 +203,10 @@ export default function HomeIntelligencePresence({
   // When loading finishes AFTER materialization → brief reacting pulse,
   // then communicating. If loading finishes BEFORE materialization, we
   // wait for materialization and then jump straight to reacting.
-  const resultReady = !loading && (daily !== null || insights.length > 0 || true);
+  // The reacting beat (contract+pulse+wave) now runs BEFORE the message
+  // appears so the user clearly sees "nucleus decides → nucleus speaks"
+  // rather than a parallel fade.
+  const resultReady = !loading;
   useEffect(() => {
     if (!visible) return;
     if (!materialized) return;
@@ -211,30 +215,39 @@ export default function HomeIntelligencePresence({
       return;
     }
     if (!resultReady) return;
-    if (showFirstTimeIntro && introStep < 2) {
+    if (showFirstTimeIntro && introStep < 3) {
       // Introduce the AI first, THEN communicate the real state.
       setCurrentPhase('thinking');
       return;
     }
-    // Fire reacting pulse once, then land in communicating.
+    // Fire the reacting pulse first — the message is withheld until the
+    // pulse has started visibly contracting the core (320ms), creating
+    // a clear "decision → emission" rhythm.
     setCurrentPhase('reacting');
     if (!reduceMotion) Haptics.selectionAsync().catch(() => {});
-    const t = setTimeout(() => setCurrentPhase('communicating'), 260);
+    const t = setTimeout(() => setCurrentPhase('communicating'), reduceMotion ? 80 : 360);
     return () => clearTimeout(t);
   }, [visible, materialized, loading, resultReady, reduceMotion, showFirstTimeIntro, introStep]);
 
   // First-time intro flow: three lines (greeting → mission → mode) that
-  // precede the real content. Each line lives ~2.2s.
+  // precede the real content. Each line has its own dwell to give the
+  // user enough time to read:
+  //   greeting : ~3.2s
+  //   mission  : ~4.8s
+  //   mode     : ~5.0s
+  // Transitions are ~0.4s (cross-fade of the message block). After the
+  // last line we advance to introStep=3 which lets the normal result
+  // flow take over.
   useEffect(() => {
     if (!visible || !materialized || !introSeenLoaded) return;
     if (!showFirstTimeIntro) return;
-    if (introStep >= 2) {
-      // Persist intro as seen when the last line has been shown. The
-      // real content takes over on the next render (via resultReady).
+    if (introStep >= 3) {
+      // Persist intro as seen when the whole sequence has played.
       AsyncStorage.setItem(INTRO_SEEN_KEY, '1').catch(() => {});
       return;
     }
-    const d = reduceMotion ? 800 : 2400;
+    const timings = reduceMotion ? [800, 800, 800] : [3200, 4800, 5000];
+    const d = timings[Math.min(introStep, timings.length - 1)];
     const timer = setTimeout(() => setIntroStep((s) => s + 1), d);
     return () => clearTimeout(timer);
   }, [visible, materialized, introSeenLoaded, showFirstTimeIntro, introStep, reduceMotion]);
@@ -428,16 +441,20 @@ export default function HomeIntelligencePresence({
             />
           </Animated.View>
 
-          {/* ---- Message born from the nucleus ---- */}
+          {/* ---- Message born from the nucleus ----
+              Positioned clearly BELOW the nucleus's visual field (the
+              bloom extends to ~0.46 * size from the center), with an
+              additional 44pt of breathing room so the text never
+              overlaps the sphere or its halo. */}
           {message && (
             <Animated.View
-              key={`msg-${showFirstTimeIntro ? 'intro-' + introStep : (loading ? 'loading' : 'result')}`}
-              entering={reduceMotion ? undefined : FadeIn.duration(540).delay(80)}
-              exiting={reduceMotion ? undefined : FadeOut.duration(320)}
+              key={`msg-${showFirstTimeIntro && introStep < 3 ? 'intro-' + introStep : (loading ? 'loading' : 'result')}`}
+              entering={reduceMotion ? undefined : FadeIn.duration(640).delay(120)}
+              exiting={reduceMotion ? undefined : FadeOut.duration(360)}
               style={[
                 styles.messageWrap,
                 {
-                  top: centerY + NUCLEUS_FINAL_SIZE * 0.42,
+                  top: centerY + NUCLEUS_FINAL_SIZE * 0.55 + 44,
                   width: win.width,
                 },
                 messageStyle,
@@ -484,27 +501,24 @@ export default function HomeIntelligencePresence({
   );
 }
 
-// -------------------------------------------------------------------------
-// SignalField — peripheral chips of REAL data from the home dashboard.
-//
-// Shown only during THINKING. Each chip:
-//   • lives in a stable angular slot around the nucleus
-//   • uses the same angular slot across re-renders (useMemo on items)
-//   • fades in staggered, floats a few pixels, and is "absorbed" when
-//     the parent transitions to COMMUNICATING (controlled by lifecycle
-//     — on unmount they fade out).
-// Chips never cover the nucleus or the message; they live on the outer
-// orbit at ~size*0.56 from the center.
-// -------------------------------------------------------------------------
+/**
+ * SignalField — peripheral chips of REAL data from the home dashboard.
+ *
+ * Perf-conscious: at most 4 chips visible at a time, each with a long
+ * stagger so they don't pile on at once (the previous "all 5 at once"
+ * read as a HUD). Chips also have a gentle vertical drift via a cheap
+ * Reanimated loop (per-chip shared value, UI-thread) so the field
+ * looks like it is being observed, not pasted on screen.
+ */
 function SignalField({
   items, centerX, centerY, reduceMotion, color,
 }: { items: SignalItem[]; centerX: number; centerY: number; reduceMotion: boolean; color: string }) {
   const positions = useMemo(() => {
-    // Distribute up to 6 chips on a 360° orbit, biased toward the
+    // Distribute up to 4 chips on a 360° orbit, biased toward the
     // horizontal spread so they don't crash into the message.
-    const base = [220, 310, 140, 50, 265, 95]; // degrees
-    const r = 160;
-    return items.slice(0, 6).map((it, i) => {
+    const base = [220, 310, 140, 50];
+    const r = 170;
+    return items.slice(0, 4).map((it, i) => {
       const deg = base[i % base.length];
       const rad = (deg * Math.PI) / 180;
       return {
@@ -518,34 +532,85 @@ function SignalField({
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {positions.map((p, i) => (
-        <Animated.View
+        <DriftingChip
           key={p.label + i}
-          entering={reduceMotion ? undefined : FadeIn.delay(i * 220).duration(680)}
-          exiting={reduceMotion ? undefined : FadeOut.duration(360)}
-          style={{
-            position: 'absolute',
-            left: p.x - 60,
-            top: p.y - 10,
-            width: 120,
-            alignItems: 'center',
-            opacity: 0.68,
-          }}
-        >
-          <Text
-            style={{
-              color,
-              fontSize: 11,
-              fontWeight: p.weight === 'high' ? '700' : '500',
-              letterSpacing: 0.5,
-              textAlign: 'center',
-            }}
-            numberOfLines={1}
-          >
-            {p.label.toUpperCase()}
-          </Text>
-        </Animated.View>
+          x={p.x}
+          y={p.y}
+          delay={i * 1100}
+          color={color}
+          weight={p.weight === 'high' ? '700' : '500'}
+          label={p.label}
+          reduceMotion={reduceMotion}
+        />
       ))}
     </View>
+  );
+}
+
+/**
+ * DriftingChip — one signal label with a very subtle vertical drift.
+ * Isolated as a component so its own `useSharedValue` + loop don't
+ * get recreated on every re-render of the parent SignalField.
+ */
+function DriftingChip({
+  x, y, delay, color, weight, label, reduceMotion,
+}: {
+  x: number; y: number; delay: number; color: string;
+  weight: '500' | '700'; label: string; reduceMotion: boolean;
+}) {
+  const drift = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    // Each chip oscillates ~±5 pt on its own 6-second cycle. Cheap.
+    const start = () => {
+      drift.value = withTiming(1, { duration: 3400, easing: Easing.inOut(Easing.ease) }, () => {
+        'worklet';
+        drift.value = withTiming(0, { duration: 3400, easing: Easing.inOut(Easing.ease) }, (fin) => {
+          'worklet';
+          if (fin) {
+            // Loop manually to avoid piling withRepeat callbacks.
+            drift.value = withTiming(1, { duration: 3400, easing: Easing.inOut(Easing.ease) }, () => {
+              'worklet';
+              drift.value = withTiming(0, { duration: 3400, easing: Easing.inOut(Easing.ease) });
+            });
+          }
+        });
+      });
+    };
+    start();
+  }, [reduceMotion, drift]);
+  const driftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: drift.value * 6 - 3 }],
+  }));
+  return (
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeIn.delay(delay).duration(900)}
+      exiting={reduceMotion ? undefined : FadeOut.duration(420)}
+      style={[
+        {
+          position: 'absolute',
+          left: x - 70,
+          top: y - 10,
+          width: 140,
+          alignItems: 'center',
+          opacity: 0.7,
+        },
+        driftStyle,
+      ]}
+    >
+      <Text
+        style={{
+          color,
+          fontSize: 11,
+          fontWeight: weight,
+          letterSpacing: 0.6,
+          textAlign: 'center',
+        }}
+        numberOfLines={1}
+      >
+        {label.toUpperCase()}
+      </Text>
+    </Animated.View>
   );
 }
 

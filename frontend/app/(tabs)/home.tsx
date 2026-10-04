@@ -321,6 +321,7 @@ export default function HomeScreen() {
                 primary={intel.primary}
                 overdueCount={overdueCount}
                 upcomingCount={upcomingCount}
+                paused={presenceVisible}
                 onPress={
                   hasPrimary
                     ? () => {

@@ -98,6 +98,11 @@ function NativeSkiaNucleus({
 }: Props) {
   const cx = size / 2;
   const cy = size / 2;
+  // React state — flips to false once activation is done, so the
+  // activation-only FX (convergent particles, ignition spark, energy
+  // filaments) are no longer rendered. Thinking phase keeps only
+  // dust + waves + core, which is far cheaper on the GPU.
+  const [activationFxVisible, setActivationFxVisible] = React.useState(true);
 
   // --- Shared values -------------------------------------------------------
   // `igniteT` 0→1 governs the activation sequence timing.
@@ -129,7 +134,8 @@ function NativeSkiaNucleus({
     }
     if (phase === 'activation') {
       igniteT.value = 0;
-      igniteT.value = withTiming(1, { duration: 3600, easing: Easing.out(Easing.cubic) }, (finished) => {
+      setActivationFxVisible(true);
+      igniteT.value = withTiming(1, { duration: 4200, easing: Easing.out(Easing.cubic) }, (finished) => {
         'worklet';
         if (finished && onActivationComplete) {
           // Call back on JS thread (runOnJS not needed here because
@@ -141,8 +147,12 @@ function NativeSkiaNucleus({
       // Signal activation complete slightly before pure easing landing
       // so the UI copy can slide in riding the final beat.
       if (onActivationComplete) {
-        const timer = setTimeout(() => onActivationComplete(), 3200);
-        return () => clearTimeout(timer);
+        const timer = setTimeout(() => onActivationComplete(), 3800);
+        // Also drop the activation-only FX a bit after completion so
+        // the convergent particles don't linger as invisible paint
+        // targets forever.
+        const fxTimer = setTimeout(() => setActivationFxVisible(false), 4400);
+        return () => { clearTimeout(timer); clearTimeout(fxTimer); };
       }
     }
     return undefined;
@@ -397,17 +407,15 @@ function NativeSkiaNucleus({
   const dustSlots = useMemo(() => {
     // Hand-picked angles+radii so no two dots sit on the same visual
     // line, breaking any radar-like symmetry.
+    // Perf: trimmed from 10 to 6 — the field reads just as alive with
+    // 6 well-distributed dots and halves the useDerivedValue count.
     return [
-      { angleDeg:  12, rNorm: 0.33, speedK:  1.0, phase: 0.0,  blink: 0.0  },
-      { angleDeg:  73, rNorm: 0.38, speedK: -0.6, phase: 0.3,  blink: 0.6  },
-      { angleDeg: 142, rNorm: 0.29, speedK:  1.4, phase: 0.1,  blink: 0.2  },
-      { angleDeg: 198, rNorm: 0.41, speedK: -0.9, phase: 0.5,  blink: 0.8  },
-      { angleDeg: 255, rNorm: 0.26, speedK:  0.7, phase: 0.2,  blink: 0.4  },
-      { angleDeg: 310, rNorm: 0.36, speedK: -1.2, phase: 0.6,  blink: 0.1  },
-      { angleDeg:  40, rNorm: 0.47, speedK:  0.5, phase: 0.7,  blink: 0.9  },
-      { angleDeg: 100, rNorm: 0.44, speedK: -0.4, phase: 0.4,  blink: 0.3  },
-      { angleDeg: 220, rNorm: 0.32, speedK:  1.1, phase: 0.8,  blink: 0.5  },
-      { angleDeg: 335, rNorm: 0.28, speedK: -0.8, phase: 0.9,  blink: 0.7  },
+      { angleDeg:  12, rNorm: 0.33, speedK:  1.0, phase: 0.0, blink: 0.0 },
+      { angleDeg: 142, rNorm: 0.29, speedK:  1.4, phase: 0.1, blink: 0.2 },
+      { angleDeg: 255, rNorm: 0.26, speedK:  0.7, phase: 0.2, blink: 0.4 },
+      { angleDeg:  40, rNorm: 0.47, speedK:  0.5, phase: 0.7, blink: 0.9 },
+      { angleDeg: 220, rNorm: 0.32, speedK: -0.9, phase: 0.4, blink: 0.5 },
+      { angleDeg: 335, rNorm: 0.28, speedK: -0.6, phase: 0.9, blink: 0.7 },
     ];
   }, []);
 
@@ -459,7 +467,9 @@ function NativeSkiaNucleus({
               r={size * 0.46}
               colors={[colorHaloGreen, colorFadeOut]}
             />
-            <BlurMask blur={26} style="normal" />
+            {/* Perf: blur reduced 26→18. Visually indistinguishable at
+                NUCLEUS_FINAL_SIZE=280 but saves measurable GPU time. */}
+            <BlurMask blur={18} style="normal" />
           </Circle>
         </Group>
 
@@ -531,8 +541,11 @@ function NativeSkiaNucleus({
           />
         ))}
 
-        {/* ------- Convergent particles (fed into the core) ------- */}
-        {particles.map((pt, i) => (
+        {/* ------- Convergent particles (fed into the core) -------
+            Rendered ONLY while activationFxVisible === true. After the
+            ignition sequence completes they stop being painted at all,
+            saving GPU during the long thinking state. */}
+        {activationFxVisible && particles.map((pt, i) => (
           <ConvergingParticle
             key={i}
             cx={cx}
@@ -547,9 +560,11 @@ function NativeSkiaNucleus({
         ))}
 
         {/* ------- Ignition spark (precedes the sphere) ------- */}
-        <Circle cx={cx} cy={cy} r={sparkR} opacity={sparkAlpha} color={colorHotCenter}>
-          <BlurMask blur={5} style="solid" />
-        </Circle>
+        {activationFxVisible && (
+          <Circle cx={cx} cy={cy} r={sparkR} opacity={sparkAlpha} color={colorHotCenter}>
+            <BlurMask blur={5} style="solid" />
+          </Circle>
+        )}
 
         {/* ------- Core sphere — hero ------- */}
         {/* Layer 1 : outer soft bloom halo of the sphere itself (big blur) */}

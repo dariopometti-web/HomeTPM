@@ -56,6 +56,12 @@ type Props = {
    * REAL on-screen origin. If both `onPress` and `onActivatePresence`
    * are provided, `onPress` wins (used by the primary-insight sheet). */
   onActivatePresence?: (origin: NucleusOrigin) => void;
+  /** When true, the Hero's own idle decorations are paused. Set this
+   * while the Presence is active so the GPU isn't rendering the card's
+   * orbital rotation + 3 pulse animations UNDER a heavy blur that
+   * hides them anyway. The idle animations are DETERMINISTICALLY
+   * restarted when this prop flips back to false. */
+  paused?: boolean;
 };
 
 const ICON_PER_STATE: Record<HeroState, keyof typeof Ionicons.glyphMap> = {
@@ -73,6 +79,7 @@ export default function HomeIntelligenceHero({
   overdueCount = 0,
   onPress,
   onActivatePresence,
+  paused = false,
 }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -92,19 +99,35 @@ export default function HomeIntelligenceHero({
     return () => { mounted = false; sub?.remove?.(); };
   }, []);
 
+  // Idle animation values — these are NEVER touched by activation.
   const ringRotation = useSharedValue(0);
   const pulse1 = useSharedValue(1);
   const pulse2 = useSharedValue(1);
   const pulse3 = useSharedValue(1);
-  // QA Jun 2026 — activation boost. On tap, we briefly accelerate the
-  // orbital graphic ALREADY running (not restart it) so the user sees
-  // the mini-nucleus react and "escape" into the Home Intelligence
-  // overlay. The ring rotation stays continuous; only its angular
-  // velocity gets a short burst before navigation.
+  // Activation BOOST channels — separate shared values that are ADDED
+  // to the idle ones at render time. This way the idle `withRepeat`
+  // loop is never replaced/killed by a one-shot `withSequence`, which
+  // was the ROOT CAUSE of the "orbita congelata dopo dismiss" bug
+  // reported on real device. Boosts always return to 0 so the idle
+  // state is deterministic.
+  const ringBoost = useSharedValue(0);
+  const pulseBoost1 = useSharedValue(0);
+  const pulseBoost2 = useSharedValue(0);
+  const pulseBoost3 = useSharedValue(0);
   const activationScale = useSharedValue(1);
 
   useEffect(() => {
     if (reduceMotion) return;
+    if (paused) {
+      // Presence active — kill idle animations under the blur to save
+      // GPU. They will be deterministically restarted when `paused`
+      // flips back to false (effect re-runs).
+      cancelAnimation(ringRotation);
+      cancelAnimation(pulse1);
+      cancelAnimation(pulse2);
+      cancelAnimation(pulse3);
+      return;
+    }
     // Faster scanning when state is "attention" / "question" to give a
     // subtle urgency without being annoying.
     const ringPeriod =
@@ -141,17 +164,27 @@ export default function HomeIntelligenceHero({
       cancelAnimation(pulse2);
       cancelAnimation(pulse3);
     };
-  }, [reduceMotion, state, ringRotation, pulse1, pulse2, pulse3]);
+  }, [reduceMotion, paused, state, ringRotation, pulse1, pulse2, pulse3]);
 
   const ringStyle = useAnimatedStyle(() => ({
     transform: [
       { scale: activationScale.value },
-      { rotate: `${ringRotation.value}deg` },
+      // Idle rotation + one-shot boost — see note on `ringBoost`.
+      { rotate: `${ringRotation.value + ringBoost.value}deg` },
     ],
   }));
-  const p1Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse1.value }], opacity: 2 - pulse1.value }));
-  const p2Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse2.value }], opacity: 2 - pulse2.value }));
-  const p3Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse3.value }], opacity: 2 - pulse3.value }));
+  const p1Style = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse1.value + pulseBoost1.value }],
+    opacity: 2 - (pulse1.value + pulseBoost1.value),
+  }));
+  const p2Style = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse2.value + pulseBoost2.value }],
+    opacity: 2 - (pulse2.value + pulseBoost2.value),
+  }));
+  const p3Style = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse3.value + pulseBoost3.value }],
+    opacity: 2 - (pulse3.value + pulseBoost3.value),
+  }));
 
   // Accent colour per state.
   const accentColor =
@@ -214,29 +247,32 @@ export default function HomeIntelligenceHero({
     const hasFallback = !!onPress;
     if (!hasPresence && !hasFallback) return;
     if (!reduceMotion) {
-      // Accelerate rotation: compress 60° in ~140ms (≈15× faster than
-      // the calm 12s period) so the ring visibly reacts to the tap.
-      ringRotation.value = withSequence(
-        withTiming(ringRotation.value + 60, { duration: 140, easing: Easing.out(Easing.ease) }),
-        withTiming(ringRotation.value + 120, { duration: 180, easing: Easing.inOut(Easing.ease) }),
+      // IMPORTANT: boosts live on SEPARATE shared values so the idle
+      // `withRepeat` loops of ringRotation/pulse1/2/3 are NEVER
+      // replaced. The one-shot boost returns to 0, leaving the idle
+      // animation untouched.
+      ringBoost.value = withSequence(
+        withTiming(60,  { duration: 140, easing: Easing.out(Easing.ease) }),
+        withTiming(120, { duration: 180, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0,   { duration: 420, easing: Easing.inOut(Easing.ease) }),
       );
       // Scale bump — small but noticeable, matches the overlay's entry.
       activationScale.value = withSequence(
         withTiming(1.08, { duration: 160, easing: Easing.out(Easing.ease) }),
-        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1.0,  { duration: 220, easing: Easing.inOut(Easing.ease) }),
       );
-      // Nodes burst — synchronous flash of all three pulses.
-      pulse1.value = withSequence(
-        withTiming(1.5, { duration: 160, easing: Easing.out(Easing.ease) }),
-        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      // Nodes burst — same pattern: boosts are additive and self-reset.
+      pulseBoost1.value = withSequence(
+        withTiming(0.5, { duration: 160, easing: Easing.out(Easing.ease) }),
+        withTiming(0,   { duration: 260, easing: Easing.inOut(Easing.ease) }),
       );
-      pulse2.value = withSequence(
-        withDelay(40, withTiming(1.5, { duration: 160, easing: Easing.out(Easing.ease) })),
-        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      pulseBoost2.value = withSequence(
+        withDelay(40, withTiming(0.5, { duration: 160, easing: Easing.out(Easing.ease) })),
+        withTiming(0, { duration: 260, easing: Easing.inOut(Easing.ease) }),
       );
-      pulse3.value = withSequence(
-        withDelay(80, withTiming(1.5, { duration: 160, easing: Easing.out(Easing.ease) })),
-        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      pulseBoost3.value = withSequence(
+        withDelay(80, withTiming(0.5, { duration: 160, easing: Easing.out(Easing.ease) })),
+        withTiming(0, { duration: 260, easing: Easing.inOut(Easing.ease) }),
       );
     }
     // Forward to parent at the peak of the burst, so the overlay enters
@@ -258,7 +294,7 @@ export default function HomeIntelligenceHero({
         onPress!();
       }
     }, delay);
-  }, [onPress, onActivatePresence, reduceMotion, ringRotation, activationScale, pulse1, pulse2, pulse3]);
+  }, [onPress, onActivatePresence, reduceMotion, ringBoost, activationScale, pulseBoost1, pulseBoost2, pulseBoost3]);
 
   return (
     <Pressable
