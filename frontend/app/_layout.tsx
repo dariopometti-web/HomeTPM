@@ -226,7 +226,10 @@ export default function RootLayout() {
                 paints its own dim/overlay. */}
             <Stack.Screen name="intelligence" options={{
               presentation: "transparentModal",
-              animation: "fade",
+              // The intelligence screen owns its own entry animation (the
+              // nucleus "escapes" from the Home card). A cross-page fade
+              // would compete with it and break visual continuity.
+              animation: "none",
               headerShown: false,
             }} />
             <Stack.Screen name="health-detail" options={{ presentation: "card" }} />

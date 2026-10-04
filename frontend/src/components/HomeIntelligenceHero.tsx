@@ -80,6 +80,12 @@ export default function HomeIntelligenceHero({
   const pulse1 = useSharedValue(1);
   const pulse2 = useSharedValue(1);
   const pulse3 = useSharedValue(1);
+  // QA Jun 2026 — activation boost. On tap, we briefly accelerate the
+  // orbital graphic ALREADY running (not restart it) so the user sees
+  // the mini-nucleus react and "escape" into the Home Intelligence
+  // overlay. The ring rotation stays continuous; only its angular
+  // velocity gets a short burst before navigation.
+  const activationScale = useSharedValue(1);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -122,7 +128,10 @@ export default function HomeIntelligenceHero({
   }, [reduceMotion, state, ringRotation, pulse1, pulse2, pulse3]);
 
   const ringStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${ringRotation.value}deg` }],
+    transform: [
+      { scale: activationScale.value },
+      { rotate: `${ringRotation.value}deg` },
+    ],
   }));
   const p1Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse1.value }], opacity: 2 - pulse1.value }));
   const p2Style = useAnimatedStyle(() => ({ transform: [{ scale: pulse2.value }], opacity: 2 - pulse2.value }));
@@ -175,9 +184,48 @@ export default function HomeIntelligenceHero({
     state === 'maintenance' ? t('home_intelligence.hero.view_tasks') :
     '';
 
+  // Activation handler — called when the user taps the card. Accelerates
+  // the already-running orbital rotation, grows the ring slightly,
+  // triggers a stronger pulse on the three nodes, then forwards the tap
+  // to the parent (which pushes the /intelligence overlay). The whole
+  // boost completes within ~220ms so the overlay opens on the peak of
+  // the motion, not after a lull.
+  const handleActivation = React.useCallback(() => {
+    if (!onPress) return;
+    if (!reduceMotion) {
+      // Accelerate rotation: compress 60° in ~140ms (≈15× faster than
+      // the calm 12s period) so the ring visibly reacts to the tap.
+      ringRotation.value = withSequence(
+        withTiming(ringRotation.value + 60, { duration: 140, easing: Easing.out(Easing.ease) }),
+        withTiming(ringRotation.value + 120, { duration: 180, easing: Easing.inOut(Easing.ease) }),
+      );
+      // Scale bump — small but noticeable, matches the overlay's entry.
+      activationScale.value = withSequence(
+        withTiming(1.08, { duration: 160, easing: Easing.out(Easing.ease) }),
+        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      );
+      // Nodes burst — synchronous flash of all three pulses.
+      pulse1.value = withSequence(
+        withTiming(1.5, { duration: 160, easing: Easing.out(Easing.ease) }),
+        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      );
+      pulse2.value = withSequence(
+        withDelay(40, withTiming(1.5, { duration: 160, easing: Easing.out(Easing.ease) })),
+        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      );
+      pulse3.value = withSequence(
+        withDelay(80, withTiming(1.5, { duration: 160, easing: Easing.out(Easing.ease) })),
+        withTiming(1.0, { duration: 220, easing: Easing.inOut(Easing.ease) }),
+      );
+    }
+    // Forward to parent at the peak of the burst, so the overlay enters
+    // while the orbital graphic is at its most active state.
+    setTimeout(() => { onPress(); }, 180);
+  }, [onPress, reduceMotion, ringRotation, activationScale, pulse1, pulse2, pulse3]);
+
   return (
     <Pressable
-      onPress={onPress}
+      onPress={handleActivation}
       accessibilityRole="header"
       accessibilityLabel={`${t('home_intelligence.title')} — ${title}`}
       accessibilityLiveRegion="polite"

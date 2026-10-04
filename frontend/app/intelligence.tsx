@@ -1,15 +1,31 @@
 /**
- * Home Intelligence — nucleus-first overlay (QA Jun 2026).
+ * Home Intelligence — nucleus-first overlay (Jun 2026, Skia revision).
  *
- * The experience: tap on the small Hero on Home → the Home dims →
- * a living HomeTPM "nucleus" is already visible (= instant feedback) →
- * it keeps spinning while HI loads → when data arrives it reacts
- * briefly, then the information slides in UNDER the nucleus. The
- * nucleus NEVER disappears — it stays as the protagonist while the
- * user reads.
+ * CINEMATIC ACTIVATION EXPERIENCE
+ * -------------------------------
+ * The user taps the Home Intelligence card. The orbital graphic in the
+ * card briefly accelerates (handled inside HomeIntelligenceHero), the
+ * overlay opens TRANSPARENTLY over the Home (no page change) and the
+ * nucleus is BORN from the top-right of the screen — the same corner
+ * where the card's orbital graphic lives — then flies to the center as
+ * it scales up. From there the Skia-powered nucleus plays the full
+ * ignition sequence:
  *
- * Zero new business logic. Zero new AI calls. Zero new dependencies.
- * We only use the already-installed `react-native-svg` + `react-native-reanimated`.
+ *   WAKE (orbits accelerate)
+ *   RELEASE (orbits expand, Home dims)
+ *   EXPANSION (particles converge, archs intensify)
+ *   CORE IGNITION (spark → volumetric sphere grows with real bloom)
+ *   ONLINE (nucleus alive, internal nebula swirl, breathing)
+ *
+ * Total: ~3.6s. Reduce Motion collapses the sequence to a soft fade.
+ *
+ * The Home is NEVER fully covered: the backdrop stays semi-transparent
+ * so the user keeps the mental model "I am still on Home, Home
+ * Intelligence has just activated above it".
+ *
+ * Zero new business logic. Zero new AI calls. Only the Skia nucleus
+ * component is new; everything else (fetch, trio builder, i18n, CTA
+ * routing) stays identical to the previous overlay.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -19,20 +35,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import Animated, {
   Easing, FadeIn, FadeInDown, cancelAnimation,
-  useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
+  useAnimatedStyle, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, G, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '@/src/theme-context';
 import { typography, spacing, radius } from '@/src/theme';
 import { HomeTPM, type DailyAction, type HomeInsight } from '@/src/api';
-
-// Animated SVG primitives — the <G> wrapper is what we rotate at the
-// native level, so each ring can spin independently without re-renders.
-const AnimatedG = Animated.createAnimatedComponent(G);
+import HomeIntelligenceSkiaNucleus, {
+  type NucleusPhase,
+} from '@/src/components/HomeIntelligenceSkiaNucleus';
 
 type TrioItem = {
   slot: 'now' | 'notice' | 'learn';
@@ -55,7 +69,8 @@ export default function IntelligenceScreen() {
   const [insights, setInsights] = useState<HomeInsight[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [arrived, setArrived] = useState(false);  // "nucleus pulsed → data ready"
+  const [arrived, setArrived] = useState(false);     // data has landed (any status)
+  const [activationDone, setActivationDone] = useState(false); // nucleus finished igniting
 
   // Reduce Motion probe + listener (recomputes if the user toggles it
   // while the overlay is open on iOS).
@@ -64,7 +79,10 @@ export default function IntelligenceScreen() {
     (async () => {
       try {
         const rm = await AccessibilityInfo.isReduceMotionEnabled();
-        if (mounted) setReduceMotion(rm);
+        if (mounted) {
+          setReduceMotion(rm);
+          if (rm) setActivationDone(true); // skip the whole cinematic
+        }
       } catch {}
     })();
     const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (rm) => {
@@ -73,8 +91,7 @@ export default function IntelligenceScreen() {
     return () => { mounted = false; sub?.remove?.(); };
   }, []);
 
-  // Fetch everything in parallel. The nucleus is already alive on screen,
-  // so the user has immediate feedback even if the network is slow.
+  // Fetch in parallel with the activation animation (brief, per spec).
   const reload = React.useCallback(async () => {
     setLoading(true);
     setLoadError(false);
@@ -89,9 +106,7 @@ export default function IntelligenceScreen() {
       setLoadError(true);
     } finally {
       setLoading(false);
-      // Short delay so the user perceives the nucleus "reacting" before
-      // the text slides in, even if the fetch was near-instant.
-      setTimeout(() => setArrived(true), 180);
+      setArrived(true);
     }
   }, []);
 
@@ -146,26 +161,69 @@ export default function IntelligenceScreen() {
 
   const isEmpty = !loading && !loadError && trio.length === 0;
 
-  // ---------------- backdrop + panel colors ----------------
-  const backdropColor = dark ? 'rgba(14,19,16,0.75)' : 'rgba(26,31,27,0.42)';
-  const panelColor = dark ? 'rgba(14,19,16,0.98)' : 'rgba(250,247,242,0.98)';
+  // Nucleus phase.
+  //   activation : the first cinematic sequence (ignition from scratch)
+  //   reacting   : one-time glow bump when real data lands (if it comes
+  //                AFTER activation already finished)
+  //   thinking   : steady alive breathing (default once we are past
+  //                activation and no reaction is pending)
+  const nucleusPhase: NucleusPhase =
+    !activationDone ? 'activation'
+    : (arrived && !loading) ? 'reacting'
+    : 'thinking';
+
+  // Trigger a one-off haptic + reset of the reacting state when data
+  // arrives post-activation.
+  useEffect(() => {
+    if (!reduceMotion && activationDone && arrived && !loading) {
+      Haptics.selectionAsync().catch(() => {});
+    }
+  }, [activationDone, arrived, loading, reduceMotion]);
+
+  // ---------------- backdrop + overlay (Home stays visible behind) ----------------
+  // Backdrop dim ramps up DURING the activation so the user perceives the
+  // room darkening around the nucleus, not an abrupt panel appearing.
+  // We animate the alpha via Reanimated instead of a static color so we
+  // never ship a near-opaque surface that would hide the Home.
+  const backdropAlpha = useSharedValue(reduceMotion ? (dark ? 0.68 : 0.42) : 0);
+  useEffect(() => {
+    if (reduceMotion) {
+      backdropAlpha.value = dark ? 0.68 : 0.42;
+      return;
+    }
+    // Dim gradually across the first ~2 seconds, settling at the final
+    // alpha. The Home always stays perceptible underneath.
+    backdropAlpha.value = withTiming(dark ? 0.68 : 0.46, {
+      duration: 1800,
+      easing: Easing.out(Easing.cubic),
+    });
+    return () => cancelAnimation(backdropAlpha);
+  }, [backdropAlpha, dark, reduceMotion]);
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    backgroundColor: dark
+      ? `rgba(8,12,10,${backdropAlpha.value})`
+      : `rgba(24,30,25,${backdropAlpha.value})`,
+  }));
 
   return (
     <View style={{ flex: 1, backgroundColor: 'transparent' }}>
-      {/* Tappable dim — closes the overlay (secondary close affordance,
-          the primary close is the X below). */}
-      <Pressable
-        onPress={() => router.back()}
-        accessibilityRole="button"
-        accessibilityLabel={t('common.close', { defaultValue: 'Chiudi' })}
-        style={[StyleSheet.absoluteFill, { backgroundColor: backdropColor }]}
-      />
+      {/* Animated dim — closes the overlay on tap (secondary close
+          affordance; primary is the X below). The Home remains visible
+          underneath because this is a semi-transparent dim, not an opaque
+          panel. */}
+      <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.close', { defaultValue: 'Chiudi' })}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
 
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: panelColor }]} pointerEvents="box-none">
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {/* X close — explicitly placed below the safe-area top so it
-            never fights the status bar / Dynamic Island on iPhone. The
-            48×48 pt hitSlop plus padding gives the required ~44pt
-            touch target even if the icon is visually compact. */}
+            never fights the status bar / Dynamic Island on iPhone. */}
         <View style={[styles.closeRow, { paddingTop: Math.max(insets.top, 12) + 4 }]}>
           <Pressable
             testID="hi-close"
@@ -187,50 +245,59 @@ export default function IntelligenceScreen() {
           contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl }}
           showsVerticalScrollIndicator={false}
         >
-          {/* The nucleus — permanent protagonist. */}
-          <View style={styles.coreWrap}>
-            <HomeTPMNucleus
+          {/* The nucleus — permanent protagonist. Enters from the
+              approximate position of the Home Intelligence card's
+              orbital graphic (upper-right of the Home) and travels
+              to the center while scaling up. Reduce Motion collapses
+              this to a plain fade. */}
+          <NucleusEntryWrap reduceMotion={reduceMotion}>
+            <HomeIntelligenceSkiaNucleus
+              size={300}
+              phase={nucleusPhase}
               reduceMotion={reduceMotion}
-              active={loading}
-              reacting={!loading && arrived}
-              colors={colors}
+              brandColor={colors.brandPrimary}
+              onActivationComplete={() => setActivationDone(true)}
             />
-          </View>
+          </NucleusEntryWrap>
 
-          {/* Loading / arrival microcopy under the nucleus. */}
-          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(300)}>
-            <Text
-              style={[typography.title, {
-                color: colors.onSurface, textAlign: 'center', marginTop: spacing.lg,
-              }]}
-            >
-              {loadError
-                ? t('intelligence.error_title', { defaultValue: 'Non riesco a leggere i dati' })
-                : loading
-                  ? t('intelligence.scanning', { defaultValue: 'Sto osservando la tua casa…' })
-                  : isEmpty
-                    ? t('intelligence.quiet_title', { defaultValue: 'Casa tranquilla oggi' })
-                    : t('intelligence.ready_title', { defaultValue: 'Ecco cosa ho osservato' })}
-            </Text>
-
-            {!loadError && !loading && (
+          {/* Microcopy under the nucleus — appears only AFTER the
+              ignition sequence has landed, so the sphere has the stage
+              during the trasformazione. */}
+          {activationDone && (
+            <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(360)}>
               <Text
-                style={[typography.bodySoft, {
-                  color: colors.onSurfaceSecondary, textAlign: 'center',
-                  marginTop: spacing.xs, paddingHorizontal: spacing.md,
+                style={[typography.title, {
+                  color: colors.onSurface, textAlign: 'center', marginTop: spacing.lg,
                 }]}
               >
-                {isEmpty
-                  ? t('intelligence.quiet_sub', {
-                      defaultValue: 'Non vedo nulla che richieda la tua attenzione.',
-                    })
-                  : t('intelligence.subtitle', { defaultValue: 'Segnali reali dalla tua casa.' })}
+                {loadError
+                  ? t('intelligence.error_title', { defaultValue: 'Non riesco a leggere i dati' })
+                  : loading
+                    ? t('intelligence.scanning', { defaultValue: 'Sto osservando la tua casa…' })
+                    : isEmpty
+                      ? t('intelligence.quiet_title', { defaultValue: 'Casa tranquilla oggi' })
+                      : t('intelligence.ready_title', { defaultValue: 'Ecco cosa ho osservato' })}
               </Text>
-            )}
-          </Animated.View>
+
+              {!loadError && !loading && (
+                <Text
+                  style={[typography.bodySoft, {
+                    color: colors.onSurfaceSecondary, textAlign: 'center',
+                    marginTop: spacing.xs, paddingHorizontal: spacing.md,
+                  }]}
+                >
+                  {isEmpty
+                    ? t('intelligence.quiet_sub', {
+                        defaultValue: 'Non vedo nulla che richieda la tua attenzione.',
+                      })
+                    : t('intelligence.subtitle', { defaultValue: 'Segnali reali dalla tua casa.' })}
+                </Text>
+              )}
+            </Animated.View>
+          )}
 
           {/* Error state — human copy + retry. */}
-          {loadError && (
+          {activationDone && loadError && (
             <Animated.View
               entering={reduceMotion ? undefined : FadeInDown.duration(360)}
               style={{ marginTop: spacing.xl, alignItems: 'center' }}
@@ -258,7 +325,7 @@ export default function IntelligenceScreen() {
           )}
 
           {/* Trio of real HI findings — fades in UNDER the nucleus. */}
-          {!loadError && !loading && trio.length > 0 && (
+          {activationDone && !loadError && !loading && trio.length > 0 && (
             <View style={{ marginTop: spacing.xxl, gap: spacing.md }}>
               {trio.map((it, idx) => (
                 <Animated.View
@@ -308,10 +375,10 @@ export default function IntelligenceScreen() {
             </View>
           )}
 
-          {/* Loading placeholder when we have truly no data yet. The
-              nucleus is still on screen, so this is only an aria/visual
-              reassurance — not a spinner competing with the core. */}
-          {loading && (
+          {/* Loading placeholder shown ONLY while activation is complete
+              but data is still coming — the nucleus is still on screen,
+              so this is only a visual reassurance. */}
+          {activationDone && loading && (
             <View style={{ marginTop: spacing.xl, alignItems: 'center' }}>
               <ActivityIndicator color={colors.brandPrimary + 'AA'} />
             </View>
@@ -323,191 +390,52 @@ export default function IntelligenceScreen() {
 }
 
 // ---------------------------------------------------------------------
-// HomeTPMNucleus — pure SVG + reanimated, no external deps.
-//
-// Composed of 3 concentric rings, 2 orbiting dots, 4 radial ticks and a
-// small breathing core. Each ring rotates independently (different speed
-// and direction) so the composition looks "alive", not synchronised.
-// Reduce Motion collapses everything to a near-static state.
+// NucleusEntryWrap — fakes the "escape from the card" by starting the
+// nucleus small, up-right (≈ where the orbital graphic lives inside the
+// Home card: right-aligned, slightly above the vertical center), then
+// expanding to full scale at the center of the overlay. Pure Reanimated
+// transforms, no measure/portal — the illusion only has to be good
+// enough for the brain to accept visual continuity, not pixel-perfect.
 // ---------------------------------------------------------------------
-function HomeTPMNucleus({
-  reduceMotion, active, reacting, colors,
-}: { reduceMotion: boolean; active: boolean; reacting: boolean; colors: any }) {
-  const size = 220;
-  const cx = size / 2;
-  const cy = size / 2;
-
-  // Rotation shared values — one per ring/orbit layer.
-  const rot1 = useSharedValue(0);
-  const rot2 = useSharedValue(0);
-  const rot3 = useSharedValue(0);
-  const orbit = useSharedValue(0);
-  const corePulse = useSharedValue(1);
-  const haloOpacity = useSharedValue(0.18);
+function NucleusEntryWrap({ reduceMotion, children }: { reduceMotion: boolean; children: React.ReactNode }) {
+  const scale = useSharedValue(reduceMotion ? 1 : 0.42);
+  // Negative Y so the nucleus starts "up" (where the card orbital was)
+  // and translates down to the natural centered position. We also start
+  // slightly to the RIGHT because the orbital graphic lives on the right
+  // side of the Home card.
+  const translateY = useSharedValue(reduceMotion ? 0 : -140);
+  const translateX = useSharedValue(reduceMotion ? 0 : 90);
+  const opacity = useSharedValue(reduceMotion ? 1 : 0.55);
 
   useEffect(() => {
-    if (reduceMotion) {
-      rot1.value = 0; rot2.value = 0; rot3.value = 0; orbit.value = 0;
-      corePulse.value = 1; haloOpacity.value = 0.14;
-      return;
-    }
-    // Baseline speeds — slow enough to feel calm.
-    const base1 = active ? 10000 : 18000;    // outer ring CW
-    const base2 = active ? 14000 : 24000;    // middle ring CCW
-    const base3 = active ? 7000  : 12000;    // inner arcs CW
-    const baseOrbit = active ? 6000 : 10000;
-
-    rot1.value = withRepeat(withTiming(360, { duration: base1, easing: Easing.linear }), -1, false);
-    rot2.value = withRepeat(withTiming(-360, { duration: base2, easing: Easing.linear }), -1, false);
-    rot3.value = withRepeat(withTiming(360, { duration: base3, easing: Easing.linear }), -1, false);
-    orbit.value = withRepeat(withTiming(360, { duration: baseOrbit, easing: Easing.linear }), -1, false);
-
-    corePulse.value = withRepeat(
-      withSequence(
-        withTiming(1.06, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
-        withTiming(1.00, { duration: 1400, easing: Easing.inOut(Easing.ease) }),
-      ),
-      -1, false,
-    );
-    haloOpacity.value = withRepeat(
-      withSequence(
-        withTiming(active ? 0.28 : 0.20, { duration: 1600, easing: Easing.inOut(Easing.ease) }),
-        withTiming(active ? 0.14 : 0.10, { duration: 1600, easing: Easing.inOut(Easing.ease) }),
-      ),
-      -1, false,
-    );
+    if (reduceMotion) return;
+    const dur = 820;
+    scale.value = withTiming(1, { duration: dur, easing: Easing.out(Easing.cubic) });
+    translateY.value = withTiming(0, { duration: dur, easing: Easing.out(Easing.cubic) });
+    translateX.value = withTiming(0, { duration: dur, easing: Easing.out(Easing.cubic) });
+    opacity.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.ease) });
     return () => {
-      cancelAnimation(rot1); cancelAnimation(rot2); cancelAnimation(rot3);
-      cancelAnimation(orbit); cancelAnimation(corePulse); cancelAnimation(haloOpacity);
+      cancelAnimation(scale);
+      cancelAnimation(translateY);
+      cancelAnimation(translateX);
+      cancelAnimation(opacity);
     };
-  }, [active, reduceMotion, rot1, rot2, rot3, orbit, corePulse, haloOpacity]);
+  }, [reduceMotion, scale, translateY, translateX, opacity]);
 
-  // Short reaction when the data arrives — one tiny amplifying pulse of
-  // the core, then back to idle. We intentionally don't scramble the
-  // ring speeds here so the overall motion stays graceful.
-  useEffect(() => {
-    if (reduceMotion || !reacting) return;
-    corePulse.value = withSequence(
-      withTiming(1.14, { duration: 220, easing: Easing.out(Easing.ease) }),
-      withTiming(1.00, { duration: 420, easing: Easing.inOut(Easing.ease) }),
-    );
-  }, [reacting, reduceMotion, corePulse]);
-
-  const brand = colors.brandPrimary;
-  const soft = colors.brandPrimary + '55';
-  const subtle = colors.brandPrimary + '2A';
-
-  // SVG groups rotate via `transform` as a PROP (not a style) — this is
-  // the cross-platform way: react-native-svg on web rejects transform
-  // objects passed via Animated styles, so we use useAnimatedProps.
-  const g1Props = useAnimatedProps(() => ({ transform: `rotate(${rot1.value} ${cx} ${cy})` } as any));
-  const g2Props = useAnimatedProps(() => ({ transform: `rotate(${rot2.value} ${cx} ${cy})` } as any));
-  const g3Props = useAnimatedProps(() => ({ transform: `rotate(${rot3.value} ${cx} ${cy})` } as any));
-  const orbitProps = useAnimatedProps(() => ({ transform: `rotate(${orbit.value} ${cx} ${cy})` } as any));
-  // The core breathing + halo stay on the RN side (View style transforms).
-  const coreStyle = useAnimatedStyle(() => ({ transform: [{ scale: corePulse.value }] }));
-  const haloProps = useAnimatedStyle(() => ({ opacity: haloOpacity.value }));
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+  }));
 
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      {/* Soft brand halo breathing with the core. */}
-      <Animated.View
-        style={[
-          {
-            position: 'absolute', width: size * 0.92, height: size * 0.92,
-            borderRadius: size * 0.46, backgroundColor: brand,
-          },
-          haloProps,
-        ]}
-        pointerEvents="none"
-      />
-
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {/* Outer ring + 4 radial ticks (clockwise). */}
-        <AnimatedG animatedProps={g1Props}>
-          <Circle cx={cx} cy={cy} r={95} stroke={soft} strokeWidth={1} fill="none" />
-          {[0, 90, 180, 270].map((deg, i) => (
-            <Path
-              key={i}
-              d={`M ${cx} ${cy - 95 - 4} L ${cx} ${cy - 95 + 4}`}
-              stroke={brand}
-              strokeWidth={1.4}
-              strokeLinecap="round"
-              transform={`rotate(${deg} ${cx} ${cy})`}
-            />
-          ))}
-        </AnimatedG>
-
-        {/* Middle ring — two broken arcs (counter-clockwise). */}
-        <AnimatedG animatedProps={g2Props}>
-          <Path
-            d={describeArc(cx, cy, 72, -40, 90)}
-            stroke={brand}
-            strokeWidth={1.6}
-            fill="none"
-            strokeLinecap="round"
-          />
-          <Path
-            d={describeArc(cx, cy, 72, 150, 240)}
-            stroke={soft}
-            strokeWidth={1.2}
-            fill="none"
-            strokeLinecap="round"
-          />
-        </AnimatedG>
-
-        {/* Inner arc + small satellite dots (clockwise). */}
-        <AnimatedG animatedProps={g3Props}>
-          <Circle cx={cx} cy={cy} r={48} stroke={subtle} strokeWidth={1} fill="none" />
-          <Circle cx={cx + 48} cy={cy} r={2.4} fill={brand} />
-          <Circle cx={cx - 48} cy={cy} r={1.6} fill={soft} />
-        </AnimatedG>
-
-        {/* Orbit — a single satellite dot at r=85. */}
-        <AnimatedG animatedProps={orbitProps}>
-          <Circle cx={cx + 85} cy={cy} r={3.2} fill={brand} />
-        </AnimatedG>
-      </Svg>
-
-      <Animated.View
-        style={[
-          {
-            position: 'absolute',
-            width: 44, height: 44, borderRadius: 22,
-            alignItems: 'center', justifyContent: 'center',
-            backgroundColor: colors.surfaceSecondary,
-            borderWidth: 1, borderColor: colors.brandPrimary + '55',
-          },
-          coreStyle,
-        ]}
-      >
-        <AnimatedCircleDot colors={colors} />
-      </Animated.View>
+    <View style={styles.coreWrap}>
+      <Animated.View style={style}>{children}</Animated.View>
     </View>
   );
-}
-
-function AnimatedCircleDot({ colors }: { colors: any }) {
-  return (
-    <View style={{
-      width: 16, height: 16, borderRadius: 8,
-      backgroundColor: colors.brandPrimary,
-      shadowColor: colors.brandPrimary,
-      shadowOpacity: 0.6, shadowRadius: 6, shadowOffset: { width: 0, height: 0 },
-    }} />
-  );
-}
-
-// Small helper: SVG arc path "A" syntax between two angles (deg).
-function describeArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
-  const polar = (deg: number) => {
-    const rad = (deg - 90) * (Math.PI / 180);
-    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-  };
-  const start = polar(endDeg);
-  const end = polar(startDeg);
-  const large = endDeg - startDeg <= 180 ? 0 : 1;
-  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${large} 0 ${end.x} ${end.y}`;
 }
 
 const styles = StyleSheet.create({
