@@ -226,53 +226,79 @@ export default forwardRef<HomeIntelligenceSectionHandle, Props>(function HomeInt
 
   return (
     <>
-      {secondary.length > 0 && (
-        <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
-          <Text style={[typography.eyebrow, { color: colors.brandPrimary, marginBottom: spacing.sm }]}>
-            {t('home_intelligence.section.title')}
-          </Text>
-          {secondary.map((it) => {
-            const { title, body } = renderInsightCopy(it, t, i18n?.language);
-            const isQuestion = it.recommended_action?.type === 'ask_user';
-            return (
-              <Pressable
-                key={it.id}
-                onPress={() => openSheet(it.id)}
-                style={({ pressed }) => [
-                  styles.insightCard,
-                  { backgroundColor: colors.surface, borderColor: colors.divider, opacity: pressed ? 0.92 : 1 },
-                ]}
-                testID={`insight-card-${it.reason_code}`}
-              >
-                <View style={styles.insightHeader}>
-                  <Ionicons
-                    name={isQuestion ? 'help-circle-outline' : 'eye-outline'}
-                    size={16}
-                    color={it.priority === 'high' ? (colors.warning || '#E89C3E') : colors.brandPrimary}
-                  />
-                  <Text
-                    style={[typography.subtitle, { color: colors.onSurface, marginLeft: 8, flex: 1 }]}
-                    numberOfLines={1}
-                  >
-                    {title}
-                  </Text>
-                  <Pressable
-                    onPress={() => dismiss(it.id)}
-                    hitSlop={10}
-                    accessibilityLabel={t('home_intelligence.action.dismiss')}
-                    testID={`insight-dismiss-${it.reason_code}`}
-                  >
-                    <Ionicons name="close" size={16} color={colors.onSurfaceTertiary} />
-                  </Pressable>
-                </View>
-                <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: 4 }]} numberOfLines={3}>
-                  {body}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {secondary.length > 0 && (() => {
+        // REGRESSION FIX (Jun 2026, P1-A + section 8 of the brief) —
+        // Suppress blank/empty-content cards defensively. A legacy
+        // Mongo row persisted by an older engine version may carry
+        // body = "{{headline}} {{sub}}" with body_vars that don't
+        // contain `headline`/`sub`; after sanitization title+body
+        // collapse to "". The parent View would still render its
+        // padding and the eyebrow, leaving a visually "empty card
+        // container" below Home Intelligence. We pre-compute the
+        // sanitized copy per insight and ONLY render the section (and
+        // only the specific cards) that have truly meaningful
+        // visible content. If every secondary insight sanitizes to
+        // empty, the whole section is omitted — no padding, no margin,
+        // no eyebrow, no reserved vertical space.
+        const renderable = secondary
+          .map((it) => ({ it, copy: renderInsightCopy(it, t, i18n?.language) }))
+          .filter(({ copy }) => {
+            const safeTitle = (copy.title || '').trim();
+            const safeBody = (copy.body || '').trim();
+            return safeTitle.length > 0 || safeBody.length > 0;
+          });
+        if (renderable.length === 0) return null;
+        return (
+          <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
+            <Text style={[typography.eyebrow, { color: colors.brandPrimary, marginBottom: spacing.sm }]}>
+              {t('home_intelligence.section.title')}
+            </Text>
+            {renderable.map(({ it, copy }) => {
+              const title = copy.title;
+              const body = copy.body;
+              const isQuestion = it.recommended_action?.type === 'ask_user';
+              return (
+                <Pressable
+                  key={it.id}
+                  onPress={() => openSheet(it.id)}
+                  style={({ pressed }) => [
+                    styles.insightCard,
+                    { backgroundColor: colors.surface, borderColor: colors.divider, opacity: pressed ? 0.92 : 1 },
+                  ]}
+                  testID={`insight-card-${it.reason_code}`}
+                >
+                  <View style={styles.insightHeader}>
+                    <Ionicons
+                      name={isQuestion ? 'help-circle-outline' : 'eye-outline'}
+                      size={16}
+                      color={it.priority === 'high' ? (colors.warning || '#E89C3E') : colors.brandPrimary}
+                    />
+                    <Text
+                      style={[typography.subtitle, { color: colors.onSurface, marginLeft: 8, flex: 1 }]}
+                      numberOfLines={1}
+                    >
+                      {title}
+                    </Text>
+                    <Pressable
+                      onPress={() => dismiss(it.id)}
+                      hitSlop={10}
+                      accessibilityLabel={t('home_intelligence.action.dismiss')}
+                      testID={`insight-dismiss-${it.reason_code}`}
+                    >
+                      <Ionicons name="close" size={16} color={colors.onSurfaceTertiary} />
+                    </Pressable>
+                  </View>
+                  {body ? (
+                    <Text style={[typography.body, { color: colors.onSurfaceSecondary, marginTop: 4 }]} numberOfLines={3}>
+                      {body}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })()}
 
       <InteractiveInsightSheet
         insight={openInsight}

@@ -221,6 +221,29 @@ export default function HomeIntelligencePresence({
     setCurrentPhase('thinking');
   }, []);
 
+  // REGRESSION FIX (Jun 2026, P0-A) — "Sto osservando la tua casa…" is an
+  // OPERATIONAL feedback state, not identity/tutorial copy. It must appear
+  // on EVERY activation (not only on the first-time intro), after the
+  // cinematic materialization is complete and BEFORE the final result is
+  // revealed. The brief is explicit: "Sto osservando la tua casa…" is NOT
+  // identity/tutorial copy. Make it part of the normal lifecycle so the
+  // user always sees the nucleus "observing" before it "speaks".
+  //
+  // We hold a short observing dwell (~1800ms, or ~500ms when reduceMotion
+  // is on) between materialization and result reveal. This dwell exists
+  // per-activation, is reset by the key-remount of the Presence tree, and
+  // is NOT gated by `hi_intro_seen_v1`.
+  const [observingDone, setObservingDone] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    if (!materialized) return;
+    if (showFirstTimeIntro && introStep < 3) return;
+    if (observingDone) return;
+    const dur = reduceMotion ? 500 : 1800;
+    const timer = setTimeout(() => setObservingDone(true), dur);
+    return () => clearTimeout(timer);
+  }, [visible, materialized, showFirstTimeIntro, introStep, observingDone, reduceMotion]);
+
   // When loading finishes AFTER materialization → brief reacting pulse,
   // then communicating. If loading finishes BEFORE materialization, we
   // wait for materialization and then jump straight to reacting.
@@ -241,6 +264,15 @@ export default function HomeIntelligencePresence({
       setCurrentPhase('thinking');
       return;
     }
+    // REGRESSION FIX (Jun 2026, P0-A) — Keep the nucleus in `thinking`
+    // phase (which renders the "Sto osservando la tua casa…" copy via
+    // resolveMessage()) UNTIL the observing dwell completes. This
+    // restores the lifecycle the user saw in the working 10-04 build:
+    //   materialization → operational observation → result reveal.
+    if (!observingDone) {
+      setCurrentPhase('thinking');
+      return;
+    }
     // Fire the reacting pulse first — the message is withheld until the
     // pulse has started visibly contracting the core (320ms), creating
     // a clear "decision → emission" rhythm.
@@ -248,7 +280,7 @@ export default function HomeIntelligencePresence({
     if (!reduceMotion) Haptics.selectionAsync().catch(() => {});
     const t = setTimeout(() => setCurrentPhase('communicating'), reduceMotion ? 80 : 360);
     return () => clearTimeout(t);
-  }, [visible, materialized, loading, resultReady, reduceMotion, showFirstTimeIntro, introStep]);
+  }, [visible, materialized, loading, resultReady, reduceMotion, showFirstTimeIntro, introStep, observingDone]);
 
   // First-time intro flow: three lines (greeting → mission → mode) that
   // precede the real content. Each line has its own dwell to give the
@@ -375,7 +407,12 @@ export default function HomeIntelligencePresence({
     if (showFirstTimeIntro && introStep < 3) {
       return introLines[Math.min(introStep, introLines.length - 1)];
     }
-    if (loading) {
+    // REGRESSION FIX (Jun 2026, P0-A) — the operational observation line
+    // is shown on EVERY activation, between materialization and result
+    // reveal. It is NOT identity copy, so `hi_intro_seen_v1` does not
+    // suppress it. Also displayed while the daily/insight fetch is still
+    // in flight (the original `loading` branch below handles that case).
+    if (loading || !observingDone) {
       return { title: t('hi_presence.scanning', { defaultValue: 'Sto osservando la tua casa…' }) };
     }
     // Resolve a language hint for the presentation sanitizer. i18n.language

@@ -419,6 +419,34 @@ def rule_appliance_missing_brand(ctx: InsightContext) -> List[InsightDraft]:
         }
         return mapping.get(article, f"su {noun}")
 
+    # REGRESSION FIX (Jun 2026, P1-B) — "Mi manca qualche informazione sul tuo
+    # condizionatore." (NOT "su '…'", NOT "su condizionatore"). The possessive
+    # "tuo/tua" is what makes the sentence natural in Italian. We derive the
+    # grammatical gender from the article so we never produce *"sullo tuo" /
+    # *"sulla tuo" / etc. The `l'` prefix is ambiguous for gender in Italian
+    # so we enumerate the known-feminine nouns explicitly (keeps the current
+    # _CATEGORY_PHRASE_IT shape untouched).
+    _IT_FEM_L_APOSTROPHE_NOUNS = {"idropulitrice"}
+
+    def _it_about_your(article: str, noun: str) -> str:
+        # Produces "sul tuo <noun>" / "sulla tua <noun>" / "sui tuoi <noun>" /
+        # "sulle tue <noun>". For the `l'` case we need the explicit gender.
+        if article == "la":
+            return f"sulla tua {noun}"
+        if article == "le":
+            return f"sulle tue {noun}"
+        if article in ("i", "gli"):
+            return f"sui tuoi {noun}"
+        if article == "l'":
+            # l' absorbs the article vowel; the gender is encoded only in the
+            # noun's membership of _IT_FEM_L_APOSTROPHE_NOUNS.
+            if noun in _IT_FEM_L_APOSTROPHE_NOUNS:
+                return f"sulla tua {noun}"
+            return f"sul tuo {noun}"
+        # il, lo, or fallback — Italian uses "sul tuo" for both masculine
+        # singular variants when combined with the possessive adjective.
+        return f"sul tuo {noun}"
+
     # Resolve room name once (used in the headline for extra context).
     room_name = ""
     try:
@@ -432,31 +460,90 @@ def rule_appliance_missing_brand(ctx: InsightContext) -> List[InsightDraft]:
 
     # Build grammatically complete sentences (never a template concatenation).
     if locale == "it":
-        if appl_name:
-            headline = f'Mi manca qualche informazione su "{appl_name}".'
-        elif cat_key in _CATEGORY_PHRASE_IT:
-            art, noun = _CATEGORY_PHRASE_IT[cat_key]
-            about = _it_about(art, noun)
+        # REGRESSION FIX (Jun 2026, P1-B) — the previous build composed
+        # 'Mi manca qualche informazione su "<nome>".' which on real
+        # devices rendered as "Mi manca qualche informazione su
+        # 'climatizzatore'." when the user named the appliance identically
+        # to its category (very common). Required phrasing is possessive +
+        # noun, with no quotation marks around a generic word:
+        #     "Mi manca qualche informazione sul tuo condizionatore."
+        # We detect "generic" names by checking whether the trimmed,
+        # lowercased name matches the Italian category noun exactly, and
+        # we then fall through to the category-based sentence. Only for a
+        # genuinely-specific user name (e.g. "Condizionatore salotto") we
+        # keep the user-facing wording — but still without quotes and
+        # using the possessive form.
+        cat_phrase = _CATEGORY_PHRASE_IT.get(cat_key)
+        cat_noun_norm = (cat_phrase[1].strip().lower() if cat_phrase else "")
+        name_norm = (appl_name or "").strip().lower()
+        # REGRESSION FIX (Jun 2026, P1-B) — treat the following shapes as
+        # "generic" (and therefore substitute them with the proper category
+        # phrase) so they can NEVER reach the UI:
+        #     - name_norm == category noun  ("climatizzatore")
+        #     - name_norm == internal slug  ("ac")
+        #     - name_norm == slug + trailing digit  ("ac 1", "washer 2")
+        # The last case is what shipped as "Mi manca qualche informazione
+        # su 'ac 1'." on real devices (legacy auto-generated appliance
+        # names of the form "<slug> <index>").
+        import re as _re
+        slug_norm = (cat_key or "").strip().lower()
+        name_is_generic = bool(name_norm) and (
+            name_norm == cat_noun_norm
+            or name_norm == slug_norm
+            or bool(slug_norm and _re.match(rf"^{_re.escape(slug_norm)}\s+\d+$", name_norm))
+            or bool(cat_noun_norm and _re.match(rf"^{_re.escape(cat_noun_norm)}\s+\d+$", name_norm))
+        )
+
+        if appl_name and not name_is_generic and cat_phrase:
+            # User gave a specific name — use it naturally with the right
+            # possessive, no quotes. We take the article from the category
+            # (same noun class as a reasonable default).
+            about_you = _it_about_your(cat_phrase[0], appl_name)
             if room_name:
-                headline = f"Mi manca qualche informazione {about} in {room_name}."
+                headline = f"Mi manca qualche informazione {about_you} in {room_name}."
             else:
-                headline = f"Mi manca qualche informazione {about}."
+                headline = f"Mi manca qualche informazione {about_you}."
+        elif cat_phrase:
+            art, noun = cat_phrase
+            about_you = _it_about_your(art, noun)
+            if room_name:
+                headline = f"Mi manca qualche informazione {about_you} in {room_name}."
+            else:
+                headline = f"Mi manca qualche informazione {about_you}."
         else:
             # Unknown category — fall back to a neutral but complete sentence.
-            headline = "Mi manca qualche informazione su un dispositivo."
+            headline = "Mi manca qualche informazione sul tuo dispositivo."
         sub = "Fotografa l'etichetta e posso riconoscere marca e modello."
     else:  # EN
-        if appl_name:
-            headline = f'I\'m missing some info about "{appl_name}".'
-        else:
-            en_label = _CATEGORY_LABELS["en"].get(cat_key, "an appliance")
-            # strip the "your " prefix if present so we can prepend "about"
-            if en_label.startswith("your "):
-                en_label = en_label[len("your "):]
+        # REGRESSION FIX (Jun 2026, P1-B) — mirror the Italian fix: no
+        # quotation marks around a name that is identical to the category
+        # label (which happens when the user accepts the default appliance
+        # name). Natural EN phrasing is "I'm missing some info about your
+        # <noun>" — no quotes.
+        en_label_full = _CATEGORY_LABELS["en"].get(cat_key, "your appliance")
+        en_noun = en_label_full[len("your "):] if en_label_full.startswith("your ") else en_label_full
+        name_norm_en = (appl_name or "").strip().lower()
+        slug_norm_en = (cat_key or "").strip().lower()
+        en_noun_norm = en_noun.strip().lower()
+        # Same "generic shape" detection as the IT branch — see comment above.
+        import re as _re_en
+        name_is_generic_en = bool(name_norm_en) and (
+            name_norm_en == en_noun_norm
+            or name_norm_en == slug_norm_en
+            or bool(slug_norm_en and _re_en.match(rf"^{_re_en.escape(slug_norm_en)}\s+\d+$", name_norm_en))
+            or bool(en_noun_norm and _re_en.match(rf"^{_re_en.escape(en_noun_norm)}\s+\d+$", name_norm_en))
+        )
+
+        if appl_name and not name_is_generic_en:
             if room_name:
-                headline = f"I'm missing some info about your {en_label} in {room_name}."
+                headline = f"I'm missing some info about your {appl_name} in {room_name}."
             else:
-                headline = f"I'm missing some info about your {en_label}."
+                headline = f"I'm missing some info about your {appl_name}."
+        else:
+            if room_name:
+                headline = f"I'm missing some info about your {en_noun} in {room_name}."
+            else:
+                headline = f"I'm missing some info about your {en_noun}."
         sub = "Snap the label and I can recognise the brand and model."
 
     # Keep the deprecated `category` field alive for a release so stale UI

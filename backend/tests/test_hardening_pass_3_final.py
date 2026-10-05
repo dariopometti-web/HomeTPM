@@ -81,14 +81,21 @@ else:
     # Non-fatal — room may not always resolve
     print(f"  (info) room context not in headline: '{headline}'")
 
-# Test various categories to make sure the preposition map is complete
+# Test various categories to make sure the preposition map is complete.
+# REGRESSION FIX (Jun 2026, P1-B) — the Italian phrase was changed from the
+# bare "su+article" form to the natural possessive "sul tuo / sulla tua"
+# form so legacy legacy real-device output "Mi manca qualche informazione
+# su 'climatizzatore'." becomes "Mi manca qualche informazione sul tuo
+# condizionatore." Expected prepositions below reflect the new possessive
+# contract (always "sul tuo" / "sulla tua", no bare "sullo"/"sull'", and
+# NEVER a quotation mark around the noun).
 for cat_key, expected_noun, expected_prep_prefix in [
-    ("ac", "climatizzatore", "sul"),
-    ("washer", "lavatrice", "sulla"),
-    ("dryer", "asciugatrice", "sull'"),
-    ("water_softener", "addolcitore", "sull'"),
-    ("photovoltaic", "impianto fotovoltaico", "sull'"),
-    ("water_heater", "scaldabagno", "sullo"),
+    ("ac", "climatizzatore", "sul tuo"),
+    ("washer", "lavatrice", "sulla tua"),
+    ("dryer", "asciugatrice", "sul tuo"),            # m. with l' absorbed → possessive is "sul tuo"
+    ("water_softener", "addolcitore", "sul tuo"),    # m. with l' → "sul tuo"
+    ("photovoltaic", "impianto fotovoltaico", "sul tuo"),  # m. → "sul tuo"
+    ("water_heater", "scaldabagno", "sul tuo"),      # m. with lo → possessive is "sul tuo"
 ]:
     ctx2 = ie.InsightContext(
         now=datetime.now(timezone.utc), home_id="h1", user_id="u1",
