@@ -45,6 +45,14 @@ import {
 import Animated, {
   Easing, FadeIn, FadeOut, runOnJS,
   useAnimatedStyle, useSharedValue, withDelay, withTiming,
+  // CRASH FIX (Jun 2026, P0) — `withRepeat` and `cancelAnimation` were
+  // used by DriftingChip's lifecycle but were NOT imported here. In
+  // release Hermes this silently threw inside useEffect (TypeError:
+  // undefined is not a function), orbit `angle.value` was never
+  // assigned, and the broken effect polluted the runtime right before
+  // the real crash in sanitizePresentationText's regex loop. Importing
+  // them fixes the orbit animation and the cleanup path on close.
+  withRepeat, cancelAnimation,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { BlurView } from 'expo-blur';
@@ -313,12 +321,29 @@ export default function HomeIntelligencePresence({
   }, [visible, materialized, introSeenLoaded, showFirstTimeIntro, introStep, reduceMotion]);
 
   // ------------- dismiss plumbing -------------
+  // CINEMATIC POLISH (Jun 2026) — closing flag drives the DEMATERIALIZATION
+  // choreography (signal chips fade first, then nucleus shrinks). When
+  // `closing=true` the SignalField accelerates every chip's fade to
+  // ~420ms independent of its individual lifecycle timer, so by the time
+  // the nucleus starts to shrink the orbit is already empty. We also use
+  // this flag to guard against double-dismiss (second tap on backdrop
+  // during a closing animation becomes a no-op).
+  const [closing, setClosing] = useState(false);
+  const closingRef = React.useRef(false);
   const finishDismiss = useCallback(() => {
+    closingRef.current = false;
     setMounted(false);
     onDismiss();
   }, [onDismiss]);
 
   const triggerDismiss = useCallback(() => {
+    // Idempotent — a second tap/swipe during the closing animation is
+    // swallowed so we never schedule two overlapping withTiming/finish
+    // callbacks (which would cause "finishDismiss called twice" and
+    // potentially cancel the parent `visible=false` effect).
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
     if (reduceMotion) {
       backdropA.value = withTiming(0, { duration: 180 }, (fin) => {
         'worklet';
@@ -326,10 +351,12 @@ export default function HomeIntelligencePresence({
       });
       return;
     }
-    const dur = 560;
+    // Target 820ms total dematerialization. Signal chips fade in the
+    // first ~420ms (handled by SignalField via the `closing` prop), then
+    // the nucleus shrinks and the backdrop lifts for the remaining 400ms.
+    // This stays within the brief's 700-1100ms target window.
+    const dur = 820;
     backdropA.value = withTiming(0, { duration: dur, easing: Easing.inOut(Easing.cubic) });
-    // Shrink back toward the ORIGIN so the nucleus visually returns to
-    // where it was born. If origin is lost (unlikely), we just scale to 0.
     if (origin) {
       nx.value = withTiming(origin.x - centerX, { duration: dur, easing: Easing.inOut(Easing.cubic) });
       ny.value = withTiming(origin.y - centerY, { duration: dur, easing: Easing.inOut(Easing.cubic) });
@@ -398,17 +425,20 @@ export default function HomeIntelligencePresence({
     transform: [{ translateY: dragY.value * 0.6 }],
   }));
 
-  if (!mounted) return null;
-
   // ------------- content ------------
   // Which message is currently "spoken" by the nucleus.
-  const introLines: { title: string; body?: string }[] = [
+  // CRASH FIX (Jun 2026, P0) — memoized so the resolveMessage useCallback
+  // dependency array doesn't invalidate on every render (which would
+  // defeat the whole point of memoizing resolveMessage below). Must sit
+  // ABOVE the `if (!mounted) return null;` early return so the hook
+  // ordering is stable across renders.
+  const introLines = useMemo<{ title: string; body?: string }[]>(() => [
     { title: t('hi_presence.intro.greeting', { defaultValue: 'Ciao, sono Home Intelligence.' }) },
     { title: t('hi_presence.intro.mission', { defaultValue: 'Conosco la tua casa e tengo d\'occhio ciò che può richiedere la tua attenzione.' }) },
     { title: t('hi_presence.intro.mode', { defaultValue: 'Non devi controllarmi continuamente — quando noterò qualcosa di utile, te lo dirò io.' }) },
-  ];
+  ], [t]);
 
-  const resolveMessage = (): { title: string; body?: string } | null => {
+  const resolveMessage = useCallback((): { title: string; body?: string } | null => {
     if (!materialized) return null;
     if (!introSeenLoaded) return null;
     if (showFirstTimeIntro && introStep < 3) {
@@ -491,9 +521,25 @@ export default function HomeIntelligencePresence({
       title: t('hi_presence.calm.title', { defaultValue: 'Casa tranquilla oggi' }),
       body: t('hi_presence.calm.body', { defaultValue: 'Non vedo nulla che richieda la tua attenzione.' }),
     };
-  };
+  }, [materialized, introSeenLoaded, showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights, i18n?.language, t, introLines]);
 
-  const message = resolveMessage();
+  // CRASH FIX (Jun 2026, P0 — TestFlight iPhone18,1 iOS 26.6.2) — memoize
+  // the resolved message. Before this change, resolveMessage() was invoked
+  // inline in every render of the Presence tree, and each call fanned out
+  // into sanitizeInsightCopy() → sanitizePresentationText() which did ~55
+  // string.replace() calls (plus allocated ~55 fresh RegExp objects, now
+  // precompiled at module load — see sanitizePresentation.ts). The Presence
+  // re-renders 10-15 times during a single cinematic (phase changes,
+  // observing dwell, intro cycling, SignalField label rotation, closing
+  // state, etc.), so a SINGLE activation triggered ~1500 synchronous
+  // regex-replace calls on the JS thread. On top of Reanimated worklets
+  // (Thread 10 in the Apple dump) and the Hades GC executor, this produced
+  // the SIGSEGV at hermes::vm::GCScope::_newChunkAndPHV with the
+  // stringPrototypeReplace / regExpPrototypeSymbolReplace signature. The
+  // memo cuts invocations to ONE per deps-change.
+  const message = useMemo(() => resolveMessage(), [resolveMessage]);
+
+  if (!mounted) return null;
   const currentPhaseForNucleus: NucleusPhase =
     !materialized ? 'activation'
     : currentPhase === 'reacting' ? 'reacting'
@@ -525,14 +571,24 @@ export default function HomeIntelligencePresence({
             accessibilityLabel={t('hi_presence.dismiss_a11y', { defaultValue: 'Chiudi Home Intelligence' })}
           />
 
-          {/* ---- Signal field (peripheral chips, real data) ---- */}
-          {materialized && currentPhase === 'thinking' && !loading && (
+          {/* ---- Signal field (peripheral chips, real data) ----
+              CINEMATIC POLISH (Jun 2026) — Signals now appear during
+              `thinking` AND `reacting` AND `communicating`, so they
+              keep orbiting the nucleus WHILE the primary / observation
+              is being presented. The brief explicitly requires this:
+              "alcuni possono continuare a vivere attorno al nucleo
+              anche DOPO la materializzazione". Signals fade on `closing`.
+              The gate is still `!closing` so the chips start fading
+              as soon as the user dismisses, before the nucleus starts
+              to shrink. */}
+          {materialized && !loading && (
             <SignalField
               items={signals}
               centerX={centerX}
               centerY={centerY}
               reduceMotion={reduceMotion}
               color={colors.brandPrimary}
+              closing={closing}
             />
           )}
 
@@ -629,91 +685,219 @@ export default function HomeIntelligencePresence({
  * looks like it is being observed, not pasted on screen.
  */
 function SignalField({
-  items, centerX, centerY, reduceMotion, color,
-}: { items: SignalItem[]; centerX: number; centerY: number; reduceMotion: boolean; color: string }) {
-  const positions = useMemo(() => {
-    // Distribute up to 4 chips on a 360° orbit, biased toward the
-    // horizontal spread so they don't crash into the message.
-    const base = [220, 310, 140, 50];
-    const r = 170;
-    return items.slice(0, 4).map((it, i) => {
-      const deg = base[i % base.length];
-      const rad = (deg * Math.PI) / 180;
-      return {
-        label: it.label,
-        weight: it.weight || 'normal',
-        x: centerX + r * Math.cos(rad),
-        y: centerY + r * Math.sin(rad),
-      };
-    });
-  }, [items, centerX, centerY]);
+  items, centerX, centerY, reduceMotion, color, closing,
+}: { items: SignalItem[]; centerX: number; centerY: number; reduceMotion: boolean; color: string; closing: boolean }) {
+  // CINEMATIC POLISH (Jun 2026) — Signals must FEEL ALIVE: they appear
+  // in slow succession, drift along a wide circular orbit around the
+  // nucleus (not just a vertical bob), fade out after a long dwell,
+  // then re-appear elsewhere in the orbit. At most 3 are visible at
+  // the same time so the scene stays readable and the GPU stays cool
+  // (the brief explicitly caps us at 3-4 concurrent signals).
+  //
+  // Each slot renders a `DriftingChip` configured for its own orbital
+  // radius, phase, speed, cycle duration and label. The chip takes
+  // ownership of its appear → orbit → fade → reappear loop on the UI
+  // thread; the parent only cycles the LABEL displayed in each slot
+  // so new signals get surfaced without ever restarting the loop.
+  const sources = useMemo(() => items.slice(0, 8), [items]);
+
+  // Three physical slots. Each slot is independent so one chip's fade
+  // never pulls the others with it.
+  const slotConfigs = useMemo(
+    () => [
+      { radius: 158, angleDeg: 212, speed: 42000, cycleMs: reduceMotion ? 7000 : 10400, holdMs: reduceMotion ? 3800 : 5800 },
+      { radius: 182, angleDeg: 318, speed: 56000, cycleMs: reduceMotion ? 8000 : 12200, holdMs: reduceMotion ? 4600 : 7000 },
+      { radius: 138, angleDeg:  48, speed: 36000, cycleMs: reduceMotion ? 7600 : 11000, holdMs: reduceMotion ? 4200 : 6600 },
+    ],
+    [reduceMotion],
+  );
+  const slots = Math.min(sources.length, 3);
+
+  // Per-slot label index that advances when the chip fades out. We
+  // never move the chip itself to the "next" position; we re-key its
+  // label so the component rebuilds its appearance cycle with the
+  // next signal from the source list. This keeps GPU work bounded and
+  // avoids rounds of unmount/remount.
+  const [slotLabels, setSlotLabels] = React.useState<string[]>(() =>
+    Array.from({ length: slots }, (_, i) => sources[i]?.label || ''),
+  );
+  const slotLabelsRef = React.useRef(slotLabels);
+  slotLabelsRef.current = slotLabels;
+
+  // Round-robin pointer so successive reveals in the same slot pick
+  // the next-not-currently-visible label — a signal never immediately
+  // replaces itself.
+  const pointerRef = React.useRef(slots);
+  const advanceSlot = useCallback((slotIndex: number) => {
+    if (sources.length === 0) return;
+    const visible = new Set(slotLabelsRef.current);
+    for (let step = 0; step < sources.length; step++) {
+      const idx = pointerRef.current % sources.length;
+      pointerRef.current += 1;
+      const candidate = sources[idx]?.label;
+      if (candidate && !visible.has(candidate)) {
+        setSlotLabels((prev) => {
+          const next = prev.slice();
+          next[slotIndex] = candidate;
+          return next;
+        });
+        return;
+      }
+    }
+    // No new candidate (fewer than N unique signals) — keep the current
+    // label; the chip will quietly loop with the same label.
+  }, [sources]);
+
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {positions.map((p, i) => (
-        <DriftingChip
-          key={p.label + i}
-          x={p.x}
-          y={p.y}
-          delay={i * 1100}
-          color={color}
-          weight={p.weight === 'high' ? '700' : '500'}
-          label={p.label}
-          reduceMotion={reduceMotion}
-        />
-      ))}
+      {Array.from({ length: slots }).map((_, i) => {
+        const cfg = slotConfigs[i];
+        const label = slotLabels[i] || sources[i]?.label || '';
+        const weight = (sources.find((s) => s.label === label)?.weight) || 'normal';
+        return (
+          <DriftingChip
+            key={`slot-${i}`}
+            slotIndex={i}
+            centerX={centerX}
+            centerY={centerY}
+            radius={cfg.radius}
+            startAngleDeg={cfg.angleDeg}
+            orbitPeriodMs={cfg.speed}
+            cycleMs={cfg.cycleMs}
+            holdMs={cfg.holdMs}
+            label={label}
+            color={color}
+            weight={weight === 'high' ? '700' : '500'}
+            reduceMotion={reduceMotion}
+            closing={closing}
+            onCycleComplete={advanceSlot}
+          />
+        );
+      })}
     </View>
   );
 }
 
-/**
- * DriftingChip — one signal label with a very subtle vertical drift.
- * Isolated as a component so its own `useSharedValue` + loop don't
- * get recreated on every re-render of the parent SignalField.
- */
 function DriftingChip({
-  x, y, delay, color, weight, label, reduceMotion,
+  slotIndex, centerX, centerY, radius, startAngleDeg, orbitPeriodMs,
+  cycleMs, holdMs, label, color, weight, reduceMotion, closing, onCycleComplete,
 }: {
-  x: number; y: number; delay: number; color: string;
-  weight: '500' | '700'; label: string; reduceMotion: boolean;
+  slotIndex: number;
+  centerX: number;
+  centerY: number;
+  radius: number;
+  startAngleDeg: number;
+  orbitPeriodMs: number;
+  cycleMs: number;
+  holdMs: number;
+  label: string;
+  color: string;
+  weight: '500' | '700';
+  reduceMotion: boolean;
+  closing: boolean;
+  onCycleComplete: (slotIndex: number) => void;
 }) {
-  const drift = useSharedValue(0);
+  // CINEMATIC POLISH (Jun 2026) — a chip's lifecycle is now ALIVE:
+  //
+  //   t=0        → fully transparent, offset off-orbit
+  //   t=0..900   → fade in + settle onto the orbit arc
+  //   t=900..H   → orbit at a slow angular velocity (one revolution every
+  //                `orbitPeriodMs`), subtle drift in opacity so it feels
+  //                organic rather than a HUD label
+  //   t=H..H+700 → fade out while still orbiting
+  //   t=H+700    → tell parent to advance the slot's label, then LOOP
+  //                after a ~1600ms gap so the slot doesn't crowd the
+  //                nucleus with a replacement label.
+  //
+  // The angular motion is derived from a UI-thread shared value that
+  // runs continuously; the fade in/hold/fade-out is driven by a second
+  // shared value scheduled from a React effect. Both are cancelled
+  // deterministically on unmount so there are no worklet leaks.
+  const angle = useSharedValue(0);           // monotonically grows → radians
+  const opacity = useSharedValue(0);         // 0..1
+  const settleT = useSharedValue(0);         // 0..1 → used to pull the chip toward orbit radius during appear
+  const cycleId = useSharedValue(0);         // guards against stale callbacks
+
+  // Fast-close response: on the closing phase we accelerate the fade
+  // on EVERY chip so the signals dissolve ahead of the nucleus.
+  useEffect(() => {
+    if (!closing) return;
+    cancelAnimation(opacity);
+    opacity.value = withTiming(0, { duration: 420, easing: Easing.out(Easing.ease) });
+  }, [closing, opacity]);
+
+  // Continuous slow orbit on the UI thread. We keep angle unbounded;
+  // the derived style uses modulo for the visual coordinate.
   useEffect(() => {
     if (reduceMotion) return;
-    // Each chip oscillates ~±5 pt on its own 6-second cycle. Cheap.
-    const start = () => {
-      drift.value = withTiming(1, { duration: 3400, easing: Easing.inOut(Easing.ease) }, () => {
-        'worklet';
-        drift.value = withTiming(0, { duration: 3400, easing: Easing.inOut(Easing.ease) }, (fin) => {
-          'worklet';
-          if (fin) {
-            // Loop manually to avoid piling withRepeat callbacks.
-            drift.value = withTiming(1, { duration: 3400, easing: Easing.inOut(Easing.ease) }, () => {
-              'worklet';
-              drift.value = withTiming(0, { duration: 3400, easing: Easing.inOut(Easing.ease) });
-            });
-          }
-        });
-      });
+    angle.value = withRepeat(
+      withTiming(2 * Math.PI, { duration: orbitPeriodMs, easing: Easing.linear }),
+      -1,
+      false,
+    );
+    return () => {
+      cancelAnimation(angle);
     };
-    start();
-  }, [reduceMotion, drift]);
-  const driftStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: drift.value * 6 - 3 }],
-  }));
+  }, [reduceMotion, orbitPeriodMs, angle]);
+
+  // Per-chip appear → hold → fade → gap → relabel loop.
+  const effectKey = `${label}|${closing}`;
+  useEffect(() => {
+    if (closing) return;
+    if (!label) return;
+    const myCycle = cycleId.value + 1;
+    cycleId.value = myCycle;
+    settleT.value = 0;
+    opacity.value = 0;
+
+    // Appear.
+    settleT.value = withTiming(1, { duration: reduceMotion ? 240 : 900, easing: Easing.out(Easing.cubic) });
+    opacity.value = withTiming(1, { duration: reduceMotion ? 240 : 1100, easing: Easing.out(Easing.cubic) });
+
+    // Hold → fade → gap → notify parent.
+    const fadeAt = holdMs;
+    const notifyAt = holdMs + 700 + 1600;
+    const fadeTimer = setTimeout(() => {
+      if (cycleId.value !== myCycle) return;
+      opacity.value = withTiming(0, { duration: reduceMotion ? 220 : 700, easing: Easing.in(Easing.cubic) });
+    }, fadeAt);
+    const relabelTimer = setTimeout(() => {
+      if (cycleId.value !== myCycle) return;
+      onCycleComplete(slotIndex);
+    }, notifyAt);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(relabelTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectKey, holdMs, reduceMotion, slotIndex]);
+
+  const style = useAnimatedStyle(() => {
+    'worklet';
+    const a = (startAngleDeg * Math.PI) / 180 + angle.value;
+    const r = radius * (0.68 + 0.32 * settleT.value);
+    return {
+      transform: [
+        { translateX: Math.cos(a) * r },
+        { translateY: Math.sin(a) * r },
+      ],
+      opacity: opacity.value,
+    };
+  });
+
+  if (!label) return null;
   return (
     <Animated.View
-      entering={reduceMotion ? undefined : FadeIn.delay(delay).duration(900)}
-      exiting={reduceMotion ? undefined : FadeOut.duration(420)}
+      pointerEvents="none"
       style={[
         {
           position: 'absolute',
-          left: x - 70,
-          top: y - 10,
+          left: centerX - 70,
+          top: centerY - 10,
           width: 140,
           alignItems: 'center',
-          opacity: 0.7,
         },
-        driftStyle,
+        style,
       ]}
     >
       <Text

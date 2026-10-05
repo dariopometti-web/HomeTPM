@@ -245,6 +245,45 @@ const SLUG_WORD_RE = new RegExp(
 const MUSTACHE_RE = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
 // -----------------------------------------------------------------------------
+// CRASH FIX (Jun 2026, P0 — TestFlight 1.1.10 build 171 iPhone18,1 iOS 26.6.2)
+//
+// The previous implementation of `sanitizePresentationText` built ~55 fresh
+// `new RegExp(...)` inside a hot loop ("noun<SPACE>digit" stripping, step 2b).
+// Because `resolveMessage()` in HomeIntelligencePresence was NOT memoized, the
+// Presence re-rendered 10-15 times during a single cinematic activation
+// (phase transitions, observing dwell, intro step cycling, SignalField label
+// rotation, closing state). Each render triggered sanitize twice (title + body),
+// so a SINGLE activation created ~1500 RegExp objects and ran ~1500 replace()
+// calls synchronously. Combined with Reanimated's worklet runtime (Thread 10
+// in the Apple crash dump) and the Hades GC executor (Threads 7/8/11), this
+// produced heavy memory pressure on Hermes. The reported crash is a SIGSEGV
+// at `hermes::vm::GCScope::_newChunkAndPHV` while `stringPrototypeReplace`
+// was walking a `regExpPrototypeSymbolReplace` — a signature match for that
+// hot-path allocation storm.
+//
+// The fix is to lift all per-(lang, noun) RegExp construction to module load
+// so the hot path never allocates a RegExp again. Replace() still runs, but
+// it reuses the same compiled RegExp objects for the lifetime of the module.
+// This drops the allocation count from ~1500/activation to ZERO.
+// -----------------------------------------------------------------------------
+
+type NounRegexEntry = { noun: string; re: RegExp };
+
+const NOUN_INDEX_REGEX_BY_LANG: Record<SupportedLang, NounRegexEntry[]> = (() => {
+  const out = { it: [] as NounRegexEntry[], en: [] as NounRegexEntry[] };
+  for (const lang of Object.keys(CATEGORY_LABELS) as SupportedLang[]) {
+    const nouns = Array.from(
+      new Set(Object.values(CATEGORY_LABELS[lang]).map((e) => e.noun)),
+    ).sort((a, b) => b.length - a.length);
+    out[lang] = nouns.map((noun) => {
+      const escaped = noun.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return { noun, re: new RegExp(`(^|[^\\w])${escaped}\\s+\\d+(?![\\w])`, 'gi') };
+    });
+  }
+  return out;
+})();
+
+// -----------------------------------------------------------------------------
 // Room default-name localization table.
 //
 // The backend stores a `name` for each room using whatever label the UI
@@ -404,12 +443,14 @@ export function sanitizePresentationText(
   //     end in a digit. Longest match first so "washing machine 2"
   //     collapses to "washing machine" and NOT "washing machine" with
   //     "machine 2" partially-stripped.
-  const localizedNouns = Object.values(CATEGORY_LABELS[lang])
-    .map((e) => e.noun)
-    .sort((a, b) => b.length - a.length);
-  for (const noun of localizedNouns) {
-    const escaped = noun.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(^|[^\\w])${escaped}\\s+\\d+(?![\\w])`, 'gi');
+  //
+  //     CRASH FIX (Jun 2026, P0) — regex objects are precompiled at
+  //     module load (see NOUN_INDEX_REGEX_BY_LANG). We used to allocate
+  //     ~55 RegExp objects every time this function ran, which, during
+  //     a Home Intelligence cinematic, happened dozens of times per
+  //     activation and crashed Hermes GCScope on real iPhone builds.
+  //     Allocation count in the hot path is now ZERO.
+  for (const { noun, re } of NOUN_INDEX_REGEX_BY_LANG[lang]) {
     out = out.replace(re, (_m, pre) => `${pre}${noun}`);
   }
 
