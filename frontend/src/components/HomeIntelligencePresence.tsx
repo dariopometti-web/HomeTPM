@@ -649,6 +649,75 @@ export default function HomeIntelligencePresence({
   // memo cuts invocations to ONE per deps-change.
   const message = useMemo(() => resolveMessage(), [resolveMessage]);
 
+  // ─── Semantic content signature for the message wrapper key ──────────
+  // UX FIX (Jun 2026) — the message `<Animated.View>` previously used a
+  // very coarse key (`loading | result | intro-N | fr-*`). As a result:
+  //
+  //   • `observing` (while !observingDone) and the final resolved message
+  //     (primary / calm / daily) both collapsed to key='result' → when
+  //     observingDone flipped the <Text> content changed IN-PLACE on the
+  //     same mounted node, bypassing Reanimated's FadeOut/FadeIn and
+  //     flashing the new string for ~1 frame.
+  //   • `loading → observing` with identical copy still forced a key
+  //     change (`loading → result`) and ran a wasteful fade-out /
+  //     fade-in with the SAME text ("Sto osservando la tua casa…").
+  //
+  // The signature below derives a key from the semantic SOURCE of the
+  // message (which branch of resolveMessage emitted it), so a key change
+  // always coincides with a content change — and vice versa:
+  //
+  //   • `loading → observing` same copy  → key stays 'observing' → no fade
+  //   • `observing → primary`            → key becomes 'primary-<id>' → fade
+  //   • `primary A → primary B` ranking  → key becomes 'primary-<id-B>'  → fade
+  //   • `observing → calm`               → key becomes 'calm' → fade
+  //   • `observing → daily`              → key becomes 'daily-<family>-<reason>' → fade
+  //
+  // No new state, no new effect, no timers. Pure derivation from the
+  // existing props/state that already feed resolveMessage.
+  //
+  // Fallback stability notes:
+  //   • `HomeInsight.id` is a UUID assigned by the backend and never
+  //     mutates for the same insight → stable across re-renders.
+  //   • `DailyAction` has NO top-level UUID in the API shape, but the
+  //     backend derives it deterministically from family + reason_code
+  //     for a given day, so (family, reason_code) is stable within the
+  //     same session. We prefer `source_task_id || source_insight_id`
+  //     when available (even more specific identity) and fall back to
+  //     the family+reason_code pair otherwise. No random/index/time
+  //     values are ever used — all keys are content-derived.
+  const messageSourceKey = useMemo<string>(() => {
+    if (!message) return 'none';
+    if (isFirstReveal) {
+      if (factsFinale) return 'fr-finale';
+      const facts = firstRevealFacts || [];
+      if (factIndex < facts.length) return `fr-${facts[factIndex].key}`;
+      return 'fr-tail';
+    }
+    if (showFirstTimeIntro && introStep < 3) {
+      return `intro-${introStep}`;
+    }
+    // `loading` and `!observingDone` emit the SAME "Sto osservando la
+    // tua casa…" copy from resolveMessage; collapsing them to a single
+    // key suppresses the ghost fade when loading flips to false before
+    // observing has elapsed.
+    if (loading || !observingDone) return 'observing';
+    if (primary && primary.id) return `primary-${primary.id}`;
+    if (daily && daily.family !== 'nothing') {
+      // Deterministic composite key: family changes = different daily;
+      // reason_code narrows further if the same family shows up with
+      // different content.
+      const narrow = daily.source_task_id || daily.source_insight_id;
+      return narrow ? `daily-${narrow}` : `daily-${daily.family}-${daily.reason_code}`;
+    }
+    const hi = insights.find((i) => i.priority === 'high');
+    if (hi && hi.id) return `hi-${hi.id}`;
+    // Final branch of resolveMessage — the calm/empty semantic state.
+    return 'calm';
+  }, [
+    message, isFirstReveal, factsFinale, firstRevealFacts, factIndex,
+    showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights,
+  ]);
+
   if (!mounted) return null;
   const currentPhaseForNucleus: NucleusPhase =
     !materialized ? 'activation'
@@ -732,17 +801,7 @@ export default function HomeIntelligencePresence({
               overlaps the sphere or its halo. */}
           {message && (
             <Animated.View
-              key={`msg-${
-                isFirstReveal
-                  ? factsFinale
-                    ? 'fr-finale'
-                    : factIndex >= (firstRevealFacts?.length ?? 0)
-                      ? 'fr-tail'
-                      : `fr-${firstRevealFacts?.[factIndex]?.key ?? factIndex}`
-                  : showFirstTimeIntro && introStep < 3
-                    ? 'intro-' + introStep
-                    : (loading ? 'loading' : 'result')
-              }`}
+              key={`msg-${messageSourceKey}`}
               entering={reduceMotion ? undefined : FadeIn.duration(640).delay(120)}
               exiting={reduceMotion ? undefined : FadeOut.duration(360)}
               style={[
