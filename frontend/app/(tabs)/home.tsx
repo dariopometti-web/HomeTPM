@@ -17,6 +17,7 @@ import HomeBrief from '@/src/components/HomeBrief';
 import EmptyState from '@/src/components/premium/EmptyState';
 import HeroHome from '@/src/components/premium/HeroHome';
 import HomeIntelligenceHero, { type NucleusOrigin } from '@/src/components/HomeIntelligenceHero';
+import HomeIntelligenceHeroSkeleton from '@/src/components/HomeIntelligenceHeroSkeleton';
 import HomeIntelligenceSection, { type HomeIntelligenceSectionHandle } from '@/src/components/HomeIntelligenceSection';
 import HomeIntelligencePresence, { type SignalItem } from '@/src/components/HomeIntelligencePresence';
 import CasaOggiCard from '@/src/components/CasaOggiCard';
@@ -52,6 +53,23 @@ export default function HomeScreen() {
     secondary: HomeInsight[];
     heroState: HeroState;
   }>({ primary: null, secondary: [], heroState: 'calm' });
+  // P1 HYDRATION FLICKER FIX (Jun 2026) — the initial `intel` value above is
+  // intentionally a safe default (`calm`, no primary), but it is INDISTINGUISHABLE
+  // from a legitimate "calm + no primary" result returned by the backend. On
+  // real-device cold launch, the dashboard call resolved ~370ms before the
+  // intelligence call, so after `setLoading(false)` the Home rendered the
+  // Intelligence Hero with `state='calm'` → "Tutto sotto controllo", only to
+  // swap it to "Benvenuto in HomeTPM" a few hundred ms later when the real
+  // insights payload arrived. That transient card is semantically wrong and
+  // visible as a flicker.
+  //
+  // We introduce a strict loaded flag that goes from `false` → `true` ONCE
+  // (after the first intel fetch, success OR error, in the finally block).
+  // The Home renders a skeleton Hero of IDENTICAL height while `false` so no
+  // layout jump occurs. On warm launches / re-focus the flag stays `true` and
+  // the previously-resolved `intel` state is reused — no reset to default
+  // and therefore no flicker. We do NOT add any artificial timeout.
+  const [intelLoaded, setIntelLoaded] = useState(false);
   const lastNotifSyncRef = useRef<number>(0);
   const lastIntelRefreshRef = useRef<number>(0);
   // HARDENING PASS 2 (June 2026) — expose Section's `openPrimary()` method
@@ -108,6 +126,15 @@ export default function HomeScreen() {
       setIntel({ primary: r.primary, secondary: r.secondary || [], heroState: r.hero_state });
     } catch (e) {
       // Non-fatal — Hero will fall back to deterministic state from counts.
+    } finally {
+      // P1 HYDRATION FLICKER FIX (Jun 2026) — mark intel as loaded whether we
+      // got a payload or hit an error. On error the fallback state (`calm` /
+      // `maintenance` / `attention` from task counts) is semantically honest
+      // and NOT a transient card, so showing it is correct. The flag only
+      // flips once; subsequent refreshes keep the previously-rendered Hero
+      // alive and simply swap in new content when the next payload arrives
+      // (no reset to default → no flicker).
+      setIntelLoaded(true);
     }
   }, []);
 
@@ -340,6 +367,19 @@ export default function HomeScreen() {
             resolved yet or when no insights are present. */}
         <View style={{ paddingHorizontal: spacing.xl, marginTop: spacing.lg }}>
           {(() => {
+            // P1 HYDRATION FLICKER FIX (Jun 2026) — until the first intel
+            // fetch resolves (success OR error → `intelLoaded=true`), render
+            // a same-height skeleton instead of the real Hero. This avoids
+            // the transient "Tutto sotto controllo" card that was visible
+            // for ~370ms on real-device cold launch before the real payload
+            // ("Benvenuto in HomeTPM" / primary insight / etc) arrived. No
+            // artificial timeout — the skeleton stays only as long as the
+            // real fetch is in flight. On warm launches / re-focus the flag
+            // is already `true`, so the real Hero mounts synchronously with
+            // the previously-resolved `intel` state — no flicker.
+            if (!intelLoaded) {
+              return <HomeIntelligenceHeroSkeleton />;
+            }
             const overdueCount = data?.overdue?.length ?? 0;
             const upcomingCount = data?.upcoming?.length ?? data?.today?.length ?? 0;
             // When the backend already told us the semantic state, trust it.
@@ -385,14 +425,21 @@ export default function HomeScreen() {
 
         {/* HOME INTELLIGENCE SECTION — Phase 3. Primary + secondary insights
             with interactive bottom sheet, Premium teaser for Free users,
-            and elegant empty state. Insight ≠ Suggestion ≠ Task. */}
-        <HomeIntelligenceSection
-          ref={intelSectionRef}
-          primary={intel.primary}
-          secondary={intel.secondary}
-          onChanged={() => loadIntel(false)}
-        />
-
+            and elegant empty state. Insight ≠ Suggestion ≠ Task.
+            P1 HYDRATION FLICKER FIX (Jun 2026) — gate on `intelLoaded` so
+            the empty-state ("Tutto tranquillo…") never flashes before the
+            real primary insight ("Benvenuto in HomeTPM" / observation /
+            question) arrives from the backend on cold launch. On warm
+            launches / re-focus the flag stays `true` and the already-
+            resolved content is reused with zero flicker. */}
+        {intelLoaded && (
+          <HomeIntelligenceSection
+            ref={intelSectionRef}
+            primary={intel.primary}
+            secondary={intel.secondary}
+            onChanged={() => loadIntel(false)}
+          />
+        )}
         {/* ③ CASA OGGI — Daily Home Action (HARDENING PASS 3 Phase 2, Jun 2026).
             Single-slot deterministic resolver. REPLACES the standalone
             "Focus di oggi" PremiumCard: the old card was ALWAYS a task
