@@ -377,7 +377,7 @@ export default function KnowledgeQuestionScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top', 'left', 'right']}>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
         <View style={styles.headerRow}>
@@ -403,7 +403,7 @@ export default function KnowledgeQuestionScreen() {
         <View style={{ marginTop: spacing.xl }}>{renderBody()}</View>
       </ScrollView>
 
-      <View style={[styles.footer, { backgroundColor: colors.background, borderTopColor: colors.border }]}>
+      <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.divider }]}>
         <Pressable
           onPress={handleDecline}
           disabled={saving}

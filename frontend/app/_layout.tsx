@@ -8,7 +8,7 @@ import * as Notifications from "expo-notifications";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { initI18n, default as i18n } from "@/src/i18n";
-import { ThemeProvider } from "@/src/theme-context";
+import { ThemeProvider, useTheme } from "@/src/theme-context";
 import { SubscriptionProvider } from "@/src/subscription-context";
 import { storage } from "@/src/utils/storage";
 
@@ -193,52 +193,80 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider>
           <SubscriptionProvider>
-          <Stack screenOptions={{ headerShown: false }}>
-            {/* iter 37 startup UX — the entry screen renders a full-screen
-                branded startup instead of a spinner. Destination screens
-                (sign-in / onboarding / tabs) use a soft fade so the visual
-                handoff from startup to the app is continuous, without
-                the "slide-in-from-right" default. */}
-            <Stack.Screen name="index" options={{ animation: 'fade', animationDuration: 240 }} />
-            <Stack.Screen name="sign-in" options={{ presentation: "card", gestureEnabled: false, animation: 'fade', animationDuration: 260 }} />
-            {/* Public web pages (also accessible on native but not linked
-                from the app tab bar). App Store Connect references these
-                URLs for Support / Privacy / Terms. */}
-            <Stack.Screen name="support" />
-            <Stack.Screen name="privacy" />
-            <Stack.Screen name="terms" />
-            <Stack.Screen name="onboarding" options={{ presentation: "card", animation: 'fade', animationDuration: 260 }} />
-            <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: 260 }} />
-            <Stack.Screen name="task/[id]" options={{ presentation: "card" }} />
-            <Stack.Screen name="new-task" options={{ presentation: "modal" }} />
-            <Stack.Screen name="room/[id]" options={{ presentation: "card" }} />
-            <Stack.Screen name="appliance/[id]/index" options={{ presentation: "card" }} />
-            <Stack.Screen name="appliance/[id]/edit" options={{ presentation: "card" }} />
-            <Stack.Screen name="new-appliance" options={{ presentation: "modal" }} />
-            <Stack.Screen name="timeline" options={{ presentation: "card" }} />
-            <Stack.Screen name="settings" options={{ presentation: "card" }} />
-            <Stack.Screen name="settings/casa" options={{ presentation: "card" }} />
-            <Stack.Screen name="intelligence/question/[field_key]" options={{ presentation: "modal" }} />
-            {/* QA Jun 2026 — Home Intelligence must feel like an overlay on
-                top of the Home, not a brand-new page. `transparentModal`
-                keeps the Home visible underneath so the user perceives
-                they're "entering" the home's brain. The screen itself
-                paints its own dim/overlay. */}
-            <Stack.Screen name="intelligence" options={{
-              presentation: "transparentModal",
-              // The intelligence screen owns its own entry animation (the
-              // nucleus "escapes" from the Home card). A cross-page fade
-              // would compete with it and break visual continuity.
-              animation: "none",
-              headerShown: false,
-            }} />
-            <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
-            <Stack.Screen name="premium" options={{ presentation: "modal" }} />
-          </Stack>
+          {/* THEME FLASH FIX (Jun 2026) — ThemedStack wraps the expo-router
+              Stack so its `contentStyle.backgroundColor` can be tied to the
+              live theme. Without this, the native navigator paints its
+              default (white on iOS, grey on Android) between push/pop frames
+              and the user sees a brief "light background behind dark card"
+              flicker in dark mode. ThemedStack must sit INSIDE ThemeProvider
+              so `useTheme()` resolves; sitting outside would re-introduce
+              the flash. */}
+          <ThemedStack />
           </SubscriptionProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function ThemedStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        // Every pushed/popped screen inherits this background so the
+        // native transition container never shows a theme-mismatched flash.
+        // Individual screens that need a different ambient (e.g. the
+        // transparentModal `intelligence` screen) override via their own
+        // Stack.Screen options.
+        contentStyle: { backgroundColor: colors.surface },
+      }}
+    >
+      {/* iter 37 startup UX — the entry screen renders a full-screen
+          branded startup instead of a spinner. Destination screens
+          (sign-in / onboarding / tabs) use a soft fade so the visual
+          handoff from startup to the app is continuous, without
+          the "slide-in-from-right" default. */}
+      <Stack.Screen name="index" options={{ animation: 'fade', animationDuration: 240 }} />
+      <Stack.Screen name="sign-in" options={{ presentation: "card", gestureEnabled: false, animation: 'fade', animationDuration: 260 }} />
+      {/* Public web pages (also accessible on native but not linked
+          from the app tab bar). App Store Connect references these
+          URLs for Support / Privacy / Terms. */}
+      <Stack.Screen name="support" />
+      <Stack.Screen name="privacy" />
+      <Stack.Screen name="terms" />
+      <Stack.Screen name="onboarding" options={{ presentation: "card", animation: 'fade', animationDuration: 260 }} />
+      <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: 260 }} />
+      <Stack.Screen name="task/[id]" options={{ presentation: "card" }} />
+      <Stack.Screen name="new-task" options={{ presentation: "modal" }} />
+      <Stack.Screen name="room/[id]" options={{ presentation: "card" }} />
+      <Stack.Screen name="appliance/[id]/index" options={{ presentation: "card" }} />
+      <Stack.Screen name="appliance/[id]/edit" options={{ presentation: "card" }} />
+      <Stack.Screen name="new-appliance" options={{ presentation: "modal" }} />
+      <Stack.Screen name="timeline" options={{ presentation: "card" }} />
+      <Stack.Screen name="settings" options={{ presentation: "card" }} />
+      <Stack.Screen name="settings/casa" options={{ presentation: "card" }} />
+      <Stack.Screen name="intelligence/question/[field_key]" options={{ presentation: "modal" }} />
+      {/* QA Jun 2026 — Home Intelligence must feel like an overlay on
+          top of the Home, not a brand-new page. `transparentModal`
+          keeps the Home visible underneath so the user perceives
+          they're "entering" the home's brain. The screen itself
+          paints its own dim/overlay. */}
+      <Stack.Screen name="intelligence" options={{
+        presentation: "transparentModal",
+        // The intelligence screen owns its own entry animation (the
+        // nucleus "escapes" from the Home card). A cross-page fade
+        // would compete with it and break visual continuity.
+        animation: "none",
+        headerShown: false,
+        // Explicit transparent content so the Home shows through —
+        // overrides the ThemedStack default `contentStyle` above.
+        contentStyle: { backgroundColor: 'transparent' },
+      }} />
+      <Stack.Screen name="health-detail" options={{ presentation: "card" }} />
+      <Stack.Screen name="premium" options={{ presentation: "modal" }} />
+    </Stack>
   );
 }
 

@@ -112,6 +112,21 @@ type Props = {
   /** When true, loading is still in progress. Keeps the Presence in
    * THINKING until data arrives. */
   loading: boolean;
+  /** FIRST REVEAL (Jun 2026) — when the user has just completed the
+   * onboarding, the Home auto-opens this Presence with a list of REAL
+   * facts she just told HomeTPM (e.g. "4 ambienti", "2 persone"). The
+   * Presence then plays a short facts cinematic (chip appears → gets
+   * absorbed into the nucleus) BEFORE falling back to the normal
+   * resolveMessage path. Pass `undefined` or `[]` for the normal flow.
+   * Each item's `key` must be stable across renders. */
+  firstRevealFacts?: { key: string; label: string }[];
+  /** Called when the user taps the "Scopri Home Intelligence" CTA at
+   * the end of the first reveal. The parent should clear the pending
+   * flag and nullify `firstRevealFacts` on this call so the SAME
+   * Presence mount transitions continuously into the normal flow
+   * (showing the real primary insight). Do NOT close the Presence.
+   * No-op outside first-reveal mode. */
+  onFirstRevealCta?: () => void;
 };
 
 export default function HomeIntelligencePresence({
@@ -124,6 +139,8 @@ export default function HomeIntelligencePresence({
   insights,
   primary,
   loading,
+  firstRevealFacts,
+  onFirstRevealCta,
 }: Props) {
   const { colors, dark } = useTheme();
   const { t, i18n } = useTranslation();
@@ -134,6 +151,21 @@ export default function HomeIntelligencePresence({
   const [showFirstTimeIntro, setShowFirstTimeIntro] = useState(false);
   const [introStep, setIntroStep] = useState(0); // 0..2 -> which intro line is visible
   const [currentPhase, setCurrentPhase] = useState<NucleusPhase>('activation');
+
+  // FIRST REVEAL (Jun 2026) — in facts-mode we cycle through the user's
+  // real onboarding facts one at a time, "absorbing" each one into the
+  // nucleus (via a short `reacting` phase pulse). After the last fact,
+  // we show the finale copy + CTA. The CTA transitions CONTINUOUSLY into
+  // the normal `resolveMessage` flow (same mount — see onFirstRevealCta).
+  //
+  // `factIndex` runs 0..(facts.length - 1); when it reaches length we
+  // advance to `factsFinale=true` which renders the final message +
+  // CTA. The storage flag that gated the reveal is cleared by the
+  // parent on CTA tap OR on dismiss, so neither path replays.
+  const isFirstReveal = (firstRevealFacts?.length ?? 0) > 0;
+  const [factIndex, setFactIndex] = useState(0);
+  const [factsFinale, setFactsFinale] = useState(false);
+
   // Keep the activation id in a ref so timer callbacks can self-check.
   // See `activationId` prop docstring for the rationale.
   const activationIdRef = React.useRef<number>(activationId);
@@ -156,11 +188,16 @@ export default function HomeIntelligencePresence({
     (async () => {
       try {
         const seen = await AsyncStorage.getItem(INTRO_SEEN_KEY);
-        setShowFirstTimeIntro(!seen);
+        // FIRST REVEAL (Jun 2026) — when we're in facts-mode, suppress
+        // the identity intro ("Ciao, sono Home Intelligence") entirely.
+        // The first-reveal cinematic plays its own narrative sequence
+        // AND persists the intro-seen flag at the end so the user never
+        // sees two "first-time" experiences in a row.
+        setShowFirstTimeIntro(!seen && !isFirstReveal);
       } catch { setShowFirstTimeIntro(false); }
       finally { setIntroSeenLoaded(true); }
     })();
-  }, [visible]);
+  }, [visible, isFirstReveal]);
 
   // ------------- mount/unmount gate -------------
   useEffect(() => {
@@ -320,6 +357,52 @@ export default function HomeIntelligencePresence({
     return () => clearTimeout(timer);
   }, [visible, materialized, introSeenLoaded, showFirstTimeIntro, introStep, reduceMotion]);
 
+  // FIRST REVEAL — facts cycling state machine (Jun 2026).
+  // When facts-mode is active, after materialization we cycle through the
+  // user's real onboarding facts. Each fact gets:
+  //   • a short "appearing" dwell (chip fades in near the nucleus)
+  //   • a "being absorbed" moment where we fire a `reacting` phase pulse
+  //     on the nucleus (reusing the EXISTING phase — no new primitives)
+  //   • the chip fades out as the nucleus briefly glows
+  // When the last fact has been consumed, we flip `factsFinale=true` so
+  // the final copy + CTA render.
+  //
+  // The whole machine is bypassed when `isFirstReveal=false` so the
+  // normal flow is untouched.
+  useEffect(() => {
+    if (!isFirstReveal) return;
+    if (!visible || !materialized) return;
+    if (factsFinale) return;
+    const facts = firstRevealFacts || [];
+    if (facts.length === 0) {
+      // Degenerate: no facts available — jump straight to the finale.
+      setFactsFinale(true);
+      // Also unblock the normal observing dwell so the follow-up to the
+      // primary insight (post-CTA) feels continuous.
+      setObservingDone(true);
+      return;
+    }
+    if (factIndex >= facts.length) {
+      // Last fact already consumed → short dwell, then finale.
+      const t = setTimeout(() => {
+        setFactsFinale(true);
+        setObservingDone(true);
+      }, reduceMotion ? 300 : 700);
+      return () => clearTimeout(t);
+    }
+    // Reacting pulse mid-fact (nucleus "absorbs" the fact).
+    const halfway = reduceMotion ? 200 : 900;
+    const total = reduceMotion ? 500 : 1800;
+    const pulseT = setTimeout(() => {
+      setCurrentPhase('reacting');
+      // Back to thinking shortly after, so another fact can trigger
+      // reacting again on next cycle.
+      setTimeout(() => setCurrentPhase('thinking'), reduceMotion ? 120 : 420);
+    }, halfway);
+    const advanceT = setTimeout(() => setFactIndex((n) => n + 1), total);
+    return () => { clearTimeout(pulseT); clearTimeout(advanceT); };
+  }, [isFirstReveal, visible, materialized, factIndex, factsFinale, firstRevealFacts, reduceMotion]);
+
   // ------------- dismiss plumbing -------------
   // CINEMATIC POLISH (Jun 2026) — closing flag drives the DEMATERIALIZATION
   // choreography (signal chips fade first, then nucleus shrinks). When
@@ -441,6 +524,33 @@ export default function HomeIntelligencePresence({
   const resolveMessage = useCallback((): { title: string; body?: string } | null => {
     if (!materialized) return null;
     if (!introSeenLoaded) return null;
+    // FIRST REVEAL (Jun 2026) — in facts-mode the Presence has its own
+    // narrative sequence. We OVERRIDE the normal flow so the user sees
+    // the welcome line, their real facts one at a time, and finally
+    // the "pronta" copy. The CTA UI is rendered separately (below the
+    // message block) when `factsFinale=true`.
+    if (isFirstReveal) {
+      const facts = firstRevealFacts || [];
+      if (factsFinale) {
+        return {
+          title: t('home.first_reveal.ready.title', {
+            defaultValue: 'La tua Home Intelligence è pronta.',
+          }),
+          body: t('home.first_reveal.ready.body', {
+            defaultValue: 'Da ora HomeTPM impara dalla tua casa e ti aiuta a capire cosa merita attenzione.',
+          }),
+        };
+      }
+      if (factIndex < facts.length) {
+        return { title: facts[factIndex].label };
+      }
+      // Waiting for the first fact to appear — show the "learning" line.
+      return {
+        title: t('home.first_reveal.learning', {
+          defaultValue: 'Sto conoscendo la tua casa…',
+        }),
+      };
+    }
     if (showFirstTimeIntro && introStep < 3) {
       return introLines[Math.min(introStep, introLines.length - 1)];
     }
@@ -521,7 +631,7 @@ export default function HomeIntelligencePresence({
       title: t('hi_presence.calm.title', { defaultValue: 'Casa tranquilla oggi' }),
       body: t('hi_presence.calm.body', { defaultValue: 'Non vedo nulla che richieda la tua attenzione.' }),
     };
-  }, [materialized, introSeenLoaded, showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights, i18n?.language, t, introLines]);
+  }, [materialized, introSeenLoaded, showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights, i18n?.language, t, introLines, isFirstReveal, firstRevealFacts, factIndex, factsFinale]);
 
   // CRASH FIX (Jun 2026, P0 — TestFlight iPhone18,1 iOS 26.6.2) — memoize
   // the resolved message. Before this change, resolveMessage() was invoked
@@ -622,7 +732,17 @@ export default function HomeIntelligencePresence({
               overlaps the sphere or its halo. */}
           {message && (
             <Animated.View
-              key={`msg-${showFirstTimeIntro && introStep < 3 ? 'intro-' + introStep : (loading ? 'loading' : 'result')}`}
+              key={`msg-${
+                isFirstReveal
+                  ? factsFinale
+                    ? 'fr-finale'
+                    : factIndex >= (firstRevealFacts?.length ?? 0)
+                      ? 'fr-tail'
+                      : `fr-${firstRevealFacts?.[factIndex]?.key ?? factIndex}`
+                  : showFirstTimeIntro && introStep < 3
+                    ? 'intro-' + introStep
+                    : (loading ? 'loading' : 'result')
+              }`}
               entering={reduceMotion ? undefined : FadeIn.duration(640).delay(120)}
               exiting={reduceMotion ? undefined : FadeOut.duration(360)}
               style={[
@@ -656,6 +776,34 @@ export default function HomeIntelligencePresence({
                 >
                   {message.body}
                 </Text>
+              )}
+              {/* FIRST REVEAL CTA — rendered inside the same message block
+                  so it fades in/out with the finale copy. Tapping it does
+                  NOT dismiss the Presence; it transitions continuously
+                  into the normal flow (parent nullifies firstRevealFacts,
+                  resolveMessage falls through to the real primary insight
+                  or calm state). The nucleus stays alive the whole time. */}
+              {isFirstReveal && factsFinale && (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    onFirstRevealCta?.();
+                  }}
+                  style={({ pressed }) => [
+                    styles.firstRevealCta,
+                    {
+                      backgroundColor: colors.brandPrimary,
+                      opacity: pressed ? 0.85 : 1,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' }) as string}
+                  testID="first-reveal-cta"
+                >
+                  <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>
+                    {t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' })}
+                  </Text>
+                </Pressable>
               )}
             </Animated.View>
           )}
@@ -931,6 +1079,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: spacing.sm,
     paddingHorizontal: spacing.lg,
+  },
+  firstRevealCta: {
+    marginTop: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 220,
   },
   eyebrowWrap: {
     position: 'absolute',

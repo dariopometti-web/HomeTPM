@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -9,7 +9,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Dashboard, Room, translateRoomName } from '@/src/api';
+import { HomeTPM, Dashboard, Room, translateRoomName, type Preferences, type HomeInsight, type HeroState, type DailyAction } from '@/src/api';
+import { storage } from '@/src/utils/storage';
+import { HI_FIRST_REVEAL_PENDING_KEY } from '@/src/utils/storage-keys';
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import SmartSuggestionsBlock from '@/src/components/SmartSuggestionsBlock';
@@ -21,7 +23,6 @@ import HomeIntelligenceHeroSkeleton from '@/src/components/HomeIntelligenceHeroS
 import HomeIntelligenceSection, { type HomeIntelligenceSectionHandle } from '@/src/components/HomeIntelligenceSection';
 import HomeIntelligencePresence, { type SignalItem } from '@/src/components/HomeIntelligencePresence';
 import CasaOggiCard from '@/src/components/CasaOggiCard';
-import type { HomeInsight, HeroState, DailyAction } from '@/src/api';
 import { ensurePermissions, syncSchedule, areNotificationsEnabled } from '@/src/notifications';
 import { maybeRegisterPushContextual } from '@/src/notifications/push';
 
@@ -45,6 +46,12 @@ export default function HomeScreen() {
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
+  // FIRST REVEAL (Jun 2026) — we need to retain the full Preferences
+  // payload (not just the location label) so the Home Intelligence
+  // first-reveal cinematic can read household composition, pace,
+  // pets, home features, etc. as REAL facts. All of these are already
+  // in state after the parallel `preferences()` call in `load()`.
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [locationLabel, setLocationLabel] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -111,6 +118,28 @@ export default function HomeScreen() {
   // "callback from the past" class of bug flagged in the brief).
   const [presenceActivationId, setPresenceActivationId] = useState(0);
 
+  // ─── FIRST REVEAL state machine (Jun 2026) ───────────────────────────────
+  // After a successful onboarding completion (NOT a skip), onboarding.tsx
+  // writes `HI_FIRST_REVEAL_PENDING_KEY = '1'`. On this screen's first
+  // mount, after the initial dashboard + intel hydration lands, we read
+  // and CONSUME the flag, then auto-open the Presence with a dedicated
+  // `firstRevealFacts` payload so the user sees the Home Intelligence
+  // "being born" with facts she just told HomeTPM about her home.
+  //
+  // Design rules:
+  //   • Fires ONCE per app install (flag cleared on first trigger).
+  //   • Uses REAL data only — if the fact is unavailable, the chip is
+  //     skipped (never fabricated).
+  //   • `firstRevealArmed` is a bool that gates the auto-open; once we
+  //     flip it we never re-fire in the same session.
+  //   • The 600ms "let the Home breathe" delay happens AFTER both
+  //     `loading` and `intelLoaded` are stable, so there is no race
+  //     with the normal data hydration.
+  const [firstRevealArmed, setFirstRevealArmed] = useState(false);
+  const [firstRevealActive, setFirstRevealActive] = useState(false);
+  const firstRevealCheckedRef = useRef(false);
+  const firstRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
       // Debounce: engine refresh (which may call AI) is throttled to at
@@ -154,6 +183,10 @@ export default function HomeScreen() {
       ]);
       setData(d);
       setRooms(r);
+      // FIRST REVEAL (Jun 2026) — retain the whole Preferences payload
+      // (not just locationLabel) so facts for the first-reveal cinematic
+      // can be derived without a second API round-trip.
+      if (p) setPreferences(p);
       if (p?.location?.label) setLocationLabel(p.location.label);
       // Home Intelligence pull (silent; allowed to refresh on each focus).
       // Fired-and-forgotten so dashboard rendering is not blocked on it.
@@ -226,6 +259,140 @@ export default function HomeScreen() {
   const closePresence = useCallback(() => {
     setPresenceVisible(false);
     setPresenceOrigin(null);
+    // FIRST REVEAL (Jun 2026) — when the user dismisses the Presence
+    // (drag-down, backdrop tap, or close-tap) we clear the first-reveal
+    // flag so the normal flow resumes on subsequent taps. If the user
+    // dismissed BEFORE the CTA, the reveal is still considered "seen"
+    // (we don't want to re-trigger the cinematic every time the Home
+    // mounts).
+    if (firstRevealActive) {
+      setFirstRevealActive(false);
+      storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
+    }
+  }, [firstRevealActive]);
+
+  // FIRST REVEAL — on first ever landing in the Home after a completed
+  // onboarding, consume the flag and auto-open the Presence AFTER the
+  // Home has stabilized. The 600ms delay is intentional: it lets the
+  // user perceive "I'm actually in the app now" before the cinematic
+  // begins, as per the UX brief.
+  useEffect(() => {
+    if (firstRevealCheckedRef.current) return;
+    // Wait until BOTH the dashboard and the intel first-pull have landed.
+    // This guarantees the user never sees a flash of the plain Home
+    // before the cinematic begins (no race with hydration flicker fix).
+    if (loading || !intelLoaded) return;
+    firstRevealCheckedRef.current = true;
+    (async () => {
+      try {
+        const pending = await storage.getItem<string>(HI_FIRST_REVEAL_PENDING_KEY, '');
+        if (pending !== '1') return;
+        // Arm the state so the Presence (when opened below) knows to
+        // enter facts-mode. We do NOT clear the storage flag yet —
+        // closePresence or the CTA handler clears it, so a mid-flow
+        // force-quit doesn't permanently lose the reveal.
+        setFirstRevealArmed(true);
+      } catch { /* non-fatal — just skip the reveal */ }
+    })();
+  }, [loading, intelLoaded]);
+
+  // When armed AND the hero has mounted (origin can be measured), schedule
+  // the auto-open 600ms later. We open at a safe default center-of-screen
+  // origin if the Hero hasn't published its measurement yet. We clear the
+  // timer on unmount to avoid stale callbacks.
+  useEffect(() => {
+    if (!firstRevealArmed) return;
+    if (presenceVisible) return;
+    if (firstRevealTimerRef.current) return;
+    firstRevealTimerRef.current = setTimeout(() => {
+      firstRevealTimerRef.current = null;
+      setFirstRevealActive(true);
+      // Use a safe center-of-screen fallback origin. The Presence Skia
+      // nucleus does not require pixel-perfect origin for the first
+      // reveal — the cinematic feels like it emerges from the center.
+      const origin: NucleusOrigin = { cx: winWidth / 2, cy: 260, r: 44 };
+      openPresence(origin);
+    }, 600);
+    return () => {
+      if (firstRevealTimerRef.current) {
+        clearTimeout(firstRevealTimerRef.current);
+        firstRevealTimerRef.current = null;
+      }
+    };
+  }, [firstRevealArmed, presenceVisible, openPresence, winWidth]);
+
+  // ─── First reveal facts (derived from REAL onboarding data) ──────────
+  // Max 5 chips. Each entry corresponds to a real datum the user told
+  // HomeTPM during onboarding; missing data = skipped chip, never
+  // fabricated. If NO fact is available the user still sees the final
+  // "pronta" copy — i.e. the reveal does not deadlock on empty input.
+  const firstRevealFacts = useMemo<{ key: string; label: string }[]>(() => {
+    if (!firstRevealActive) return [];
+    const out: { key: string; label: string }[] = [];
+    const isIT = (i18n.language || 'it').toLowerCase().startsWith('it');
+    const roomsCount = rooms.length;
+    if (roomsCount > 0) {
+      out.push({
+        key: 'rooms',
+        label: isIT
+          ? `${roomsCount} ${roomsCount === 1 ? 'ambiente' : 'ambienti'}`
+          : `${roomsCount} ${roomsCount === 1 ? 'room' : 'rooms'}`,
+      });
+    }
+    const hhSize = preferences?.household_size ?? 0;
+    if (hhSize > 0) {
+      out.push({
+        key: 'people',
+        label: isIT
+          ? `${hhSize} ${hhSize === 1 ? 'persona' : 'persone'}`
+          : `${hhSize} ${hhSize === 1 ? 'person' : 'people'}`,
+      });
+    }
+    const pets = (preferences?.pet_counts?.cats ?? 0) + (preferences?.pet_counts?.dogs ?? 0);
+    if (pets > 0) {
+      out.push({
+        key: 'pets',
+        label: isIT
+          ? `${pets} ${pets === 1 ? 'animale' : 'animali'}`
+          : `${pets} ${pets === 1 ? 'pet' : 'pets'}`,
+      });
+    }
+    if (preferences?.daily_pace) {
+      const label = t(`home.first_reveal.pace.${preferences.daily_pace}`, {
+        defaultValue: isIT ? `Ritmo ${preferences.daily_pace}` : `Pace: ${preferences.daily_pace}`,
+      });
+      out.push({ key: 'pace', label: String(label) });
+    }
+    if (preferences?.house_profile) {
+      const label = t(`home.first_reveal.profile.${preferences.house_profile}`, {
+        defaultValue: isIT ? `Pulizia ${preferences.house_profile}` : `Cleaning: ${preferences.house_profile}`,
+      });
+      out.push({ key: 'profile', label: String(label) });
+    }
+    const features = preferences?.home_features?.length ?? 0;
+    if (features > 0 && out.length < 5) {
+      out.push({
+        key: 'features',
+        label: isIT
+          ? `${features} ${features === 1 ? 'dettaglio' : 'dettagli'}`
+          : `${features} ${features === 1 ? 'detail' : 'details'}`,
+      });
+    }
+    // Max 5 entries.
+    return out.slice(0, 5);
+  }, [firstRevealActive, rooms, preferences, i18n.language, t]);
+
+  // Handler fired when the user taps "Scopri Home Intelligence" at the
+  // end of the first reveal. The brief is explicit: do NOT close and
+  // re-open the Presence; instead transition CONTINUOUSLY inside the
+  // same mount. We flip `firstRevealActive=false` so the Presence
+  // falls through to its normal resolveMessage path (primary insight
+  // or fallback) and clear the storage flag so the reveal does not
+  // replay.
+  const handleFirstRevealCta = useCallback(() => {
+    storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
+    setFirstRevealActive(false);
+    setFirstRevealArmed(false);
   }, []);
 
   // Signals = REAL counts from the dashboard. Strict: no invented numbers,
@@ -564,6 +731,8 @@ export default function HomeScreen() {
         insights={presenceInsights}
         primary={presencePrimary}
         loading={presenceLoading}
+        firstRevealFacts={firstRevealFacts}
+        onFirstRevealCta={handleFirstRevealCta}
       />
     </View>
   );

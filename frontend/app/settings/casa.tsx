@@ -6,12 +6,12 @@
  * six progressive-knowledge answers. Entry point lives in the main
  * Settings screen. The copy intentionally avoids technical field names.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import * as Haptics from 'expo-haptics';
@@ -20,6 +20,7 @@ import { useTheme } from '@/src/theme-context';
 import { typography, spacing, radius, elevation } from '@/src/theme';
 import { HomeTPM, type HouseholdContextField } from '@/src/api';
 import { confirm } from '@/src/utils/confirm';
+import HomeKnowledgeHeader from '@/src/components/HomeKnowledgeHeader';
 
 export default function CasaKnowledgeScreen() {
   const { colors } = useTheme();
@@ -43,6 +44,22 @@ export default function CasaKnowledgeScreen() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // UX FIX (Jun 2026) — when the user answers or declines a knowledge
+  // question in the modal (`/intelligence/question/:field_key`) and
+  // returns here via `router.back()`, we need to re-fetch so the row
+  // and the Home Knowledge count both reflect the new state. Without
+  // this the screen looked stale until app restart.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const answeredCount = useMemo(
+    () => fields.filter(f => f.state === 'answered').length,
+    [fields],
+  );
 
   const handleEdit = (fieldKey: string) => {
     try { Haptics.selectionAsync(); } catch {}
@@ -95,7 +112,7 @@ export default function CasaKnowledgeScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top', 'left', 'right']}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={styles.headerRow}>
@@ -109,6 +126,13 @@ export default function CasaKnowledgeScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl }}>
+        {/* Home Knowledge narrative header — communicates that this screen
+            represents HomeTPM's progressive knowledge of the home, not just
+            a Settings sub-page. Tiny mint breathing dot + live count +
+            micro-glow when a fact is added/edited. Zero nucleus here (we
+            keep the HI nucleus unique to the Presence experience). */}
+        <HomeKnowledgeHeader count={answeredCount} isIT={isIT} />
+
         <Text style={[typography.title, { color: colors.onSurface, marginTop: spacing.md }]}>
           {isIT ? 'Quello che HomeTPM sa della tua casa' : 'What HomeTPM knows about your home'}
         </Text>

@@ -21,6 +21,7 @@ import { spacing, radius, typography, shadows } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, HouseProfile, DailyPace, RobotType } from '@/src/api';
 import { storage } from '@/src/utils/storage';
+import { HI_FIRST_REVEAL_PENDING_KEY } from '@/src/utils/storage-keys';
 import { HouseType } from '@/src/assets/houseHeroes';
 import HouseTypeCarousel from '@/src/components/onboarding/HouseTypeCarousel';
 
@@ -1378,6 +1379,11 @@ export default function OnboardingScreen() {
         apiFinished={genApiDone}
         onDone={() => {
           setGenVisible(false);
+          // FIRST REVEAL (Jun 2026) — flag the Home to play the Home
+          // Intelligence first-reveal cinematic on next mount. Fire-and-
+          // forget: if AsyncStorage is slow or errors, we just skip the
+          // reveal — no blocking the navigation.
+          storage.setItem(HI_FIRST_REVEAL_PENDING_KEY, '1').catch(() => {});
           // Post Digital Twin pivot: jump directly to the main home.
           router.replace('/(tabs)/home');
         }}
