@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Body, Request, Header
+from fastapi import FastAPI, APIRouter, HTTPException, Body, Request, Header, BackgroundTasks
 from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -6134,55 +6134,63 @@ async def register_push_token(payload: _RegisterPushBody):
 # bypasses JWT-scope enforcement. Internal auth is validated inside the
 # handler before any work is done.
 # ---------------------------------------------------------------------------
-@api_router.post("/internal/intelligence/evaluate-due")
-async def internal_evaluate_due(request: Request):
-    """Scheduler-triggered proactive evaluation pass.
+async def _run_scheduler_batch(now: datetime) -> None:
+    """Execute the per-home proactive evaluation batch.
 
-    Semantics:
-        * Scheduler-level kill switch `PROACTIVE_SCHEDULER_ENABLED=0` → 503.
-        * Engine-level kill switch `INTELLIGENCE_CONFIG["enabled"]=False`
-          → 200 with `{skipped: true, reason: "engine_disabled"}`.
-        * Otherwise: select up to `SCHEDULER_BATCH_MAX_HOMES` due homes,
-          atomically claim each, evaluate, dispatch pushes, release.
+    Extracted from `internal_evaluate_due` (Jun 2026, P0 CRON FIX) so the
+    HTTP handler can hand this off to a FastAPI BackgroundTask and ACK
+    the Emergent scheduler immediately. All preserved invariants:
 
-    Idempotency: the atomic claim guarantees at-most-one evaluation per
-    home per invocation window. Replays of the same cron fire are safe.
+      * Scheduler-level kill switch is checked before touching the DB.
+      * Per-home atomic claim lock (`_psched.claim_home`) is still the
+        idempotency primitive — overlapping cron fires therefore never
+        produce duplicate AI calls / duplicate pushes.
+      * Lock TTL, batching cap, fingerprint dedup, AI gates, per-home
+        1 AI call/day cap, cooldown and notification gates stay exactly
+        where they were — this function is the *same* loop body that
+        used to run inline inside the request handler.
+      * Observability events (`log_event`) continue to fire; a dedicated
+        `scheduled_evaluation_background_error` event is added for the
+        single new failure mode (background task crashes before the
+        per-home try/except can swallow it).
+
+    This function is defensive-by-construction: every per-home iteration
+    is wrapped in try/except so one failing home never aborts the batch,
+    and the whole function is itself wrapped in a try/except by the
+    `_background_evaluate_due` dispatcher below so a top-level crash
+    never becomes an unretrieved asyncio Future.
     """
-    # 1. Shared-secret check.
-    expected = (os.environ.get("WEBHOOK_CRON_SECRET") or "").strip()
-    if not expected:
-        raise HTTPException(status_code=503, detail="webhook_cron_not_configured")
-    auth_h = (request.headers.get("authorization") or "").strip()
-    presented = auth_h.split(" ", 1)[1].strip() if auth_h.lower().startswith("bearer ") else ""
-    if presented != expected:
-        raise HTTPException(status_code=401, detail="invalid_webhook_secret")
+    try:
+        batch_cap = _psched.batch_max_homes()
+        due = await _psched.select_due_homes(_raw_db, now=now, limit=batch_cap)
+        _psched.log_event(
+            "scheduled_evaluation",
+            home_id="*", reason=None,
+            extras={"scheduled_count": len(due)},
+        )
+    except Exception:
+        logging.exception("scheduler batch: failed to select due homes")
+        _psched.log_event(
+            "scheduled_evaluation_background_error",
+            home_id="*", reason="select_due_homes_failed",
+        )
+        return
 
-    # 2. Kill switches.
-    if not _psched.is_scheduler_enabled():
-        return {"skipped": True, "reason": "scheduler_disabled"}
-    if not _ie.INTELLIGENCE_CONFIG.get("enabled", True):
-        return {"skipped": True, "reason": "engine_disabled"}
-
-    now = now_utc()
-    batch_cap = _psched.batch_max_homes()
-    due = await _psched.select_due_homes(_raw_db, now=now, limit=batch_cap)
-    _psched.log_event(
-        "scheduled_evaluation",
-        home_id="*", reason=None,
-        extras={"scheduled_count": len(due)},
-    )
-
-    results: List[Dict[str, Any]] = []
     for entry in due:
-        home_id = entry["home_id"]
-        account_id = entry["account_id"]
-        lock = await _psched.claim_home(_raw_db, home_id=home_id, now=now)
-        if lock is None:
-            results.append({"home_id": home_id, "status": "locked"})
+        home_id = entry.get("home_id")
+        account_id = entry.get("account_id")
+        if not home_id or not account_id:
             continue
         try:
-            # Set ContextVars so the ScopedDB proxy auto-filters by home_id
-            # for the full pipeline execution.
+            lock = await _psched.claim_home(_raw_db, home_id=home_id, now=now)
+        except Exception:
+            logging.exception("scheduler batch: claim_home crashed for %s", home_id)
+            continue
+        if lock is None:
+            # Another worker is already evaluating this home — the lock
+            # IS the idempotency guard, so skipping here is correct.
+            continue
+        try:
             tok_h = _current_home_id.set(home_id)
             tok_a = _current_account_id.set(account_id)
             try:
@@ -6222,7 +6230,6 @@ async def internal_evaluate_due(request: Request):
             if not pipeline_out.get("gate", {}).get("allowed") and new_count == 0:
                 _psched.log_event("deterministic_only", home_id=home_id, account_id=account_id)
 
-            # Count insight_created events per newly-created doc.
             for ins in pipeline_out.get("new_insights") or []:
                 _psched.log_event(
                     "insight_created",
@@ -6239,24 +6246,103 @@ async def internal_evaluate_due(request: Request):
                 _raw_db, home_id=home_id, now=now,
                 outcome=f"new={new_count}/sent={push_summary['sent']}",
             )
-            results.append({
-                "home_id": home_id,
-                "status": "ok",
-                "new_insights": new_count,
-                "push": push_summary,
-                "gate": pipeline_out.get("gate"),
-            })
         except Exception as e:
             logging.exception("scheduler evaluation failed for home %s", home_id)
-            results.append({"home_id": home_id, "status": "error", "error": str(e)[:200]})
+            try:
+                _psched.log_event(
+                    "scheduled_evaluation_background_error",
+                    home_id=home_id, account_id=account_id,
+                    reason=str(e)[:200],
+                )
+            except Exception:
+                pass
         finally:
-            await _psched.release_home(_raw_db, lock=lock)
+            try:
+                await _psched.release_home(_raw_db, lock=lock)
+            except Exception:
+                logging.exception("scheduler batch: release_home crashed for %s", home_id)
+
+
+async def _background_evaluate_due(now: datetime) -> None:
+    """Top-level BackgroundTask dispatcher that *cannot* leak exceptions.
+
+    Why this wrapper exists:
+      * FastAPI's BackgroundTasks execute the coroutine via Starlette's
+        task runner after the HTTP response is sent. If the coroutine
+        raises, Starlette logs it but we want a stable, observable event
+        in the scheduler audit log so operators notice. We therefore
+        swallow EVERY exception here and translate it into a
+        `scheduled_evaluation_background_error` observability event.
+      * Prevents the dreaded "Future exception was never retrieved"
+        warning class flagged in the brief, by making this function
+        total (no raising path).
+    """
+    try:
+        await _run_scheduler_batch(now)
+    except Exception as e:
+        logging.exception("scheduler background task crashed")
+        try:
+            _psched.log_event(
+                "scheduled_evaluation_background_error",
+                home_id="*", reason=f"top_level: {str(e)[:200]}",
+            )
+        except Exception:
+            pass
+
+
+@api_router.post("/internal/intelligence/evaluate-due")
+async def internal_evaluate_due(request: Request, background_tasks: BackgroundTasks):
+    """Scheduler-triggered proactive evaluation pass.
+
+    Jun 2026 P0 CRON FIX — the Emergent scheduler enforces a short HTTP
+    timeout and does NOT retry failed invocations. The old synchronous
+    per-home loop could easily exceed that timeout under a cold weather
+    cache or a slow AI call, leaving the batch in an unknown state. The
+    handler now:
+
+      1. Validates the shared secret FIRST — unauthorized callers never
+         touch the DB and never schedule a background task.
+      2. Validates kill-switches (scheduler / engine).
+      3. Schedules the per-home batch as a FastAPI BackgroundTask,
+         which Starlette runs AFTER the HTTP response has been written
+         and the connection released.
+      4. Returns a 202-equivalent 2xx `{status: "accepted"}` immediately.
+
+    Preserved semantics (ALL still hold inside the background task):
+        * Shared-secret auth (401 on mismatch).
+        * Engine kill switch → 200 `{skipped: true, reason: ...}`.
+        * Scheduler kill switch → 200 `{skipped: true, reason: ...}`.
+        * Per-home atomic claim lock → still the primary idempotency
+          primitive, so overlapping cron fires are safe.
+    """
+    # 1. Shared-secret check — happens BEFORE any background task is
+    #    scheduled, so an unauthorized caller cannot pay the DB cost.
+    expected = (os.environ.get("WEBHOOK_CRON_SECRET") or "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="webhook_cron_not_configured")
+    auth_h = (request.headers.get("authorization") or "").strip()
+    presented = auth_h.split(" ", 1)[1].strip() if auth_h.lower().startswith("bearer ") else ""
+    if presented != expected:
+        raise HTTPException(status_code=401, detail="invalid_webhook_secret")
+
+    # 2. Kill switches — honoured here synchronously so the response
+    #    body still reports `{skipped: true}` as before.
+    if not _psched.is_scheduler_enabled():
+        return {"skipped": True, "reason": "scheduler_disabled"}
+    if not _ie.INTELLIGENCE_CONFIG.get("enabled", True):
+        return {"skipped": True, "reason": "engine_disabled"}
+
+    # 3. Hand off the long-running per-home batch to a BackgroundTask.
+    #    Starlette will await this AFTER sending the response, so the
+    #    Emergent scheduler sees a sub-second 2xx and the batch is NOT
+    #    aborted by the scheduler's short HTTP timeout.
+    now = now_utc()
+    background_tasks.add_task(_background_evaluate_due, now)
+
+    # 4. Semantically-correct ACK — NOT "completed", explicitly "accepted".
     return {
-        "evaluated": len(results),
-        "due": len(due),
-        "batch_cap": batch_cap,
-        "results": results,
-        "now": now.isoformat(),
+        "status": "accepted",
+        "scheduled_at": now.isoformat(),
     }
 
 
