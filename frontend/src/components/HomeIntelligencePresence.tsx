@@ -95,6 +95,12 @@ type Props = {
    * nucleus. If null, we stay in THINKING. */
   daily: DailyAction | null;
   insights: HomeInsight[];
+  /** Backend-ranked primary insight (same one the Hero would have
+   * shown in its interactive sheet before the P0 CARD BYPASS fix).
+   * When present, this is the content that surfaces AFTER the
+   * cinematic materialization — same source of truth as
+   * `/intelligence/insights` → `primary`, no duplicate ranking. */
+  primary?: HomeInsight | null;
   /** When true, loading is still in progress. Keeps the Presence in
    * THINKING until data arrives. */
   loading: boolean;
@@ -108,6 +114,7 @@ export default function HomeIntelligencePresence({
   signals,
   daily,
   insights,
+  primary,
   loading,
 }: Props) {
   const { colors, dark } = useTheme();
@@ -418,6 +425,36 @@ export default function HomeIntelligencePresence({
     // Resolve a language hint for the presentation sanitizer. i18n.language
     // comes back as either "it" or "it-IT" — normalize downstream.
     const uiLang = normalizeLang(i18n?.language || undefined);
+    // CARD BYPASS FIX (Jun 2026, P0) — the primary insight the Hero
+    // used to open in a sheet is now surfaced INSIDE the Presence
+    // AFTER the cinematic materialization. We honour the backend-ranked
+    // `primary` directly (same source of truth as
+    // /intelligence/insights → primary): welcome, missing-info, maintenance
+    // question, etc. all land here as "the thing Home Intelligence
+    // noticed", not as a separate card that intercepts the tap.
+    //
+    // Priority order (uses existing backend ranking, no new engine):
+    //   1. backend-ranked `primary` insight  (ALL priorities, incl. low)
+    //   2. daily action (CasaOggi)
+    //   3. any high-priority insight from the list (legacy fallback)
+    //   4. calm semantic state
+    if (primary) {
+      const aiT = (primary.body_vars as any)?.ai_title;
+      const aiB = (primary.body_vars as any)?.ai_body;
+      const rawTitle = String(aiT || t(primary.title_key || 'hi_presence.observed', { defaultValue: 'Ho notato qualcosa' }));
+      const rawBody = String(aiB || t(primary.body_key || '', { defaultValue: '', ...(primary.body_vars || {}) }) || '');
+      const cleaned = sanitizeInsightCopy({
+        title: rawTitle,
+        body: rawBody,
+        body_vars: primary.body_vars || null,
+        lang: uiLang,
+        fallbacks: {
+          title: t('hi_presence.observed', { defaultValue: 'Ho notato qualcosa' }) as string,
+          body: '',
+        },
+      });
+      return { title: cleaned.title, body: cleaned.body || undefined };
+    }
     // Prefer the daily action, else a high-priority insight, else calm.
     if (daily && daily.family !== 'nothing') {
       const cleaned = sanitizeInsightCopy({

@@ -70,6 +70,11 @@ export default function HomeScreen() {
   const [presenceOrigin, setPresenceOrigin] = useState<NucleusOrigin | null>(null);
   const [presenceDaily, setPresenceDaily] = useState<DailyAction | null>(null);
   const [presenceInsights, setPresenceInsights] = useState<HomeInsight[]>([]);
+  // CARD BYPASS FIX (Jun 2026, P0) — the backend-ranked primary insight
+  // is carried alongside the full insight list so the Presence can show
+  // the EXACT same item the Hero used to show in its (now-removed)
+  // interactive sheet. Zero new ranking logic, zero new source of truth.
+  const [presencePrimary, setPresencePrimary] = useState<HomeInsight | null>(null);
   const [presenceLoading, setPresenceLoading] = useState(false);
   // SAME-SESSION REPLAY FIX (Jun 2026) — Every intentional tap on the
   // Home Intelligence hero must play the FULL cinematic activation from
@@ -173,16 +178,20 @@ export default function HomeScreen() {
     setPresenceLoading(true);
     setPresenceDaily(null);
     setPresenceInsights([]);
+    setPresencePrimary(null);
     try {
       // Fetch in parallel. We already have `intel` in state but we re-pull
       // to make sure the Presence sees the freshest reading. The fetch is
       // cheap and HI is already cooldown-protected server-side.
       const [daily, ins] = await Promise.all([
         HomeTPM.homeToday().catch(() => null),
-        HomeTPM.intelligenceInsights('active', 10).catch(() => ({ insights: [] as HomeInsight[] })),
+        HomeTPM.intelligenceInsights('active', 10).catch(() => ({ insights: [] as HomeInsight[], primary: null as HomeInsight | null })),
       ]);
       setPresenceDaily(daily);
       setPresenceInsights(ins.insights || []);
+      // Use the backend-ranked `primary` directly — same ranking the Hero
+      // uses, no second source of truth.
+      setPresencePrimary((ins as any).primary ?? null);
     } finally {
       setPresenceLoading(false);
     }
@@ -338,7 +347,6 @@ export default function HomeScreen() {
             const fallbackState: HeroState =
               overdueCount > 0 ? 'attention' : upcomingCount > 0 ? 'maintenance' : 'calm';
             const heroState: HeroState = intel.heroState || fallbackState;
-            const hasPrimary = !!intel.primary;
             return (
               <HomeIntelligenceHero
                 state={heroState}
@@ -346,28 +354,30 @@ export default function HomeScreen() {
                 overdueCount={overdueCount}
                 upcomingCount={upcomingCount}
                 paused={presenceVisible}
-                onPress={
-                  hasPrimary
-                    ? () => {
-                        // HARDENING PASS 2 (June 2026) — open the primary
-                        // insight's interactive sheet directly. Previously
-                        // this was a no-op lambda, so the CTA appeared
-                        // tappable but did nothing. Fix: delegate to the
-                        // Section's imperative handle which already owns
-                        // the sheet state and the Y/N answer flow.
-                        Haptics.selectionAsync();
-                        intelSectionRef.current?.openPrimary();
-                      }
-                    : undefined
-                }
-                // PRESENCE (Jun 2026) — when there's no primary insight,
-                // tapping the Hero opens the Home Intelligence PRESENCE
-                // layer INLINE on top of the Home. We fetch the data in
-                // parallel so the nucleus thinks naturally while the real
-                // state is pulled. See HomeIntelligencePresence for the
-                // full state machine (activating → materializing →
-                // thinking → reacting → communicating → dismissing).
-                onActivatePresence={hasPrimary ? undefined : openPresence}
+                // CARD BYPASS FIX (Jun 2026, P0) — PRIOR BUG: when a primary
+                // insight was pending (welcome, missing-info question, etc.)
+                // the Hero `onPress` opened the InteractiveInsightSheet
+                // DIRECTLY, completely bypassing the cinematic Presence.
+                // Real-device evidence (10-05 recording) confirmed this is
+                // the single cause of "no cinematic when there is a card".
+                //
+                // The brief contract is non-negotiable: EVERY intentional
+                // tap on the Home Intelligence Hero MUST ALWAYS start the
+                // cinematic Presence. The presence of content decides WHAT
+                // Home Intelligence shows AFTER materialization, never
+                // WHETHER the cinematic plays.
+                //
+                // Fix: route EVERY tap through `openPresence`. The Presence
+                // already pulls `intelligenceInsights('active', 10)` in
+                // parallel with the cinematic, so the same primary insight
+                // the sheet used to show will now surface inside the
+                // Presence — same source of truth, no duplication.
+                //
+                // We intentionally remove the `onPress` branch; the Hero
+                // falls through to its `onActivatePresence` path which
+                // measures the real on-screen origin for the Skia nucleus
+                // transition.
+                onActivatePresence={openPresence}
               />
             );
           })()}
@@ -505,6 +515,7 @@ export default function HomeScreen() {
         signals={presenceSignals}
         daily={presenceDaily}
         insights={presenceInsights}
+        primary={presencePrimary}
         loading={presenceLoading}
       />
     </View>

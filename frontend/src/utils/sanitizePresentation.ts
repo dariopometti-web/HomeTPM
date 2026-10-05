@@ -244,6 +244,123 @@ const SLUG_WORD_RE = new RegExp(
 
 const MUSTACHE_RE = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
+// -----------------------------------------------------------------------------
+// Room default-name localization table.
+//
+// The backend stores a `name` for each room using whatever label the UI
+// picked when the room was created (very often an EN preset like
+// "Living Room" / "Kitchen" / "Bedroom" even for IT accounts seeded
+// before preset-key renames were persisted). Insight copy generators
+// embed this raw `name` into sentences:
+//     "Mi manca qualche informazione sul tuo climatizzatore in Living Room."
+// The brief requires presentation-time localization WITHOUT touching
+// the DB. We do it with a bidirectional table keyed by language.
+//
+// Each entry = { localized label → room preset key }. We derive the
+// reverse map (preset key → localized label per lang) at module load.
+//
+// `translateRoomName` in `api.ts` already localizes rooms we display
+// standalone; this table covers rooms EMBEDDED IN BACKEND SENTENCES
+// (the only place a raw `name` can slip through).
+// -----------------------------------------------------------------------------
+
+type RoomKey =
+  | 'living_room' | 'kitchen' | 'bedroom' | 'bathroom' | 'office' | 'laundry'
+  | 'garage' | 'hallway' | 'dining' | 'dining_room' | 'kids_room' | 'storage'
+  | 'balcony' | 'terrace' | 'garden' | 'studio' | 'cellar' | 'attic' | 'loft'
+  | 'entryway' | 'other';
+
+const ROOM_LABELS: Record<SupportedLang, Record<RoomKey, string>> = {
+  it: {
+    living_room: 'Soggiorno',
+    kitchen: 'Cucina',
+    bedroom: 'Camera',
+    bathroom: 'Bagno',
+    office: 'Studio',
+    laundry: 'Lavanderia',
+    garage: 'Garage',
+    hallway: 'Corridoio',
+    dining: 'Sala da pranzo',
+    dining_room: 'Sala da pranzo',
+    kids_room: 'Cameretta',
+    storage: 'Ripostiglio',
+    balcony: 'Balcone',
+    terrace: 'Terrazza',
+    garden: 'Giardino',
+    studio: 'Studio',
+    cellar: 'Cantina',
+    attic: 'Mansarda',
+    loft: 'Solaio',
+    entryway: 'Ingresso',
+    other: 'Stanza',
+  },
+  en: {
+    living_room: 'Living Room',
+    kitchen: 'Kitchen',
+    bedroom: 'Bedroom',
+    bathroom: 'Bathroom',
+    office: 'Office',
+    laundry: 'Laundry',
+    garage: 'Garage',
+    hallway: 'Hallway',
+    dining: 'Dining Room',
+    dining_room: 'Dining Room',
+    kids_room: 'Kids Room',
+    storage: 'Storage',
+    balcony: 'Balcony',
+    terrace: 'Terrace',
+    garden: 'Garden',
+    studio: 'Studio',
+    cellar: 'Cellar',
+    attic: 'Attic',
+    loft: 'Loft',
+    entryway: 'Entryway',
+    other: 'Room',
+  },
+};
+
+// Build the "foreign-label → preset-key" lookup once at module load.
+// We only need to detect labels in languages OTHER than the current UI
+// language (the ones that could leak from the DB raw `name`), so we
+// collect ALL known labels across all supported languages.
+const ROOM_LABEL_TO_KEY: Map<string, RoomKey> = (() => {
+  const m = new Map<string, RoomKey>();
+  for (const lang of Object.keys(ROOM_LABELS) as SupportedLang[]) {
+    const table = ROOM_LABELS[lang];
+    for (const [k, label] of Object.entries(table)) {
+      m.set(label.toLowerCase(), k as RoomKey);
+    }
+  }
+  return m;
+})();
+
+// Sort labels longest-first so "Living Room" is matched before "Room".
+const ROOM_LABEL_PATTERN_SOURCE = Array.from(ROOM_LABEL_TO_KEY.keys())
+  .sort((a, b) => b.length - a.length)
+  .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|');
+
+const ROOM_WORD_RE = new RegExp(
+  `(^|[^\\w])(${ROOM_LABEL_PATTERN_SOURCE})((?:\\s+\\d+)?)(?=[\\s.,;:!?)\\]'"]|$)`,
+  'gi',
+);
+
+export function localizeInlineRoomNames(text: string, lang: SupportedLang): string {
+  if (!text) return text;
+  return text.replace(ROOM_WORD_RE, (_m, pre, label, suffix) => {
+    const key = ROOM_LABEL_TO_KEY.get(String(label).toLowerCase());
+    if (!key) return `${pre}${label}${suffix}`;
+    const localized = ROOM_LABELS[lang][key] || label;
+    // If the localized label is identical to the matched label (same
+    // language, same casing), return the original untouched to preserve
+    // user-visible casing exactly as the backend emitted it.
+    if (localized.toLowerCase() === String(label).toLowerCase()) {
+      return `${pre}${label}${suffix}`;
+    }
+    return `${pre}${localized}${suffix}`;
+  });
+}
+
 export type SanitizeOptions = {
   lang?: string | null;
   categoryKey?: string | null;
@@ -295,6 +412,20 @@ export function sanitizePresentationText(
     const re = new RegExp(`(^|[^\\w])${escaped}\\s+\\d+(?![\\w])`, 'gi');
     out = out.replace(re, (_m, pre) => `${pre}${noun}`);
   }
+
+  // 2c. Localize inline ROOM NAMES embedded in backend-emitted sentences
+  //     ("…in Living Room." → "…in Soggiorno."). The backend stores room
+  //     names using the preset default label at the time of creation,
+  //     which for IT users with EN defaults produces "Living Room" / etc.
+  //     The brief (section 14 — "LIVING ROOM" bug) requires localization
+  //     at presentation time without touching the DB.
+  //
+  //     We ONLY rewrite room names that match the KNOWN defaults for a
+  //     language different from the current UI. Custom user names are
+  //     preserved verbatim because they will NOT match any entry in the
+  //     ROOM_DEFAULTS_BY_LANG table. Numeric suffixes ("Living Room 2")
+  //     are preserved.
+  out = localizeInlineRoomNames(out, lang);
 
   // 3. Whitespace / punctuation normalization.
   out = out
