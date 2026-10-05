@@ -37,6 +37,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '@/src/theme-context';
 import { spacing, radius, typography } from '@/src/theme';
 import type { HeroState, HomeInsight } from '@/src/api';
+import { sanitizeInsightCopy, normalizeLang } from '@/src/utils/sanitizePresentation';
 
 export type NucleusOrigin = { x: number; y: number; size: number };
 
@@ -82,7 +83,7 @@ export default function HomeIntelligenceHero({
   paused = false,
 }: Props) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [reduceMotion, setReduceMotion] = useState(false);
   // Native handle for the orbital decoration — used to measure its
   // REAL window position when the user taps the card, so the Home
@@ -196,6 +197,7 @@ export default function HomeIntelligenceHero({
   // Resolve copy. AI insights carry their own copy via body_vars; rule
   // insights use i18n keys. When no primary insight is present we fall
   // back to the state-level copy.
+  const uiLang = normalizeLang(i18n?.language || undefined);
   let title: string;
   let subtitle: string;
   if (primary) {
@@ -203,19 +205,39 @@ export default function HomeIntelligenceHero({
     const aiBody = (primary.body_vars as any)?.ai_body;
     const bvHeadline = (primary.body_vars as any)?.headline;
     const bvSub = (primary.body_vars as any)?.sub;
+    let rawTitle: string;
+    let rawSubtitle: string;
     if (primary.source === 'ai' && (aiTitle || aiBody)) {
-      title = String(aiTitle || t('home_intelligence.hero.observation.title'));
-      subtitle = String(aiBody || t('home_intelligence.hero.observation.subtitle'));
+      rawTitle = String(aiTitle || t('home_intelligence.hero.observation.title'));
+      rawSubtitle = String(aiBody || t('home_intelligence.hero.observation.subtitle'));
     } else if (bvHeadline || bvSub) {
       // HARDENING PASS 3 (Jun 2026) — A2/A3 structural leak-guard.
       // Backend-emitted pre-composed sentences bypass template math so
       // raw category keys / broken grammar can never reach the Hero.
-      title = t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {});
-      subtitle = [bvHeadline, bvSub].filter(Boolean).join(' ').trim();
+      rawTitle = String(t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {}));
+      rawSubtitle = [bvHeadline, bvSub].filter(Boolean).join(' ').trim();
     } else {
-      title = t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {});
-      subtitle = t(primary.body_key || `home_intelligence.hero.${state}.subtitle`, primary.body_vars || {});
+      rawTitle = String(t(primary.title_key || `home_intelligence.hero.${state}.title`, primary.body_vars || {}));
+      rawSubtitle = String(t(primary.body_key || `home_intelligence.hero.${state}.subtitle`, primary.body_vars || {}));
     }
+    // FINAL SAFETY NET (Jun 2026) — Even after the above three branches
+    // chose a shape, legacy Mongo rows persisted by older engine
+    // versions can carry body_vars without a `headline`/`sub` key or
+    // with a raw `category: "ac"` slug. The sanitizer runs here as a
+    // last line of defense so no `{{headline}}` / `ac 1` ever reaches
+    // the user's screen regardless of what shape the DB holds.
+    const cleaned = sanitizeInsightCopy({
+      title: rawTitle,
+      body: rawSubtitle,
+      body_vars: primary.body_vars || null,
+      lang: uiLang,
+      fallbacks: {
+        title: t(`home_intelligence.hero.${state}.title` as const) as string,
+        body: t(`home_intelligence.hero.${state}.subtitle` as const, {}) as string,
+      },
+    });
+    title = cleaned.title;
+    subtitle = cleaned.body;
   } else {
     title = t(`home_intelligence.hero.${state}.title` as const);
     const vars =

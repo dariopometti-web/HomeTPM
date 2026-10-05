@@ -23,8 +23,10 @@ import { useTheme } from '@/src/theme-context';
 import { typography, spacing, radius, elevation } from '@/src/theme';
 import { HomeTPM, type DailyAction } from '@/src/api';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import * as Haptics from 'expo-haptics';
 import type { NucleusOrigin } from '@/src/components/HomeIntelligenceHero';
+import { sanitizePresentationText, normalizeLang } from '@/src/utils/sanitizePresentation';
 
 const FAMILY_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
   safety: 'alert-circle-outline',
@@ -50,6 +52,7 @@ type Props = {
 export default function CasaOggiCard({ reloadKey, onOpenPresence }: Props) {
   const { colors } = useTheme();
   const router = useRouter();
+  const { i18n } = useTranslation();
   const [data, setData] = useState<DailyAction | null>(null);
   const [loading, setLoading] = useState(true);
   const cardRef = useRef<View | null>(null);
@@ -97,6 +100,18 @@ export default function CasaOggiCard({ reloadKey, onOpenPresence }: Props) {
   const icon = FAMILY_ICON[data.family] || 'home-outline';
   const isNothing = data.family === 'nothing';
 
+  // FINAL PRESENTATION SAFETY NET (Jun 2026) — Even though the backend
+  // resolver already composes `title`/`subtitle` with pre-localized
+  // strings, legacy drafts persisted by older engine versions can
+  // surface in the next render tick when the resolver falls back on a
+  // stale weather/check draft. The sanitizer silently strips any
+  // `{{token}}` and promotes raw category slugs to their localized
+  // noun before text reaches `<Text>`.
+  const uiLang = normalizeLang(i18n?.language || undefined);
+  const safeTitle = sanitizePresentationText(data.title, { lang: uiLang }) || data.title;
+  const safeSubtitle = sanitizePresentationText(data.subtitle, { lang: uiLang }) || data.subtitle;
+  const safeCta = sanitizePresentationText(data.cta_label, { lang: uiLang }) || data.cta_label;
+
   const onPressCta = () => {
     try { Haptics.selectionAsync(); } catch {}
     const act = data?.cta_action;
@@ -124,12 +139,12 @@ export default function CasaOggiCard({ reloadKey, onOpenPresence }: Props) {
           <Ionicons name={icon} size={18} color={colors.brandPrimary} />
         </View>
         <Text style={[typography.caption, { color: colors.onSurfaceTertiary, letterSpacing: 0.6 }]}>
-          {data.title.toUpperCase()}
+          {safeTitle.toUpperCase()}
         </Text>
       </View>
 
       <Text style={[typography.body, { color: colors.onSurface, marginTop: spacing.sm, lineHeight: 20 }]}>
-        {data.subtitle}
+        {safeSubtitle}
       </Text>
 
       {!isNothing && (
@@ -144,7 +159,7 @@ export default function CasaOggiCard({ reloadKey, onOpenPresence }: Props) {
           ]}
           testID="casa-oggi-cta"
         >
-          <Text style={[typography.button, { color: colors.onBrandPrimary }]}>{data.cta_label}</Text>
+          <Text style={[typography.button, { color: colors.onBrandPrimary }]}>{safeCta}</Text>
           <Ionicons name="arrow-forward" size={16} color={colors.onBrandPrimary} />
         </Pressable>
       )}
@@ -158,7 +173,7 @@ export default function CasaOggiCard({ reloadKey, onOpenPresence }: Props) {
           ]}
           testID="casa-oggi-cta-ghost"
         >
-          <Text style={[typography.button, { color: colors.onSurface }]}>{data.cta_label}</Text>
+          <Text style={[typography.button, { color: colors.onSurface }]}>{safeCta}</Text>
           <Ionicons name="arrow-forward" size={16} color={colors.onSurface} />
         </Pressable>
       )}

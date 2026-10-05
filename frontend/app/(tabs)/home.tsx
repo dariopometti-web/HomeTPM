@@ -71,6 +71,22 @@ export default function HomeScreen() {
   const [presenceDaily, setPresenceDaily] = useState<DailyAction | null>(null);
   const [presenceInsights, setPresenceInsights] = useState<HomeInsight[]>([]);
   const [presenceLoading, setPresenceLoading] = useState(false);
+  // SAME-SESSION REPLAY FIX (Jun 2026) — Every intentional tap on the
+  // Home Intelligence hero must play the FULL cinematic activation from
+  // frame zero, no matter how many times the user already opened and
+  // dismissed the Presence in the same app session. We achieve this
+  // deterministically by remounting the entire Presence tree (which
+  // owns the Skia nucleus, timers, Reanimated shared values and local
+  // transient state) on every open — React handles the full teardown
+  // for us when the `key` changes. A monotonically-increasing counter
+  // is sufficient: it is per-activation, not per-launch, so even a
+  // 2-seconds-later re-tap gets a fresh session. We also carry the id
+  // down to the Presence so any JS-side timer callback can self-check
+  // and bail out if it belongs to a stale activation (defense in
+  // depth, in case a timer scheduled on activation #1 fires AFTER the
+  // user has already triggered activation #2 somehow — this is the
+  // "callback from the past" class of bug flagged in the brief).
+  const [presenceActivationId, setPresenceActivationId] = useState(0);
 
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
@@ -145,10 +161,18 @@ export default function HomeScreen() {
   // ─── PRESENCE: open callback + real signal field + dismiss ────────────
   const openPresence = useCallback(async (origin: NucleusOrigin) => {
     Haptics.selectionAsync().catch(() => {});
+    // Bump the activation id BEFORE flipping visibility — this guarantees
+    // that the key change (used on <HomeIntelligencePresence />) causes a
+    // full unmount of the previous Presence instance and a fresh mount
+    // of the new one, so every tap plays the cinematic activation from
+    // frame zero. Payload state is reset here as well so there is no
+    // stale `daily`/`insights` carried over from the previous session.
+    setPresenceActivationId((n) => n + 1);
     setPresenceOrigin(origin);
     setPresenceVisible(true);
     setPresenceLoading(true);
     setPresenceDaily(null);
+    setPresenceInsights([]);
     try {
       // Fetch in parallel. We already have `intel` in state but we re-pull
       // to make sure the Presence sees the freshest reading. The fetch is
@@ -473,6 +497,8 @@ export default function HomeScreen() {
           Home stays mounted BEHIND it (same scroll offset preserved).
           Dismisses via tap on empty backdrop or swipe-down gesture. */}
       <HomeIntelligencePresence
+        key={`hi-presence-${presenceActivationId}`}
+        activationId={presenceActivationId}
         visible={presenceVisible}
         origin={presenceOrigin}
         onDismiss={closePresence}

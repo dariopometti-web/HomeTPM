@@ -30,6 +30,7 @@ import { useTheme } from '@/src/theme-context';
 import { spacing, radius, typography } from '@/src/theme';
 import { useSubscription } from '@/src/subscription-context';
 import { storage } from '@/src/utils/storage';
+import { sanitizeInsightCopy } from '@/src/utils/sanitizePresentation';
 
 // FASE 5 — key read on mount to open an Insight sheet after a push tap.
 // Must match the key used in app/_layout.tsx (`PENDING_INSIGHT_KEY`).
@@ -51,32 +52,47 @@ export type HomeIntelligenceSectionHandle = {
   openPrimary: () => void;
 };
 
-function renderInsightCopy(it: HomeInsight, t: (k: string, v?: any) => string) {
+function renderInsightCopy(it: HomeInsight, t: (k: string, v?: any) => string, lang: string | undefined) {
   const aiTitle = (it.body_vars as any)?.ai_title;
   const aiBody = (it.body_vars as any)?.ai_body;
+  let rawTitle: string;
+  let rawBody: string;
   if (it.source === 'ai' && (aiTitle || aiBody)) {
-    return { title: String(aiTitle || ''), body: String(aiBody || '') };
+    rawTitle = String(aiTitle || '');
+    rawBody = String(aiBody || '');
+  } else {
+    // HARDENING PASS 3 (Jun 2026) — A2/A3 structural leak-guard.
+    // The backend now emits pre-composed `headline` + `sub` strings for the
+    // appliance_missing_brand rule (and will do so for future rules too) so
+    // the UI never has to compose preposition+article+noun. If those slots
+    // are present we use them verbatim, bypassing the i18n template entirely
+    // — this guarantees that stale/legacy `category` fields can NEVER leak
+    // raw category keys like "ac" or broken grammar like "di del tuo".
+    const bv: any = it.body_vars || {};
+    if (bv.headline || bv.sub) {
+      rawTitle = t(it.title_key, bv);
+      const parts: string[] = [];
+      if (bv.headline) parts.push(String(bv.headline));
+      if (bv.sub) parts.push(String(bv.sub));
+      rawBody = parts.join(' ').trim();
+    } else {
+      // Legacy pathway (deprecated — kept until all stored insights refresh).
+      rawTitle = t(it.title_key, it.body_vars || {});
+      rawBody = t(it.body_key, it.body_vars || {});
+    }
   }
-  // HARDENING PASS 3 (Jun 2026) — A2/A3 structural leak-guard.
-  // The backend now emits pre-composed `headline` + `sub` strings for the
-  // appliance_missing_brand rule (and will do so for future rules too) so
-  // the UI never has to compose preposition+article+noun. If those slots
-  // are present we use them verbatim, bypassing the i18n template entirely
-  // — this guarantees that stale/legacy `category` fields can NEVER leak
-  // raw category keys like "ac" or broken grammar like "di del tuo".
-  const bv: any = it.body_vars || {};
-  if (bv.headline || bv.sub) {
-    const title = t(it.title_key, bv);
-    const parts: string[] = [];
-    if (bv.headline) parts.push(String(bv.headline));
-    if (bv.sub) parts.push(String(bv.sub));
-    return { title, body: parts.join(' ').trim() };
-  }
-  // Legacy pathway (deprecated — kept until all stored insights refresh).
-  return {
-    title: t(it.title_key, it.body_vars || {}),
-    body: t(it.body_key, it.body_vars || {}),
-  };
+  // Final presentation sanitizer — strips any `{{token}}` that leaked
+  // through i18n and upgrades raw appliance slugs ("ac", "washer") to
+  // localized nouns. Protects us from legacy Mongo rows without a
+  // destructive migration.
+  const cleaned = sanitizeInsightCopy({
+    title: rawTitle,
+    body: rawBody,
+    body_vars: it.body_vars || null,
+    lang,
+    fallbacks: { title: '', body: '' },
+  });
+  return { title: cleaned.title, body: cleaned.body };
 }
 
 export default forwardRef<HomeIntelligenceSectionHandle, Props>(function HomeIntelligenceSection(
@@ -84,7 +100,7 @@ export default forwardRef<HomeIntelligenceSectionHandle, Props>(function HomeInt
   ref,
 ) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const sub = useSubscription();
   const isPremium = sub?.isPremium === true;
@@ -216,7 +232,7 @@ export default forwardRef<HomeIntelligenceSectionHandle, Props>(function HomeInt
             {t('home_intelligence.section.title')}
           </Text>
           {secondary.map((it) => {
-            const { title, body } = renderInsightCopy(it, t);
+            const { title, body } = renderInsightCopy(it, t, i18n?.language);
             const isQuestion = it.recommended_action?.type === 'ask_user';
             return (
               <Pressable
@@ -285,7 +301,7 @@ type SheetProps = {
 
 function InteractiveInsightSheet({ insight, onClose, onSubmit, onDismiss, submitting }: SheetProps) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const [stage, setStage] = useState<'root' | 'when' | 'schedule'>('root');
 
@@ -295,7 +311,7 @@ function InteractiveInsightSheet({ insight, onClose, onSubmit, onDismiss, submit
   if (!insight) {
     return null;
   }
-  const { title, body } = renderInsightCopy(insight, t);
+  const { title, body } = renderInsightCopy(insight, t, i18n?.language);
   const actionType = insight.recommended_action?.type;
   const isQuestion = actionType === 'ask_user';
   // Phase 4.1 (Nov 2026) — Progressive Knowledge deep-link.
