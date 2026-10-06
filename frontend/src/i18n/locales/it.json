@@ -3287,7 +3287,9 @@
       "learning": "Sto conoscendo la tua casa…",
       "ready_title": "La tua Home Intelligence è pronta.",
       "ready_body": "Da ora HomeTPM impara dalla tua casa e ti aiuta a capire cosa merita attenzione.",
-      "cta": "Scopri Home Intelligence"
+      "cta": "Entra nella tua Home",
+      "skip": "Salta",
+      "skip_a11y": "Salta"
     },
     "signal": {
       "no_alert": "Nessun alert",

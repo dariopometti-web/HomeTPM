@@ -38,7 +38,7 @@
  * ONLY the Presence orchestration (positioning, gestures, signal field,
  * message rendering, first-time intro).
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, Dimensions, AccessibilityInfo,
 } from 'react-native';
@@ -59,6 +59,7 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/src/theme-context';
 import { typography, spacing } from '@/src/theme';
@@ -248,6 +249,27 @@ export default function HomeIntelligencePresence({
   // closing. Starts at 1 so the initial materialize render is unaffected.
   const textOpacity = useSharedValue(1);
 
+  // ─── ACTIVATION MODE LOCK (Oct 2026 polish v5) ────────────────────────
+  // ROOT CAUSE of the "second birth after CTA / nucleus already formed"
+  // regression: the main activation `useEffect` below USED to list
+  // `isFirstReveal` in its deps. When `firstRevealFacts` populated
+  // AFTER mount (fast-handoff) or when the user tapped the CTA (which
+  // flipped `isFirstReveal` to false while keeping `visible=true`), the
+  // effect re-ran — resetting `backdropA / nx / ny / nScale` to origin
+  // AND passing a different `ignitionDurationMs` to the Skia nucleus
+  // mid-flight → `igniteT.value = 0` restart. The user perceived a
+  // "second birth" OR a visible snap/jump.
+  //
+  // Fix: FREEZE the mode at the first useful render (first mount where
+  // `visible=true` with an origin). Downstream `isFirstReveal` prop
+  // changes are IGNORED by activation logic. The CTA handler is
+  // separately responsible for dismissing the Presence.
+  const activationFirstRevealRef = useRef<boolean | null>(null);
+  if (activationFirstRevealRef.current === null && visible && origin) {
+    activationFirstRevealRef.current = isFirstReveal;
+  }
+  const lockedFirstReveal = activationFirstRevealRef.current ?? false;
+
   // When `visible` flips true (and we have a measured origin), start the
   // Presence sequence. All values live on the UI thread.
   useEffect(() => {
@@ -270,17 +292,13 @@ export default function HomeIntelligencePresence({
       return;
     }
 
-    // Activation (0–3200ms when isFirstReveal, 0–2000ms otherwise):
-    // the backdrop dims progressively while the nucleus grows IN PLACE
-    // from the origin's size → final size. During the First Reveal we
-    // extend the materialization significantly so the user perceives
-    // the Home Intelligence being BORN, not landing fully formed. In
-    // the normal path we keep the previous 2000ms rhythm.
-    const BACKDROP_DUR = isFirstReveal ? 3200 : 2000;
-    const SCALE_DUR = isFirstReveal ? 3400 : 2100;
-    const TRANSLATE_DUR = isFirstReveal ? 2400 : 1500;
-    const TRANSLATE_DELAY = isFirstReveal ? 800 : 480;
-    const SCALE_DELAY = isFirstReveal ? 240 : 120;
+    // Activation durations now driven by the LOCKED mode so a mid-flight
+    // `isFirstReveal` toggle cannot restart this effect.
+    const BACKDROP_DUR = lockedFirstReveal ? 3200 : 2000;
+    const SCALE_DUR = lockedFirstReveal ? 3400 : 2100;
+    const TRANSLATE_DUR = lockedFirstReveal ? 2400 : 1500;
+    const TRANSLATE_DELAY = lockedFirstReveal ? 800 : 480;
+    const SCALE_DELAY = lockedFirstReveal ? 240 : 120;
     backdropA.value = withTiming(1, { duration: BACKDROP_DUR, easing: Easing.out(Easing.cubic) });
     nScale.value = withDelay(
       SCALE_DELAY,
@@ -294,7 +312,12 @@ export default function HomeIntelligencePresence({
       TRANSLATE_DELAY,
       withTiming(0, { duration: TRANSLATE_DUR, easing: Easing.inOut(Easing.cubic) }),
     );
-  }, [visible, origin, reduceMotion, centerX, centerY, nx, ny, nScale, backdropA, dragY, dismissProgress, isFirstReveal]);
+    // Intentional: we do NOT list `isFirstReveal` or `lockedFirstReveal`
+    // here. The ref is captured at mount and never changes. Including
+    // either dep would re-run the effect and reset the nucleus wrap
+    // mid-flight, which was the Oct 2026 iOS regression.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, origin, reduceMotion, centerX, centerY]);
 
   // ------------- phase transitions -------------
   // Activation → thinking (triggered by Skia nucleus `onActivationComplete`).
@@ -1034,7 +1057,7 @@ export default function HomeIntelligencePresence({
               phase={currentPhaseForNucleus}
               reduceMotion={reduceMotion}
               brandColor={colors.brandPrimary}
-              ignitionDurationMs={isFirstReveal ? 5000 : 2800}
+              ignitionDurationMs={lockedFirstReveal ? 5000 : 2800}
               onActivationComplete={handleActivationComplete}
             />
           </Animated.View>
@@ -1086,17 +1109,21 @@ export default function HomeIntelligencePresence({
                 </Text>
               )}
               {/* FIRST REVEAL CTA — visible only when the committed key
-                  is the finale. Tapping it triggers a clean fade-out of
-                  the entire slot (textOpacity → 0), then the parent is
-                  notified to flip firstRevealActive=false, which
-                  changes messageSourceKey and the state machine fades
-                  the real primary insight in. No remount — zero
-                  overlap by construction. */}
+                  is the finale. Tapping it:
+                    1. Marks the First Reveal as completed via
+                       `onFirstRevealCta` (clears pending flag + resets
+                       state in the parent so no auto-replay).
+                    2. Dismisses the whole Presence through `onDismiss`
+                       so the user lands directly on the normal Home.
+                  No second nucleus activation / birth is triggered — a
+                  manual re-open of HI from the Home will go through a
+                  fresh mount with its own clean birth sequence. */}
               {committedKey === 'fr-finale' && (
                 <Pressable
                   onPress={() => {
                     Haptics.selectionAsync().catch(() => {});
                     onFirstRevealCta?.();
+                    onDismiss?.();
                   }}
                   style={({ pressed }) => [
                     styles.firstRevealCta,
@@ -1106,11 +1133,11 @@ export default function HomeIntelligencePresence({
                     },
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel={t('hi_presence.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' }) as string}
+                  accessibilityLabel={t('hi_presence.first_reveal.cta', { defaultValue: 'Entra nella tua Home' }) as string}
                   testID="first-reveal-cta"
                 >
                   <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>
-                    {t('hi_presence.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' })}
+                    {t('hi_presence.first_reveal.cta', { defaultValue: 'Entra nella tua Home' })}
                   </Text>
                 </Pressable>
               )}
@@ -1128,6 +1155,37 @@ export default function HomeIntelligencePresence({
           </Animated.View>
         </View>
       </GestureDetector>
+
+      {/* SKIP button (Oct 2026 polish v5) — discreet top-right placement,
+          intentionally rendered AFTER the gesture layer so it is above
+          the invisible backdrop-dismiss target in the view hierarchy
+          and remains tappable. Visible only during the First Reveal. */}
+      {lockedFirstReveal && !closing && (
+        <SafeAreaView
+          pointerEvents="box-none"
+          style={StyleSheet.absoluteFill}
+        >
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              onFirstRevealCta?.();
+              onDismiss?.();
+            }}
+            style={({ pressed }) => [
+              styles.firstRevealSkip,
+              { opacity: pressed ? 0.6 : 0.9 },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('hi_presence.first_reveal.skip_a11y', { defaultValue: 'Salta la presentazione' }) as string}
+            testID="first-reveal-skip"
+            hitSlop={16}
+          >
+            <Text style={[typography.caption, { color: colors.onSurfaceTertiary, letterSpacing: 0.2 }]}>
+              {t('hi_presence.first_reveal.skip', { defaultValue: 'Salta' })}
+            </Text>
+          </Pressable>
+        </SafeAreaView>
+      )}
     </View>
   );
 }
@@ -1401,6 +1459,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minWidth: 220,
+  },
+  firstRevealSkip: {
+    position: 'absolute',
+    top: spacing.lg,
+    right: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
   },
   eyebrowWrap: {
     position: 'absolute',

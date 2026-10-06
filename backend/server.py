@@ -5470,35 +5470,25 @@ async def intelligence_insights_list(state: str = "active", limit: int = 20):
         async for d in cursor:
             d.pop("_id", None)
             items.append(d)
-        # STRUCTURAL DEDUP (Oct 2026 polish v4) — safety net at response
+        # STRUCTURAL DEDUP (Oct 2026 polish v5) — safety net at response
         # time. Insert-time dedup via `dedup_identity` prevents concurrent
-        # duplicates, but legacy rows from earlier engine versions can
-        # linger with slightly different reason_code / appliance_id
-        # casing. Users reported seeing multiple semantically-equivalent
-        # cards (e.g. "Come posso conoscere meglio un tuo dispositivo?").
-        # We collapse by STRUCTURAL identity, not by comparing text:
-        #     (type, appliance_id|room_id, reason_code_family)
-        # Keeping only the newest row per key. `reason_code_family` is
-        # the reason_code prefix before the FIRST underscore following
-        # the first dot — so "daily.quick_action" collapses with
-        # "daily.quick_action.variant_a" and
-        # "appliance_missing_brand" with "appliance_missing_brand_v2".
-        def _family(rc: str) -> str:
-            if not rc:
-                return ""
-            # Keep the semantic group only. "<group>.<specific>" → group.
-            # If no dot, trim to first underscore group of 2 tokens.
-            if "." in rc:
-                return rc.split(".", 1)[0]
-            parts = rc.split("_")
-            return "_".join(parts[:3]) if len(parts) > 3 else rc
+        # duplicates, but legacy rows persisted by earlier engine versions
+        # can linger with the SAME structural identity. We collapse by:
+        #     (type, appliance_id|room_id, reason_code)
+        # using the FULL reason_code — NOT a derived family prefix.
+        # The previous "family" heuristic was too aggressive: it would
+        # collapse e.g. `daily.quick_action` with `daily.core_imminent`
+        # (both start with "daily.") into a single row even though they
+        # are different insights. The current key matches the engine's
+        # own `dedup_identity` hash components exactly, so a response-
+        # time collision implies a true legacy duplicate.
         _seen: dict = {}
         _deduped: list = []
         for it in items:  # already newest-first
             key = (
                 str(it.get("type") or ""),
                 str(it.get("appliance_id") or it.get("room_id") or ""),
-                _family(str(it.get("reason_code") or "")),
+                str(it.get("reason_code") or ""),
             )
             if key in _seen:
                 continue

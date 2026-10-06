@@ -406,18 +406,36 @@ export default function HomeScreen() {
     return out.slice(0, 5);
   }, [firstRevealActive, rooms, preferences, i18n.language, t]);
 
-  // Handler fired when the user taps "Scopri Home Intelligence" at the
-  // end of the first reveal. The brief is explicit: do NOT close and
-  // re-open the Presence; instead transition CONTINUOUSLY inside the
-  // same mount. We flip `firstRevealActive=false` so the Presence
-  // falls through to its normal resolveMessage path (primary insight
-  // or fallback) and clear the storage flag so the reveal does not
-  // replay.
+  // ONE-SHOT (Oct 2026 polish v5) — Fired when the user taps either the
+  // CTA at the end of the First Reveal OR the discreet "Salta" button.
+  // State transitions: pending → playing → completed/skipped. Clearing
+  // the storage key is IDEMPOTENT and is the single source of truth —
+  // once removed, the auto-trigger `useEffect` will not re-arm on the
+  // next launch (the arming check reads `pending === '1'`).
+  //
+  // The brief for this release:
+  //   • CTA tap = completed. Presence is dismissed by the caller
+  //     (see `onDismiss` wired next to the CTA/Skip handlers). We do
+  //     NOT transition to a second HI activation inside the same mount.
+  //   • Skip tap = skipped. Same effect, same storage state.
+  //   • Dismiss during First Reveal = seen enough; also clears pending
+  //     (handled by `closePresence` which checks `firstRevealActive`).
   const handleFirstRevealCta = useCallback(() => {
     storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
     setFirstRevealActive(false);
     setFirstRevealArmed(false);
   }, []);
+
+  // ONE-SHOT ROBUSTNESS — as soon as the Presence actually OPENS in
+  // First Reveal mode, we proactively clear the pending flag so that
+  // a mid-playback crash / force-quit does NOT replay the cinematic
+  // on the next launch. The user already "started seeing" it, which
+  // is the user-facing semantic of a one-shot moment.
+  useEffect(() => {
+    if (!firstRevealActive) return;
+    if (!presenceVisible) return;
+    storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
+  }, [firstRevealActive, presenceVisible]);
 
   // Signals = REAL counts from the dashboard. Strict: no invented numbers,
   // no AI reasoning. Only shown as discreet labels peripheral to the

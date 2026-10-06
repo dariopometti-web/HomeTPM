@@ -3286,7 +3286,9 @@
       "learning": "I'm getting to know your home…",
       "ready_title": "Your Home Intelligence is ready.",
       "ready_body": "From now on HomeTPM learns from your home and helps you see what matters.",
-      "cta": "Discover Home Intelligence"
+      "cta": "Enter your home",
+      "skip": "Skip",
+      "skip_a11y": "Skip"
     },
     "signal": {
       "no_alert": "No alerts",
