@@ -1,4 +1,81 @@
 {
+  "home_knowledge": {
+    "eyebrow": "UNA DOMANDA VELOCE",
+    "decline": "Preferisco non dirlo",
+    "save": "Salva",
+    "edit": "Modifica",
+    "forget": "Dimentica",
+    "cancel": "Annulla",
+    "range_hint": "Da {{min}} a {{max}} °C",
+    "no_rooms_hint": "Non hai ancora stanze. Aggiungine almeno una prima.",
+    "step_dec": "Diminuisci",
+    "step_inc": "Aumenta",
+    "fields": {
+      "most_used_room_id": {
+        "display_name": "La stanza che vivete di più",
+        "question": "In quale stanza passate più tempo durante il giorno?"
+      },
+      "outdoor_spaces": {
+        "display_name": "Spazi esterni",
+        "question": "Hai spazi esterni a casa? (puoi sceglierne più di uno)",
+        "subtext": "Serve per filtrare consigli che non si applicano a casa tua (giardinaggio, piscina, ecc.).",
+        "options": {
+          "balcony": "Balcone",
+          "terrace": "Terrazzo",
+          "garden": "Giardino",
+          "courtyard": "Cortile",
+          "none": "Nessuno"
+        }
+      },
+      "daytime_home_presence": {
+        "display_name": "Presenza diurna in casa",
+        "question": "Durante il giorno c'è solitamente qualcuno in casa?",
+        "subtext": "Ci aiuta a scegliere i momenti giusti per i consigli.",
+        "options": {
+          "rarely": "Quasi mai",
+          "some_hours": "Alcune ore",
+          "often": "Spesso"
+        }
+      },
+      "winter_target_temp": {
+        "display_name": "Comfort invernale",
+        "question": "Che temperatura preferisci in casa d'inverno?",
+        "subtext": "Opzionale. Ci aiuta a dare consigli di comfort invernali."
+      },
+      "home_ventilation_habit": {
+        "display_name": "Abitudine di ventilazione",
+        "question": "Quanto spesso arieggi la casa aprendo le finestre?",
+        "subtext": "Ci serve per darti consigli stagionali più precisi (muffa, pollini, caldo estremo).",
+        "options": {
+          "rarely": "Raramente",
+          "occasional": "Qualche volta",
+          "daily": "Ogni giorno"
+        }
+      },
+      "heating_type": {
+        "display_name": "Tipo di riscaldamento",
+        "question": "Come viene distribuito il caldo nella tua casa?",
+        "subtext": "Ci aiuta a programmare le manutenzioni giuste per il tuo impianto.",
+        "options": {
+          "radiators": "Termosifoni",
+          "underfloor": "Pavimento",
+          "fan_coil": "Ventilconvettori",
+          "air_only": "Solo aria",
+          "other": "Altro",
+          "unknown": "Non so"
+        }
+      }
+    },
+    "statuses": {
+      "declined": "Preferisco non dirlo",
+      "cleared": "Rimosso",
+      "unknown": "Non ancora detto"
+    },
+    "errors": {
+      "save_failed": "Non siamo riusciti a salvare. Riprova.",
+      "generic": "Errore"
+    }
+  },
   "legal": {
     "privacy_title": "Privacy",
     "terms_title": "Termini",

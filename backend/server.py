@@ -5269,7 +5269,18 @@ async def household_context_list():
     try:
         account_id = _current_account_id.get()
         home_id = _current_home_id.get() or "_default_"
-        prefs_doc = await _raw_db.preferences.find_one({"account_id": account_id}) or {}
+        # LANGUAGE RESOLUTION FIX (Oct 2026, v5):
+        # ---------------------------------------------------------------
+        # Preferences are stored with `{id: "singleton"}` and auto-scoped
+        # by `home_id` via SCOPED_COLLECTIONS. The previous query filtered
+        # by `account_id` (which is not an indexed field on preferences)
+        # and therefore ALWAYS returned None, forcing a hard-coded "it"
+        # fallback. English users were effectively served Italian copy
+        # from `human_label_for_value` / `field_display_name`. We now
+        # match the canonical pattern used elsewhere in server.py.
+        prefs_doc = (await _raw_db.preferences.find_one(
+            {"home_id": home_id, "id": PREFS_ID},
+        )) or {}
         lang = (prefs_doc.get("language") or "it").split("-")[0].lower()
 
         existing: Dict[str, Dict[str, Any]] = {}
@@ -5349,17 +5360,33 @@ async def household_context_set(field_key: str, payload: Dict[str, Any] = Body(d
         update["state"] = _hc.STATE_DECLINED
         inc["dismissed_count"] = 1
 
+    # PERSISTENCE ROOT-CAUSE FIX (Oct 2026, v5):
+    # ---------------------------------------------------------------
+    # MongoDB rejects an upsert that targets the SAME path from both
+    # `$set` and `$setOnInsert` (error code 40, "would create a
+    # conflict"). The previous version listed `last_answered_at` in
+    # BOTH clauses when `action == "answer"`, which caused every FIRST
+    # save of a knowledge field to fail with `household_context_write_failed`
+    # — the user saw an error alert and the value was never persisted.
+    # We now compute `$setOnInsert` dynamically, excluding any key
+    # already present in `$set`, so new rows get sane defaults for
+    # fields the current action doesn't touch, and existing rows are
+    # updated normally. The $set clause remains the single authority
+    # over any key it writes.
+    set_on_insert_defaults: Dict[str, Any] = {
+        "home_id": home_id,
+        "account_id": account_id,
+        "field_key": field_key,
+        "created_at": now_utc(),
+        "dismissed_count": 0,
+        "last_asked_at": None,
+        "last_answered_at": None,
+    }
+    set_on_insert = {k: v for k, v in set_on_insert_defaults.items() if k not in update}
+
     mongo_update: Dict[str, Any] = {
         "$set": update,
-        "$setOnInsert": {
-            "home_id": home_id,
-            "account_id": account_id,
-            "field_key": field_key,
-            "created_at": now_utc(),
-            "dismissed_count": 0,
-            "last_asked_at": None,
-            "last_answered_at": None,
-        },
+        "$setOnInsert": set_on_insert,
     }
     if inc:
         mongo_update["$inc"] = inc

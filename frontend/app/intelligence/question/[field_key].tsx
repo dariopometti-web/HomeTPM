@@ -1,6 +1,6 @@
 /**
  * B7 — Progressive Home Knowledge · Dedicated question screen
- * (June 2026, HomeTPM 1.1)
+ * (June 2026, HomeTPM 1.1 — i18n refactor Oct 2026 v5)
  *
  * Full-screen modal that renders ONE knowledge question at a time with the
  * appropriate input type. Opened from Casa Oggi when the Daily Action
@@ -11,6 +11,14 @@
  * field and returns on save/decline/dismiss. The next question (if any)
  * will only re-appear after at least 14 days and only if the field is
  * contextually useful.
+ *
+ * i18n architecture (v5):
+ *   canonical field_key / option_key
+ *     → stable i18n key `home_knowledge.fields.<field>.*`
+ *     → localized display string
+ *   The DB stores ONLY canonical option_key values (e.g. "balanced").
+ *   The UI is responsible for localizing them via `t()`. No raw English
+ *   can leak into Italian builds any more, and vice versa.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -23,80 +31,26 @@ import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '@/src/theme-context';
-import { typography, spacing, radius, elevation } from '@/src/theme';
+import { typography, spacing, radius } from '@/src/theme';
 import { HomeTPM, type HouseholdFieldKey, type Room } from '@/src/api';
+import { normalizeKnowledgeOption } from '@/src/utils/homeKnowledgeOptions';
 
-type ChoiceOption<V> = { value: V; label: string };
-
-const OUTDOOR_LABELS_IT: Record<string, string> = {
-  balcony: 'Balcone', terrace: 'Terrazzo', garden: 'Giardino',
-  courtyard: 'Cortile', none: 'Nessuno',
-};
-const OUTDOOR_LABELS_EN: Record<string, string> = {
-  balcony: 'Balcony', terrace: 'Terrace', garden: 'Garden',
-  courtyard: 'Courtyard', none: 'None',
-};
-
-const PRESENCE_LABELS_IT: Record<string, string> = {
-  rarely: 'Quasi mai', some_hours: 'Alcune ore', often: 'Spesso',
-};
-const PRESENCE_LABELS_EN: Record<string, string> = {
-  rarely: 'Rarely', some_hours: 'Some hours', often: 'Often',
-};
-
-const VENTILATION_LABELS_IT: Record<string, string> = {
-  rarely: 'Raramente', occasional: 'Qualche volta', daily: 'Ogni giorno',
-};
-const VENTILATION_LABELS_EN: Record<string, string> = {
-  rarely: 'Rarely', occasional: 'Occasionally', daily: 'Daily',
-};
-
-const HEATING_LABELS_IT: Record<string, string> = {
-  radiators: 'Termosifoni', underfloor: 'Pavimento', fan_coil: 'Ventilconvettori',
-  air_only: 'Solo aria', other: 'Altro', unknown: 'Non so',
-};
-const HEATING_LABELS_EN: Record<string, string> = {
-  radiators: 'Radiators', underfloor: 'Underfloor', fan_coil: 'Fan coil',
-  air_only: 'Air only', other: 'Other', unknown: 'Unknown',
-};
-
-const QUESTIONS_IT: Record<HouseholdFieldKey, string> = {
-  most_used_room_id: 'In quale stanza passate più tempo durante il giorno?',
-  outdoor_spaces: 'Hai spazi esterni a casa? (puoi sceglierne più di uno)',
-  daytime_home_presence: "Durante il giorno c'è solitamente qualcuno in casa?",
-  winter_target_temp: "Che temperatura preferisci in casa d'inverno?",
-  home_ventilation_habit: 'Quanto spesso arieggi la casa aprendo le finestre?',
-  heating_type: 'Come viene distribuito il caldo nella tua casa?',
-};
-const QUESTIONS_EN: Record<HouseholdFieldKey, string> = {
-  most_used_room_id: 'Which room do you spend the most time in during the day?',
-  outdoor_spaces: 'Do you have outdoor spaces? (you can pick more than one)',
-  daytime_home_presence: 'During the day, is someone usually at home?',
-  winter_target_temp: 'What indoor temperature do you prefer in winter?',
-  home_ventilation_habit: 'How often do you air out your home by opening windows?',
-  heating_type: 'How is heat distributed in your home?',
-};
-
-const SUBTEXT_IT: Partial<Record<HouseholdFieldKey, string>> = {
-  outdoor_spaces: "Serve per filtrare consigli che non si applicano a casa tua (giardinaggio, piscina, ecc.).",
-  daytime_home_presence: "Ci aiuta a scegliere i momenti giusti per i consigli.",
-  home_ventilation_habit: "Ci serve per darti consigli stagionali più precisi (muffa, pollini, caldo estremo).",
-  winter_target_temp: "Opzionale. Ci aiuta a dare consigli di comfort invernali.",
-  heating_type: "Ci aiuta a programmare le manutenzioni giuste per il tuo impianto.",
-};
-const SUBTEXT_EN: Partial<Record<HouseholdFieldKey, string>> = {
-  outdoor_spaces: "Used to filter out suggestions that don't apply to your home.",
-  daytime_home_presence: 'Helps us pick good moments for suggestions.',
-  home_ventilation_habit: 'Helps us give you more precise seasonal advice (mold, pollen, heat).',
-  winter_target_temp: 'Optional. Helps us suggest winter comfort tips.',
-  heating_type: 'Helps us schedule the right maintenance for your system.',
+/**
+ * Canonical option order per field. Matches the backend's
+ * taxonomies in /app/backend/household_context.py. Labels are
+ * resolved via `t('home_knowledge.fields.<field>.options.<opt>')`.
+ */
+const OPTIONS_BY_FIELD: Partial<Record<HouseholdFieldKey, readonly string[]>> = {
+  outdoor_spaces: ['balcony', 'terrace', 'garden', 'courtyard', 'none'] as const,
+  daytime_home_presence: ['rarely', 'some_hours', 'often'] as const,
+  home_ventilation_habit: ['rarely', 'occasional', 'daily'] as const,
+  heating_type: ['radiators', 'underfloor', 'fan_coil', 'air_only', 'other', 'unknown'] as const,
 };
 
 export default function KnowledgeQuestionScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { t, i18n } = useTranslation();
-  const isIT = (i18n.language || 'it').toLowerCase().startsWith('it');
+  const { t } = useTranslation();
   const { field_key } = useLocalSearchParams<{ field_key: HouseholdFieldKey }>();
 
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -113,24 +67,28 @@ export default function KnowledgeQuestionScreen() {
           const rs = await HomeTPM.rooms();
           setRooms(rs || []);
         }
-        // PERSISTENCE FIX (Oct 2026, polish v4) — the previous version
-        // NEVER pre-populated the form with the current stored value,
-        // so a user re-opening an already-answered question saw a
-        // blank form and tapping Save would overwrite the stored
-        // value with the new (possibly incomplete) selection. We
-        // now fetch the full household context list once and seed
+        // PERSISTENCE / PREPOPULATION (Oct 2026, v5):
+        // Fetch the full household context list once and seed
         // `selected` / `outdoor` / `temp` from the row that matches
-        // `field_key`. The write-side flow was already correct; this
-        // was purely a load-side regression.
+        // `field_key`. A legacy value (e.g. "Balanced" instead of
+        // "balanced") is normalized via `normalizeKnowledgeOption` so
+        // the chip appears pre-selected even on upgraded installs.
         try {
           const data = await HomeTPM.householdContextList();
           const row = (data?.fields || []).find((f) => f.field_key === field_key);
           const v = row?.value;
           if (v !== null && v !== undefined) {
             if (field_key === 'outdoor_spaces' && Array.isArray(v)) {
-              setOutdoor(v as string[]);
+              setOutdoor(
+                (v as string[])
+                  .map((x) => normalizeKnowledgeOption('outdoor_spaces', x))
+                  .filter((x): x is string => !!x),
+              );
             } else if (field_key === 'winter_target_temp' && typeof v === 'number') {
               setTemp(v);
+            } else if (typeof v === 'string') {
+              const canon = normalizeKnowledgeOption(field_key, v);
+              setSelected(canon || v);
             } else {
               setSelected(v);
             }
@@ -141,8 +99,19 @@ export default function KnowledgeQuestionScreen() {
     })();
   }, [field_key]);
 
-  const question = isIT ? QUESTIONS_IT[field_key] : QUESTIONS_EN[field_key];
-  const subtext = (isIT ? SUBTEXT_IT : SUBTEXT_EN)[field_key] || '';
+  const question = useMemo(
+    () => (field_key ? t(`home_knowledge.fields.${field_key}.question`, { defaultValue: '' }) : ''),
+    [field_key, t],
+  );
+  const subtext = useMemo(
+    () => (field_key ? t(`home_knowledge.fields.${field_key}.subtext`, { defaultValue: '' }) : ''),
+    [field_key, t],
+  );
+
+  const optionLabel = useCallback(
+    (opt: string): string => t(`home_knowledge.fields.${field_key}.options.${opt}`, { defaultValue: opt }),
+    [field_key, t],
+  );
 
   const canSave = useMemo(() => {
     if (field_key === 'most_used_room_id') return !!selected;
@@ -173,13 +142,13 @@ export default function KnowledgeQuestionScreen() {
       router.back();
     } catch (e: any) {
       Alert.alert(
-        isIT ? 'Errore' : 'Error',
-        isIT ? 'Non siamo riusciti a salvare. Riprova.' : 'Could not save. Please try again.',
+        t('home_knowledge.errors.generic', { defaultValue: 'Error' }),
+        t('home_knowledge.errors.save_failed', { defaultValue: 'Could not save. Please try again.' }),
       );
     } finally {
       setSaving(false);
     }
-  }, [canSave, saving, field_key, selected, outdoor, temp, router, isIT]);
+  }, [canSave, saving, field_key, selected, outdoor, temp, router, t]);
 
   const handleDecline = useCallback(async () => {
     if (saving) return;
@@ -206,6 +175,33 @@ export default function KnowledgeQuestionScreen() {
     });
   };
 
+  const renderChip = (
+    val: string,
+    active: boolean,
+    onPress: () => void,
+    showCheck = false,
+  ) => (
+    <Pressable
+      key={val}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
+          borderColor: active ? colors.brandPrimary : colors.border,
+          flexDirection: showCheck ? 'row' : 'column',
+          alignItems: 'center',
+          gap: showCheck ? spacing.xs : 0,
+        },
+      ]}
+    >
+      {active && showCheck && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
+      <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
+        {optionLabel(val)}
+      </Text>
+    </Pressable>
+  );
+
   const renderBody = () => {
     if (loading) {
       return (
@@ -219,7 +215,7 @@ export default function KnowledgeQuestionScreen() {
       if (!rooms.length) {
         return (
           <Text style={[typography.body, { color: colors.onSurfaceSecondary, textAlign: 'center' }]}>
-            {isIT ? 'Non hai ancora stanze. Aggiungine almeno una prima.' : 'You have no rooms yet. Add one first.'}
+            {t('home_knowledge.no_rooms_hint', { defaultValue: 'You have no rooms yet. Add one first.' })}
           </Text>
         );
       }
@@ -239,6 +235,7 @@ export default function KnowledgeQuestionScreen() {
                   },
                 ]}
               >
+                {/* Room name is user-generated content → NEVER localized. */}
                 <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
                   {r.name}
                 </Text>
@@ -250,119 +247,54 @@ export default function KnowledgeQuestionScreen() {
     }
 
     if (field_key === 'outdoor_spaces') {
-      const items: Array<keyof typeof OUTDOOR_LABELS_IT> = ['balcony', 'terrace', 'garden', 'courtyard', 'none'];
-      const labels = isIT ? OUTDOOR_LABELS_IT : OUTDOOR_LABELS_EN;
+      const items = OPTIONS_BY_FIELD.outdoor_spaces!;
       return (
         <View style={styles.chipsWrap}>
-          {items.map(val => {
-            const active = outdoor.includes(val);
-            return (
-              <Pressable
-                key={val}
-                onPress={() => toggleOutdoor(val)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
-                    borderColor: active ? colors.brandPrimary : colors.border,
-                    flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
-                  },
-                ]}
-              >
-                {active && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
-                <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
-                  {labels[val]}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {items.map(val =>
+            renderChip(val, outdoor.includes(val), () => toggleOutdoor(val), true),
+          )}
         </View>
       );
     }
 
     if (field_key === 'daytime_home_presence') {
-      const items = ['rarely', 'some_hours', 'often'] as const;
-      const labels = isIT ? PRESENCE_LABELS_IT : PRESENCE_LABELS_EN;
+      const items = OPTIONS_BY_FIELD.daytime_home_presence!;
       return (
         <View style={styles.chipsWrap}>
-          {items.map(val => {
-            const active = selected === val;
-            return (
-              <Pressable
-                key={val}
-                onPress={() => { try { Haptics.selectionAsync(); } catch {} setSelected(val); }}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
-                    borderColor: active ? colors.brandPrimary : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
-                  {labels[val]}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {items.map(val =>
+            renderChip(val, selected === val, () => {
+              try { Haptics.selectionAsync(); } catch {}
+              setSelected(val);
+            }),
+          )}
         </View>
       );
     }
 
     if (field_key === 'home_ventilation_habit') {
-      const items = ['rarely', 'occasional', 'daily'] as const;
-      const labels = isIT ? VENTILATION_LABELS_IT : VENTILATION_LABELS_EN;
+      const items = OPTIONS_BY_FIELD.home_ventilation_habit!;
       return (
         <View style={styles.chipsWrap}>
-          {items.map(val => {
-            const active = selected === val;
-            return (
-              <Pressable
-                key={val}
-                onPress={() => { try { Haptics.selectionAsync(); } catch {} setSelected(val); }}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
-                    borderColor: active ? colors.brandPrimary : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
-                  {labels[val]}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {items.map(val =>
+            renderChip(val, selected === val, () => {
+              try { Haptics.selectionAsync(); } catch {}
+              setSelected(val);
+            }),
+          )}
         </View>
       );
     }
 
     if (field_key === 'heating_type') {
-      const items = ['radiators', 'underfloor', 'fan_coil', 'air_only', 'other', 'unknown'] as const;
-      const labels = isIT ? HEATING_LABELS_IT : HEATING_LABELS_EN;
+      const items = OPTIONS_BY_FIELD.heating_type!;
       return (
         <View style={styles.chipsWrap}>
-          {items.map(val => {
-            const active = selected === val;
-            return (
-              <Pressable
-                key={val}
-                onPress={() => { try { Haptics.selectionAsync(); } catch {} setSelected(val); }}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: active ? colors.brandPrimary : colors.surfaceSecondary,
-                    borderColor: active ? colors.brandPrimary : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
-                  {labels[val]}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {items.map(val =>
+            renderChip(val, selected === val, () => {
+              try { Haptics.selectionAsync(); } catch {}
+              setSelected(val);
+            }),
+          )}
         </View>
       );
     }
@@ -372,7 +304,7 @@ export default function KnowledgeQuestionScreen() {
         <View style={{ alignItems: 'center' }}>
           <View style={styles.stepperWrap}>
             <Pressable
-              accessibilityLabel={isIT ? 'Diminuisci' : 'Decrease'}
+              accessibilityLabel={t('home_knowledge.step_dec', { defaultValue: 'Decrease' })}
               onPress={() => { if (temp > 16) { setTemp(temp - 1); try { Haptics.selectionAsync(); } catch {} } }}
               style={[styles.stepperBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
             >
@@ -382,7 +314,7 @@ export default function KnowledgeQuestionScreen() {
               <Text style={[typography.title, { color: colors.onSurface, fontSize: 48 }]}>{temp}°C</Text>
             </View>
             <Pressable
-              accessibilityLabel={isIT ? 'Aumenta' : 'Increase'}
+              accessibilityLabel={t('home_knowledge.step_inc', { defaultValue: 'Increase' })}
               onPress={() => { if (temp < 24) { setTemp(temp + 1); try { Haptics.selectionAsync(); } catch {} } }}
               style={[styles.stepperBtn, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}
             >
@@ -390,7 +322,7 @@ export default function KnowledgeQuestionScreen() {
             </Pressable>
           </View>
           <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: spacing.md }]}>
-            {isIT ? 'Da 16 a 24 °C' : 'From 16 to 24 °C'}
+            {t('home_knowledge.range_hint', { min: 16, max: 24 })}
           </Text>
         </View>
       );
@@ -408,7 +340,7 @@ export default function KnowledgeQuestionScreen() {
             <Ionicons name="close" size={28} color={colors.onSurface} />
           </Pressable>
           <Text style={[typography.caption, { color: colors.onSurfaceTertiary, letterSpacing: 1 }]}>
-            {isIT ? 'UNA DOMANDA VELOCE' : 'A QUICK QUESTION'}
+            {t('home_knowledge.eyebrow', { defaultValue: 'A QUICK QUESTION' })}
           </Text>
           <View style={{ width: 28 }} />
         </View>
@@ -434,7 +366,7 @@ export default function KnowledgeQuestionScreen() {
           testID="knowledge-decline"
         >
           <Text style={[typography.button, { color: colors.onSurface }]}>
-            {isIT ? 'Preferisco non dirlo' : "I'd rather not say"}
+            {t('home_knowledge.decline', { defaultValue: "I'd rather not say" })}
           </Text>
         </Pressable>
         <Pressable
@@ -453,7 +385,7 @@ export default function KnowledgeQuestionScreen() {
             <ActivityIndicator color={canSave ? colors.onBrandPrimary : colors.onSurface} />
           ) : (
             <Text style={[typography.button, { color: canSave ? colors.onBrandPrimary : colors.onSurfaceTertiary }]}>
-              {isIT ? 'Salva' : 'Save'}
+              {t('home_knowledge.save', { defaultValue: 'Save' })}
             </Text>
           )}
         </Pressable>

@@ -1,4 +1,81 @@
 {
+  "home_knowledge": {
+    "eyebrow": "A QUICK QUESTION",
+    "decline": "I'd rather not say",
+    "save": "Save",
+    "edit": "Edit",
+    "forget": "Forget",
+    "cancel": "Cancel",
+    "range_hint": "From {{min}} to {{max}} °C",
+    "no_rooms_hint": "You have no rooms yet. Add one first.",
+    "step_dec": "Decrease",
+    "step_inc": "Increase",
+    "fields": {
+      "most_used_room_id": {
+        "display_name": "Most-lived-in room",
+        "question": "Which room do you spend the most time in during the day?"
+      },
+      "outdoor_spaces": {
+        "display_name": "Outdoor spaces",
+        "question": "Do you have outdoor spaces? (you can pick more than one)",
+        "subtext": "Used to filter out suggestions that don't apply to your home.",
+        "options": {
+          "balcony": "Balcony",
+          "terrace": "Terrace",
+          "garden": "Garden",
+          "courtyard": "Courtyard",
+          "none": "None"
+        }
+      },
+      "daytime_home_presence": {
+        "display_name": "Daytime home presence",
+        "question": "During the day, is someone usually at home?",
+        "subtext": "Helps us pick good moments for suggestions.",
+        "options": {
+          "rarely": "Rarely",
+          "some_hours": "Some hours",
+          "often": "Often"
+        }
+      },
+      "winter_target_temp": {
+        "display_name": "Winter comfort",
+        "question": "What indoor temperature do you prefer in winter?",
+        "subtext": "Optional. Helps us suggest winter comfort tips."
+      },
+      "home_ventilation_habit": {
+        "display_name": "Ventilation habit",
+        "question": "How often do you air out your home by opening windows?",
+        "subtext": "Helps us give you more precise seasonal advice (mold, pollen, heat).",
+        "options": {
+          "rarely": "Rarely",
+          "occasional": "Occasionally",
+          "daily": "Daily"
+        }
+      },
+      "heating_type": {
+        "display_name": "Heating distribution",
+        "question": "How is heat distributed in your home?",
+        "subtext": "Helps us schedule the right maintenance for your system.",
+        "options": {
+          "radiators": "Radiators",
+          "underfloor": "Underfloor",
+          "fan_coil": "Fan coil",
+          "air_only": "Air only",
+          "other": "Other",
+          "unknown": "Unknown"
+        }
+      }
+    },
+    "statuses": {
+      "declined": "I'd rather not say",
+      "cleared": "Removed",
+      "unknown": "Not told yet"
+    },
+    "errors": {
+      "save_failed": "Could not save. Please try again.",
+      "generic": "Error"
+    }
+  },
   "legal": {
     "privacy_title": "Privacy",
     "terms_title": "Terms",

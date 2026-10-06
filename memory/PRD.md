@@ -1,5 +1,33 @@
 # HomeTPM · PRD
 
+## Oct 2026 · polish v5 · Home Knowledge end-to-end persistence + i18n (IMPLEMENTED — REQUIRES ON-DEVICE VALIDATION)
+
+Two root-causes isolated via a full write→read→UI trace against the real HTTP API:
+
+**ROOT CAUSE 1 — PERSISTENCE** (backend/server.py)
+`POST /household-context/{field_key}` upsert listed `last_answered_at` in BOTH `$set` (answer branch) and `$setOnInsert`. Mongo rejects with error 40 (`"Updating the path 'last_answered_at' would create a conflict"`). Every **first save of a field** returned 500 → the UI showed an error alert, DB stayed empty. Fix: compute `$setOnInsert` dynamically, excluding keys already in `$set`. All non-string value shapes (list, int, string) now persist on first insert and on update.
+
+**ROOT CAUSE 2 — i18n LANGUAGE LOOKUP** (backend/server.py)
+Both household_context endpoints filtered preferences by `{account_id: ...}` — a field that doesn't exist on the preferences document (prefs are keyed by `{id: "singleton", home_id: ...}` via the SCOPED_COLLECTIONS proxy). The lookup ALWAYS returned `None`, forcing a hard-coded Italian fallback. EN users received Italian display copy. Fix: use `{home_id, id: PREFS_ID}` matching the canonical pattern used elsewhere.
+
+**Canonical i18n architecture**
+Added `home_knowledge` section to `it.json` and `en.json` with stable keys per `field_key.display_name`, `field_key.question`, `field_key.subtext`, and `field_key.options.<option_key>`. Question screen (`[field_key].tsx`) refactored to resolve all labels via `t('home_knowledge.fields.X.*')` — no hardcoded label maps left in the frontend. DB stores only canonical option_keys (`balanced`, `radiators`, `balcony`, …); language flip at UI time does not rewrite stored values.
+
+**Legacy compatibility (reads only)**
+`src/utils/homeKnowledgeOptions.ts` normalizes any legacy raw display label (English or Italian) back to the canonical option_key, case-insensitive, no fuzzy matching. Unknown free-text is preserved untouched. Prepopulation after upgrade therefore still highlights the correct chip.
+
+**Protected features — NOT MODIFIED**
+First Reveal lifecycle (`firstRevealConsumedRef`, `firstRevealArmed`, `firstRevealActive`, `HI_FIRST_REVEAL_PENDING_KEY`, `closePresence`, `handleFirstRevealCta`), post-onboarding cinematic transition, `igniteT`, `HomeIntelligenceSkiaNucleus`, `HomeIntelligencePresence`, Skip/Safe Area, `committedMessage`/`textOpacity`, Signal Field, Home Health Score, Casa Oggi, task localization, Assistant, notifications. `yarn.lock` and `package.json` untouched.
+
+**Tests added**
+- `backend/tests/test_home_knowledge_persistence_and_i18n.py` — 8 assertions, all green against the live backend.
+- `frontend/__tests__/home_knowledge_i18n_coverage.test.mjs` — enforces IT + EN coverage of every field + option (17 option labels × 2 locales).
+- `frontend/__tests__/home_knowledge_legacy_normalization.test.mjs` — 7 cases covering canonical passthrough, legacy EN→canonical, legacy IT→canonical, case-insensitive, unknown free-text, defensive edges.
+- Regression suites still green: `test_b7_progressive_knowledge.py` (53/53), `test_insight_dedup_and_autoclose.py` (7/7), all five first-reveal / nucleus / casa-oggi `.test.mjs` (26/26).
+
+**Status: IMPLEMENTED — REQUIRES ON-DEVICE VALIDATION on TestFlight**
+Acceptance: save→back→visible · reopen→preselected · kill/relaunch→still present · IT→no raw English · EN→correct English.
+
 ## June 2026 · FASE 5 — Proactive Home Intelligence (COMPLETATA)
 - **Scheduler proattivo**: endpoint interno `POST /api/internal/intelligence/evaluate-due` protetto da `WEBHOOK_CRON_SECRET`, invocabile dal webhook-cron Emergent pod-local. Due-home selection temporal-based (`last_scheduled_eval_at <= now - interval`), batch cap 25 home/invocazione, interval default 12h.
 - **Lock atomico race-safe**: `intelligence_state.scheduler_lock` con unique index `is_home_id_unique` → verificato 3-way concurrent claim (1 vincitore).
