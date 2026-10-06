@@ -358,16 +358,34 @@ export default function HomeScreen() {
       });
     }
     if (preferences?.daily_pace) {
-      const label = t(`home.first_reveal.pace.${preferences.daily_pace}`, {
-        defaultValue: isIT ? `Ritmo ${preferences.daily_pace}` : `Pace: ${preferences.daily_pace}`,
-      });
-      out.push({ key: 'pace', label: String(label) });
+      // DYNAMIC i18n (Jun 2026) — use the ALREADY-TRANSLATED onboarding
+      // keys so the UI never shows the raw enum ("steady", "balanced",
+      // "intense", "minimum") in Italian. The DB value stays untouched
+      // (steady/balanced/intense/minimum) — only the display label is
+      // localized. Fallback: if the enum is unknown, we skip the chip
+      // rather than show the raw value.
+      const title = t(`onboarding.pace.${preferences.daily_pace}.title`, { defaultValue: '' });
+      const localized = typeof title === 'string' && title.trim() ? title : '';
+      if (localized) {
+        out.push({
+          key: 'pace',
+          label: isIT ? `Ritmo ${localized.toLowerCase()}` : `Pace: ${localized.toLowerCase()}`,
+        });
+      }
     }
     if (preferences?.house_profile) {
-      const label = t(`home.first_reveal.profile.${preferences.house_profile}`, {
-        defaultValue: isIT ? `Pulizia ${preferences.house_profile}` : `Cleaning: ${preferences.house_profile}`,
-      });
-      out.push({ key: 'profile', label: String(label) });
+      // Same approach as `daily_pace`: `onboarding.profile.${v}.title`
+      // (minimalist/relaxed/balanced/impeccable) already resolves to the
+      // localized human name. normalizeHouseProfile() upstream collapses
+      // legacy "relax"/"premium" into the canonical four values.
+      const title = t(`onboarding.profile.${preferences.house_profile}.title`, { defaultValue: '' });
+      const localized = typeof title === 'string' && title.trim() ? title : '';
+      if (localized) {
+        out.push({
+          key: 'profile',
+          label: isIT ? `Pulizia ${localized.toLowerCase()}` : `Cleaning: ${localized.toLowerCase()}`,
+        });
+      }
     }
     const features = preferences?.home_features?.length ?? 0;
     if (features > 0 && out.length < 5) {

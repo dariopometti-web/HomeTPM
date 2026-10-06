@@ -29,7 +29,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  const dark = pref === 'system' ? system === 'dark' : pref === 'dark';
+  // DEFAULT THEME (Jun 2026) — product decision: HomeTPM defaults to the
+  // DARK theme regardless of the OS appearance setting. The user can
+  // still override via Settings → Theme to force light or dark. In other
+  // words `pref === 'system'` no longer follows the OS; it means "use the
+  // product default (dark)". We intentionally keep the `'system'` enum
+  // value so legacy stored prefs don't need migration — only its meaning
+  // changed. If a future requirement reintroduces OS-follow, replace the
+  // `true` on the next line with `system === 'dark'`.
+  const dark = pref === 'system' ? true : pref === 'dark';
   const colors = dark ? darkColors : lightColors;
 
   const setPref = useCallback(async (p: ThemePref) => {
@@ -56,6 +64,10 @@ export function useTheme(): { colors: ThemeColors; dark: boolean } {
   const v = useContext(ThemeCtx);
   const system = useColorScheme();
   if (v) return { colors: v.colors, dark: v.dark };
-  const isDark = system === 'dark';
+  // DEFAULT THEME (Jun 2026) — fallback outside the provider mirrors the
+  // product default (dark). `system` is captured only so the hook rules
+  // remain stable; the OS appearance no longer drives the default.
+  void system;
+  const isDark = true;
   return { colors: isDark ? darkColors : lightColors, dark: isDark };
 }

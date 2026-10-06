@@ -38,6 +38,7 @@
  * The functions are pure (no React, no AsyncStorage, no network) so
  * they are also safely usable from tests.
  */
+import { localizeDynamicText } from '@/src/utils/dynamicLocalization';
 
 export type SupportedLang = 'it' | 'en';
 
@@ -416,6 +417,16 @@ export function sanitizePresentationText(
   const catNoun = applianceCategoryLabel(opts.categoryKey, lang, 'noun');
 
   let out = String(input);
+
+  // 0. DYNAMIC EN → IT (Jun 2026) — some backend-produced strings embed
+  //    preset task/appliance labels that were stored in English at
+  //    onboarding time (e.g. "Hai qualche minuto? Empty & wash robot
+  //    dust bin si fa in fretta."). We cannot modify the DB, so we
+  //    translate the leaked English fragments in the presentation
+  //    layer BEFORE every downstream cleanup. The helper is a no-op
+  //    when the UI is English (nothing to translate) and when nothing
+  //    in `out` matches a known preset label (safe pass-through).
+  out = localizeDynamicText(out);
 
   // 1. Mustache tokens that leaked through i18n.
   out = out.replace(MUSTACHE_RE, (_m, name) => {
