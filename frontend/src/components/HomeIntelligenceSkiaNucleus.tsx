@@ -72,6 +72,18 @@ type Props = {
    * root cause of the "nucleus arrives already formed" regression.
    * Default is the normal-open pacing. */
   ignitionDurationMs?: number;
+  /** POST-ONBOARDING CONTINUITY (Oct 2026 polish v8) — delay in ms
+   * between the Presence `phase === 'activation'` and the ACTUAL
+   * start of the ignite ramp. Needed because the Presence backdrop
+   * takes ~2–3 seconds to fade to full opacity: without a delay,
+   * igniteT would ramp DURING the fade-in, meaning the seed and
+   * convergence phases of the birth are literally hidden BEHIND
+   * the fading backdrop. On the real device the user then only
+   * sees the second half (core/halo/orbits already present),
+   * which reads as "already formed". A delay here holds igniteT
+   * at 0 until the backdrop is dark enough to hide the Home,
+   * then the full birth is visible from true-zero. Default 0. */
+  ignitionStartDelayMs?: number;
   /** Fires when the activation sequence has fully landed in the stable
    * "online" state. Lets the parent reveal textual content. */
   onActivationComplete?: () => void;
@@ -106,6 +118,7 @@ function NativeSkiaNucleus({
   reduceMotion,
   brandColor,
   ignitionDurationMs = 2800,
+  ignitionStartDelayMs = 0,
   onActivationComplete,
 }: Props) {
   const cx = size / 2;
@@ -152,22 +165,36 @@ function NativeSkiaNucleus({
       // passes ~5000ms. The CHOREOGRAPHY stays the same (seed →
       // convergence → sphere → halo → orbits → dust) — only the
       // pacing varies. See worklet gating in the derived values below.
+      //
+      // POST-ONBOARDING CONTINUITY (Oct 2026 polish v8) — honor
+      // `ignitionStartDelayMs` so igniteT stays at 0 until the
+      // Presence backdrop has had time to fully hide the Home. The
+      // user then sees the birth from TRUE zero, not from behind a
+      // fading backdrop. On a plain `withTiming(1, {duration})` call
+      // the ramp would start immediately; `withDelay` postpones the
+      // ramp without changing its shape or final value.
       const IGNITE_DUR = Math.max(1500, ignitionDurationMs);
-      igniteT.value = withTiming(1, { duration: IGNITE_DUR, easing: Easing.out(Easing.cubic) }, (finished) => {
-        'worklet';
-        if (finished && onActivationComplete) {
-          // Call back on JS thread (runOnJS not needed here because
-          // Reanimated handles the callback via its scheduler; using
-          // explicit import to stay safe across RN versions).
-          // We rely on the parent to be idempotent.
-        }
-      });
+      const START_DELAY = Math.max(0, ignitionStartDelayMs);
+      igniteT.value = withDelay(
+        START_DELAY,
+        withTiming(1, { duration: IGNITE_DUR, easing: Easing.out(Easing.cubic) }, (finished) => {
+          'worklet';
+          if (finished && onActivationComplete) {
+            // Call back on JS thread (runOnJS not needed here because
+            // Reanimated handles the callback via its scheduler; using
+            // explicit import to stay safe across RN versions).
+            // We rely on the parent to be idempotent.
+          }
+        }),
+      );
       // Fire callback slightly before easing landing so the parent
-      // can slot in the respiro + first narrative beat.
+      // can slot in the respiro + first narrative beat. The callback
+      // schedule is OFFSET by `START_DELAY` so it still fires relative
+      // to the actual ramp, not relative to the mount.
       if (onActivationComplete) {
         // ~92% of IGNITE_DUR — the sphere has fully formed by then.
-        const ACT_COMPLETE_AT = Math.round(IGNITE_DUR * 0.92);
-        const FX_HIDE_AT = IGNITE_DUR + 200;
+        const ACT_COMPLETE_AT = START_DELAY + Math.round(IGNITE_DUR * 0.92);
+        const FX_HIDE_AT = START_DELAY + IGNITE_DUR + 200;
         const timer = setTimeout(() => onActivationComplete(), ACT_COMPLETE_AT);
         // Also drop the activation-only FX a bit after completion so
         // the convergent particles don't linger as invisible paint
@@ -177,7 +204,7 @@ function NativeSkiaNucleus({
       }
     }
     return undefined;
-  }, [phase, reduceMotion, igniteT, onActivationComplete, pulse, ignitionDurationMs]);
+  }, [phase, reduceMotion, igniteT, onActivationComplete, pulse, ignitionDurationMs, ignitionStartDelayMs]);
 
   // Continuous rotations — forever, slow enough to feel calm.
   useEffect(() => {

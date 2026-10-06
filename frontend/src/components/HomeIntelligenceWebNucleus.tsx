@@ -41,6 +41,7 @@ type Props = {
   reduceMotion: boolean;
   brandColor: string;
   ignitionDurationMs?: number;
+  ignitionStartDelayMs?: number;
   onActivationComplete?: () => void;
 };
 
@@ -50,6 +51,7 @@ export default function HomeIntelligenceWebNucleus({
   reduceMotion,
   brandColor,
   ignitionDurationMs = 2800,
+  ignitionStartDelayMs = 0,
   onActivationComplete,
 }: Props) {
   const cx = size / 2;
@@ -68,13 +70,23 @@ export default function HomeIntelligenceWebNucleus({
     if (phase === 'activation') {
       ignite.value = 0;
       const DUR = Math.max(1500, ignitionDurationMs);
-      const CB_AT = Math.round(DUR * 0.92);
-      ignite.value = withTiming(1, { duration: DUR, easing: Easing.out(Easing.cubic) });
+      const START_DELAY = Math.max(0, ignitionStartDelayMs);
+      const CB_AT = START_DELAY + Math.round(DUR * 0.92);
+      // Web stand-in doesn't ship to iOS. We honour the delay prop for
+      // behavioural parity but withTiming on web starts immediately —
+      // the delay is just a JS setTimeout wrapper.
+      const kick = () => {
+        ignite.value = withTiming(1, { duration: DUR, easing: Easing.out(Easing.cubic) });
+      };
+      const kickTimer = START_DELAY > 0 ? setTimeout(kick, START_DELAY) : (kick(), null);
       const timer = setTimeout(() => { onActivationComplete?.(); }, CB_AT);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        if (kickTimer) clearTimeout(kickTimer);
+      };
     }
     return undefined;
-  }, [phase, reduceMotion, ignite, onActivationComplete, ignitionDurationMs]);
+  }, [phase, reduceMotion, ignite, onActivationComplete, ignitionDurationMs, ignitionStartDelayMs]);
 
   useEffect(() => {
     if (reduceMotion) return;

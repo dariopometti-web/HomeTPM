@@ -1059,6 +1059,16 @@ export default function HomeIntelligencePresence({
               reduceMotion={reduceMotion}
               brandColor={colors.brandPrimary}
               ignitionDurationMs={lockedFirstReveal ? 5000 : 2800}
+              // POST-ONBOARDING CONTINUITY (Oct 2026 polish v8) — hold
+              // igniteT at 0 until the backdrop has fully covered the
+              // Home behind. On the First Reveal the backdrop takes
+              // ~3200ms to reach full opacity; delaying ~700ms puts
+              // the seed emergence AT ~22% backdrop opacity, which
+              // on the device reads as "the darkness itself is giving
+              // birth to the seed". On normal re-opens the backdrop
+              // reaches opacity faster (2000ms) and the user is
+              // already looking at the HI area, so no delay is needed.
+              ignitionStartDelayMs={lockedFirstReveal ? 700 : 0}
               onActivationComplete={handleActivationComplete}
             />
           </Animated.View>

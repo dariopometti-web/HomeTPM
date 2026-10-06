@@ -1384,8 +1384,16 @@ export default function OnboardingScreen() {
           // forget: if AsyncStorage is slow or errors, we just skip the
           // reveal — no blocking the navigation.
           storage.setItem(HI_FIRST_REVEAL_PENDING_KEY, '1').catch(() => {});
-          // Post Digital Twin pivot: jump directly to the main home.
-          router.replace('/(tabs)/home');
+          // POST-ONBOARDING CONTINUITY HINT (Oct 2026 polish v8) — pass
+          // `firstReveal=1` as a route param so the Home can render
+          // the dark holding backdrop SYNCHRONOUSLY on first mount
+          // (useLocalSearchParams is available on the first render).
+          // This avoids the ~100-300ms window during which the Home
+          // was visible on real devices between `router.replace` and
+          // the async AsyncStorage check resolving. The persistent
+          // storage flag above remains the AUTHORITATIVE source of
+          // truth; the query param is a visual hint only.
+          router.replace('/(tabs)/home?firstReveal=1');
         }}
       />
     </View>

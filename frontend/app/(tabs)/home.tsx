@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -154,6 +154,25 @@ export default function HomeScreen() {
   // dep management, which is EXACTLY the lifecycle shape that caused
   // this bug in the first place. A ref is terminal and race-free.
   const firstRevealConsumedRef = useRef(false);
+
+  // POST-ONBOARDING CONTINUITY HINT (Oct 2026 polish v8) — synchronous
+  // read of the `?firstReveal=1` route param set by onboarding.tsx on
+  // the final `router.replace`. This is a VISUAL hint that lets the
+  // Home paint its dark holding backdrop on the FIRST render, before
+  // the async AsyncStorage check (which arms `firstRevealArmed`) has
+  // had time to resolve. Without this hint there is a ~100-300ms
+  // window on real devices in which the Home paints normally and the
+  // user sees a flash of Hero/HealthScore before the backdrop appears.
+  //
+  // The hint only affects the holding-backdrop render; it does NOT
+  // open the Presence, does NOT touch the terminal session guard, and
+  // does NOT race with the authoritative storage check. It expires on
+  // its own as soon as either (a) `firstRevealArmed` becomes true
+  // (storage confirmed it IS a first reveal — hint has done its job),
+  // or (b) `firstRevealCheckedRef.current` is true AND armed is still
+  // false (storage confirmed it is NOT a first reveal — hint retires).
+  const searchParams = useLocalSearchParams<{ firstReveal?: string }>();
+  const firstRevealHint = searchParams?.firstReveal === '1';
 
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
@@ -803,15 +822,19 @@ export default function HomeScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* ─── FIRST REVEAL HOLDING BACKDROP (Oct 2026 polish v4) ──────
-          When `firstRevealArmed=true` but the Presence hasn't opened
-          yet, render an opaque full-screen dim OVER the Home. This
-          prevents the user from seeing the Home populating during the
-          ~180ms window between arming and the actual Presence mount,
-          which was the "home visible for several seconds" regression
-          observed on real iOS devices. The backdrop fades out when
-          `presenceVisible` flips true (Presence takes over). */}
-      {firstRevealArmed && !presenceVisible && (
+      {/* ─── FIRST REVEAL HOLDING BACKDROP (polish v4, hint-upgraded v8) ─
+          Full-screen opaque dim OVER the Home that hides any paint
+          flicker between "First Reveal is coming" and "Presence is
+          mounted". Two independent trigger conditions, both visual-
+          only and both outside the lifecycle state machine:
+            1. `firstRevealHint` (sync route param) — paints on the
+               FIRST render, before AsyncStorage has resolved.
+            2. `firstRevealArmed` (authoritative, async) — stays
+               painted after the storage check confirms the pending
+               flag was set.
+          The backdrop retires as soon as `presenceVisible` flips
+          true (the Presence takes over its own backdrop). */}
+      {(firstRevealHint || firstRevealArmed) && !presenceVisible && (
         <View
           pointerEvents="auto"
           testID="first-reveal-backdrop"
