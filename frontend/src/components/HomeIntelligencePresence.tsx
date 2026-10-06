@@ -176,6 +176,14 @@ export default function HomeIntelligencePresence({
   const isFirstReveal = (firstRevealFacts?.length ?? 0) > 0;
   const [factIndex, setFactIndex] = useState<number>(-4);
   const [factsFinale, setFactsFinale] = useState(false);
+  // RESPIRO (Jun 2026 polish v3) — brief nucleus-only pause between
+  // "nucleus fully formed" and "first narrative beat committed". This
+  // makes the birth land before the Presence starts speaking, as per
+  // the brief: "500–800ms di respiro con solo nucleus → SOLO DOPO
+  // inizia a parlare." Default `true` when not in first-reveal so the
+  // normal flow isn't held back. Flips to `true` after `materialized`
+  // via a short timer; see effect below the materialization gate.
+  const [firstRevealRespiroDone, setFirstRevealRespiroDone] = useState<boolean>(!isFirstReveal);
 
   // Keep the activation id in a ref so timer callbacks can self-check.
   // See `activationId` prop docstring for the rationale.
@@ -294,6 +302,20 @@ export default function HomeIntelligencePresence({
     setMaterialized(true);
     setCurrentPhase('thinking');
   }, []);
+
+  // RESPIRO (Jun 2026 polish v3) — on the First Reveal activation only,
+  // hold a short nucleus-only beat (~700ms) between `materialized=true`
+  // and the first narrative beat appearing. Normal taps skip the
+  // respiro (state defaults to `true`). The timer is cleaned up on
+  // re-mount or unmount (Presence remounts per activation via `key`).
+  useEffect(() => {
+    if (!isFirstReveal) return;
+    if (!materialized) return;
+    if (firstRevealRespiroDone) return;
+    const RESPIRO = reduceMotion ? 200 : 700;
+    const timer = setTimeout(() => setFirstRevealRespiroDone(true), RESPIRO);
+    return () => clearTimeout(timer);
+  }, [isFirstReveal, materialized, firstRevealRespiroDone, reduceMotion]);
 
   // REGRESSION FIX (Jun 2026, P0-A) — "Sto osservando la tua casa…" is an
   // OPERATIONAL feedback state, not identity/tutorial copy. It must appear
@@ -418,10 +440,20 @@ export default function HomeIntelligencePresence({
         '-2': 800,   // "iniziamo"
         '-1': 800,   // "sto conoscendo"
       } : {
-        '-4': 2400,  // "Sono Home Intelligence."
-        '-3': 4200,  // mission statement — long, needs more reading time
-        '-2': 2200,  // "Iniziamo dalla tua casa."
-        '-1': 2200,  // "Sto conoscendo la tua casa…"
+        // ─── READABLE-TIME TARGETS (Jun 2026 polish v3) ──────────────
+        // After the deterministic SM takes over, each dwell is the
+        // TOTAL time the beat occupies on screen (fade-in + hold).
+        // The SM uses ENTER=500ms, so "fully readable" ≈ dwell - 500ms
+        // for the first beat and dwell - 1450ms for subsequent beats
+        // (EXIT 550 + GAP 400 + ENTER 500).
+        //   -4 target  ~2.0s readable → dwell 2500
+        //   -3 target  ~3.3s readable → dwell 4750
+        //   -2 target  ~2.0s readable → dwell 3450
+        //   -1 target  ~2.0s readable → dwell 3450
+        '-4': 2500,
+        '-3': 4750,
+        '-2': 3450,
+        '-1': 3450,
       };
       const dwell = DWELLS[String(factIndex)] ?? 2200;
       const t = setTimeout(() => setFactIndex((n) => n + 1), dwell);
@@ -634,12 +666,19 @@ export default function HomeIntelligencePresence({
     // message block) when `factsFinale=true`.
     if (isFirstReveal) {
       const facts = firstRevealFacts || [];
+      // RESPIRO (Jun 2026 polish v3) — right after `materialized` flips
+      // true the nucleus is fully formed. We hold a brief nucleus-only
+      // pause (~700ms) BEFORE committing the first narrative beat so
+      // the user perceives the birth landing, not an immediate speech.
+      // Null here keeps the SM slot empty and the committedMessage
+      // stays null — pure nucleus on screen.
+      if (!firstRevealRespiroDone) return null;
       if (factsFinale) {
         return {
-          title: t('home.first_reveal.ready.title', {
+          title: t('hi_presence.first_reveal.ready_title', {
             defaultValue: 'La tua Home Intelligence è pronta.',
           }),
-          body: t('home.first_reveal.ready.body', {
+          body: t('hi_presence.first_reveal.ready_body', {
             defaultValue: 'Da ora HomeTPM impara dalla tua casa e ti aiuta a capire cosa merita attenzione.',
           }),
         };
@@ -648,19 +687,19 @@ export default function HomeIntelligencePresence({
       // factIndex ≥ facts.length → finale pre-dwell (text slot clears so
       // the state machine fades out and leaves only the nucleus visible).
       if (factIndex === -4) {
-        return { title: t('home.first_reveal.greeting', { defaultValue: 'Sono Home Intelligence.' }) };
+        return { title: t('hi_presence.first_reveal.greeting', { defaultValue: 'Sono Home Intelligence.' }) };
       }
       if (factIndex === -3) {
-        return { title: t('home.first_reveal.mission', {
+        return { title: t('hi_presence.first_reveal.mission', {
           defaultValue: 'Imparo come vive la tua casa, riconosco ciò che merita attenzione e ti aiuto ad agire al momento giusto.',
         }) };
       }
       if (factIndex === -2) {
-        return { title: t('home.first_reveal.start', { defaultValue: 'Iniziamo dalla tua casa.' }) };
+        return { title: t('hi_presence.first_reveal.start', { defaultValue: 'Iniziamo dalla tua casa.' }) };
       }
       if (factIndex === -1) {
         return {
-          title: t('home.first_reveal.learning', {
+          title: t('hi_presence.first_reveal.learning', {
             defaultValue: 'Sto conoscendo la tua casa…',
           }),
         };
@@ -748,7 +787,7 @@ export default function HomeIntelligencePresence({
       title: t('hi_presence.calm.title', { defaultValue: 'Casa tranquilla oggi' }),
       body: t('hi_presence.calm.body', { defaultValue: 'Non vedo nulla che richieda la tua attenzione.' }),
     };
-  }, [materialized, introSeenLoaded, showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights, i18n?.language, t, introLines, isFirstReveal, firstRevealFacts, factIndex, factsFinale]);
+  }, [materialized, introSeenLoaded, showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights, i18n?.language, t, introLines, isFirstReveal, firstRevealFacts, factIndex, factsFinale, firstRevealRespiroDone]);
 
   // CRASH FIX (Jun 2026, P0 — TestFlight iPhone18,1 iOS 26.6.2) — memoize
   // the resolved message. Before this change, resolveMessage() was invoked
@@ -995,6 +1034,7 @@ export default function HomeIntelligencePresence({
               phase={currentPhaseForNucleus}
               reduceMotion={reduceMotion}
               brandColor={colors.brandPrimary}
+              isFirstReveal={isFirstReveal}
               onActivationComplete={handleActivationComplete}
             />
           </Animated.View>
@@ -1066,11 +1106,11 @@ export default function HomeIntelligencePresence({
                     },
                   ]}
                   accessibilityRole="button"
-                  accessibilityLabel={t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' }) as string}
+                  accessibilityLabel={t('hi_presence.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' }) as string}
                   testID="first-reveal-cta"
                 >
                   <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>
-                    {t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' })}
+                    {t('hi_presence.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' })}
                   </Text>
                 </Pressable>
               )}

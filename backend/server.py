@@ -5230,6 +5230,7 @@ async def home_today():
             "cta_action": action.cta_action,
             "duration_min": action.duration_min,
             "source_task_id": action.source_task_id,
+            "source_task_key": action.source_task_key,
             "source_insight_id": action.source_insight_id,
             "source_appliance_id": action.source_appliance_id,
         }

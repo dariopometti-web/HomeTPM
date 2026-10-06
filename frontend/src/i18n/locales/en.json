@@ -288,7 +288,20 @@
   "home": {
     "greeting": "Good day",
     "tagline": "Your home,\nlooking after itself.",
-    "today": "Today",
+    "today": {
+      "overdue_core": {
+        "title": "To do today",
+        "subtitle": "Overdue: {{task_name}}. The longer it waits, the harder it gets."
+      },
+      "core_imminent": {
+        "title": "Casa Today",
+        "subtitle": "{{task_name}} is scheduled for today/tomorrow."
+      },
+      "quick_action": {
+        "title": "A quick win today",
+        "subtitle": "Got a few minutes? {{task_name}} is a quick one."
+      }
+    },
     "overdue": "Overdue",
     "done_7d": "Done · 7d",
     "rooms": "Rooms",
@@ -3251,5 +3264,38 @@
     "slot_observe": "I noticed",
     "slot_learn": "I can learn",
     "slot_learn_fallback": "There's a device I'd like to know more about."
+  },
+  "hi_presence": {
+    "eyebrow": "Home Intelligence",
+    "dismiss_a11y": "Dismiss Home Intelligence",
+    "scanning": "Observing your home…",
+    "observed": "I noticed something",
+    "calm": {
+      "title": "A quiet home today",
+      "body": "I don't see anything that needs your attention."
+    },
+    "intro": {
+      "greeting": "Hi, I'm Home Intelligence.",
+      "mission": "I know your home and keep an eye on what may need your attention.",
+      "mode": "You don't need to check on me — when I notice something useful, I'll tell you."
+    },
+    "first_reveal": {
+      "greeting": "I'm Home Intelligence.",
+      "mission": "I learn how your home works, recognize what deserves attention, and help you act at the right time.",
+      "start": "Let's start with your home.",
+      "learning": "I'm getting to know your home…",
+      "ready_title": "Your Home Intelligence is ready.",
+      "ready_body": "From now on HomeTPM learns from your home and helps you see what matters.",
+      "cta": "Discover Home Intelligence"
+    },
+    "signal": {
+      "no_alert": "No alerts",
+      "alerts": "{{count}} to check",
+      "no_upcoming": "Nothing upcoming",
+      "upcoming": "{{count}} coming up",
+      "rooms": "{{count}} rooms",
+      "home_label": "Home",
+      "observing": "Observing"
+    }
   }
 }

@@ -1262,6 +1262,14 @@ class DailyAction:
     source_task_id: Optional[str] = None
     source_insight_id: Optional[str] = None
     source_appliance_id: Optional[str] = None
+    # i18n PRIMARY ROUTING (Jun 2026) — stable preset key for the task
+    # whose human name is embedded in `subtitle`. Enables the frontend
+    # to re-resolve the localized name from `presets.tasks.<key>.name`
+    # (or `presets.maintenance.<key>.name`) BEFORE the subtitle is
+    # composed, so EN preset labels never leak into the Italian UI
+    # even when the DB stores the task name in English. Falls back to
+    # `dynamicLocalization` only when the preset key is unknown.
+    source_task_key: Optional[str] = None
 
 
 def _loc(lang: str, it: str, en: str) -> str:
@@ -1349,6 +1357,7 @@ def select_daily_action(
             cta_action={"type": "open_task", "target_id": t.get("id")},
             duration_min=int(t.get("estimated_duration_min") or 0) or None,
             source_task_id=t.get("id"),
+            source_task_key=t.get("key"),
         )
 
     # --- Family 2: IMPORTANT_MAINTENANCE — CORE due in [today, +1g] ------
@@ -1372,6 +1381,7 @@ def select_daily_action(
             cta_action={"type": "open_task", "target_id": t.get("id")},
             duration_min=duration or None,
             source_task_id=t.get("id"),
+            source_task_key=t.get("key"),
         )
 
     # --- Family 3: WEATHER / SEASONAL — pick highest-prio existing draft -
@@ -1426,6 +1436,7 @@ def select_daily_action(
             cta_action={"type": "open_task", "target_id": t.get("id")},
             duration_min=duration or None,
             source_task_id=t.get("id"),
+            source_task_key=t.get("key"),
         )
 
     # --- Family 5: CHECK — contextual micro-check ------------------------

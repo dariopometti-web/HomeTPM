@@ -683,6 +683,13 @@ export type DailyAction = {
   cta_action: { type: DailyActionCtaType; target_id: string | null };
   duration_min: number | null;
   source_task_id: string | null;
+  /** i18n PRIMARY ROUTING (Jun 2026) — stable preset key for the task
+   * whose human name is embedded in `subtitle`. When present, the UI
+   * should re-resolve the localized task name from
+   * `presets.tasks.<key>.name` or `presets.maintenance.<key>.name`
+   * BEFORE composing the subtitle so EN preset labels never leak
+   * into the IT UI. Falls back to `dynamicLocalization` otherwise. */
+  source_task_key?: string | null;
   source_insight_id: string | null;
   source_appliance_id: string | null;
 };

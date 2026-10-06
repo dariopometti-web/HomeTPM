@@ -288,7 +288,20 @@
   "home": {
     "greeting": "Buona giornata",
     "tagline": "La tua casa,\nche si prende cura di sé.",
-    "today": "Oggi",
+    "today": {
+      "overdue_core": {
+        "title": "Da fare oggi",
+        "subtitle": "Scaduta: {{task_name}}. Più tardi diventa più faticoso."
+      },
+      "core_imminent": {
+        "title": "Casa Oggi",
+        "subtitle": "{{task_name}} è in programma per oggi/domani."
+      },
+      "quick_action": {
+        "title": "Un piccolo passo oggi",
+        "subtitle": "Hai qualche minuto? {{task_name}} si fa in fretta."
+      }
+    },
     "overdue": "In ritardo",
     "done_7d": "Fatte · 7g",
     "rooms": "Stanze",
@@ -3252,5 +3265,38 @@
     "slot_observe": "Ho notato",
     "slot_learn": "Posso imparare",
     "slot_learn_fallback": "C'è un dispositivo di cui vorrei sapere di più."
+  },
+  "hi_presence": {
+    "eyebrow": "Home Intelligence",
+    "dismiss_a11y": "Chiudi Home Intelligence",
+    "scanning": "Sto osservando la tua casa…",
+    "observed": "Ho notato qualcosa",
+    "calm": {
+      "title": "Casa tranquilla oggi",
+      "body": "Non vedo nulla che richieda la tua attenzione."
+    },
+    "intro": {
+      "greeting": "Ciao, sono Home Intelligence.",
+      "mission": "Conosco la tua casa e tengo d'occhio ciò che può richiedere la tua attenzione.",
+      "mode": "Non devi controllarmi continuamente — quando noterò qualcosa di utile, te lo dirò io."
+    },
+    "first_reveal": {
+      "greeting": "Sono Home Intelligence.",
+      "mission": "Imparo come vive la tua casa, riconosco ciò che merita attenzione e ti aiuto ad agire al momento giusto.",
+      "start": "Iniziamo dalla tua casa.",
+      "learning": "Sto conoscendo la tua casa…",
+      "ready_title": "La tua Home Intelligence è pronta.",
+      "ready_body": "Da ora HomeTPM impara dalla tua casa e ti aiuta a capire cosa merita attenzione.",
+      "cta": "Scopri Home Intelligence"
+    },
+    "signal": {
+      "no_alert": "Nessun alert",
+      "alerts": "{{count}} da verificare",
+      "no_upcoming": "Niente in arrivo",
+      "upcoming": "{{count}} in arrivo",
+      "rooms": "{{count}} ambienti",
+      "home_label": "Casa",
+      "observing": "Osservazione"
+    }
   }
 }

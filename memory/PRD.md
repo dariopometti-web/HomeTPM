@@ -326,3 +326,45 @@ Collected ma NON auto-asked, modificabili solo manualmente in Settings → Casa:
 
 ### FEATURE FREEZE 1.1
 Dopo questo pass, nessuna nuova feature. Solo bugfix/regression dal QA reale.
+
+---
+
+## Jun 2026 polish v3 — First Reveal BIRTH + i18n PRIMARY ROUTING (Oct 6, 2026)
+
+Follow-up to polish v2 (deterministic committedMessage SM). Three focused interventions, strict FEATURE FREEZE respected (yarn.lock untouched, no new engine rules, no new AI calls).
+
+### 1. True "birth" of Home Intelligence (First Reveal only)
+Reorchestrated the EXISTING Skia nucleus primitives (`igniteT`, convergent particles, orbit opacity, halo bloom, dust) via a new `isFirstReveal` prop. Users now perceive the sequence:
+```
+seed pulse (0.00-0.14) → convergent particles (0.18-0.52) → sphere forms (0.42-0.92)
+→ halo swells (0.52-0.95) → orbit rings fade in (0.58-0.92) → dust appears (0.70-0.95)
+→ 700ms respiro (nucleus only) → M1 text.
+```
+Birth totale ≈3.5-4s. Normal re-opens keep the previous rhythm. No new primitives, no new shared values, no permanent loops.
+
+### 2. i18n routing: 4 presentation beats + CTA
+Moved from inline `defaultValue` strings to real i18n keys in `it.json` + `en.json`:
+- `hi_presence.first_reveal.{greeting, mission, start, learning, ready_title, ready_body, cta}`
+- `hi_presence.intro.*`, `hi_presence.scanning`, `hi_presence.observed`
+- `hi_presence.calm.{title,body}`, `hi_presence.signal.*`
+- `hi_presence.dismiss_a11y`
+
+DWELLS rebalanced: 2500 / 4750 / 3450 / 3450 ms (readable ~2 / ~3.3 / ~2 / ~2 s).
+
+### 3. "Un piccolo passo oggi" — PRIMARY i18n routing via preset key
+`DailyAction.source_task_key` is now exposed by `/api/home/today`. Frontend `CasaOggiCard` now routes KNOWN tasks:
+```
+reason_code + source_task_key
+  → presets.tasks.<key>.name  OR  presets.maintenance.<key>.name
+  → home.today.<reason>.{title,subtitle}  (i18n templates)
+```
+`localizeDynamicText` demoted to **fallback-only** for legacy / free-text / unknown keys.
+
+Audited presets: **135 total** (80 tasks + 55 maintenance). Validated via `__tests__/casa_oggi_preset_i18n.test.mjs`.
+
+### Testing
+- Backend: 21/21 Hardening Pass 3 Phase 2 regression green with new `source_task_key` field.
+- Frontend: 6/6 new i18n coverage tests + 8/8 sanitize-crash tests + existing 25/25 signin tests green.
+- Lint: 0 issues on all modified files.
+- Web preview: birth sequence verified via `/dev/first-reveal-preview` route (production-gated).
+- Native on-device Skia + Reanimated validation: pending TestFlight.

@@ -40,6 +40,7 @@ type Props = {
   phase: NucleusPhase;
   reduceMotion: boolean;
   brandColor: string;
+  isFirstReveal?: boolean;
   onActivationComplete?: () => void;
 };
 
@@ -48,6 +49,7 @@ export default function HomeIntelligenceWebNucleus({
   phase,
   reduceMotion,
   brandColor,
+  isFirstReveal = false,
   onActivationComplete,
 }: Props) {
   const cx = size / 2;
@@ -65,12 +67,14 @@ export default function HomeIntelligenceWebNucleus({
     }
     if (phase === 'activation') {
       ignite.value = 0;
-      ignite.value = withTiming(1, { duration: 3600, easing: Easing.out(Easing.cubic) });
-      const timer = setTimeout(() => { onActivationComplete?.(); }, 3200);
+      const DUR = isFirstReveal ? 4600 : 3600;
+      const CB_AT = isFirstReveal ? 4200 : 3200;
+      ignite.value = withTiming(1, { duration: DUR, easing: Easing.out(Easing.cubic) });
+      const timer = setTimeout(() => { onActivationComplete?.(); }, CB_AT);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [phase, reduceMotion, ignite, onActivationComplete]);
+  }, [phase, reduceMotion, ignite, onActivationComplete, isFirstReveal]);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -99,15 +103,40 @@ export default function HomeIntelligenceWebNucleus({
     transform: `rotate(${rotFast.value} ${cx} ${cy})`,
   }) as any);
 
-  // Core: scales up from 0 as ignition progresses.
-  const coreStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, (ignite.value - 0.42) / 0.5)) * 1,
-    transform: [{ scale: Math.max(0, Math.min(1, (ignite.value - 0.42) / 0.5)) * pulse.value }],
-  }));
-  const haloStyle = useAnimatedStyle(() => ({
-    opacity: 0.08 + Math.max(0, Math.min(1, (ignite.value - 0.3) / 0.6)) * 0.22,
-    transform: [{ scale: 0.6 + Math.max(0, Math.min(1, (ignite.value - 0.3) / 0.6)) * 0.5 }],
-  }));
+  // Core: scales up from 0 as ignition progresses. In birth mode we
+  // delay the appearance so the user sees the halo/orbits form
+  // AFTER a seed-only beat.
+  const coreStyle = useAnimatedStyle(() => {
+    const window = isFirstReveal ? 0.42 : 0.42;
+    const start = isFirstReveal ? 0.44 : 0.42;
+    const p = Math.max(0, Math.min(1, (ignite.value - start) / window));
+    return {
+      opacity: p,
+      transform: [{ scale: p * pulse.value }],
+    };
+  });
+  const haloStyle = useAnimatedStyle(() => {
+    // BIRTH MODE — halo invisible until the sphere has formed.
+    if (isFirstReveal) {
+      const p = Math.max(0, Math.min(1, (ignite.value - 0.52) / 0.4));
+      return {
+        opacity: p * 0.30,
+        transform: [{ scale: 0.6 + p * 0.5 }],
+      };
+    }
+    const p = Math.max(0, Math.min(1, (ignite.value - 0.3) / 0.6));
+    return {
+      opacity: 0.08 + p * 0.22,
+      transform: [{ scale: 0.6 + p * 0.5 }],
+    };
+  });
+  // BIRTH MODE — orbit rings fade in only after the sphere has formed.
+  // In the normal flow they are visible from the start (opacity 1).
+  const orbitStyle = useAnimatedStyle(() => {
+    if (!isFirstReveal) return { opacity: 1 };
+    const p = Math.max(0, Math.min(1, (ignite.value - 0.56) / 0.34));
+    return { opacity: p };
+  });
 
   const soft = brandColor + '55';
   const subtle = brandColor + '2A';
@@ -125,23 +154,25 @@ export default function HomeIntelligenceWebNucleus({
           haloStyle,
         ]}
       />
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        <AnimatedG animatedProps={outerRotProps}>
-          <Circle cx={cx} cy={cy} r={size * 0.42} stroke={soft} strokeWidth={1} fill="none" strokeDasharray="4 10" />
-          <Circle cx={cx + size * 0.42} cy={cy} r={3.2} fill={brandColor} />
-          <Circle cx={cx - size * 0.26} cy={cy + size * 0.33} r={2.2} fill={brandColor} />
-        </AnimatedG>
-        <AnimatedG animatedProps={innerRotProps}>
-          <Circle cx={cx} cy={cy} r={size * 0.22} stroke={subtle} strokeWidth={1} fill="none" />
-          <Path
-            d={`M ${cx + size * 0.22} ${cy} A ${size * 0.22} ${size * 0.22} 0 0 1 ${cx} ${cy + size * 0.22}`}
-            stroke={brandColor}
-            strokeWidth={1.4}
-            fill="none"
-            strokeLinecap="round"
-          />
-        </AnimatedG>
-      </Svg>
+      <Animated.View style={[{ width: size, height: size, position: 'absolute' }, orbitStyle]} pointerEvents="none">
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          <AnimatedG animatedProps={outerRotProps}>
+            <Circle cx={cx} cy={cy} r={size * 0.42} stroke={soft} strokeWidth={1} fill="none" strokeDasharray="4 10" />
+            <Circle cx={cx + size * 0.42} cy={cy} r={3.2} fill={brandColor} />
+            <Circle cx={cx - size * 0.26} cy={cy + size * 0.33} r={2.2} fill={brandColor} />
+          </AnimatedG>
+          <AnimatedG animatedProps={innerRotProps}>
+            <Circle cx={cx} cy={cy} r={size * 0.22} stroke={subtle} strokeWidth={1} fill="none" />
+            <Path
+              d={`M ${cx + size * 0.22} ${cy} A ${size * 0.22} ${size * 0.22} 0 0 1 ${cx} ${cy + size * 0.22}`}
+              stroke={brandColor}
+              strokeWidth={1.4}
+              fill="none"
+              strokeLinecap="round"
+            />
+          </AnimatedG>
+        </Svg>
+      </Animated.View>
       <Animated.View
         style={[
           {
