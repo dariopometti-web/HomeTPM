@@ -1157,25 +1157,21 @@ export default function HomeIntelligencePresence({
         </View>
       </GestureDetector>
 
-      {/* SKIP button (Oct 2026 polish v6) — discreet top-right placement.
-          SAFE AREA FIX: use `useSafeAreaInsets()` to position the control
-          inside the real iPhone safe area on every device (notch, Dynamic
-          Island, nothing). Previously relied on `<SafeAreaView>`
-          `absoluteFill` which does NOT apply the top inset to absolutely-
-          positioned children — so on TestFlight the control appeared
-          too high / clipped by the Dynamic Island.
-          Still rendered AFTER the gesture layer so it stays above the
-          invisible backdrop-dismiss target in the view hierarchy. */}
+      {/* SKIP button (Oct 2026 polish v7 — Safe Area fix on absolute child).
+          Why the previous fix with `paddingTop` on the wrapper didn't
+          actually move the control: in React Native a child with
+          `position: 'absolute'` is placed relative to its parent's
+          BORDER box and IGNORES the parent's padding. The style
+          `styles.firstRevealSkip` carries `position: 'absolute'` with
+          `top: spacing.lg` / `right: spacing.lg`, so the wrapper's
+          `paddingTop: safeInsets.top` was a no-op for the Pressable.
+          Fix: override `top` and `right` INLINE on the Pressable with
+          the real device insets. Design, hit-area and behavior stay
+          unchanged. */}
       {lockedFirstReveal && !closing && (
         <View
           pointerEvents="box-none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              paddingTop: safeInsets.top,
-              paddingRight: safeInsets.right,
-            },
-          ]}
+          style={StyleSheet.absoluteFill}
         >
           <Pressable
             onPress={() => {
@@ -1185,7 +1181,15 @@ export default function HomeIntelligencePresence({
             }}
             style={({ pressed }) => [
               styles.firstRevealSkip,
-              { opacity: pressed ? 0.6 : 0.9 },
+              {
+                // Push the absolute-positioned Pressable below the real
+                // safe-area top inset, plus a small visual margin. On
+                // iPhones with notch/Dynamic Island/nothing the inset
+                // comes from the OS, so no device-specific constants.
+                top: safeInsets.top + spacing.xs,
+                right: safeInsets.right + spacing.lg,
+                opacity: pressed ? 0.6 : 0.9,
+              },
             ]}
             accessibilityRole="button"
             accessibilityLabel={t('hi_presence.first_reveal.skip_a11y', { defaultValue: 'Salta la presentazione' }) as string}
@@ -1474,6 +1478,10 @@ const styles = StyleSheet.create({
   },
   firstRevealSkip: {
     position: 'absolute',
+    // `top` and `right` are overridden INLINE at render time with the
+    // real safe-area insets (see the SKIP button block). The default
+    // values below are only a safety fallback used by snapshot tests
+    // or if the component is ever rendered without a SafeAreaProvider.
     top: spacing.lg,
     right: spacing.lg,
     paddingHorizontal: spacing.md,
