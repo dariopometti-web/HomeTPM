@@ -368,3 +368,34 @@ Audited presets: **135 total** (80 tasks + 55 maintenance). Validated via `__tes
 - Lint: 0 issues on all modified files.
 - Web preview: birth sequence verified via `/dev/first-reveal-preview` route (production-gated).
 - Native on-device Skia + Reanimated validation: pending TestFlight.
+
+---
+
+## Oct 2026 polish v4 — iOS native regression hunt (Oct 6, 2026)
+
+Follow-up to v3 after real-device TestFlight observations. Five intervention areas, all under strict FEATURE FREEZE (no new engine rules, no new AI calls, no yarn.lock touch).
+
+### 1. Birth sequence — UNIFIED worklet gating (fixes the iOS regression)
+Root cause of the "nucleus already formed" regression on real iOS: the Skia `useDerivedValue` worklets captured `isFirstReveal` as a plain JS boolean in their closure AT MOUNT. If the prop later flipped (e.g. because `firstRevealFacts` populated AFTER the Skia mount), the worklet still read the stale value and executed the normal-flow gating.
+
+Fix: removed `isFirstReveal` from EVERY worklet. The birth choreography (seed → convergence → sphere → halo → orbits → dust) now runs on every activation. Only the DURATION varies via a plain `ignitionDurationMs` prop which is read only inside the useEffect (JS thread) and never participates in a worklet closure. Normal re-opens pass 2800ms, First Reveal 5000ms.
+
+### 2. Onboarding → First Reveal handoff speedup
+- Pending flag now resolved on the FIRST mount tick (not after `loading===false && intelLoaded`).
+- Auto-open delay reduced from 600ms → 180ms.
+- First Reveal fires as soon as `preferences` loads (no longer waits for dashboard+intel).
+- Added a full-screen holding backdrop that renders between "armed" and "Presence open" so the user never sees the Home populate for seconds.
+
+### 3. Home Knowledge persistence (bugfix)
+`/intelligence/question/[field_key].tsx` never pre-populated the form with the current stored value. Fixed: on mount it now fetches `householdContextList()` and seeds `selected`/`outdoor`/`temp` from the matching row. Write-side flow was already correct.
+
+### 4. Card dedup — structural identity
+Added response-time dedup to `/intelligence/insights` that collapses rows by `(type, appliance_id|room_id, reason_code_family)`, keeping only the newest per key. Also wired `/household-context/{field_key}` to IMMEDIATELY close any active `missing_information` / `appliance_enrichment` / `maintenance_question` insight whose `reason_code` ends with the answered field (via Mongo `$regex`). Previously the card lingered until the next engine refresh.
+
+### 5. Translation audit — `translateTaskName` resilience
+Root cause of "Empty & wash robot dust bin" leaking into IT UI even outside CasaOggi: `translateTaskName` only tried `presets.tasks.<key>.name` and fell back to the raw EN task name. Maintenance preset keys (e.g. `empty_robot_bin`) are persisted UNPREFIXED in the DB. Fix: `translateTaskName` now tries `presets.tasks.<key>` first, then `presets.maintenance.<key>` BEFORE returning the raw backend string.
+
+### Tests
+- Frontend node:test — 27 passed (14 sanitize + 7 translateTaskName + 6 i18n coverage).
+- Backend pytest-style — 27 passed (21 Hardening Pass 3 Phase 2 + 6 dedup/autoclose).
+- Metro bundle clean. Lint 0 issues on modified files.

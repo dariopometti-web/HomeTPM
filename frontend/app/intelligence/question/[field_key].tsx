@@ -113,6 +113,29 @@ export default function KnowledgeQuestionScreen() {
           const rs = await HomeTPM.rooms();
           setRooms(rs || []);
         }
+        // PERSISTENCE FIX (Oct 2026, polish v4) — the previous version
+        // NEVER pre-populated the form with the current stored value,
+        // so a user re-opening an already-answered question saw a
+        // blank form and tapping Save would overwrite the stored
+        // value with the new (possibly incomplete) selection. We
+        // now fetch the full household context list once and seed
+        // `selected` / `outdoor` / `temp` from the row that matches
+        // `field_key`. The write-side flow was already correct; this
+        // was purely a load-side regression.
+        try {
+          const data = await HomeTPM.householdContextList();
+          const row = (data?.fields || []).find((f) => f.field_key === field_key);
+          const v = row?.value;
+          if (v !== null && v !== undefined) {
+            if (field_key === 'outdoor_spaces' && Array.isArray(v)) {
+              setOutdoor(v as string[]);
+            } else if (field_key === 'winter_target_temp' && typeof v === 'number') {
+              setTemp(v);
+            } else {
+              setSelected(v);
+            }
+          }
+        } catch { /* non-fatal — fall through to blank form */ }
       } catch { /* non-fatal */ }
       finally { setLoading(false); }
     })();

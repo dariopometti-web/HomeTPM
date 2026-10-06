@@ -272,36 +272,42 @@ export default function HomeScreen() {
   }, [firstRevealActive]);
 
   // FIRST REVEAL — on first ever landing in the Home after a completed
-  // onboarding, consume the flag and auto-open the Presence AFTER the
-  // Home has stabilized. The 600ms delay is intentional: it lets the
-  // user perceive "I'm actually in the app now" before the cinematic
-  // begins, as per the UX brief.
+  // onboarding, consume the flag and auto-open the Presence AS SOON AS
+  // POSSIBLE. Handoff speedup (Oct 2026 polish v4):
+  //   • Pending flag is now resolved on the FIRST mount tick, not after
+  //     `loading===false && intelLoaded`. This arms the state before
+  //     the Home has painted so we can mount a full-screen blocking
+  //     backdrop immediately (see render path).
+  //   • `firstRevealReady` flips when the minimum data to compose the
+  //     facts (preferences + rooms) is available. This triggers the
+  //     Presence open — we no longer wait for the full dashboard or
+  //     the intel refresh (those continue in background and are
+  //     consumed after the CTA tap).
+  //   • The auto-open delay is reduced from 600ms → 180ms. 600ms made
+  //     users on real devices see the Home populating.
   useEffect(() => {
     if (firstRevealCheckedRef.current) return;
-    // Wait until BOTH the dashboard and the intel first-pull have landed.
-    // This guarantees the user never sees a flash of the plain Home
-    // before the cinematic begins (no race with hydration flicker fix).
-    if (loading || !intelLoaded) return;
     firstRevealCheckedRef.current = true;
     (async () => {
       try {
         const pending = await storage.getItem<string>(HI_FIRST_REVEAL_PENDING_KEY, '');
         if (pending !== '1') return;
-        // Arm the state so the Presence (when opened below) knows to
-        // enter facts-mode. We do NOT clear the storage flag yet —
-        // closePresence or the CTA handler clears it, so a mid-flow
-        // force-quit doesn't permanently lose the reveal.
         setFirstRevealArmed(true);
       } catch { /* non-fatal — just skip the reveal */ }
     })();
-  }, [loading, intelLoaded]);
+  }, []);
 
-  // When armed AND the hero has mounted (origin can be measured), schedule
-  // the auto-open 600ms later. We open at a safe default center-of-screen
-  // origin if the Hero hasn't published its measurement yet. We clear the
-  // timer on unmount to avoid stale callbacks.
+  // Fires once the preferences / rooms needed to compose the First
+  // Reveal facts have hydrated. `firstRevealArmed` was set earlier
+  // (before data was fetched) so this is the actual go-ahead.
+  const firstRevealReady = firstRevealArmed && preferences !== null;
+
+  // When armed AND minimum data is ready, schedule the auto-open 180ms
+  // later. The short delay lets React commit the state transition so
+  // `firstRevealActive` → `firstRevealFacts` → Presence mount all land
+  // on the same frame without flicker.
   useEffect(() => {
-    if (!firstRevealArmed) return;
+    if (!firstRevealReady) return;
     if (presenceVisible) return;
     if (firstRevealTimerRef.current) return;
     firstRevealTimerRef.current = setTimeout(() => {
@@ -312,14 +318,14 @@ export default function HomeScreen() {
       // reveal — the cinematic feels like it emerges from the center.
       const origin: NucleusOrigin = { cx: winWidth / 2, cy: 260, r: 44 };
       openPresence(origin);
-    }, 600);
+    }, 180);
     return () => {
       if (firstRevealTimerRef.current) {
         clearTimeout(firstRevealTimerRef.current);
         firstRevealTimerRef.current = null;
       }
     };
-  }, [firstRevealArmed, presenceVisible, openPresence, winWidth]);
+  }, [firstRevealReady, presenceVisible, openPresence, winWidth]);
 
   // ─── First reveal facts (derived from REAL onboarding data) ──────────
   // Max 5 chips. Each entry corresponds to a real datum the user told
@@ -733,6 +739,27 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.onSurfaceTertiary} />
         </Pressable>
       </ScrollView>
+
+      {/* ─── FIRST REVEAL HOLDING BACKDROP (Oct 2026 polish v4) ──────
+          When `firstRevealArmed=true` but the Presence hasn't opened
+          yet, render an opaque full-screen dim OVER the Home. This
+          prevents the user from seeing the Home populating during the
+          ~180ms window between arming and the actual Presence mount,
+          which was the "home visible for several seconds" regression
+          observed on real iOS devices. The backdrop fades out when
+          `presenceVisible` flips true (Presence takes over). */}
+      {firstRevealArmed && !presenceVisible && (
+        <View
+          pointerEvents="auto"
+          testID="first-reveal-backdrop"
+          style={{
+            position: 'absolute',
+            top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(5, 10, 10, 0.92)',
+            zIndex: 500,
+          }}
+        />
+      )}
 
       {/* ─── HOME INTELLIGENCE PRESENCE LAYER ─────────────────────────────
           Absolute overlay rendered as a sibling of the ScrollView. The

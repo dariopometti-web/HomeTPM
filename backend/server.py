@@ -5374,6 +5374,33 @@ async def household_context_set(field_key: str, payload: Dict[str, Any] = Body(d
         logging.exception("household_context upsert failed")
         raise HTTPException(status_code=500, detail="household_context_write_failed")
 
+    # KNOWLEDGE GAP RESOLUTION (Oct 2026 polish v4) — immediately close
+    # any active insight whose question references this field. Users on
+    # real devices reported seeing the equivalent question card still
+    # present AFTER answering it (the card only disappeared on the next
+    # engine refresh, which can be minutes later). We now auto-close
+    # by STRUCTURAL identity, not by text comparison:
+    #   • `missing_information` whose `reason_code` family maps to this field
+    #   • `appliance_enrichment` whose `reason_code` family maps to this field
+    # The reason_code naming convention used by the engine encodes the
+    # field as a suffix (e.g. "household_context.most_used_room_id").
+    try:
+        await _raw_db.home_insights.update_many(
+            {
+                "home_id": home_id,
+                "state": "active",
+                "type": {"$in": ["missing_information", "appliance_enrichment", "maintenance_question"]},
+                "$or": [
+                    {"reason_code": {"$regex": f"\\.{field_key}$"}},
+                    {"reason_code": {"$regex": f"^household_context\\.{field_key}$"}},
+                    {"reason_code": field_key},
+                ],
+            },
+            {"$set": {"state": "answered", "answered_at": now_utc()}},
+        )
+    except Exception:
+        logging.exception("auto-close knowledge-gap insights failed (non-fatal)")
+
     row = await _raw_db.household_context.find_one(
         {"home_id": home_id, "field_key": field_key}, {"_id": 0},
     )
@@ -5443,6 +5470,41 @@ async def intelligence_insights_list(state: str = "active", limit: int = 20):
         async for d in cursor:
             d.pop("_id", None)
             items.append(d)
+        # STRUCTURAL DEDUP (Oct 2026 polish v4) — safety net at response
+        # time. Insert-time dedup via `dedup_identity` prevents concurrent
+        # duplicates, but legacy rows from earlier engine versions can
+        # linger with slightly different reason_code / appliance_id
+        # casing. Users reported seeing multiple semantically-equivalent
+        # cards (e.g. "Come posso conoscere meglio un tuo dispositivo?").
+        # We collapse by STRUCTURAL identity, not by comparing text:
+        #     (type, appliance_id|room_id, reason_code_family)
+        # Keeping only the newest row per key. `reason_code_family` is
+        # the reason_code prefix before the FIRST underscore following
+        # the first dot — so "daily.quick_action" collapses with
+        # "daily.quick_action.variant_a" and
+        # "appliance_missing_brand" with "appliance_missing_brand_v2".
+        def _family(rc: str) -> str:
+            if not rc:
+                return ""
+            # Keep the semantic group only. "<group>.<specific>" → group.
+            # If no dot, trim to first underscore group of 2 tokens.
+            if "." in rc:
+                return rc.split(".", 1)[0]
+            parts = rc.split("_")
+            return "_".join(parts[:3]) if len(parts) > 3 else rc
+        _seen: dict = {}
+        _deduped: list = []
+        for it in items:  # already newest-first
+            key = (
+                str(it.get("type") or ""),
+                str(it.get("appliance_id") or it.get("room_id") or ""),
+                _family(str(it.get("reason_code") or "")),
+            )
+            if key in _seen:
+                continue
+            _seen[key] = True
+            _deduped.append(it)
+        items = _deduped
         primary, secondary = (None, [])
         hero_state = "calm"
         if state == "active":

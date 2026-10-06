@@ -1034,7 +1034,7 @@ export default function HomeIntelligencePresence({
               phase={currentPhaseForNucleus}
               reduceMotion={reduceMotion}
               brandColor={colors.brandPrimary}
-              isFirstReveal={isFirstReveal}
+              ignitionDurationMs={isFirstReveal ? 5000 : 2800}
               onActivationComplete={handleActivationComplete}
             />
           </Animated.View>

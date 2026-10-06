@@ -40,7 +40,7 @@ type Props = {
   phase: NucleusPhase;
   reduceMotion: boolean;
   brandColor: string;
-  isFirstReveal?: boolean;
+  ignitionDurationMs?: number;
   onActivationComplete?: () => void;
 };
 
@@ -49,7 +49,7 @@ export default function HomeIntelligenceWebNucleus({
   phase,
   reduceMotion,
   brandColor,
-  isFirstReveal = false,
+  ignitionDurationMs = 2800,
   onActivationComplete,
 }: Props) {
   const cx = size / 2;
@@ -67,14 +67,14 @@ export default function HomeIntelligenceWebNucleus({
     }
     if (phase === 'activation') {
       ignite.value = 0;
-      const DUR = isFirstReveal ? 4600 : 3600;
-      const CB_AT = isFirstReveal ? 4200 : 3200;
+      const DUR = Math.max(1500, ignitionDurationMs);
+      const CB_AT = Math.round(DUR * 0.92);
       ignite.value = withTiming(1, { duration: DUR, easing: Easing.out(Easing.cubic) });
       const timer = setTimeout(() => { onActivationComplete?.(); }, CB_AT);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [phase, reduceMotion, ignite, onActivationComplete, isFirstReveal]);
+  }, [phase, reduceMotion, ignite, onActivationComplete, ignitionDurationMs]);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -103,38 +103,26 @@ export default function HomeIntelligenceWebNucleus({
     transform: `rotate(${rotFast.value} ${cx} ${cy})`,
   }) as any);
 
-  // Core: scales up from 0 as ignition progresses. In birth mode we
-  // delay the appearance so the user sees the halo/orbits form
-  // AFTER a seed-only beat.
+  // UNIFIED BIRTH (Jun 2026 polish v4) — every activation goes through
+  // the full seed → form sequence. Opacity gating now depends ONLY on
+  // ignite (a shared value), so there is no JS prop closure capture
+  // issue to worry about on native.
   const coreStyle = useAnimatedStyle(() => {
-    const window = isFirstReveal ? 0.42 : 0.42;
-    const start = isFirstReveal ? 0.44 : 0.42;
-    const p = Math.max(0, Math.min(1, (ignite.value - start) / window));
+    const p = Math.max(0, Math.min(1, (ignite.value - 0.44) / 0.42));
     return {
       opacity: p,
       transform: [{ scale: p * pulse.value }],
     };
   });
   const haloStyle = useAnimatedStyle(() => {
-    // BIRTH MODE — halo invisible until the sphere has formed.
-    if (isFirstReveal) {
-      const p = Math.max(0, Math.min(1, (ignite.value - 0.52) / 0.4));
-      return {
-        opacity: p * 0.30,
-        transform: [{ scale: 0.6 + p * 0.5 }],
-      };
-    }
-    const p = Math.max(0, Math.min(1, (ignite.value - 0.3) / 0.6));
+    const p = Math.max(0, Math.min(1, (ignite.value - 0.52) / 0.4));
     return {
-      opacity: 0.08 + p * 0.22,
+      opacity: p * 0.30,
       transform: [{ scale: 0.6 + p * 0.5 }],
     };
   });
-  // BIRTH MODE — orbit rings fade in only after the sphere has formed.
-  // In the normal flow they are visible from the start (opacity 1).
   const orbitStyle = useAnimatedStyle(() => {
-    if (!isFirstReveal) return { opacity: 1 };
-    const p = Math.max(0, Math.min(1, (ignite.value - 0.56) / 0.34));
+    const p = Math.max(0, Math.min(1, (ignite.value - 0.55) / 0.34));
     return { opacity: p };
   });
 

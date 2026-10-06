@@ -61,12 +61,17 @@ type Props = {
   /** Brand green. We derive the full palette inside the component so
    * the orb reads correctly across light/dark themes. */
   brandColor: string;
-  /** BIRTH MODE (Jun 2026 polish v3) — when true the activation sequence
-   * is choreographed as a visible BIRTH: a seed pulses, convergent
-   * particles arrive, THEN the orbit rings fade in, THEN the halo
-   * swells to final. The normal (non-first-reveal) activation keeps
-   * the previous rhythm so re-taps feel snappier. Default false. */
-  isFirstReveal?: boolean;
+  /** UNIFIED BIRTH (Jun 2026 polish v4) — duration of the ignition
+   * sequence in ms. Every activation plays the SAME birth
+   * choreography (seed → convergence → sphere → halo → orbits →
+   * dust); only the pacing varies. First Reveal uses a long value
+   * (~5000ms), normal re-opens pass a short one (~2800ms). This
+   * number is used ONLY inside the useEffect (JS thread), so it
+   * never participates in a Reanimated worklet closure — on iOS
+   * native the previous `isFirstReveal` boolean capture was the
+   * root cause of the "nucleus arrives already formed" regression.
+   * Default is the normal-open pacing. */
+  ignitionDurationMs?: number;
   /** Fires when the activation sequence has fully landed in the stable
    * "online" state. Lets the parent reveal textual content. */
   onActivationComplete?: () => void;
@@ -100,7 +105,7 @@ function NativeSkiaNucleus({
   phase,
   reduceMotion,
   brandColor,
-  isFirstReveal = false,
+  ignitionDurationMs = 2800,
   onActivationComplete,
 }: Props) {
   const cx = size / 2;
@@ -142,13 +147,12 @@ function NativeSkiaNucleus({
     if (phase === 'activation') {
       igniteT.value = 0;
       setActivationFxVisible(true);
-      // BIRTH MODE (Jun 2026 polish v3) — the first-reveal activation
-      // runs noticeably slower (5000ms vs 4200ms) so the SEED and the
-      // CONVERGENT PARTICLES phases are readable BEFORE the sphere
-      // forms. Combined with the orbit/halo gating below, this is
-      // what makes the user perceive HOME INTELLIGENCE being BORN
-      // rather than scaled-up from a smaller formed state.
-      const IGNITE_DUR = isFirstReveal ? 5000 : 4200;
+      // UNIFIED BIRTH (Jun 2026 polish v4) — single ignition duration
+      // controlled by prop. Normal re-opens pass ~2800ms, First Reveal
+      // passes ~5000ms. The CHOREOGRAPHY stays the same (seed →
+      // convergence → sphere → halo → orbits → dust) — only the
+      // pacing varies. See worklet gating in the derived values below.
+      const IGNITE_DUR = Math.max(1500, ignitionDurationMs);
       igniteT.value = withTiming(1, { duration: IGNITE_DUR, easing: Easing.out(Easing.cubic) }, (finished) => {
         'worklet';
         if (finished && onActivationComplete) {
@@ -158,14 +162,12 @@ function NativeSkiaNucleus({
           // We rely on the parent to be idempotent.
         }
       });
-      // Signal activation complete slightly before pure easing landing
-      // so the UI copy can slide in riding the final beat. First-
-      // reveal fires its callback slightly later so the sphere has
-      // landed before the parent commits the first narrative beat
-      // (parent then adds a dedicated respiro before text appears).
+      // Fire callback slightly before easing landing so the parent
+      // can slot in the respiro + first narrative beat.
       if (onActivationComplete) {
-        const ACT_COMPLETE_AT = isFirstReveal ? 4600 : 3800;
-        const FX_HIDE_AT = isFirstReveal ? 5200 : 4400;
+        // ~92% of IGNITE_DUR — the sphere has fully formed by then.
+        const ACT_COMPLETE_AT = Math.round(IGNITE_DUR * 0.92);
+        const FX_HIDE_AT = IGNITE_DUR + 200;
         const timer = setTimeout(() => onActivationComplete(), ACT_COMPLETE_AT);
         // Also drop the activation-only FX a bit after completion so
         // the convergent particles don't linger as invisible paint
@@ -175,7 +177,7 @@ function NativeSkiaNucleus({
       }
     }
     return undefined;
-  }, [phase, reduceMotion, igniteT, onActivationComplete, pulse, isFirstReveal]);
+  }, [phase, reduceMotion, igniteT, onActivationComplete, pulse, ignitionDurationMs]);
 
   // Continuous rotations — forever, slow enough to feel calm.
   useEffect(() => {
@@ -251,17 +253,13 @@ function NativeSkiaNucleus({
   });
   const haloAlpha = useDerivedValue(() => {
     'worklet';
-    // BIRTH MODE — halo stays INVISIBLE until the core has started
-    // forming (igniteT > 0.50), then swells to final. Without this
-    // gating the halo was already visible at t=0 which gave away the
-    // scene before the seed/particles phase.
-    if (isFirstReveal) {
-      const grow = sub(igniteT.value, 0.52, 0.95);
-      return Math.min(0.42, grow * 0.34 + reactT.value * 0.06);
-    }
-    const grow = sub(igniteT.value, 0.30, 0.95);
-    const base = 0.08 + grow * 0.22;
-    return Math.min(0.42, base + reactT.value * 0.06);
+    // UNIFIED BIRTH (Jun 2026 polish v4) — halo stays INVISIBLE until
+    // the core has started forming, then swells to final. Applied to
+    // EVERY activation (not conditional on a JS prop) so the on-device
+    // behaviour cannot regress when a parent prop is toggled after
+    // the worklet closure has been captured by Reanimated.
+    const grow = sub(igniteT.value, 0.52, 0.95);
+    return Math.min(0.42, grow * 0.34 + reactT.value * 0.06);
   });
 
   // Orbital ring radius (expands slightly during RELEASE/EXPANSION, then
@@ -336,50 +334,34 @@ function NativeSkiaNucleus({
     return base * scale * (1 + reactT.value * 0.12);
   });
 
-  // The "ignition spark" that precedes the sphere — a lone bright pixel
-  // that fades OUT as the sphere grows in. Visible only during 0.42..0.58
-  // of igniteT in the NORMAL flow. In BIRTH MODE we expand the window
-  // backwards so the spark acts as a SEED: it appears VERY early
-  // (0.03) at a small radius, grows slowly, stays as particles start
-  // to converge, then fades out as the sphere takes over.
+  // The "ignition spark" that precedes the sphere — this is the
+  // SEED beat of the birth sequence. UNIFIED (Jun 2026 polish v4):
+  //   0.03 … 0.14 → seed appears and grows subtly
+  //   0.14 … 0.42 → seed holds while convergent particles arrive
+  //   0.42 … 0.56 → spark bumps brighter as the sphere ignites
+  //   0.56 … 0.62 → fades out
+  // Previously branched on `isFirstReveal` with a tighter normal-mode
+  // window. On iOS native the branched version did not take effect
+  // because the worklet closure captured the prop statically.
   const sparkR = useDerivedValue(() => {
     'worklet';
     const t = igniteT.value;
-    if (isFirstReveal) {
-      // Seed-first schedule.
-      //   0.03 … 0.14  → seed appears and grows subtly
-      //   0.14 … 0.42  → seed holds at small size (particles converge)
-      //   0.42 … 0.58  → spark bumps brighter as sphere ignites
-      //   0.58 … 0.62  → fades out
-      if (t < 0.03 || t > 0.62) return 0;
-      if (t < 0.42) {
-        const grow = sub(t, 0.03, 0.14);
-        return size * 0.014 * (0.55 + grow * 0.65);
-      }
-      const bump = sub(t, 0.42, 0.52);
-      const out1 = sub(t, 0.56, 0.62);
-      return size * 0.020 * (0.7 + bump * 0.5) * (1 - out1);
+    if (t < 0.03 || t > 0.62) return 0;
+    if (t < 0.42) {
+      const grow = sub(t, 0.03, 0.14);
+      return size * 0.014 * (0.55 + grow * 0.65);
     }
-    if (t < 0.38 || t > 0.60) return 0;
-    const in1 = sub(t, 0.38, 0.46);
-    const out1 = sub(t, 0.52, 0.60);
-    return size * 0.014 * in1 * (1 - out1 * 0.8);
+    const bump = sub(t, 0.42, 0.52);
+    const out1 = sub(t, 0.56, 0.62);
+    return size * 0.020 * (0.7 + bump * 0.5) * (1 - out1);
   });
   const sparkAlpha = useDerivedValue(() => {
     'worklet';
     const t = igniteT.value;
-    if (isFirstReveal) {
-      if (t < 0.00 || t > 0.62) return 0;
-      // Soft fade-in from 0 → 0.03, hold at ~0.9 opacity through the
-      // seed/convergence window, fade out as sphere takes over.
-      const in1 = sub(t, 0.00, 0.08);
-      const out1 = sub(t, 0.54, 0.62);
-      return Math.max(0, in1 * (1 - out1));
-    }
-    if (t < 0.36 || t > 0.62) return 0;
-    const in1 = sub(t, 0.36, 0.46);
-    const out1 = sub(t, 0.50, 0.62);
-    return in1 * (1 - out1);
+    if (t < 0.00 || t > 0.62) return 0;
+    const in1 = sub(t, 0.00, 0.08);
+    const out1 = sub(t, 0.54, 0.62);
+    return Math.max(0, in1 * (1 - out1));
   });
 
   // --- Radial "wave" pulses — emanate from the core every few seconds.
@@ -433,20 +415,14 @@ function NativeSkiaNucleus({
   // --- Orbital dot opacity & trail opacity -------------------------------
   const orbitAlpha = useDerivedValue(() => {
     'worklet';
-    // BIRTH MODE — orbits appear ONLY AFTER the sphere has formed,
-    // then settle. In the normal activation they are visible from
-    // frame zero (and intensify during activation) because the user
-    // tapped a visible orbital graphic. On the first reveal there is
-    // no origin orbit to continue, so starting them at zero gives
-    // the "forming from a seed" perception the brief requires.
-    if (isFirstReveal) {
-      const grow = sub(igniteT.value, 0.58, 0.92);
-      const settle = sub(igniteT.value, 0.95, 1.00);
-      return Math.max(0, grow * 0.90 - settle * 0.12);
-    }
-    const grow = sub(igniteT.value, 0.00, 0.45);
-    const settle = sub(igniteT.value, 0.85, 1.00);
-    return 0.45 + grow * 0.5 - settle * 0.15;
+    // UNIFIED BIRTH (Jun 2026 polish v4) — orbits appear ONLY AFTER the
+    // sphere has started forming, then stabilise. Applied to EVERY
+    // activation (previously was conditional on `isFirstReveal` which
+    // the worklet closure captured statically on iOS native and
+    // therefore stayed on the normal path even for the First Reveal).
+    const grow = sub(igniteT.value, 0.55, 0.90);
+    const settle = sub(igniteT.value, 0.95, 1.00);
+    return Math.max(0, grow * 0.90 - settle * 0.10);
   });
 
   // --- Convergent particles ----------------------------------------------
@@ -489,14 +465,10 @@ function NativeSkiaNucleus({
   // created at mount, which is legal).
   const particleProgress = useDerivedValue(() => {
     'worklet';
-    const t = igniteT.value;
-    // BIRTH MODE — delay the convergence so the SEED beat is clearly
-    // readable BEFORE particles start traveling toward the center.
-    // Normal flow keeps the original 0.22..0.58 window.
-    if (isFirstReveal) {
-      return sub(t, 0.18, 0.52);
-    }
-    return sub(t, 0.22, 0.58);
+    // UNIFIED BIRTH (Jun 2026 polish v4) — particles converge from the
+    // outer radius AFTER the seed is visible and BEFORE the sphere
+    // ignites, regardless of activation mode. Window 0.18..0.52.
+    return sub(igniteT.value, 0.18, 0.52);
   });
   const particleAlpha = useDerivedValue(() => {
     'worklet';
@@ -607,8 +579,8 @@ function NativeSkiaNucleus({
             fastT={fastT}
             igniteT={igniteT}
             color={brand}
-            visibilityStart={isFirstReveal ? 0.70 : 0.45}
-            visibilityRange={isFirstReveal ? 0.25 : 0.30}
+            visibilityStart={0.65}
+            visibilityRange={0.28}
           />
         ))}
 

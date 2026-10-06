@@ -980,7 +980,20 @@ export function translateTaskName(task: Pick<Task, 'name' | 'key'> | null | unde
     const localized = i18n.t(`presets.tasks.${stripped}.name`, { defaultValue: '' });
     if (localized) return localized;
   }
-  return i18n.t(`presets.tasks.${task.key}.name`, { defaultValue: task.name });
+  // UNPREFIXED PRESET KEY (Oct 2026 polish v4) — the engine persists
+  // maintenance task keys as the BARE preset key (e.g. `empty_robot_bin`)
+  // without the `maintenance.` prefix. The previous implementation only
+  // tried `presets.tasks.<key>.name` and fell back to the EN raw name,
+  // which was the root cause of "Empty & wash robot dust bin" leaking
+  // into Italian UI even on supposedly-localized screens. We now try
+  // `presets.tasks.<key>` first (user-created tasks were authored
+  // under this namespace), then `presets.maintenance.<key>` BEFORE
+  // returning the raw backend string.
+  const asTask = i18n.t(`presets.tasks.${task.key}.name`, { defaultValue: '' });
+  if (asTask) return String(asTask);
+  const asMaint = i18n.t(`presets.maintenance.${task.key}.name`, { defaultValue: '' });
+  if (asMaint) return String(asMaint);
+  return task.name;
 }
 
 // Translate a checklist item label. If it has a key, look it up.
