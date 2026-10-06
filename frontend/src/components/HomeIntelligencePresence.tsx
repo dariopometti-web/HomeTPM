@@ -59,7 +59,7 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/src/theme-context';
 import { typography, spacing } from '@/src/theme';
@@ -144,6 +144,7 @@ export default function HomeIntelligencePresence({
   onFirstRevealCta,
 }: Props) {
   const { colors, dark } = useTheme();
+  const safeInsets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
   const [reduceMotion, setReduceMotion] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -1156,14 +1157,25 @@ export default function HomeIntelligencePresence({
         </View>
       </GestureDetector>
 
-      {/* SKIP button (Oct 2026 polish v5) — discreet top-right placement,
-          intentionally rendered AFTER the gesture layer so it is above
-          the invisible backdrop-dismiss target in the view hierarchy
-          and remains tappable. Visible only during the First Reveal. */}
+      {/* SKIP button (Oct 2026 polish v6) — discreet top-right placement.
+          SAFE AREA FIX: use `useSafeAreaInsets()` to position the control
+          inside the real iPhone safe area on every device (notch, Dynamic
+          Island, nothing). Previously relied on `<SafeAreaView>`
+          `absoluteFill` which does NOT apply the top inset to absolutely-
+          positioned children — so on TestFlight the control appeared
+          too high / clipped by the Dynamic Island.
+          Still rendered AFTER the gesture layer so it stays above the
+          invisible backdrop-dismiss target in the view hierarchy. */}
       {lockedFirstReveal && !closing && (
-        <SafeAreaView
+        <View
           pointerEvents="box-none"
-          style={StyleSheet.absoluteFill}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              paddingTop: safeInsets.top,
+              paddingRight: safeInsets.right,
+            },
+          ]}
         >
           <Pressable
             onPress={() => {
@@ -1184,7 +1196,7 @@ export default function HomeIntelligencePresence({
               {t('hi_presence.first_reveal.skip', { defaultValue: 'Salta' })}
             </Text>
           </Pressable>
-        </SafeAreaView>
+        </View>
       )}
     </View>
   );

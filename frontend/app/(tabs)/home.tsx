@@ -139,6 +139,21 @@ export default function HomeScreen() {
   const [firstRevealActive, setFirstRevealActive] = useState(false);
   const firstRevealCheckedRef = useRef(false);
   const firstRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // SAME-SESSION TERMINAL GUARD (Oct 2026 polish v6) — once the user has
+  // seen the First Reveal in THIS session (by tapping the CTA, Skip,
+  // backdrop, or swipe-dismiss), this ref flips to true and NO code
+  // path can re-arm the auto-open for the rest of the session. The
+  // cold-start one-shot persistence (via `HI_FIRST_REVEAL_PENDING_KEY`
+  // in storage) is unchanged and continues to be the source of truth
+  // across app restarts. This ref is INTENTIONALLY a `useRef`, not
+  // state: it must survive re-renders, must not trigger effects, and
+  // must be synchronously readable from any event handler.
+  //
+  // Why a ref and not another boolean state: adding another piece of
+  // state would still require a re-render + state propagation + effect
+  // dep management, which is EXACTLY the lifecycle shape that caused
+  // this bug in the first place. A ref is terminal and race-free.
+  const firstRevealConsumedRef = useRef(false);
 
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
@@ -259,14 +274,24 @@ export default function HomeScreen() {
   const closePresence = useCallback(() => {
     setPresenceVisible(false);
     setPresenceOrigin(null);
-    // FIRST REVEAL (Jun 2026) — when the user dismisses the Presence
-    // (drag-down, backdrop tap, or close-tap) we clear the first-reveal
-    // flag so the normal flow resumes on subsequent taps. If the user
-    // dismissed BEFORE the CTA, the reveal is still considered "seen"
-    // (we don't want to re-trigger the cinematic every time the Home
-    // mounts).
+    // SAME-SESSION TERMINAL (Oct 2026 polish v6) — any dismiss of the
+    // Presence while the First Reveal is in flight (CTA tap, Skip tap,
+    // backdrop tap, swipe-down) terminates it for the current session.
+    //
+    // Previously `closePresence` cleared `firstRevealActive` and the
+    // storage flag but LEFT `firstRevealArmed=true`. Because
+    //    `firstRevealReady = firstRevealArmed && preferences !== null`
+    // the auto-open effect would then re-fire its setTimeout and
+    // re-open the Presence — the exact "First Reveal restarting in the
+    // same session" bug Emergent support flagged on TestFlight 1.1.17.
+    //
+    // Fix is terminal: flip the consumed ref FIRST (so even if a stale
+    // render path tries to re-arm, the arming effect guards on this
+    // ref and bails out), then reset both state booleans + storage.
     if (firstRevealActive) {
+      firstRevealConsumedRef.current = true;
       setFirstRevealActive(false);
+      setFirstRevealArmed(false);
       storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
     }
   }, [firstRevealActive]);
@@ -290,8 +315,16 @@ export default function HomeScreen() {
     firstRevealCheckedRef.current = true;
     (async () => {
       try {
+        // SAME-SESSION TERMINAL GUARD — if the user has already seen
+        // (and dismissed) the First Reveal within this session, do
+        // NOT re-check pending. The guard flips on dismiss/CTA/Skip
+        // and lives in-memory for the session only; cold-starts come
+        // in with ref=false and resume the normal check against the
+        // persistent storage key.
+        if (firstRevealConsumedRef.current) return;
         const pending = await storage.getItem<string>(HI_FIRST_REVEAL_PENDING_KEY, '');
         if (pending !== '1') return;
+        if (firstRevealConsumedRef.current) return; // race-safe re-check
         setFirstRevealArmed(true);
       } catch { /* non-fatal — just skip the reveal */ }
     })();
@@ -309,9 +342,16 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!firstRevealReady) return;
     if (presenceVisible) return;
+    // SAME-SESSION TERMINAL GUARD — bail out hard. Even if a stale
+    // hydration race somehow re-sets `firstRevealArmed=true` after a
+    // dismiss (new focus, delayed storage callback, strict-mode
+    // double-mount), this ref blocks the auto-open for the rest of
+    // the session.
+    if (firstRevealConsumedRef.current) return;
     if (firstRevealTimerRef.current) return;
     firstRevealTimerRef.current = setTimeout(() => {
       firstRevealTimerRef.current = null;
+      if (firstRevealConsumedRef.current) return; // race-safe late check
       setFirstRevealActive(true);
       // Use a safe center-of-screen fallback origin. The Presence Skia
       // nucleus does not require pixel-perfect origin for the first
@@ -421,6 +461,11 @@ export default function HomeScreen() {
   //   • Dismiss during First Reveal = seen enough; also clears pending
   //     (handled by `closePresence` which checks `firstRevealActive`).
   const handleFirstRevealCta = useCallback(() => {
+    // SAME-SESSION TERMINAL — flip FIRST, before any state transition.
+    // This ensures that if a late render path reads
+    // `firstRevealReady && !presenceVisible` it will still bail out
+    // via the arming-effect guard.
+    firstRevealConsumedRef.current = true;
     storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
     setFirstRevealActive(false);
     setFirstRevealArmed(false);
