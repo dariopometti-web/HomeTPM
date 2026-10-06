@@ -43,7 +43,7 @@ import {
   View, Text, StyleSheet, Pressable, Dimensions, AccessibilityInfo,
 } from 'react-native';
 import Animated, {
-  Easing, FadeIn, FadeOut, runOnJS,
+  Easing, runOnJS,
   useAnimatedStyle, useSharedValue, withDelay, withTiming,
   // CRASH FIX (Jun 2026, P0) — `withRepeat` and `cancelAnimation` were
   // used by DriftingChip's lifecycle but were NOT imported here. In
@@ -158,12 +158,23 @@ export default function HomeIntelligencePresence({
   // we show the finale copy + CTA. The CTA transitions CONTINUOUSLY into
   // the normal `resolveMessage` flow (same mount — see onFirstRevealCta).
   //
-  // `factIndex` starts at -1 which is the "intro dwell" state: the
-  // Presence shows "Sto conoscendo la tua casa…" for ~2000ms before
-  // advancing to fact[0]. factIndex 0..length-1 renders the fact.
-  // factIndex === length triggers the finale pre-dwell (nucleus-only).
+  // PRESENTATION TIMELINE (Jun 2026 polish v2) — factIndex is a signed
+  // counter that walks through FOUR narrative stages before showing a
+  // single fact. The negative values are the Home Intelligence self-
+  // presentation beats. The positive values map 1:1 to the user's
+  // onboarding facts:
+  //
+  //    -4 → "Sono Home Intelligence."
+  //    -3 → "Imparo come vive la tua casa… (full mission statement)"
+  //    -2 → "Iniziamo dalla tua casa."
+  //    -1 → "Sto conoscendo la tua casa…"
+  //    0..facts.length-1 → each user fact
+  //    facts.length → finale pre-dwell (nucleus-only beat, no text)
+  //
+  // When factsFinale flips true the Presence renders the "pronta" copy
+  // + CTA.
   const isFirstReveal = (firstRevealFacts?.length ?? 0) > 0;
-  const [factIndex, setFactIndex] = useState<number>(-1);
+  const [factIndex, setFactIndex] = useState<number>(-4);
   const [factsFinale, setFactsFinale] = useState(false);
 
   // Keep the activation id in a ref so timer callbacks can self-check.
@@ -251,29 +262,31 @@ export default function HomeIntelligencePresence({
       return;
     }
 
-    // Activation (0–600ms): origin orbit stays in place, backdrop
-    // starts dimming (slower, 2000ms total). We do NOT translate the
-    // nucleus yet — the growth IS the expansion. Only after a longer
-    // delay the center converges, so the user clearly perceives the
-    // nucleus GROWING from where it was tapped, not flying in.
-    backdropA.value = withTiming(1, { duration: 2000, easing: Easing.out(Easing.cubic) });
-    // Materialization — the nucleus GROWS where it is, THEN softly
-    // converges to a composed center. Timings: ~2200ms scale, ~1500ms
-    // translate starting after 480ms. Total materialization ~2200ms,
-    // then the Skia ignition continues internally up to ~4.2s.
+    // Activation (0–3200ms when isFirstReveal, 0–2000ms otherwise):
+    // the backdrop dims progressively while the nucleus grows IN PLACE
+    // from the origin's size → final size. During the First Reveal we
+    // extend the materialization significantly so the user perceives
+    // the Home Intelligence being BORN, not landing fully formed. In
+    // the normal path we keep the previous 2000ms rhythm.
+    const BACKDROP_DUR = isFirstReveal ? 3200 : 2000;
+    const SCALE_DUR = isFirstReveal ? 3400 : 2100;
+    const TRANSLATE_DUR = isFirstReveal ? 2400 : 1500;
+    const TRANSLATE_DELAY = isFirstReveal ? 800 : 480;
+    const SCALE_DELAY = isFirstReveal ? 240 : 120;
+    backdropA.value = withTiming(1, { duration: BACKDROP_DUR, easing: Easing.out(Easing.cubic) });
     nScale.value = withDelay(
-      120,
-      withTiming(1, { duration: 2100, easing: Easing.out(Easing.cubic) }),
+      SCALE_DELAY,
+      withTiming(1, { duration: SCALE_DUR, easing: Easing.out(Easing.cubic) }),
     );
     nx.value = withDelay(
-      480,
-      withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.cubic) }),
+      TRANSLATE_DELAY,
+      withTiming(0, { duration: TRANSLATE_DUR, easing: Easing.inOut(Easing.cubic) }),
     );
     ny.value = withDelay(
-      480,
-      withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.cubic) }),
+      TRANSLATE_DELAY,
+      withTiming(0, { duration: TRANSLATE_DUR, easing: Easing.inOut(Easing.cubic) }),
     );
-  }, [visible, origin, reduceMotion, centerX, centerY, nx, ny, nScale, backdropA, dragY, dismissProgress]);
+  }, [visible, origin, reduceMotion, centerX, centerY, nx, ny, nScale, backdropA, dragY, dismissProgress, isFirstReveal]);
 
   // ------------- phase transitions -------------
   // Activation → thinking (triggered by Skia nucleus `onActivationComplete`).
@@ -300,7 +313,7 @@ export default function HomeIntelligencePresence({
     if (!materialized) return;
     if (showFirstTimeIntro && introStep < 3) return;
     if (observingDone) return;
-    const dur = reduceMotion ? 500 : 1800;
+    const dur = reduceMotion ? 500 : 2000;
     const timer = setTimeout(() => setObservingDone(true), dur);
     return () => clearTimeout(timer);
   }, [visible, materialized, showFirstTimeIntro, introStep, observingDone, reduceMotion]);
@@ -383,29 +396,44 @@ export default function HomeIntelligencePresence({
     if (!visible || !materialized) return;
     if (factsFinale) return;
     const facts = firstRevealFacts || [];
-    if (facts.length === 0) {
-      // Degenerate: no facts available — jump straight to the finale.
+    if (facts.length === 0 && factIndex >= -1) {
+      // Degenerate: no facts available — skip to finale (user still sees
+      // the presentation beats before this branch is reached).
       setFactsFinale(true);
-      // Also unblock the normal observing dwell so the follow-up to the
-      // primary insight (post-CTA) feels continuous.
       setObservingDone(true);
       return;
     }
-    // ── Phase A: intro dwell ("Sto conoscendo la tua casa…") ────────────
-    // factIndex === -1 → show the intro line for ~2000ms, then advance
-    // to fact[0]. In reduceMotion the dwell is shortened aggressively.
-    if (factIndex === -1) {
-      const introDwell = reduceMotion ? 600 : 2000;
-      const t = setTimeout(() => setFactIndex(0), introDwell);
+    // ── PRESENTATION BEATS (factIndex -4 … -1) ─────────────────────────
+    // Each beat holds the Presence text for a readable dwell BEFORE
+    // advancing. The long mission statement at -3 gets a longer dwell.
+    if (factIndex < 0) {
+      // Dwell = total visible time including fade-in + hold. The actual
+      // text crossfade is driven by the message slot state machine
+      // (see commit effect below), so the dwell here measures the
+      // "committed" phase — the beat is committed when fade-in completes
+      // and uncommitted at advance time.
+      const DWELLS: Record<string, number> = reduceMotion ? {
+        '-4': 800,   // greeting
+        '-3': 1600,  // mission (long sentence)
+        '-2': 800,   // "iniziamo"
+        '-1': 800,   // "sto conoscendo"
+      } : {
+        '-4': 2400,  // "Sono Home Intelligence."
+        '-3': 4200,  // mission statement — long, needs more reading time
+        '-2': 2200,  // "Iniziamo dalla tua casa."
+        '-1': 2200,  // "Sto conoscendo la tua casa…"
+      };
+      const dwell = DWELLS[String(factIndex)] ?? 2200;
+      const t = setTimeout(() => setFactIndex((n) => n + 1), dwell);
       return () => clearTimeout(t);
     }
-    // ── Phase C: finale pre-dwell (nucleus-only, ~800ms) ───────────────
-    // factIndex has reached `facts.length`: last fact already faded out.
-    // We hold on nucleus for a beat (with a reacting pulse mid-dwell)
-    // BEFORE the finale title appears, giving the user a cinematic pause.
+    // ── FINALE PRE-DWELL — factIndex === facts.length ──────────────────
+    // Last fact has advanced past the array end: hold on nucleus-only
+    // for ~1000ms (reacting pulse mid-dwell) BEFORE the finale title
+    // mounts. This gives the user a cinematic breath.
     if (factIndex >= facts.length) {
-      const pre = reduceMotion ? 320 : 800;
-      const midPulse = reduceMotion ? 120 : 380;
+      const pre = reduceMotion ? 420 : 1000;
+      const midPulse = reduceMotion ? 160 : 480;
       const pulseT = setTimeout(() => {
         setCurrentPhase('reacting');
         setTimeout(() => setCurrentPhase('thinking'), reduceMotion ? 100 : 360);
@@ -416,23 +444,24 @@ export default function HomeIntelligencePresence({
       }, pre);
       return () => { clearTimeout(pulseT); clearTimeout(finaleT); };
     }
-    // ── Phase B: fact cycle ─────────────────────────────────────────────
-    // Cinematic rhythm (~2.575s per fact, confirmed by the brief):
-    //   • 400ms  entering fade-in (handled by Animated.View `entering`)
-    //   • 1350ms readable hold on the chip
-    //   • 525ms  exiting absorb/fade-out (handled by Animated.View `exiting`)
-    //   • 300ms  neutral gap on the nucleus before the next fact mounts
-    // Total: ENTER + HOLD + EXIT + GAP = 2575ms. We schedule a reacting
-    // pulse at HOLD-midpoint (~1050ms, chosen so the nucleus pulse
-    // peaks while the fact is still fully visible → the user perceives
-    // the nucleus "absorbing" the fact), then advance factIndex at
-    // ENTER+HOLD (= 1750ms) so the FADE-OUT of the current fact runs in
-    // parallel with the FADE-IN of the next one — EXCEPT our Reanimated
-    // entering has delay=(EXIT_DUR + GAP_DUR) which guarantees the new
-    // chip is still invisible until the old one is fully gone. See the
-    // messageEnter/messageExit helpers below.
-    const PULSE_AT = reduceMotion ? 300 : 1050;
-    const ADVANCE_AT = reduceMotion ? 700 : 1750;
+    // ── FACTS CYCLE (factIndex 0..length-1) ────────────────────────────
+    // Cinematic rhythm ~3.3s per fact. The message slot state machine
+    // (see commit effect) handles the actual fade: here we only
+    // schedule the reacting pulse (nucleus absorbs the fact) and the
+    // advance that marks "this fact is done".
+    //
+    //   • 500ms  entering fade-in            (committed by SM)
+    //   • 1800ms readable hold on the chip
+    //   • pulse  at ~1200ms (mid-hold peak)
+    //   • 550ms  exiting absorb/fade-out     (committed by SM)
+    //   • 450ms  neutral gap on the nucleus before next fact mounts
+    //   • total: 500 + 1800 + 550 + 450 = 3300ms
+    //
+    // The advance timer fires at ENTER + HOLD (2300ms); the SM's
+    // uncommit→commit cycle then takes 550 + 450 = 1000ms before the
+    // next fact text appears.
+    const PULSE_AT = reduceMotion ? 320 : 1200;
+    const ADVANCE_AT = reduceMotion ? 900 : 2300;
     const pulseT = setTimeout(() => {
       setCurrentPhase('reacting');
       setTimeout(() => setCurrentPhase('thinking'), reduceMotion ? 120 : 420);
@@ -475,17 +504,17 @@ export default function HomeIntelligencePresence({
       });
       return;
     }
-    // CLOSING SEQUENCE (Jun 2026) — deterministic order:
-    //   [0  … 300ms]  text fade-out      (textOpacity 1 → 0, 300ms)
-    //   [300… 450ms]  neutral gap        (nucleus-only visible)
-    //   [450…1100ms]  scene retracts     (orbit chips, nucleus, backdrop)
-    // Total ≈ 1100ms, within the 700-1100ms brief window and well above
-    // the ghost-overlap floor. Same path is used by backdrop tap, CTA
-    // close and drag-threshold release — the three paths converge here
-    // so the visual choreography is identical.
-    const TEXT_FADE = 300;
-    const GAP = 150;
-    const SCENE = 650;
+    // CLOSING SEQUENCE (Jun 2026 polish v2) — longer, more deliberate:
+    //   [0  … 350ms]  text fade-out       (textOpacity 1 → 0, 350ms)
+    //   [350… 600ms]  neutral gap         (nucleus-only visible)
+    //   [600…1550ms]  scene retracts      (orbit chips, nucleus shrink, backdrop)
+    // Total ≈ 1550ms. Slightly over the earlier 1100ms budget to give
+    // the Home a slow, cinematic re-emergence after the HI text is
+    // already gone. The three dismiss paths (backdrop tap / drag past
+    // threshold / CTA close) all converge here.
+    const TEXT_FADE = 350;
+    const GAP = 250;
+    const SCENE = 950;
     textOpacity.value = withTiming(0, { duration: TEXT_FADE, easing: Easing.inOut(Easing.cubic) });
     // Scene retract starts after text has fully faded + a neutral gap.
     // We DO NOT use setTimeout here — Reanimated's `withDelay` runs on
@@ -615,14 +644,21 @@ export default function HomeIntelligencePresence({
           }),
         };
       }
-      // factIndex === -1 → intro dwell line. factIndex >= facts.length
-      // → finale pre-dwell: we return `null` so the message layer FULLY
-      // unmounts (triggering the exiting fade-out of the last fact),
-      // leaving only the nucleus visible for ~800ms before the finale
-      // mounts. This is the deliberate "nucleus-only beat" the brief
-      // asks for and the only way to guarantee zero text overlap during
-      // that transition.
-      if (factIndex < 0) {
+      // factIndex = -4..-1 → presentation beats + learning line.
+      // factIndex ≥ facts.length → finale pre-dwell (text slot clears so
+      // the state machine fades out and leaves only the nucleus visible).
+      if (factIndex === -4) {
+        return { title: t('home.first_reveal.greeting', { defaultValue: 'Sono Home Intelligence.' }) };
+      }
+      if (factIndex === -3) {
+        return { title: t('home.first_reveal.mission', {
+          defaultValue: 'Imparo come vive la tua casa, riconosco ciò che merita attenzione e ti aiuto ad agire al momento giusto.',
+        }) };
+      }
+      if (factIndex === -2) {
+        return { title: t('home.first_reveal.start', { defaultValue: 'Iniziamo dalla tua casa.' }) };
+      }
+      if (factIndex === -1) {
         return {
           title: t('home.first_reveal.learning', {
             defaultValue: 'Sto conoscendo la tua casa…',
@@ -771,7 +807,10 @@ export default function HomeIntelligencePresence({
     if (isFirstReveal) {
       if (factsFinale) return 'fr-finale';
       const facts = firstRevealFacts || [];
-      if (factIndex < 0) return 'fr-learning';
+      if (factIndex === -4) return 'fr-greeting';
+      if (factIndex === -3) return 'fr-mission';
+      if (factIndex === -2) return 'fr-start';
+      if (factIndex === -1) return 'fr-learning';
       if (factIndex < facts.length) return `fr-${facts[factIndex].key}`;
       return 'fr-tail';
     }
@@ -799,6 +838,90 @@ export default function HomeIntelligencePresence({
     message, isFirstReveal, factsFinale, firstRevealFacts, factIndex,
     showFirstTimeIntro, introStep, loading, observingDone, primary, daily, insights,
   ]);
+
+  // ─── Deterministic message slot state machine (Jun 2026 polish v2) ───
+  // The REAL fix for the frame-level text overlap: Reanimated's
+  // entering/exiting Layout Animations ran CONCURRENTLY on two
+  // different nodes (the old and the new keyed wrapper), and no
+  // combination of `delay` reliably eliminated the window where both
+  // were in the tree. We now render a SINGLE <Animated.View> that is
+  // never remounted; `committedMessage` is the message currently
+  // displayed, `textOpacity` is the shared value driving its visibility.
+  //
+  // Whenever `messageSourceKey` changes we:
+  //   1. ramp `textOpacity` to 0 (fade-out)
+  //   2. wait a neutral gap (nucleus-only on screen)
+  //   3. swap `committedMessage` to the new pending message
+  //   4. ramp `textOpacity` back to 1 (fade-in)
+  //
+  // Because the two phases happen in sequence on the SAME node, there
+  // is zero concurrent-mount overlap — the slot physically cannot
+  // show two messages at the same time. The timings are longer for
+  // the first-reveal cinematic (525/300) and tighter for normal
+  // operation (300/150). All timers are tracked and cleaned up.
+  //
+  // This replaces the previous Reanimated entering/exiting approach
+  // entirely. The semantic `messageSourceKey` lives on (it is now the
+  // CHANGE DETECTOR for the state machine).
+  const [committedMessage, setCommittedMessage] = useState<{ title: string; body?: string } | null>(null);
+  const [committedKey, setCommittedKey] = useState<string>('none');
+  const transitionRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    // Clean up any pending transition when the deps change.
+    return () => {
+      if (transitionRef.current) {
+        clearTimeout(transitionRef.current);
+        transitionRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    // Short-circuit: initial mount with a non-null message and no
+    // committed state yet → commit immediately and fade in once.
+    if (committedKey === 'none' && message) {
+      setCommittedMessage(message);
+      setCommittedKey(messageSourceKey);
+      if (reduceMotion) {
+        textOpacity.value = 1;
+      } else {
+        textOpacity.value = 0;
+        textOpacity.value = withTiming(1, { duration: 500, easing: Easing.out(Easing.cubic) });
+      }
+      return;
+    }
+    // No change — ignore.
+    if (messageSourceKey === committedKey) return;
+    // Pending transition is still running — the cleanup above will
+    // cancel it before we schedule the new one.
+    if (transitionRef.current) {
+      clearTimeout(transitionRef.current);
+      transitionRef.current = null;
+    }
+    const EXIT = reduceMotion ? 60 : (isFirstReveal ? 550 : 300);
+    const GAP = reduceMotion ? 0 : (isFirstReveal ? 400 : 200);
+    const ENTER = reduceMotion ? 60 : (isFirstReveal ? 500 : 400);
+    // Phase 1: fade out current committed.
+    if (reduceMotion) {
+      textOpacity.value = 0;
+    } else {
+      textOpacity.value = withTiming(0, { duration: EXIT, easing: Easing.inOut(Easing.cubic) });
+    }
+    // Phase 2 (after EXIT + GAP): swap committed and fade in.
+    transitionRef.current = setTimeout(() => {
+      setCommittedMessage(message);
+      setCommittedKey(messageSourceKey);
+      if (reduceMotion) {
+        textOpacity.value = 1;
+      } else {
+        // Guarantee opacity is 0 before fade-in (robust against races).
+        textOpacity.value = 0;
+        textOpacity.value = withTiming(1, { duration: ENTER, easing: Easing.out(Easing.cubic) });
+      }
+      transitionRef.current = null;
+    }, EXIT + GAP);
+  }, [messageSourceKey, message, committedKey, reduceMotion, isFirstReveal, textOpacity]);
 
   if (!mounted) return null;
   const currentPhaseForNucleus: NucleusPhase =
@@ -881,32 +1004,15 @@ export default function HomeIntelligencePresence({
               bloom extends to ~0.46 * size from the center), with an
               additional 44pt of breathing room so the text never
               overlaps the sphere or its halo. */}
-          {message && (
+          {/* ---- Message slot (persistent, single-mount) ----
+              SM-driven single <Animated.View> that never unmounts while
+              the Presence is visible. Content swap is governed by the
+              commit effect above; opacity is driven by `textOpacity`
+              (also by `dismissProgress` so drag-dismiss still fades the
+              text). This is the RELIABLE fix for the frame-level text
+              overlap. */}
+          {committedMessage && (
             <Animated.View
-              key={`msg-${messageSourceKey}`}
-              // SEQUENTIAL TEXT TRANSITION (Jun 2026) — the brief forbids
-              // crossfades. We enforce "A fades out COMPLETELY → neutral
-              // gap → B fades in" by making every entering animation
-              // DELAY until after the previous mount's exiting is done:
-              //
-              //   • Normal flow:  exit 300ms → gap 150ms → enter 400ms (delay 450ms)
-              //   • First reveal: exit 525ms → gap 300ms → enter 400ms (delay 825ms)
-              //
-              // The exiting opacity ramp runs on the UNMOUNTING wrapper
-              // (the previous `key`), so the two never animate opacity
-              // simultaneously. On reduceMotion we drop animations and
-              // let the key-remount do an instant swap — no overlap
-              // possible by construction.
-              entering={reduceMotion ? undefined : (
-                isFirstReveal
-                  ? FadeIn.duration(400).delay(825)
-                  : FadeIn.duration(400).delay(450)
-              )}
-              exiting={reduceMotion ? undefined : (
-                isFirstReveal
-                  ? FadeOut.duration(525)
-                  : FadeOut.duration(300)
-              )}
               style={[
                 styles.messageWrap,
                 {
@@ -923,87 +1029,50 @@ export default function HomeIntelligencePresence({
                   styles.messageTitle,
                   { color: colors.onSurface },
                 ]}
-                numberOfLines={3}
+                numberOfLines={4}
               >
-                {message.title}
+                {committedMessage.title}
               </Text>
-              {!!message.body && (
-                // FINALE HIERARCHY (Jun 2026) — the first-reveal "pronta"
-                // moment stages its body text ~250ms AFTER the title and
-                // the CTA another ~350ms after that, so the three
-                // elements breathe into view instead of appearing in the
-                // same frame. For every other state the body shares the
-                // parent fade (no explicit delay needed, see the comment
-                // on `entering` above).
-                <Animated.Text
-                  entering={
-                    reduceMotion || !(isFirstReveal && factsFinale)
-                      ? undefined
-                      : FadeIn.duration(400).delay(250)
-                  }
+              {!!committedMessage.body && (
+                <Text
                   style={[
                     typography.body,
                     styles.messageBody,
                     { color: colors.onSurfaceSecondary },
                   ]}
-                  numberOfLines={4}
+                  numberOfLines={5}
                 >
-                  {message.body}
-                </Animated.Text>
+                  {committedMessage.body}
+                </Text>
               )}
-              {/* FIRST REVEAL CTA — rendered inside the same message block
-                  so it fades in/out with the finale copy. Tapping it does
-                  NOT dismiss the Presence; it transitions continuously
-                  into the normal flow (parent nullifies firstRevealFacts,
-                  resolveMessage falls through to the real primary insight
-                  or calm state). The nucleus stays alive the whole time. */}
-              {isFirstReveal && factsFinale && (
-                <Animated.View
-                  entering={reduceMotion ? undefined : FadeIn.duration(400).delay(600)}
-                  style={styles.firstRevealCtaWrap}
+              {/* FIRST REVEAL CTA — visible only when the committed key
+                  is the finale. Tapping it triggers a clean fade-out of
+                  the entire slot (textOpacity → 0), then the parent is
+                  notified to flip firstRevealActive=false, which
+                  changes messageSourceKey and the state machine fades
+                  the real primary insight in. No remount — zero
+                  overlap by construction. */}
+              {committedKey === 'fr-finale' && (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    onFirstRevealCta?.();
+                  }}
+                  style={({ pressed }) => [
+                    styles.firstRevealCta,
+                    {
+                      backgroundColor: colors.brandPrimary,
+                      opacity: pressed ? 0.85 : 1,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' }) as string}
+                  testID="first-reveal-cta"
                 >
-                  <Pressable
-                    onPress={() => {
-                      Haptics.selectionAsync().catch(() => {});
-                      // CTA → PRIMARY CONTINUITY (Jun 2026). We FIRST
-                      // trigger a clean text fade-out of the finale
-                      // (title + body + CTA together) before telling
-                      // the parent to flip `firstRevealActive=false`.
-                      // Without the pre-fade the key change would
-                      // cross-mount the primary message on top of the
-                      // finale for a few frames. We re-raise textOpacity
-                      // right after the gap so the primary enter path
-                      // is unaffected.
-                      if (!reduceMotion) {
-                        textOpacity.value = withTiming(0, { duration: 300, easing: Easing.inOut(Easing.cubic) });
-                        setTimeout(() => {
-                          onFirstRevealCta?.();
-                          // Restore opacity BEFORE the primary enters —
-                          // the primary <Animated.View> has its own
-                          // delayed FadeIn (450ms) so there is still a
-                          // ~150ms nucleus-only gap after this reset.
-                          textOpacity.value = 1;
-                        }, 300);
-                      } else {
-                        onFirstRevealCta?.();
-                      }
-                    }}
-                    style={({ pressed }) => [
-                      styles.firstRevealCta,
-                      {
-                        backgroundColor: colors.brandPrimary,
-                        opacity: pressed ? 0.85 : 1,
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' }) as string}
-                    testID="first-reveal-cta"
-                  >
-                    <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>
-                      {t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' })}
-                    </Text>
-                  </Pressable>
-                </Animated.View>
+                  <Text style={[typography.emphasized, { color: colors.onBrandPrimary }]}>
+                    {t('home.first_reveal.cta', { defaultValue: 'Scopri Home Intelligence' })}
+                  </Text>
+                </Pressable>
               )}
             </Animated.View>
           )}

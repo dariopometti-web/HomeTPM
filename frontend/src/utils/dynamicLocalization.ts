@@ -163,6 +163,11 @@ function walkPairs(
  */
 export function localizeDynamicText(text: string | null | undefined): string {
   if (!text) return '';
+  // Lazy re-init guard — if the first module-load attempt happened
+  // before i18n finished loading its JSON resources, the map is empty.
+  // Try again now that we are inside a render (i18n is definitely
+  // ready by then). Idempotent and cheap when the map is already
+  // populated (we just skip the rebuild).
   if (!BY_LENGTH.length) rebuildLocalizationMap();
   const lang = (i18n.language || '').toLowerCase();
   if (!lang.startsWith('it')) return text; // EN UI → EN labels, nothing to do.
@@ -184,5 +189,10 @@ export function localizeDynamicText(text: string | null | undefined): string {
 
 // Rebuild once on module load so first-render callers already have the
 // map ready. i18n is initialized at app bootstrap before any screen
-// renders.
+// renders — BUT the first import of this file may happen before i18n's
+// async resources finish loading (observed in prod: the map stayed
+// empty for the first render of the home dashboard). We therefore try
+// at module load AND re-try lazily on the first `localizeDynamicText`
+// call if the previous attempt produced an empty map. See the
+// `BY_LENGTH.length === 0` guard inside `localizeDynamicText`.
 rebuildLocalizationMap();
