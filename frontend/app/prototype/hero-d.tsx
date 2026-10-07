@@ -22,7 +22,7 @@
  *   - freeze=100 : t≈900ms+ settle, ring at 100%, number "100"
  */
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import Animated, {
   Easing, useAnimatedProps, useAnimatedReaction, useSharedValue,
@@ -32,8 +32,13 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { typography, spacing } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import HolographicHouse from '@/src/components/prototype/HolographicHouse';
 import { PrototypeScroll } from '@/src/components/prototype/PrototypeShell';
+
+// Final hologram PNG (transparent). Used as-is per spec — no SVG regen,
+// no re-interpretation, no tinting. Rendered on the dark card so the
+// mint channel reads naturally against the surface.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const HOLO_HOUSE = require('@/src/assets/prototype/holographic-house.png');
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -70,15 +75,14 @@ export default function HeroVariantD() {
               </View>
             </View>
 
-            {/* Visual column: house + ring overlay */}
+            {/* Visual column: house PNG + ring overlay */}
             <View style={styles.visualCol} pointerEvents="none">
               <View style={styles.houseLayer}>
-                <HolographicHouse
-                  size={168}
-                  color={colors.brandPrimary}
-                  fillOpacity={0.085}
-                  strokeOpacity={0.82}
-                  glow
+                <Image
+                  source={HOLO_HOUSE}
+                  resizeMode="contain"
+                  style={{ width: 220, height: 220 }}
+                  accessible={false}
                 />
               </View>
               <View style={styles.ringLayer}>
@@ -206,13 +210,17 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   houseLayer: {
+    // Position so the hologram sits behind the ring, slightly oversized
+    // to spill gently out of the card for depth, with reduced opacity
+    // so it never competes with the text column for attention.
     position: 'absolute',
-    left: -8, top: 8,
-    opacity: 0.75,
+    left: -32, top: -14,
+    opacity: 0.78,
   },
   ringLayer: {
+    // Ring on top-right of the visual column, in front of the house.
     position: 'absolute',
-    right: 2, top: 44,
+    right: 2, top: 42,
   },
   headline: {
     color: '#F5F8F6', fontSize: 24, fontWeight: '800',
