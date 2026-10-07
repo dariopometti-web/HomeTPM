@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     // left edge still intersects the right portion of the hologram so
     // the two feel like one system, not two separated widgets.
     position: 'absolute',
-    left: -60, top: -14,
+    left: -72, top: -14,
     opacity: 0.78,
   },
   ringLayer: {
