@@ -216,6 +216,86 @@ def test_enrichment_only_does_not_penalise():
     assert r["breakdown"]["insights"]["count"] == 0
 
 
+def test_legacy_is_suggestion_excluded():
+    """Legacy `is_suggestion=True` task docs must NOT count as CORE overdue."""
+    async def seed(db, hid):
+        await _add_task(db, hid, days_offset=+5)
+        for _ in range(10):
+            tid = uuid.uuid4().hex
+            n = _now()
+            today_start = n.replace(hour=0, minute=0, second=0, microsecond=0)
+            await db.tasks.insert_one({
+                "id": tid, "home_id": hid, "name": f"sug-{tid[:4]}",
+                "next_due": today_start - timedelta(days=20),
+                "impact": "core", "category": "cleaning", "task_type": "routine",
+                "is_suggestion": True,
+                "created_at": n,
+            })
+    r = asyncio.run(_run_scenario(seed))
+    assert r["score"] == 100
+    assert r["breakdown"]["overdue"]["count"] == 0
+
+
+def test_stale_next_due_excluded():
+    """A completed task whose next_due was never advanced is NOT overdue."""
+    async def seed(db, hid):
+        tid = uuid.uuid4().hex
+        n = _now()
+        today_start = n.replace(hour=0, minute=0, second=0, microsecond=0)
+        await db.tasks.insert_one({
+            "id": tid, "home_id": hid, "name": "clean",
+            "next_due": today_start - timedelta(days=5),
+            "last_completed_at": today_start - timedelta(days=2),
+            "impact": "core", "category": "cleaning", "task_type": "routine",
+            "created_at": n,
+        })
+    r = asyncio.run(_run_scenario(seed))
+    assert r["score"] == 100
+    assert r["breakdown"]["overdue"]["count"] == 0
+    assert r["breakdown"]["excluded"]["stale_next_due_dropped"] == 1
+
+
+def test_duplicate_appliance_key_deduped():
+    """Two CORE tasks sharing (appliance_id, key) collapse to one."""
+    async def seed(db, hid):
+        aid = uuid.uuid4().hex
+        n = _now()
+        today_start = n.replace(hour=0, minute=0, second=0, microsecond=0)
+        base = {
+            "home_id": hid, "name": "ac filter",
+            "next_due": today_start - timedelta(days=10),
+            "impact": "core", "category": "maintenance", "task_type": "maintenance",
+            "appliance_id": aid, "key": "ac_filter_monthly",
+        }
+        await db.tasks.insert_one({**base, "id": uuid.uuid4().hex,
+                                   "created_at": n - timedelta(days=60)})
+        await db.tasks.insert_one({**base, "id": uuid.uuid4().hex,
+                                   "created_at": n - timedelta(days=5)})
+    r = asyncio.run(_run_scenario(seed))
+    assert r["breakdown"]["overdue"]["count"] == 1
+    assert r["breakdown"]["excluded"]["duplicates_dropped"] == 1
+
+
+def test_archived_deleted_status_excluded():
+    """Tasks flagged archived/deleted or with inactive status are excluded."""
+    async def seed(db, hid):
+        await _add_task(db, hid, days_offset=+5)
+        n = _now()
+        today_start = n.replace(hour=0, minute=0, second=0, microsecond=0)
+        for flag in [{"archived": True}, {"deleted": True},
+                     {"deleted_at": n}, {"status": "archived"}, {"state": "disabled"}]:
+            await db.tasks.insert_one({
+                "id": uuid.uuid4().hex, "home_id": hid, "name": "x",
+                "next_due": today_start - timedelta(days=30),
+                "impact": "core", "category": "cleaning", "task_type": "routine",
+                "created_at": n, **flag,
+            })
+    r = asyncio.run(_run_scenario(seed))
+    assert r["score"] == 100
+    assert r["breakdown"]["overdue"]["count"] == 0
+
+
+
 def test_frequency_review_does_not_penalise():
     async def seed(db, hid):
         await _add_task(db, hid, days_offset=+5)

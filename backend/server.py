@@ -2673,6 +2673,72 @@ async def compute_health_score() -> Dict[str, Any]:
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
+    # --------- "Currently operational" filter -----------------------------
+    # A task counts towards Health only when it represents a real, current
+    # commitment. We exclude:
+    #   • Legacy `is_suggestion=True` docs (removed from the write path
+    #     months ago but may still exist in older databases).
+    #   • Docs flagged as archived/deleted/disabled via any of the common
+    #     boolean/status fields (defensive — nothing writes them today).
+    #   • Soft-deleted docs with a `deleted_at` timestamp.
+    # Nothing else is filtered: a legitimate CORE task with no completion
+    # history is a real overdue and MUST stay in the score.
+    _INACTIVE_STATUS = {"archived", "deleted", "disabled", "paused", "removed", "trash", "trashed"}
+
+    def _is_operational(t: Dict[str, Any]) -> bool:
+        if t.get("is_suggestion") is True:
+            return False
+        if t.get("archived") is True or t.get("deleted") is True:
+            return False
+        if t.get("deleted_at") is not None:
+            return False
+        if t.get("is_active") is False or t.get("active") is False:
+            return False
+        if isinstance(t.get("status"), str) and t["status"].lower() in _INACTIVE_STATUS:
+            return False
+        if isinstance(t.get("state"), str) and t["state"].lower() in _INACTIVE_STATUS:
+            return False
+        return True
+
+    tasks = [t for t in tasks if _is_operational(t)]
+
+    # --------- Dedupe stale duplicates ------------------------------------
+    # If plan/regenerate was ever interrupted mid-run (or if an older build
+    # created a duplicate for the same semantic slot) the database can hold
+    # multiple CORE tasks that share the same `(appliance_id, key)` for the
+    # same home. For Health purposes we keep ONLY the most recently created
+    # one — the older orphans are not currently operational commitments.
+    # Tasks without both `appliance_id` and `key` cannot be deduped and are
+    # always kept (so user-authored tasks are never collapsed by accident).
+    from collections import defaultdict as _dd
+    _dup_bucket: Dict[Tuple[Any, Any], List[Dict[str, Any]]] = _dd(list)
+    _kept: List[Dict[str, Any]] = []
+    duplicates_dropped = 0
+    for t in tasks:
+        aid = t.get("appliance_id")
+        key = t.get("key")
+        if aid and key:
+            _dup_bucket[(aid, key)].append(t)
+        else:
+            _kept.append(t)
+    for pair, bucket in _dup_bucket.items():
+        if len(bucket) == 1:
+            _kept.append(bucket[0])
+            continue
+        # Prefer the one with the most recent `created_at`; break ties on
+        # the most recent `last_completed_at` (a real commitment that has
+        # been worked on wins over a stale template).
+        bucket.sort(
+            key=lambda t: (
+                parse_dt(t.get("last_completed_at")) or datetime.min.replace(tzinfo=timezone.utc),
+                parse_dt(t.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+            reverse=True,
+        )
+        _kept.append(bucket[0])
+        duplicates_dropped += len(bucket) - 1
+    tasks = _kept
+
     core_tasks = [t for t in tasks if t.get("impact", "core") != "optional"]
     optional_tasks = [t for t in tasks if t.get("impact") == "optional"]
 
@@ -2704,6 +2770,7 @@ async def compute_health_score() -> Dict[str, Any]:
                     "optional_tasks_count": len(optional_tasks),
                     "appliance_count": appliance_count,
                     "room_count": room_count,
+                    "duplicates_dropped": duplicates_dropped,
                 },
                 # Legacy keys retained but drained — consumers must switch to
                 # the new fields above. Health detail v5 ignores these.
@@ -2722,11 +2789,20 @@ async def compute_health_score() -> Dict[str, Any]:
     overdue_penalty_total = 0.0
     overdue_count = 0
     overdue_task_ids: Set[str] = set()
+    stale_next_due_dropped = 0
     by_severity = {"1d": 0, "2_4d": 0, "5_7d": 0, "8_14d": 0, "15plus": 0}
 
     for t in core_tasks:
         nd = parse_dt(t.get("next_due"))
         if not nd or nd >= today_start:
+            continue
+        # Stale-completed guard: if a completion was logged AFTER next_due
+        # but the write-path (older code or interrupted flow) failed to
+        # advance next_due, the task is NOT a current overdue — the user
+        # has already done it. Treat it as "pending next advance", not debt.
+        lc = parse_dt(t.get("last_completed_at"))
+        if lc and lc >= nd:
+            stale_next_due_dropped += 1
             continue
         days = (today_start - nd).days
         overdue_count += 1
@@ -2830,6 +2906,8 @@ async def compute_health_score() -> Dict[str, Any]:
             "excluded": {
                 "optional_tasks_count": len(optional_tasks),
                 "non_operational_insights_count": max(0, len(insights) - insight_count - suppressed_by_overdue),
+                "duplicates_dropped": duplicates_dropped,
+                "stale_next_due_dropped": stale_next_due_dropped,
             },
             # Legacy keys retained as drained placeholders for any consumer
             # that still reads them. Health Detail v5 ignores these entirely.
@@ -2848,6 +2926,127 @@ async def compute_health_score() -> Dict[str, Any]:
 @api_router.get("/health-score")
 async def health_score_endpoint():
     return await compute_health_score()
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Debug / diagnostic endpoint — scoped to the caller's own home via the
+# standard auth middleware. Returns an aggregated breakdown of overdue CORE
+# tasks so support can distinguish "real operational debt" from "legacy /
+# duplicates / stale next_due / orphans" WITHOUT exposing the raw task
+# payload (names, notes, bodies are intentionally omitted).
+# ──────────────────────────────────────────────────────────────────────────
+@api_router.get("/debug/overdue-breakdown")
+async def debug_overdue_breakdown():
+    now = now_utc()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    tasks = await db.tasks.find({}, {"_id": 0}).to_list(5000)
+
+    appl_ids = {a["id"] async for a in db.appliances.find({}, {"id": 1, "_id": 0})}
+    room_ids = {r["id"] async for r in db.rooms.find({}, {"id": 1, "_id": 0})}
+
+    _INACTIVE = {"archived", "deleted", "disabled", "paused", "removed", "trash", "trashed"}
+
+    total = len(tasks)
+    optional_count = 0
+    legacy_is_suggestion = 0
+    archived_or_deleted = 0
+    status_inactive = 0
+    core_total = 0
+    overdue_raw = 0           # before any defensive filtering
+    overdue_after_filter = 0  # after `_is_operational` + stale guard + dedupe
+    stale_next_due = 0
+    orphan_appliance = 0
+    orphan_room = 0
+    missing_impact_field = 0
+
+    # Dedup bucket
+    from collections import defaultdict as _dd
+    dup_bucket: Dict[Tuple[Any, Any], int] = _dd(int)
+
+    overdue_sample: List[Dict[str, Any]] = []
+
+    for t in tasks:
+        if "impact" not in t:
+            missing_impact_field += 1
+        if t.get("impact") == "optional":
+            optional_count += 1
+            continue
+        if t.get("is_suggestion") is True:
+            legacy_is_suggestion += 1
+            continue
+        if t.get("archived") is True or t.get("deleted") is True or t.get("deleted_at") is not None:
+            archived_or_deleted += 1
+            continue
+        if isinstance(t.get("status"), str) and t["status"].lower() in _INACTIVE:
+            status_inactive += 1
+            continue
+        if isinstance(t.get("state"), str) and t["state"].lower() in _INACTIVE:
+            status_inactive += 1
+            continue
+        core_total += 1
+        nd = parse_dt(t.get("next_due"))
+        if not nd or nd >= today_start:
+            continue
+        overdue_raw += 1
+        lc = parse_dt(t.get("last_completed_at"))
+        if lc and lc >= nd:
+            stale_next_due += 1
+            continue
+        aid = t.get("appliance_id"); rid = t.get("room_id")
+        if aid and aid not in appl_ids:
+            orphan_appliance += 1
+        if rid and rid not in room_ids:
+            orphan_room += 1
+        key = t.get("key")
+        if aid and key:
+            dup_bucket[(aid, key)] += 1
+        overdue_after_filter += 1
+        if len(overdue_sample) < 20:
+            overdue_sample.append({
+                "id": t.get("id"),
+                "key": key,
+                "task_type": t.get("task_type"),
+                "category": t.get("category"),
+                "appliance_id": aid,
+                "room_id": rid,
+                "next_due": nd.isoformat() if nd else None,
+                "last_completed_at": (lc.isoformat() if lc else None),
+                "days_overdue": (today_start - nd).days if nd else None,
+                "created_at": (parse_dt(t.get("created_at")) or now).isoformat(),
+                "appliance_orphan": bool(aid and aid not in appl_ids),
+                "room_orphan": bool(rid and rid not in room_ids),
+            })
+
+    duplicate_slots = sum(1 for v in dup_bucket.values() if v > 1)
+    duplicate_tasks_total = sum(v - 1 for v in dup_bucket.values() if v > 1)
+
+    return {
+        "home": {
+            "total_tasks": total,
+            "optional_excluded": optional_count,
+            "legacy_is_suggestion_excluded": legacy_is_suggestion,
+            "archived_or_deleted_excluded": archived_or_deleted,
+            "status_inactive_excluded": status_inactive,
+            "core_total_operational": core_total,
+            "appliances": len(appl_ids),
+            "rooms": len(room_ids),
+        },
+        "overdue": {
+            "raw_count": overdue_raw,
+            "stale_next_due_dropped": stale_next_due,
+            "operational_count": overdue_after_filter,
+            "orphan_appliance": orphan_appliance,
+            "orphan_room": orphan_room,
+            "duplicate_slots": duplicate_slots,
+            "duplicate_tasks_total": duplicate_tasks_total,
+            "missing_impact_field_global": missing_impact_field,
+        },
+        "selection_criteria": {
+            "included_when": "impact!=optional AND not is_suggestion AND not archived/deleted AND status not in {archived,deleted,disabled,paused,removed,trash,trashed} AND next_due<today_start AND (last_completed_at is None OR last_completed_at<next_due)",
+            "deduped_by": "(appliance_id, key) — keeps the most recently completed, then most recently created",
+        },
+        "sample_up_to_20": overdue_sample,
+    }
 
 
 # Statistics

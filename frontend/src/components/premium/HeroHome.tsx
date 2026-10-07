@@ -306,10 +306,10 @@ const styles = StyleSheet.create({
     width: 180,
     alignItems: 'center', justifyContent: 'center',
     position: 'relative',
-    // v12.3 micro-shift (Oct 2026): the whole visual group (hologram + ring)
-    // slides left by 10px via marginRight on the common ancestor so the
+    // v12.4 micro-shift (Oct 2026): the whole visual group (hologram + ring)
+    // slides left by 30px via marginRight on the common ancestor so the
     // relative distance house↔ring and all animations stay intact.
-    marginRight: 10,
+    marginRight: 30,
   },
   houseLayer: {
     position: 'absolute',
