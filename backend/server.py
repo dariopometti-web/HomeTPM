@@ -2936,7 +2936,28 @@ async def health_score_endpoint():
 # payload (names, notes, bodies are intentionally omitted).
 # ──────────────────────────────────────────────────────────────────────────
 @api_router.get("/debug/overdue-breakdown")
-async def debug_overdue_breakdown():
+async def debug_overdue_breakdown(request: Request):
+    """
+    Pure diagnostic endpoint (Nov 2026). Scoped on the caller's current
+    home via the auth middleware. Returns an aggregated breakdown of the
+    task set that Health V5 actually sees, WITHOUT touching Health logic.
+
+    Fields added in Nov 2026 to pin down the "ghost overdue" root cause:
+      • `active_home_id` — the home_id the request is currently scoped on
+        (what Health V5 reads). This is the authoritative value; compare
+        it to the home_id used by the client's "export" screen.
+      • `account_memberships` — all memberships for the auth account. If
+        this list has >1 entries we have the smoking gun for the mismatch
+        between export and Health (JWT may rotate between homes because
+        the login/refresh path picks ONE membership without a sort).
+      • `created_at_by_day` — daily bucket of overdue tasks' creation.
+      • `by_task_type`, `by_category`, `appliance_id_null`, `room_id_null`
+      • `auto_generated_true` / `auto_generated_false_or_missing`
+      • `top_duplicate_keys` — group by (appliance_id, key) AND
+        fallback (room_id, key) for appliance-less (room-level) tasks.
+      • `tasks_without_home_id_global` — pulled via the RAW db (bypasses
+        scoping) so we can see if the current DB holds orphan task docs.
+    """
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     tasks = await db.tasks.find({}, {"_id": 0}).to_list(5000)
@@ -2952,17 +2973,30 @@ async def debug_overdue_breakdown():
     archived_or_deleted = 0
     status_inactive = 0
     core_total = 0
-    overdue_raw = 0           # before any defensive filtering
-    overdue_after_filter = 0  # after `_is_operational` + stale guard + dedupe
+    overdue_raw = 0
+    overdue_after_filter = 0
     stale_next_due = 0
     orphan_appliance = 0
     orphan_room = 0
     missing_impact_field = 0
 
-    # Dedup bucket
-    from collections import defaultdict as _dd
-    dup_bucket: Dict[Tuple[Any, Any], int] = _dd(int)
+    # Added Nov 2026 — diagnostic surface for the ghost-overdue investigation.
+    auto_generated_true = 0
+    auto_generated_false_or_missing = 0
+    appliance_id_null = 0
+    room_id_null = 0
+    by_task_type: Dict[str, int] = {}
+    by_category: Dict[str, int] = {}
+    by_impact: Dict[str, int] = {}
+    created_at_by_day: Dict[str, int] = {}
+    oldest_created_at: Optional[datetime] = None
+    newest_created_at: Optional[datetime] = None
+    oldest_next_due: Optional[datetime] = None
+    newest_next_due: Optional[datetime] = None
 
+    from collections import defaultdict as _dd
+    dup_by_appliance_key: Dict[Tuple[Any, Any], int] = _dd(int)
+    dup_by_room_key: Dict[Tuple[Any, Any], int] = _dd(int)
     overdue_sample: List[Dict[str, Any]] = []
 
     for t in tasks:
@@ -2999,7 +3033,34 @@ async def debug_overdue_breakdown():
             orphan_room += 1
         key = t.get("key")
         if aid and key:
-            dup_bucket[(aid, key)] += 1
+            dup_by_appliance_key[(aid, key)] += 1
+        if (not aid) and rid and key:
+            dup_by_room_key[(rid, key)] += 1
+
+        # Aggregate on the OPERATIONAL overdue set only.
+        if t.get("auto_generated") is True:
+            auto_generated_true += 1
+        else:
+            auto_generated_false_or_missing += 1
+        if not aid:
+            appliance_id_null += 1
+        if not rid:
+            room_id_null += 1
+        tt = str(t.get("task_type") or "unknown")
+        by_task_type[tt] = by_task_type.get(tt, 0) + 1
+        cat = str(t.get("category") or "unknown")
+        by_category[cat] = by_category.get(cat, 0) + 1
+        imp = str(t.get("impact") or "core")
+        by_impact[imp] = by_impact.get(imp, 0) + 1
+        ca = parse_dt(t.get("created_at"))
+        if ca:
+            day_key = ca.strftime("%Y-%m-%d")
+            created_at_by_day[day_key] = created_at_by_day.get(day_key, 0) + 1
+            if oldest_created_at is None or ca < oldest_created_at: oldest_created_at = ca
+            if newest_created_at is None or ca > newest_created_at: newest_created_at = ca
+        if oldest_next_due is None or nd < oldest_next_due: oldest_next_due = nd
+        if newest_next_due is None or nd > newest_next_due: newest_next_due = nd
+
         overdue_after_filter += 1
         if len(overdue_sample) < 20:
             overdue_sample.append({
@@ -3013,14 +3074,69 @@ async def debug_overdue_breakdown():
                 "last_completed_at": (lc.isoformat() if lc else None),
                 "days_overdue": (today_start - nd).days if nd else None,
                 "created_at": (parse_dt(t.get("created_at")) or now).isoformat(),
+                "auto_generated": bool(t.get("auto_generated")),
                 "appliance_orphan": bool(aid and aid not in appl_ids),
                 "room_orphan": bool(rid and rid not in room_ids),
             })
 
-    duplicate_slots = sum(1 for v in dup_bucket.values() if v > 1)
-    duplicate_tasks_total = sum(v - 1 for v in dup_bucket.values() if v > 1)
+    duplicate_slots_appliance = sum(1 for v in dup_by_appliance_key.values() if v > 1)
+    duplicate_tasks_appliance = sum(v - 1 for v in dup_by_appliance_key.values() if v > 1)
+    duplicate_slots_room = sum(1 for v in dup_by_room_key.values() if v > 1)
+    duplicate_tasks_room = sum(v - 1 for v in dup_by_room_key.values() if v > 1)
+    top_dup_appliance = sorted(
+        [{"appliance_id": a, "key": k, "count": v} for (a, k), v in dup_by_appliance_key.items() if v > 1],
+        key=lambda x: x["count"], reverse=True)[:10]
+    top_dup_room = sorted(
+        [{"room_id": r, "key": k, "count": v} for (r, k), v in dup_by_room_key.items() if v > 1],
+        key=lambda x: x["count"], reverse=True)[:10]
+
+    # Nov 2026 — expose scope & membership state so we can confirm/deny the
+    # "ghost home" hypothesis without a second round-trip.
+    active_home_id = _current_home_id.get() if _current_home_id else None
+    account_memberships: List[Dict[str, Any]] = []
+    tasks_counts_per_home_for_account: List[Dict[str, Any]] = []
+    try:
+        from auth_module import _current_account as _ca_fn
+        payload = await _ca_fn(request)
+        account_id = payload.get("sub")
+        async for m in _raw_db.home_memberships.find({"account_id": account_id}, {"_id": 0}):
+            account_memberships.append({
+                "home_id": m.get("home_id"),
+                "role": m.get("role"),
+                "joined_at": (parse_dt(m.get("joined_at")) or now).isoformat() if m.get("joined_at") else None,
+            })
+        for m in account_memberships:
+            hid = m["home_id"]
+            if not hid: continue
+            cnt = await _raw_db.tasks.count_documents({"home_id": hid})
+            od_cnt = await _raw_db.tasks.count_documents({
+                "home_id": hid,
+                "next_due": {"$lt": today_start},
+                "impact": {"$ne": "optional"},
+            })
+            tasks_counts_per_home_for_account.append({
+                "home_id": hid,
+                "role": m.get("role"),
+                "is_active": hid == active_home_id,
+                "total_tasks": cnt,
+                "overdue_core_tasks_raw": od_cnt,
+            })
+    except Exception as exc:
+        logging.warning("debug_overdue_breakdown: membership enum failed: %s", exc)
+
+    # Raw-db global checks (NOT scoped — explicit).
+    tasks_without_home_id_global = await _raw_db.tasks.count_documents({"home_id": {"$exists": False}})
+    tasks_with_null_home_id_global = await _raw_db.tasks.count_documents({"home_id": None})
 
     return {
+        "scope": {
+            "active_home_id": active_home_id,
+            "account_memberships": account_memberships,
+            "account_has_multiple_homes": len(account_memberships) > 1,
+            "tasks_per_home_for_this_account": tasks_counts_per_home_for_account,
+            "tasks_without_home_id_global": tasks_without_home_id_global,
+            "tasks_with_null_home_id_global": tasks_with_null_home_id_global,
+        },
         "home": {
             "total_tasks": total,
             "optional_excluded": optional_count,
@@ -3037,9 +3153,27 @@ async def debug_overdue_breakdown():
             "operational_count": overdue_after_filter,
             "orphan_appliance": orphan_appliance,
             "orphan_room": orphan_room,
-            "duplicate_slots": duplicate_slots,
-            "duplicate_tasks_total": duplicate_tasks_total,
+            "duplicate_slots_appliance_key": duplicate_slots_appliance,
+            "duplicate_tasks_appliance_key_total": duplicate_tasks_appliance,
+            "duplicate_slots_room_key": duplicate_slots_room,
+            "duplicate_tasks_room_key_total": duplicate_tasks_room,
             "missing_impact_field_global": missing_impact_field,
+            "auto_generated_true": auto_generated_true,
+            "auto_generated_false_or_missing": auto_generated_false_or_missing,
+            "appliance_id_null": appliance_id_null,
+            "room_id_null": room_id_null,
+            "by_task_type": by_task_type,
+            "by_category": by_category,
+            "by_impact": by_impact,
+            "created_at_by_day": created_at_by_day,
+            "oldest_created_at": oldest_created_at.isoformat() if oldest_created_at else None,
+            "newest_created_at": newest_created_at.isoformat() if newest_created_at else None,
+            "oldest_next_due": oldest_next_due.isoformat() if oldest_next_due else None,
+            "newest_next_due": newest_next_due.isoformat() if newest_next_due else None,
+        },
+        "top_duplicates": {
+            "by_appliance_key": top_dup_appliance,
+            "by_room_key_appliance_null": top_dup_room,
         },
         "selection_criteria": {
             "included_when": "impact!=optional AND not is_suggestion AND not archived/deleted AND status not in {archived,deleted,disabled,paused,removed,trash,trashed} AND next_due<today_start AND (last_completed_at is None OR last_completed_at<next_due)",
