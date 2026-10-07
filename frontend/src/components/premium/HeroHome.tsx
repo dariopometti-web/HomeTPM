@@ -306,17 +306,28 @@ const styles = StyleSheet.create({
     width: 180,
     alignItems: 'center', justifyContent: 'center',
     position: 'relative',
-    // v12.4 micro-shift (Oct 2026): the whole visual group (hologram + ring)
-    // slides left by 30px via marginRight on the common ancestor so the
-    // relative distance house↔ring and all animations stay intact.
-    marginRight: 30,
+    // v12.5 (Oct 2026): house and ring are now positioned INDEPENDENTLY
+    // via their own `left` / `right` offsets. The previous common-ancestor
+    // marginRight shift (v12.3/v12.4) is intentionally removed so the two
+    // visual zones (HOUSE / RING) can breathe apart.
   },
   houseLayer: {
     position: 'absolute',
-    left: -72, top: -14,
+    // v12.5 — hologram slides left so its luminous body sits between the
+    // text column and the ring, not on top of the ring.
+    // Horizontal maths (visualCol.width = 180, house = 220, ring = 116, ring.right = 2):
+    //   • house occupies  [visualCol.left-150 .. visualCol.left+70]
+    //   • ring  occupies  [visualCol.left+62  .. visualCol.left+178]
+    //   • intentional overlap on the ring's left edge: ~8px (hologram
+    //     glow only, the opaque house body sits ~40px INSIDE the text
+    //     column so it never crosses the "100 / 100" readout).
+    left: -150, top: -14,
   },
   ringLayer: {
     position: 'absolute',
+    // Ring stays locked on the right of visualCol. The previous `right: 2`
+    // already keeps a clean 2px margin inside the Hero's right edge; no
+    // need to move it — only the house was ammassata before.
     right: 2, top: 42,
   },
   headline: {
