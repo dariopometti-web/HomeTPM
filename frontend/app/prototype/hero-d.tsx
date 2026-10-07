@@ -210,11 +210,13 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   houseLayer: {
-    // Position so the hologram sits behind the ring, slightly oversized
-    // to spill gently out of the card for depth, with reduced opacity
-    // so it never competes with the text column for attention.
+    // Fine-tune v12.1 (approved comp, horizontal shift only):
+    // Shifted PNG from left:-32 → left:-60 so the ring's center and
+    // the "100 / 100" readout have clean negative space. The ring's
+    // left edge still intersects the right portion of the hologram so
+    // the two feel like one system, not two separated widgets.
     position: 'absolute',
-    left: -32, top: -14,
+    left: -60, top: -14,
     opacity: 0.78,
   },
   ringLayer: {
