@@ -295,7 +295,17 @@ export default function HomeIntelligencePresence({
 
     // Activation durations now driven by the LOCKED mode so a mid-flight
     // `isFirstReveal` toggle cannot restart this effect.
-    const BACKDROP_DUR = lockedFirstReveal ? 3200 : 2000;
+    //
+    // POLISH v9 — First Reveal backdrop fade shortened from 3200ms to
+    // 450ms. The home.tsx holding backdrop ALREADY covers the Home
+    // opaquely during the handoff, so a long fade only exposed the
+    // half-formed nucleus THROUGH a translucent layer (TestFlight 171
+    // "nucleus already formed" bug). With the handoff backdrop in
+    // place we only need enough duration to smoothly cross-fade from
+    // the holding backdrop to the Presence backdrop + blur. 450ms is
+    // the shortest value that keeps the BlurView initialization smooth
+    // on real-device.
+    const BACKDROP_DUR = lockedFirstReveal ? 450 : 2000;
     const SCALE_DUR = lockedFirstReveal ? 3400 : 2100;
     const TRANSLATE_DUR = lockedFirstReveal ? 2400 : 1500;
     const TRANSLATE_DELAY = lockedFirstReveal ? 800 : 480;
@@ -1059,16 +1069,19 @@ export default function HomeIntelligencePresence({
               reduceMotion={reduceMotion}
               brandColor={colors.brandPrimary}
               ignitionDurationMs={lockedFirstReveal ? 5000 : 2800}
-              // POST-ONBOARDING CONTINUITY (Oct 2026 polish v8) — hold
-              // igniteT at 0 until the backdrop has fully covered the
-              // Home behind. On the First Reveal the backdrop takes
-              // ~3200ms to reach full opacity; delaying ~700ms puts
-              // the seed emergence AT ~22% backdrop opacity, which
-              // on the device reads as "the darkness itself is giving
-              // birth to the seed". On normal re-opens the backdrop
-              // reaches opacity faster (2000ms) and the user is
-              // already looking at the HI area, so no delay is needed.
-              ignitionStartDelayMs={lockedFirstReveal ? 700 : 0}
+              // POST-ONBOARDING CONTINUITY (Oct 2026 polish v9) — hold
+              // igniteT at 0 until the Presence backdrop has fully
+              // covered the Home. The holding backdrop (home.tsx) is
+              // ALREADY opaque at this point, and the Presence
+              // backdrop ramps to full opacity in 450ms. A 500ms
+              // ignition start delay therefore guarantees the nucleus
+              // birth begins behind TWO stacked opaque layers — the
+              // user cannot possibly see a "pre-formed" nucleus
+              // peeking through a half-fade (TestFlight 171 bug).
+              // Normal re-opens still ignite immediately: the Home is
+              // the user's current context and a delay there would
+              // read as unresponsiveness.
+              ignitionStartDelayMs={lockedFirstReveal ? 500 : 0}
               onActivationComplete={handleActivationComplete}
             />
           </Animated.View>

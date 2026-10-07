@@ -22,6 +22,7 @@ import { useTheme } from '@/src/theme-context';
 import { HomeTPM, HouseProfile, DailyPace, RobotType } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 import { HI_FIRST_REVEAL_PENDING_KEY } from '@/src/utils/storage-keys';
+import { markFirstRevealHandoffPending } from '@/src/utils/firstRevealHandoff';
 import { HouseType } from '@/src/assets/houseHeroes';
 import HouseTypeCarousel from '@/src/components/onboarding/HouseTypeCarousel';
 
@@ -1384,16 +1385,16 @@ export default function OnboardingScreen() {
           // forget: if AsyncStorage is slow or errors, we just skip the
           // reveal — no blocking the navigation.
           storage.setItem(HI_FIRST_REVEAL_PENDING_KEY, '1').catch(() => {});
-          // POST-ONBOARDING CONTINUITY HINT (Oct 2026 polish v8) — pass
-          // `firstReveal=1` as a route param so the Home can render
-          // the dark holding backdrop SYNCHRONOUSLY on first mount
-          // (useLocalSearchParams is available on the first render).
-          // This avoids the ~100-300ms window during which the Home
-          // was visible on real devices between `router.replace` and
-          // the async AsyncStorage check resolving. The persistent
-          // storage flag above remains the AUTHORITATIVE source of
-          // truth; the query param is a visual hint only.
-          router.replace('/(tabs)/home?firstReveal=1');
+          // POST-ONBOARDING CONTINUITY HINT (Oct 2026 polish v9) — set
+          // a SYNCHRONOUS in-memory flag that the Home can consume on
+          // its first render tick, before AsyncStorage resolves. This
+          // replaces the previous `?firstReveal=1` query-param hint
+          // which stayed in the URL after Skip and left the holding
+          // backdrop painted forever (bug on TestFlight build 171).
+          // The flag is consumed ONCE in home.tsx; a terminal Skip/CTA
+          // tap can therefore reliably retire the holding backdrop.
+          markFirstRevealHandoffPending();
+          router.replace('/(tabs)/home');
         }}
       />
     </View>

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Dashboard, Room, translateRoomName, type Preferences, type HomeInsight, type HeroState, type DailyAction } from '@/src/api';
 import { storage } from '@/src/utils/storage';
 import { HI_FIRST_REVEAL_PENDING_KEY } from '@/src/utils/storage-keys';
+import { consumeFirstRevealHandoffPending } from '@/src/utils/firstRevealHandoff';
 import TaskRow from '@/src/components/TaskRow';
 import WeatherAdviceBlock from '@/src/components/WeatherAdviceBlock';
 import SmartSuggestionsBlock from '@/src/components/SmartSuggestionsBlock';
@@ -155,24 +156,36 @@ export default function HomeScreen() {
   // this bug in the first place. A ref is terminal and race-free.
   const firstRevealConsumedRef = useRef(false);
 
-  // POST-ONBOARDING CONTINUITY HINT (Oct 2026 polish v8) — synchronous
-  // read of the `?firstReveal=1` route param set by onboarding.tsx on
-  // the final `router.replace`. This is a VISUAL hint that lets the
-  // Home paint its dark holding backdrop on the FIRST render, before
-  // the async AsyncStorage check (which arms `firstRevealArmed`) has
-  // had time to resolve. Without this hint there is a ~100-300ms
-  // window on real devices in which the Home paints normally and the
-  // user sees a flash of Hero/HealthScore before the backdrop appears.
+  // POST-ONBOARDING CONTINUITY HINT (Oct 2026 polish v9) — synchronous
+  // in-memory flag set by onboarding.tsx right before `router.replace`.
+  // Consumed ONCE in a `useState` initializer so it is naturally
+  // single-shot and NEVER re-reads a persistent source. This replaces
+  // the previous `?firstReveal=1` query-param architecture (TestFlight
+  // 171 bug): the URL param kept `firstRevealHint===true` forever,
+  // which made the holding backdrop survive the Skip/CTA dismiss and
+  // left the whole app blocked by a dark overlay until the user
+  // force-quit.
   //
-  // The hint only affects the holding-backdrop render; it does NOT
-  // open the Presence, does NOT touch the terminal session guard, and
-  // does NOT race with the authoritative storage check. It expires on
-  // its own as soon as either (a) `firstRevealArmed` becomes true
-  // (storage confirmed it IS a first reveal — hint has done its job),
-  // or (b) `firstRevealCheckedRef.current` is true AND armed is still
-  // false (storage confirmed it is NOT a first reveal — hint retires).
-  const searchParams = useLocalSearchParams<{ firstReveal?: string }>();
-  const firstRevealHint = searchParams?.firstReveal === '1';
+  // Semantics:
+  //   - true on the FIRST render after onboarding completion.
+  //   - flips to false either (a) when the user taps Skip/CTA, or
+  //     (b) when the authoritative async storage check resolves to
+  //     "not pending" (the hint retires on its own), or (c) when the
+  //     Presence mounts (the Presence takes over the dark layer).
+  //
+  // The hint ONLY controls the holding backdrop visibility. It does
+  // NOT touch the terminal `firstRevealConsumedRef` session guard, it
+  // does NOT drive the Presence open, it does NOT race with
+  // `firstRevealArmed`. It is a pure visual anti-flash shield for the
+  // very first paint tick.
+  const [firstRevealHint, setFirstRevealHint] = useState<boolean>(() => consumeFirstRevealHandoffPending());
+  // Retire the hint from any terminal path (Skip, CTA, dismiss). The
+  // retirement is unconditional: once the user has interacted with the
+  // reveal, the holding backdrop MUST NOT remain painted even if some
+  // other state has not caught up yet.
+  const retireFirstRevealHint = useCallback(() => {
+    setFirstRevealHint(false);
+  }, []);
 
   const loadIntel = useCallback(async (allowRefresh: boolean) => {
     try {
@@ -313,7 +326,11 @@ export default function HomeScreen() {
       setFirstRevealArmed(false);
       storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
     }
-  }, [firstRevealActive]);
+    // POLISH v9 — ALWAYS retire the visual hint on dismiss, even when
+    // `firstRevealActive` has already been cleared. The hint must not
+    // outlive any terminal interaction with the Presence.
+    retireFirstRevealHint();
+  }, [firstRevealActive, retireFirstRevealHint]);
 
   // FIRST REVEAL — on first ever landing in the Home after a completed
   // onboarding, consume the flag and auto-open the Presence AS SOON AS
@@ -342,12 +359,21 @@ export default function HomeScreen() {
         // persistent storage key.
         if (firstRevealConsumedRef.current) return;
         const pending = await storage.getItem<string>(HI_FIRST_REVEAL_PENDING_KEY, '');
-        if (pending !== '1') return;
+        if (pending !== '1') {
+          // POLISH v9 — storage confirmed there is NO pending reveal
+          // in this session. The sync hint must retire so the holding
+          // backdrop does not survive an accidental cold-start into
+          // the Home tab (e.g. a warm restart that still has the
+          // module-level flag set from a previous activation that
+          // crashed before the storage flag was consumed).
+          retireFirstRevealHint();
+          return;
+        }
         if (firstRevealConsumedRef.current) return; // race-safe re-check
         setFirstRevealArmed(true);
       } catch { /* non-fatal — just skip the reveal */ }
     })();
-  }, []);
+  }, [retireFirstRevealHint]);
 
   // Fires once the preferences / rooms needed to compose the First
   // Reveal facts have hydrated. `firstRevealArmed` was set earlier
@@ -375,7 +401,21 @@ export default function HomeScreen() {
       // Use a safe center-of-screen fallback origin. The Presence Skia
       // nucleus does not require pixel-perfect origin for the first
       // reveal — the cinematic feels like it emerges from the center.
-      const origin: NucleusOrigin = { cx: winWidth / 2, cy: 260, r: 44 };
+      // ORIGIN FIELD-NAME FIX (Oct 2026 polish v9) — the previous
+      // version passed `{ cx, cy, r }` here, but `NucleusOrigin` is
+      // declared as `{ x: number; y: number; size: number }` (see
+      // HomeIntelligenceHero.tsx). TypeScript flagged the mismatch but
+      // Metro bundled anyway, so at runtime `origin.size` was
+      // undefined and `nScale = origin.size / NUCLEUS_FINAL_SIZE`
+      // computed to NaN. Reanimated then propagated NaN through the
+      // scale transform, which the native View renderer interprets as
+      // "no transform" — the nucleus wrap mounted at FULL size at the
+      // screen center from frame 0, with no scale-up transition. This
+      // was a strong contributor to the "nucleus already formed"
+      // report on TestFlight 171. The field names are now correct and
+      // the scale animation (`nScale.value = withTiming(1,...)`)
+      // starts from an actual 44/280 ≈ 0.16 ratio.
+      const origin: NucleusOrigin = { x: winWidth / 2, y: 260, size: 44 };
       openPresence(origin);
     }, 180);
     return () => {
@@ -488,7 +528,12 @@ export default function HomeScreen() {
     storage.removeItem(HI_FIRST_REVEAL_PENDING_KEY).catch(() => {});
     setFirstRevealActive(false);
     setFirstRevealArmed(false);
-  }, []);
+    // POLISH v9 — retire the visual hint on both CTA and Skip taps.
+    // Without this the holding backdrop (gated on firstRevealHint OR
+    // firstRevealArmed) would survive the user's intentional dismiss
+    // and leave the app blocked by a dark overlay (TestFlight 171).
+    retireFirstRevealHint();
+  }, [retireFirstRevealHint]);
 
   // ONE-SHOT ROBUSTNESS — as soon as the Presence actually OPENS in
   // First Reveal mode, we proactively clear the pending flag so that
@@ -586,6 +631,20 @@ export default function HomeScreen() {
   }, [data, t]);
 
   if (loading) {
+    // POLISH v9 — when a First Reveal handoff is in flight, the Home
+    // must NEVER be visible before the Presence takes over. The
+    // previous version returned a surface-coloured ActivityIndicator
+    // during the dashboard fetch, which painted a bright splash
+    // between onboarding completion and Presence mount. We now paint
+    // an OPAQUE dark surface during the handoff so the user never
+    // sees the Home background flash. The authoritative async check
+    // (`firstRevealArmed`) is also respected so a cold-start into a
+    // pending reveal still shows dark.
+    if (firstRevealHint || firstRevealArmed) {
+      return (
+        <View style={[styles.center, { backgroundColor: 'rgba(5, 10, 10, 1)' }]} />
+      );
+    }
     return (
       <View style={[styles.center, { backgroundColor: colors.surface }]}>
         <ActivityIndicator color={colors.brandPrimary} />
@@ -822,26 +881,34 @@ export default function HomeScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* ─── FIRST REVEAL HOLDING BACKDROP (polish v4, hint-upgraded v8) ─
+      {/* ─── FIRST REVEAL HOLDING BACKDROP (polish v9) ─────────────────
           Full-screen opaque dim OVER the Home that hides any paint
-          flicker between "First Reveal is coming" and "Presence is
-          mounted". Two independent trigger conditions, both visual-
-          only and both outside the lifecycle state machine:
-            1. `firstRevealHint` (sync route param) — paints on the
-               FIRST render, before AsyncStorage has resolved.
+          flicker between "First Reveal is coming" and "Presence has
+          fully taken over". Two independent trigger conditions, both
+          visual-only and both outside the lifecycle state machine:
+            1. `firstRevealHint` (synchronous module flag, consumed
+               ONCE at mount) — paints on the FIRST render tick,
+               before AsyncStorage has resolved.
             2. `firstRevealArmed` (authoritative, async) — stays
                painted after the storage check confirms the pending
                flag was set.
-          The backdrop retires as soon as `presenceVisible` flips
-          true (the Presence takes over its own backdrop). */}
-      {(firstRevealHint || firstRevealArmed) && !presenceVisible && (
+          POLISH v9 — we intentionally DO NOT gate on `!presenceVisible`.
+          Keeping the holding backdrop painted WHILE the Presence is
+          also visible is harmless (both are opaque dark), and it
+          closes the ~300ms window during which neither layer was
+          at full opacity on real devices — the user used to see
+          the Home flash through during Presence backdrop fade-in.
+          Either terminal path (Skip tap, CTA tap, backdrop tap,
+          swipe-dismiss) retires the hint via `retireFirstRevealHint`,
+          so the backdrop reliably disappears after a user dismiss. */}
+      {(firstRevealHint || firstRevealArmed) && (
         <View
-          pointerEvents="auto"
+          pointerEvents="none"
           testID="first-reveal-backdrop"
           style={{
             position: 'absolute',
             top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(5, 10, 10, 0.92)',
+            backgroundColor: 'rgba(5, 10, 10, 1)',
             zIndex: 500,
           }}
         />
