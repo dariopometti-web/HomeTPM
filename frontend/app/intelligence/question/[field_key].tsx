@@ -34,6 +34,7 @@ import { useTheme } from '@/src/theme-context';
 import { typography, spacing, radius } from '@/src/theme';
 import { HomeTPM, type HouseholdFieldKey, type Room } from '@/src/api';
 import { normalizeKnowledgeOption } from '@/src/utils/homeKnowledgeOptions';
+import { localizeInlineRoomNames, type SupportedLang } from '@/src/utils/sanitizePresentation';
 
 /**
  * Canonical option order per field. Matches the backend's
@@ -50,8 +51,22 @@ const OPTIONS_BY_FIELD: Partial<Record<HouseholdFieldKey, readonly string[]>> = 
 export default function KnowledgeQuestionScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { field_key } = useLocalSearchParams<{ field_key: HouseholdFieldKey }>();
+  // ROOM-LABEL LOCALIZATION (Oct 2026 polish v11, Bug 1):
+  // The backend seeds canonical rooms (Kitchen, Bedroom, Living Room,
+  // etc.) with English `name` fields even for Italian households. The
+  // existing `localizeInlineRoomNames` helper in sanitizePresentation
+  // already knows how to map canonical English labels to the current
+  // UI language AND preserve numeric suffixes ("Bedroom 1" → "Camera
+  // da letto 1"). It also leaves user-customized names untouched
+  // (e.g. "Cucina di nonna" stays "Cucina di nonna" in both locales).
+  // We reuse that single source of truth here instead of creating a
+  // parallel i18n table.
+  const uiLang: SupportedLang = useMemo(
+    () => ((i18n.language || 'it').toLowerCase().startsWith('en') ? 'en' : 'it'),
+    [i18n.language],
+  );
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [selected, setSelected] = useState<any>(null);
@@ -196,7 +211,7 @@ export default function KnowledgeQuestionScreen() {
       ]}
     >
       {active && showCheck && <Ionicons name="checkmark" size={16} color={colors.onBrandPrimary} />}
-      <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
+      <Text style={[typography.emphasized, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
         {optionLabel(val)}
       </Text>
     </Pressable>
@@ -235,9 +250,16 @@ export default function KnowledgeQuestionScreen() {
                   },
                 ]}
               >
-                {/* Room name is user-generated content → NEVER localized. */}
-                <Text style={[typography.button, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
-                  {r.name}
+                {/* Room name is user-generated OR canonical seed label.
+                    `localizeInlineRoomNames` localizes known canonical
+                    labels ("Kitchen" → "Cucina", "Bedroom 1" → "Camera
+                    da letto 1") while preserving custom user names
+                    ("Cucina di nonna" stays as-is because the label
+                    matches the current UI language). The DB continues
+                    to persist the canonical `r.name` string unchanged
+                    — only the presentation is localized. */}
+                <Text style={[typography.emphasized, { color: active ? colors.onBrandPrimary : colors.onSurface }]}>
+                  {localizeInlineRoomNames(r.name, uiLang)}
                 </Text>
               </Pressable>
             );
@@ -311,7 +333,34 @@ export default function KnowledgeQuestionScreen() {
               <Ionicons name="remove" size={28} color={colors.onSurface} />
             </Pressable>
             <View style={styles.stepperValueWrap}>
-              <Text style={[typography.title, { color: colors.onSurface, fontSize: 48 }]}>{temp}°C</Text>
+              {/* TEMPERATURE CLIPPING FIX (Oct 2026 polish v11, Bug 2):
+                  typography.title declares `lineHeight: 32` for the
+                  default `fontSize: 26`. The inline override bumps
+                  fontSize to 48 but leaves lineHeight at 32, which on
+                  iOS clips the TOP of the glyph (the "2" in "20°C"
+                  loses its upper strokes — visible on TestFlight 172).
+                  We spread the title style first, then explicitly set
+                  a lineHeight ≥ fontSize so the glyph has vertical
+                  room, and bump the wrap minWidth so "20°C" lays out
+                  without squeezing against the ± buttons. No change
+                  to the stepper logic, range, or persistence. */}
+              <Text
+                allowFontScaling={false}
+                style={{
+                  color: colors.onSurface,
+                  fontSize: 48,
+                  lineHeight: 56,
+                  fontWeight: '800',
+                  letterSpacing: -0.6,
+                  textAlign: 'center',
+                  // Belt-and-braces for iOS font metrics on bold
+                  // weights: a one-point top padding guarantees the
+                  // ascender has clearance from any ancestor clip.
+                  paddingTop: 2,
+                }}
+              >
+                {temp}°C
+              </Text>
             </View>
             <Pressable
               accessibilityLabel={t('home_knowledge.step_inc', { defaultValue: 'Increase' })}
@@ -365,7 +414,7 @@ export default function KnowledgeQuestionScreen() {
           style={({ pressed }) => [styles.declineBtn, { borderColor: colors.border, opacity: pressed ? 0.7 : (saving ? 0.5 : 1) }]}
           testID="knowledge-decline"
         >
-          <Text style={[typography.button, { color: colors.onSurface }]}>
+          <Text style={[typography.emphasized, { color: colors.onSurface }]}>
             {t('home_knowledge.decline', { defaultValue: "I'd rather not say" })}
           </Text>
         </Pressable>
@@ -384,7 +433,7 @@ export default function KnowledgeQuestionScreen() {
           {saving ? (
             <ActivityIndicator color={canSave ? colors.onBrandPrimary : colors.onSurface} />
           ) : (
-            <Text style={[typography.button, { color: canSave ? colors.onBrandPrimary : colors.onSurfaceTertiary }]}>
+            <Text style={[typography.emphasized, { color: canSave ? colors.onBrandPrimary : colors.onSurfaceTertiary }]}>
               {t('home_knowledge.save', { defaultValue: 'Save' })}
             </Text>
           )}
@@ -417,7 +466,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   stepperValueWrap: {
-    minWidth: 120, alignItems: 'center',
+    minWidth: 140,
+    minHeight: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   footer: {
     flexDirection: 'row',
