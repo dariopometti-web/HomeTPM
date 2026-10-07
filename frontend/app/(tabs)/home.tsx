@@ -881,26 +881,30 @@ export default function HomeScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* ─── FIRST REVEAL HOLDING BACKDROP (polish v9) ─────────────────
-          Full-screen opaque dim OVER the Home that hides any paint
-          flicker between "First Reveal is coming" and "Presence has
-          fully taken over". Two independent trigger conditions, both
-          visual-only and both outside the lifecycle state machine:
-            1. `firstRevealHint` (synchronous module flag, consumed
-               ONCE at mount) — paints on the FIRST render tick,
-               before AsyncStorage has resolved.
-            2. `firstRevealArmed` (authoritative, async) — stays
-               painted after the storage check confirms the pending
-               flag was set.
-          POLISH v9 — we intentionally DO NOT gate on `!presenceVisible`.
-          Keeping the holding backdrop painted WHILE the Presence is
-          also visible is harmless (both are opaque dark), and it
-          closes the ~300ms window during which neither layer was
-          at full opacity on real devices — the user used to see
-          the Home flash through during Presence backdrop fade-in.
-          Either terminal path (Skip tap, CTA tap, backdrop tap,
-          swipe-dismiss) retires the hint via `retireFirstRevealHint`,
-          so the backdrop reliably disappears after a user dismiss. */}
+      {/* ─── FIRST REVEAL HOLDING BACKDROP (polish v10) ────────────────
+          Full-screen opaque dim OVER the Home. Painted on the FIRST
+          render tick (synchronous `firstRevealHint`) OR after the
+          async storage check confirms a pending reveal
+          (`firstRevealArmed`). Both trigger conditions are visual-
+          only — they do NOT drive the Presence lifecycle.
+
+          🧨 LAYER-STACK ROOT CAUSE (TestFlight 172 "interactive but
+          invisible" bug): The previous polish v9 set `zIndex: 500`
+          here AND removed the `!presenceVisible` gate so the two
+          dark layers would overlap. On the real device this made the
+          holding backdrop paint OVER the Presence (which has no
+          zIndex), hiding nucleus, Signal Field and narrative text,
+          while the backdrop's `pointerEvents="none"` let taps fall
+          through to the Pressable BELOW — producing a fully
+          interactive but fully invisible Presence.
+
+          Fix: the holding backdrop is now at `zIndex: 400`, strictly
+          BELOW the Presence (`zIndex: 500`, applied via a wrapper
+          below). It still covers the ScrollView content, but the
+          Presence always wins the paint. The two layers can overlap
+          safely because they are both dark; the Presence's own
+          backdrop can start fully transparent and ramp in without
+          exposing the Home behind it. */}
       {(firstRevealHint || firstRevealArmed) && (
         <View
           pointerEvents="none"
@@ -909,7 +913,7 @@ export default function HomeScreen() {
             position: 'absolute',
             top: 0, left: 0, right: 0, bottom: 0,
             backgroundColor: 'rgba(5, 10, 10, 1)',
-            zIndex: 500,
+            zIndex: 400,
           }}
         />
       )}
@@ -917,21 +921,34 @@ export default function HomeScreen() {
       {/* ─── HOME INTELLIGENCE PRESENCE LAYER ─────────────────────────────
           Absolute overlay rendered as a sibling of the ScrollView. The
           Home stays mounted BEHIND it (same scroll offset preserved).
-          Dismisses via tap on empty backdrop or swipe-down gesture. */}
-      <HomeIntelligencePresence
-        key={`hi-presence-${presenceActivationId}`}
-        activationId={presenceActivationId}
-        visible={presenceVisible}
-        origin={presenceOrigin}
-        onDismiss={closePresence}
-        signals={presenceSignals}
-        daily={presenceDaily}
-        insights={presenceInsights}
-        primary={presencePrimary}
-        loading={presenceLoading}
-        firstRevealFacts={firstRevealFacts}
-        onFirstRevealCta={handleFirstRevealCta}
-      />
+          Dismisses via tap on empty backdrop or swipe-down gesture.
+          POLISH v10 — wrapped in a zIndex:500 absolute shell so the
+          Presence paint strictly beats the holding backdrop
+          (zIndex:400). pointerEvents="box-none" lets the Presence's
+          own gesture layer handle taps without creating a dead-zone. */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: 0, left: 0, right: 0, bottom: 0,
+          zIndex: 500,
+        }}
+      >
+        <HomeIntelligencePresence
+          key={`hi-presence-${presenceActivationId}`}
+          activationId={presenceActivationId}
+          visible={presenceVisible}
+          origin={presenceOrigin}
+          onDismiss={closePresence}
+          signals={presenceSignals}
+          daily={presenceDaily}
+          insights={presenceInsights}
+          primary={presencePrimary}
+          loading={presenceLoading}
+          firstRevealFacts={firstRevealFacts}
+          onFirstRevealCta={handleFirstRevealCta}
+        />
+      </View>
     </View>
   );
 }
