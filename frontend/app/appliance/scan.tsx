@@ -243,8 +243,16 @@ export default function ApplianceScanScreen() {
         </Text>
       </View>
 
-      {/* Bottom controls */}
-      <SafeAreaView edges={['bottom']}>
+      {/* Bottom controls — ergonomic shutter position (polish v12.3).
+          Previously the bottom SafeAreaView lived in the normal
+          vertical flow directly after the top bar, which on iPhone
+          collapsed the shutter against the "Foto / Codice" selector
+          instead of parking it under the thumb. We now anchor the
+          dock to the physical bottom of the screen via absolute
+          positioning while keeping SafeAreaView ownership of the
+          Home Indicator inset (edges=['bottom']). The shutter design,
+          size, touch target and capture logic are unchanged. */}
+      <SafeAreaView edges={['bottom']} style={styles.bottomDock}>
         <View style={styles.bottomBar}>
           <Pressable
             testID="scan-gallery"
@@ -429,6 +437,12 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around',
     paddingHorizontal: spacing.xl, paddingBottom: spacing.lg, paddingTop: spacing.md,
+  },
+  // Anchors the shutter dock to the physical bottom edge regardless of
+  // the top-bar height. SafeAreaView edges=['bottom'] keeps the shutter
+  // clear of the iPhone Home Indicator.
+  bottomDock: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
   },
   shutterOuter: { width: 80, height: 80, borderRadius: 40, borderWidth: 5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   shutterInner: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff' },
