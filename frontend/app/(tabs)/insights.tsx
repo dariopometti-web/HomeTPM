@@ -9,7 +9,6 @@ import { BarChart, LineChart } from 'react-native-gifted-charts';
 import { spacing, radius, elevation, typography } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
 import { HomeTPM, Stats, InsightsTimeseries } from '@/src/api';
-import HealthRing from '@/src/components/HealthRing';
 import EmptyState from '@/src/components/premium/EmptyState';
 import { useTranslation } from 'react-i18next';
 
@@ -128,15 +127,13 @@ export default function InsightsScreen() {
           })}
         </View>
 
-        {/* Health ring — center stage */}
-        <View style={[styles.ringCard, { backgroundColor: colors.surfaceSecondary }]}>
-          <HealthRing value={stats?.home_health_score ?? 0} label={t('home.health_label')} size={170} stroke={14} />
-          <Text style={[styles.ringSub, { color: colors.onSurfaceTertiary }]}>{t('insights.health_sub')}</Text>
-        </View>
+        {/* Health ring removed in v5 — the Hero on the Home tab is the
+            single source of truth for the Health score. Statistics focuses
+            on activity + what HomeTPM is learning. */}
 
-        {/* NEW-USER STATE — hide stats + charts, show a single premium
-            empty-state so the tab doesn't scream "0s everywhere". */}
-        {stats?.is_new_user ? (
+        {/* NEW-USER / LEARNING STATE — hide stats + charts, show a single
+            premium empty-state so the tab doesn't scream "0s everywhere". */}
+        {(stats?.is_new_user || stats?.home_health_score === null || stats?.home_health_status === 'learning') ? (
           <EmptyState
             icon="analytics-outline"
             title={t('insights.new_user_title', { defaultValue: 'Your insights start today' })}

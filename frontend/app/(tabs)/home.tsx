@@ -611,6 +611,11 @@ export default function HomeScreen() {
 
   const headline = useMemo(() => {
     if (!data) return t('home.headline_gentle');
+    // v5: when the home is in "learning" state the score is null — show
+    // a dedicated copy instead of trying to classify a missing score.
+    if (data.health_score === null || data.health_status === 'learning') {
+      return t('home.headline_learning', { defaultValue: 'Sto conoscendo la tua casa.' });
+    }
     const s = data.health_score;
     if (s >= 90) return t('home.headline_excellent');
     if (s >= 75) return t('home.headline_great');
@@ -621,6 +626,9 @@ export default function HomeScreen() {
 
   const statusLine = useMemo(() => {
     if (!data) return '';
+    if (data.health_status === 'learning' || data.health_score === null) {
+      return t('home.status_learning', { defaultValue: 'Aggiungi attività per vedere lo stato della casa.' });
+    }
     if (data.is_new_user) return t('home.status_new_home', { defaultValue: 'Your home starts here.' });
     const parts: string[] = [];
     if (data.counts.overdue > 0) parts.push(t('home.n_overdue', { count: data.counts.overdue, defaultValue: `${data.counts.overdue} overdue` }));
@@ -688,6 +696,7 @@ export default function HomeScreen() {
           // which is the SAME function behind /api/dashboard, /api/stats
           // and /api/health-score — no divergence possible on the backend.
           healthScore={data ? data.health_score : null}
+          healthStatus={data?.health_status}
           onPress={() => router.push('/health-detail')}
           testID="hero-home"
         />

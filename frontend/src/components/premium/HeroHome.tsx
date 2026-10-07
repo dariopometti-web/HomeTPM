@@ -48,10 +48,13 @@ type Props = {
   greeting: string;
   headline: string;
   status: string;
-  // `null` means "not loaded yet": the ring animates from 0 to a neutral
-  // placeholder "—" and does NOT display the misleading 100 that the old
-  // Hero briefly showed on cold start.
+  // `null` means "not loaded yet" OR Health V5 `learning` state: the ring
+  // shows "—" and the counter animation stays at 0 (no misleading 100).
   healthScore: number | null;
+  // v5: optional status hint; consumed by any future micro-copy. The ring
+  // itself intentionally does NOT change color/geometry based on status —
+  // v12.3 composition is frozen until the next design pass.
+  healthStatus?: 'learning' | 'healthy' | 'attention' | 'critical';
   dateLabel?: string;
   onPress?: () => void;
   testID?: string;
@@ -64,11 +67,15 @@ const HOUSE_BREATH_DELTA = 0.03;      // ±3% around base
 const HOUSE_BREATH_DURATION = 6000;   // slow, almost imperceptible
 
 export default function HeroHome({
-  greeting, headline, status, healthScore, dateLabel, onPress, testID,
+  greeting, headline, status, healthScore, healthStatus, dateLabel, onPress, testID,
 }: Props) {
   const { colors } = useTheme();
   const isLoading = healthScore === null || healthScore === undefined;
   const value = isLoading ? 0 : Math.max(0, Math.min(100, healthScore));
+  // Explicit no-op reference so TS keeps `healthStatus` as a public prop
+  // without triggering an unused-variable warning. v12.3 composition is
+  // frozen — nothing visual depends on status yet.
+  void healthStatus;
 
   return (
     <Pressable

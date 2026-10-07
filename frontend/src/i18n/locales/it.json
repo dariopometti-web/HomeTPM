@@ -476,7 +476,9 @@
       }
     },
     "empty_week_title": "Tutto in ordine questa settimana",
-    "empty_week_body": "Nessuna attività in programma — goditi la casa."
+    "empty_week_body": "Nessuna attività in programma — goditi la casa.",
+    "headline_learning": "Sto conoscendo la tua casa.",
+    "status_learning": "Aggiungi attività per vedere lo stato della casa."
   },
   "tasks": {
     "title": "Attività",
@@ -730,13 +732,55 @@
       "consistency_good": "Stai completando attività con costanza",
       "consistency_low": "Completa più attività a settimana per aumentare la costanza",
       "streak_days_one": "1 giorno di fila",
-      "streak_days_other": "{{n}} giorni di fila"
+      "streak_days_other": "{{n}} giorni di fila",
+      "all_clear": "Tutto a posto, nessuna attenzione",
+      "overdue_core_one": "C'è 1 attività in ritardo",
+      "overdue_core_some": "{{n}} attività in ritardo",
+      "insight_operational_high": "{{n}} attenzione importante da Home Intelligence",
+      "insight_operational_medium": "{{n}} attenzione da Home Intelligence",
+      "deep_neglect": "Più attività sono bloccate da oltre 15 giorni"
     },
     "tip": {
       "add_appliance": "Aggiungi i tuoi elettrodomestici per abilitare le manutenzioni automatiche",
       "clear_overdue": "Recupera prima le attività in ritardo per il maggior guadagno",
-      "keep_streak": "Completa almeno un'attività al giorno per costruire una striscia"
-    }
+      "keep_streak": "Completa almeno un'attività al giorno per costruire una striscia",
+      "resolve_attentions": "Rispondi alle attenzioni di Home Intelligence per recuperare punti",
+      "learning": "Aggiungi attività per iniziare a monitorare lo stato della casa"
+    },
+    "v5": {
+      "overdue_title": "Attività in ritardo",
+      "overdue_none": "Nessuna attività in ritardo",
+      "overdue_count_one": "1 attività in ritardo",
+      "overdue_count_other": "{{count}} attività in ritardo",
+      "attentions_title": "Attenzioni operative",
+      "attentions_none": "Nessuna attenzione operativa",
+      "attentions_count_one": "1 attenzione",
+      "attentions_count_other": "{{count}} attenzioni",
+      "penalty_short": "−{{n}} punti",
+      "sev_1d": "1g",
+      "sev_2_4d": "2–4g",
+      "sev_5_7d": "5–7g",
+      "sev_8_14d": "8–14g",
+      "sev_15plus": "15+g",
+      "prio_high_one": "1 alta",
+      "prio_high_other": "{{n}} alta",
+      "prio_medium_one": "1 media",
+      "prio_medium_other": "{{n}} media",
+      "deep_neglect": "Accumulo prolungato — bonus penalità attivo"
+    },
+    "status_label": {
+      "learning": "Sto imparando",
+      "healthy": "In salute",
+      "attention": "Attenzione",
+      "critical": "Critico"
+    },
+    "explanation": {
+      "healthy": "La casa è sotto controllo: nessuna attenzione concreta al momento.",
+      "attention": "Ci sono attenzioni operative che meritano un intervento.",
+      "critical": "Accumulo serio di attenzioni operative — recupera gli arretrati."
+    },
+    "learning_title": "Sto conoscendo la tua casa",
+    "learning_body": "Aggiungi qualche attività e inizierò a monitorare lo stato operativo della casa."
   },
   "appliance": {
     "scan_cta": "Scansiona con AI",

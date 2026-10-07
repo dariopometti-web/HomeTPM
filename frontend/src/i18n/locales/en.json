@@ -476,7 +476,9 @@
       }
     },
     "empty_week_title": "All clear this week",
-    "empty_week_body": "No scheduled tasks — enjoy your home."
+    "empty_week_body": "No scheduled tasks — enjoy your home.",
+    "headline_learning": "Getting to know your home.",
+    "status_learning": "Add tasks to see your home status."
   },
   "tasks": {
     "title": "Tasks",
@@ -730,13 +732,55 @@
       "consistency_good": "You've been completing tasks regularly",
       "consistency_low": "Complete more tasks weekly to improve consistency",
       "streak_days_one": "1 day streak",
-      "streak_days_other": "{{n}} days streak"
+      "streak_days_other": "{{n}} days streak",
+      "all_clear": "All clear, no attention needed",
+      "overdue_core_one": "There's 1 overdue task",
+      "overdue_core_some": "{{n}} overdue tasks",
+      "insight_operational_high": "{{n}} important attention from Home Intelligence",
+      "insight_operational_medium": "{{n}} attention from Home Intelligence",
+      "deep_neglect": "Several tasks have been stuck for over 15 days"
     },
     "tip": {
       "add_appliance": "Add your appliances to enable automatic maintenance",
       "clear_overdue": "Clear overdue tasks first for the biggest gain",
-      "keep_streak": "Complete at least one task a day to build a streak"
-    }
+      "keep_streak": "Complete at least one task a day to build a streak",
+      "resolve_attentions": "Resolve Home Intelligence attentions to recover points",
+      "learning": "Add some tasks so HomeTPM can start monitoring your home"
+    },
+    "v5": {
+      "overdue_title": "Overdue tasks",
+      "overdue_none": "No overdue tasks",
+      "overdue_count_one": "1 task overdue",
+      "overdue_count_other": "{{count}} tasks overdue",
+      "attentions_title": "Operational attentions",
+      "attentions_none": "No operational attentions",
+      "attentions_count_one": "1 attention",
+      "attentions_count_other": "{{count}} attentions",
+      "penalty_short": "−{{n}} points",
+      "sev_1d": "1d",
+      "sev_2_4d": "2–4d",
+      "sev_5_7d": "5–7d",
+      "sev_8_14d": "8–14d",
+      "sev_15plus": "15+d",
+      "prio_high_one": "1 high",
+      "prio_high_other": "{{n}} high",
+      "prio_medium_one": "1 medium",
+      "prio_medium_other": "{{n}} medium",
+      "deep_neglect": "Long-term buildup — extra penalty applied"
+    },
+    "status_label": {
+      "learning": "Learning",
+      "healthy": "Healthy",
+      "attention": "Attention",
+      "critical": "Critical"
+    },
+    "explanation": {
+      "healthy": "Your home is on track — no concrete attention right now.",
+      "attention": "There are operational attentions that deserve action.",
+      "critical": "Serious buildup of operational attentions — clear overdue first."
+    },
+    "learning_title": "Getting to know your home",
+    "learning_body": "Add a few tasks and I'll start monitoring the operational state of your home."
   },
   "appliance": {
     "scan_cta": "Scan with AI",

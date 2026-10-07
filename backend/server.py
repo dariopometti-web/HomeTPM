@@ -13,7 +13,7 @@ import time
 import asyncio
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any, Literal, Tuple
+from typing import List, Optional, Dict, Any, Literal, Tuple, Set
 from weather import fetch_weather, search_city, describe_code  # noqa: E402
 from datetime import datetime, timedelta, timezone
 
@@ -2565,199 +2565,279 @@ async def dashboard():
             "completed_last_7_days": completed_recent,
         },
         "health_score": health["score"],
+        "health_score_null": bool(health.get("score_null", False)),
+        "health_status": health.get("status", "healthy"),
         "is_new_user": health.get("is_new_user", False),
         "completion_pct": completion_pct,
     }
 
 
-# ---------- Home Health Score v2 ----------
-# Weights: cleaning 40 · maintenance 40 · consistency 20
-async def compute_health_score() -> Dict[str, Any]:
-    """Motivating Health Score (v4 — June 2026).
+# ---------- Home Health Score v5 (Oct 2026) ----------
+#
+# Operational-only score. Describes the state of the KNOWN part of the home.
+# NOT engagement, NOT profile completeness, NOT gamification.
+#
+# INPUTS (only these):
+#   • CORE overdue tasks (dominant signal).
+#   • `home_insights` state=active that are TRULY operational (whitelist).
+#
+# EXPLICITLY EXCLUDED:
+#   • streak / consistency / completion counts
+#   • optional tasks (any state)
+#   • appliance enrichment %
+#   • household_context coverage
+#   • `suggestions` collection
+#   • warranty_expiry alone
+#   • subscription tier / engagement
+#
+# LEARNING RULE (unambiguous):
+#   core_tasks_count == 0  →  score=None, status="learning"
+#   otherwise              →  numeric score, status ∈ {healthy|attention|critical}
+#   The old "100 by default for an empty home" is GONE.
+#
+# No bonuses. No floor. clamp(0, 100) is the only guard.
 
-    Design principles (per user spec):
-    - 100 when nothing CORE is truly neglected — no history-based baseline penalty.
-    - Optional tasks (plants, hedges, outdoor furniture, garage extras, barbecue,
-      fireplace, pool, decorative maintenance) have weight ZERO in scoring;
-      completing/skipping them NEVER moves the score.
-    - Only CORE tasks that are actually overdue penalise. Grace-curve is soft:
-      1 day late ≈ -0.5, 3 days ≈ -1.5, 7 days ≈ -4.5, plateaus at 8 pt/task.
-    - Consistency is an ADDITIVE BONUS (up to +5), never a hidden penalty.
-    - Global floor of 40 so an ignored house still recovers gracefully.
-    """
+# Operational insight whitelist — verified against intelligence_engine.py.
+# Only `type` values here contribute penalty; everything else (enrichment,
+# missing_information, frequency_review, home_observation welcome/aqi) is
+# ignored by Health.
+HEALTH_OPERATIONAL_INSIGHT_TYPES: Set[str] = {
+    "maintenance_question",
+    "seasonal_preparation",
+    "schedule_suggestion",   # only penalised when priority=high (see below)
+}
+
+# Thresholds (0..100). Calibrated so that:
+#   - 1 CORE 1d late  → 98 healthy
+#   - 1 CORE 20d late → ~72 attention
+#   - 2 CORE 4d + insight HIGH → ~66 attention
+#   - 7 CORE 15+d → ~15 critical
+HEALTH_THRESHOLDS = {"critical_lt": 40, "attention_lt": 75}
+
+# Overdue penalty curve (per task, days late ≥ 1).
+def _overdue_penalty_v5(days: int) -> float:
+    if days <= 0:
+        return 0.0
+    if days == 1:
+        return 2.0
+    if days == 2:
+        return 4.0
+    if days == 3:
+        return 6.0
+    if days == 4:
+        return 8.0
+    if days <= 7:
+        return 8.0 + (days - 4) * 2.0            # 5d→10, 6d→12, 7d→14
+    if days <= 14:
+        return 14.0 + (days - 7) * 1.0           # 8d→15 … 14d→21 (step +1)
+    if days <= 30:
+        return min(34.0, 21.0 + (days - 14) * 0.9)  # 15d→21.9 … 20d→26.4 … 30d→35.4→cap 34
+    return 35.0  # 30+d plateau
+
+
+def _classify_health_status(score: Optional[int]) -> str:
+    if score is None:
+        return "learning"
+    if score < HEALTH_THRESHOLDS["critical_lt"]:
+        return "critical"
+    if score < HEALTH_THRESHOLDS["attention_lt"]:
+        return "attention"
+    return "healthy"
+
+
+async def _fetch_operational_insights(home_id: Optional[str]) -> List[Dict[str, Any]]:
+    """Return active home_insights that match the operational whitelist."""
+    if not home_id:
+        return []
+    try:
+        q = {"home_id": home_id, "state": "active"}
+        rows = await _raw_db.home_insights.find(q, {"_id": 0}).to_list(100)
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            t = str(r.get("type") or "")
+            prio = str(r.get("priority") or "medium")
+            if t == "schedule_suggestion":
+                if prio == "high":
+                    out.append(r)
+            elif t in HEALTH_OPERATIONAL_INSIGHT_TYPES:
+                out.append(r)
+        return out
+    except Exception:
+        logging.exception("_fetch_operational_insights failed (continuing with []")
+        return []
+
+
+async def compute_health_score() -> Dict[str, Any]:
+    """Operational-only Health Score (v5, Oct 2026). See block header above."""
     tasks = await db.tasks.find({}, {"_id": 0}).to_list(2000)
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
-    # Opzione 2 refactor: Suggestions are no longer stored as Task docs with
-    # is_suggestion=True — they live in the dedicated `suggestions` collection
-    # and by definition never touch the score. All Task docs here are real
-    # commitments the user is tracking.
-    # Optional tasks NEVER move the score.
     core_tasks = [t for t in tasks if t.get("impact", "core") != "optional"]
     optional_tasks = [t for t in tasks if t.get("impact") == "optional"]
 
-    # ---- Per-task overdue penalty (soft, plateauing) ---------------------
-    def overdue_penalty(days: int) -> float:
-        if days <= 0:
-            return 0.0
-        if days == 1:
-            return 0.5
-        if days == 2:
-            return 1.0
-        if days <= 4:
-            return 1.5 + (days - 3) * 0.5    # 3d→1.5, 4d→2.0
-        if days <= 7:
-            return 2.5 + (days - 4) * 0.7    # 5d→3.2, 6d→3.9, 7d→4.6
-        if days <= 14:
-            return min(7.5, 4.6 + (days - 7) * 0.42)
-        return 8.0   # plateau
+    # ---- LEARNING guard (unambiguous): zero CORE → null score ------------
+    if len(core_tasks) == 0:
+        appliance_count = await db.appliances.count_documents({})
+        room_count = await db.rooms.count_documents({})
+        return {
+            "score": None,
+            "score_null": True,
+            "status": "learning",
+            "is_new_user": True,
+            "version": "v5",
+            # Legacy weights kept as None for backward-compat of consumers that
+            # still read the key; they are informational only.
+            "weights": {"cleaning": None, "maintenance": None, "consistency": None},
+            "breakdown": {
+                "overdue": {
+                    "penalty": 0.0, "cap": 85.0, "deep_neglect_bump": 0,
+                    "count": 0,
+                    "by_severity": {"1d": 0, "2_4d": 0, "5_7d": 0, "8_14d": 0, "15plus": 0},
+                },
+                "insights": {
+                    "penalty": 0.0, "cap": 30.0, "count": 0,
+                    "by_priority": {"high": 0, "medium": 0, "low": 0},
+                    "suppressed_by_overdue": 0,
+                },
+                "excluded": {
+                    "optional_tasks_count": len(optional_tasks),
+                    "appliance_count": appliance_count,
+                    "room_count": room_count,
+                },
+                # Legacy keys retained but drained — consumers must switch to
+                # the new fields above. Health detail v5 ignores these.
+                "cleaning": {"score": 0, "overdue": 0, "count": 0},
+                "maintenance": {"score": 0, "overdue": 0, "count": 0, "defined": False},
+                "consistency": {"score": 0, "streak": 0, "completions_30d": 0, "completions_7d": 0, "days_active_7": 0, "bonus": 0.0},
+                "optional": {"count": len(optional_tasks), "excluded_from_score": True},
+                "core": {"total": 0, "overdue": 0, "penalty": 0.0, "by_severity": {"1d": 0, "2_4d": 0, "5_7d": 0, "8_14d": 0, "15plus": 0}},
+            },
+            "reasons_up": [],
+            "reasons_down": [],
+            "tips": ["learning"],
+        }
 
-    core_overdue_count = 0
-    core_penalty = 0.0
-    core_overdue_by_severity = {"1d": 0, "2_4d": 0, "5_7d": 0, "8_14d": 0, "15plus": 0}
+    # ---- Overdue penalty -------------------------------------------------
+    overdue_penalty_total = 0.0
+    overdue_count = 0
+    overdue_task_ids: Set[str] = set()
+    by_severity = {"1d": 0, "2_4d": 0, "5_7d": 0, "8_14d": 0, "15plus": 0}
+
     for t in core_tasks:
         nd = parse_dt(t.get("next_due"))
         if not nd or nd >= today_start:
             continue
         days = (today_start - nd).days
-        core_overdue_count += 1
-        core_penalty += overdue_penalty(days)
+        overdue_count += 1
+        overdue_task_ids.add(str(t.get("id") or ""))
+        overdue_penalty_total += _overdue_penalty_v5(days)
         if days == 1:
-            core_overdue_by_severity["1d"] += 1
+            by_severity["1d"] += 1
         elif days <= 4:
-            core_overdue_by_severity["2_4d"] += 1
+            by_severity["2_4d"] += 1
         elif days <= 7:
-            core_overdue_by_severity["5_7d"] += 1
+            by_severity["5_7d"] += 1
         elif days <= 14:
-            core_overdue_by_severity["8_14d"] += 1
+            by_severity["8_14d"] += 1
         else:
-            core_overdue_by_severity["15plus"] += 1
+            by_severity["15plus"] += 1
 
-    # Global cap so an ignored home never crashes past the floor.
-    core_penalty = min(core_penalty, 60.0)
+    # Deep-neglect bump: 3+ tasks stuck ≥15 days signals systemic neglect.
+    deep_neglect_bump = 10.0 if by_severity["15plus"] >= 3 else 0.0
+    overdue_penalty_total += deep_neglect_bump
+    overdue_penalty_total = min(overdue_penalty_total, 85.0)
 
-    # Deep-neglect bump: many tasks stuck > 7 days signals a real problem.
-    deep_neglect = core_overdue_by_severity["8_14d"] + core_overdue_by_severity["15plus"]
-    if deep_neglect >= 5:
-        core_penalty = min(core_penalty + 3.0, 60.0)
+    # ---- Operational insight penalty ------------------------------------
+    home_id = _current_home_id.get() if _current_home_id else None
+    insights = await _fetch_operational_insights(home_id)
 
-    # ---- Consistency bonus (0..+5) ----------------------------------------
-    completions_30d = await db.completions.find(
-        {"completed_at": {"$gte": now - timedelta(days=30)}}, {"_id": 0}
-    ).to_list(4000)
-    completions_7d = [c for c in completions_30d if (parse_dt(c.get("completed_at")) or now) >= now - timedelta(days=7)]
+    insight_penalty_total = 0.0
+    insight_count = 0
+    by_priority = {"high": 0, "medium": 0, "low": 0}
+    suppressed_by_overdue = 0
 
-    # Streak (consecutive days ending today or yesterday with ≥1 completion).
-    day_set = set()
-    for c in completions_30d:
-        dt = parse_dt(c.get("completed_at"))
-        if dt:
-            day_set.add(dt.date())
-    streak = 0
-    cursor = today_start.date()
-    if cursor not in day_set:
-        cursor = cursor - timedelta(days=1)
-    while cursor in day_set:
-        streak += 1
-        cursor -= timedelta(days=1)
-
-    consistency_bonus = 0.0
-    if len(completions_7d) >= 1:
-        consistency_bonus += 1.0
-    if streak >= 3:
-        consistency_bonus += 1.0
-    if streak >= 5:
-        consistency_bonus += 1.0
-    if streak >= 7:
-        consistency_bonus += 2.0
-    consistency_bonus = min(5.0, consistency_bonus)
+    for ins in insights:
+        prio = str(ins.get("priority") or "medium")
+        # Collision rule: insight pointing to an already-overdue task is
+        # suppressed to avoid double penalty. Only reliable link we have.
+        tid = str(ins.get("task_id") or "")
+        if tid and tid in overdue_task_ids:
+            suppressed_by_overdue += 1
+            continue
+        if prio == "high":
+            insight_penalty_total += 18.0
+            by_priority["high"] += 1
+            insight_count += 1
+        elif prio == "medium":
+            insight_penalty_total += 6.0
+            by_priority["medium"] += 1
+            insight_count += 1
+        else:
+            by_priority["low"] += 1  # counted, zero penalty
+    insight_penalty_total = min(insight_penalty_total, 30.0)
 
     # ---- Final score -----------------------------------------------------
-    raw_score = 100.0 - core_penalty + consistency_bonus
-    final_score = int(max(40, min(100, round(raw_score))))
+    raw_score = 100.0 - overdue_penalty_total - insight_penalty_total
+    final_score = int(max(0, min(100, round(raw_score))))
+    status = _classify_health_status(final_score)
 
-    # ---- Sub-scores for the UI (informational only) -----------------------
-    # cleaning_score & maintenance_score kept for backward-compat with the
-    # existing dashboard breakdown, but they're now purely descriptive.
-    def sub_score(items: List[Dict[str, Any]]) -> Dict[str, Any]:
-        if not items:
-            return {"score": 100, "overdue": 0, "count": 0}
-        p = 0.0
-        overdue = 0
-        for t in items:
-            nd = parse_dt(t.get("next_due"))
-            if nd and nd < today_start:
-                p += overdue_penalty((today_start - nd).days)
-                overdue += 1
-        avg = p / max(1, len(items))
-        raw = 100 - avg * 4.0
-        return {"score": int(max(40, min(100, round(raw)))), "overdue": overdue, "count": len(items)}
-
-    cleaning_stats = sub_score([t for t in core_tasks if t.get("category", "cleaning") == "cleaning"])
-    maintenance_core = [t for t in core_tasks if t.get("category") == "maintenance"]
-    maintenance_defined = len(maintenance_core) > 0
-    maintenance_stats = sub_score(maintenance_core) if maintenance_defined else {"score": 100, "overdue": 0, "count": 0}
-
-    days_active_7 = len({(parse_dt(c.get("completed_at")) or now).date() for c in completions_7d})
-    consistency_score_display = int(min(100, 80 + consistency_bonus * 4))  # for UI ring only
-
-    total_overdue = core_overdue_count
-    # HARDENING PASS 3 (Jun 2026) A7 fix — `is_new_user` is used by the Home
-    # headline to show "La tua casa inizia qui." That copy is wrong for a
-    # user who already configured rooms + appliances but just hasn't
-    # completed anything in 30 days. We now also require the household
-    # to be genuinely empty (no appliances AND no non-default rooms) to
-    # flip to the "new user" branch. For a populated-but-quiet home the
-    # Home will fall back to the standard "all good" status.
-    appliance_count = await db.appliances.count_documents({})
-    room_count = await db.rooms.count_documents({})
-    household_is_empty = (appliance_count == 0 and room_count <= 1)
-    is_new_user = (total_overdue == 0 and len(completions_30d) == 0 and household_is_empty)
-
-    # ---- Reasons ---------------------------------------------------------
+    # ---- Reasons / tips (localisation keys only, no English literals) ----
     reasons_down: List[Dict[str, Any]] = []
     reasons_up: List[Dict[str, Any]] = []
     tips: List[str] = []
 
-    if cleaning_stats["count"] == 0:
-        pass
-    elif cleaning_stats["overdue"] == 0:
-        reasons_up.append({"key": "cleaning_good"})
-    elif cleaning_stats["overdue"] >= 3:
-        reasons_down.append({"key": "cleaning_many_overdue"})
-    else:
-        reasons_down.append({"key": "cleaning_some_overdue", "n": cleaning_stats["overdue"]})
+    if overdue_count == 0 and insight_count == 0:
+        reasons_up.append({"key": "all_clear"})
+    if overdue_count == 1:
+        reasons_down.append({"key": "overdue_core_one"})
+    elif overdue_count >= 2:
+        reasons_down.append({"key": "overdue_core_some", "n": overdue_count})
+    if by_priority["high"] > 0:
+        reasons_down.append({"key": "insight_operational_high", "n": by_priority["high"]})
+    elif by_priority["medium"] > 0:
+        reasons_down.append({"key": "insight_operational_medium", "n": by_priority["medium"]})
+    if by_severity["15plus"] >= 3:
+        reasons_down.append({"key": "deep_neglect"})
 
-    if not maintenance_defined:
-        tips.append("add_appliance")
-    elif maintenance_stats["overdue"] == 0:
-        reasons_up.append({"key": "maintenance_good"})
-    else:
-        reasons_down.append({"key": "maintenance_some_overdue", "n": maintenance_stats["overdue"]})
-
-    if consistency_bonus >= 3:
-        reasons_up.append({"key": "consistency_good"})
-    elif len(completions_7d) == 0:
-        tips.append("keep_streak")
-
-    if streak > 0:
-        reasons_up.append({"key": "streak_days", "n": streak})
-
-    if core_overdue_count > 0:
+    if overdue_count > 0:
         tips.append("clear_overdue")
+    if by_priority["high"] > 0 or by_priority["medium"] > 0:
+        tips.append("resolve_attentions")
 
     return {
         "score": final_score,
-        "weights": {"cleaning": None, "maintenance": None, "consistency": None},  # v4 uses direct penalty+bonus, no weighted average
-        "is_new_user": is_new_user,
-        "version": "v4",
+        "score_null": False,
+        "status": status,
+        "is_new_user": False,
+        "version": "v5",
+        "weights": {"cleaning": None, "maintenance": None, "consistency": None},
         "breakdown": {
-            "cleaning": {"score": cleaning_stats["score"], "overdue": cleaning_stats["overdue"], "count": cleaning_stats["count"]},
-            "maintenance": {"score": maintenance_stats["score"], "overdue": maintenance_stats["overdue"], "count": maintenance_stats["count"], "defined": maintenance_defined},
-            "consistency": {"score": consistency_score_display, "streak": streak, "completions_30d": len(completions_30d), "completions_7d": len(completions_7d), "days_active_7": days_active_7, "bonus": round(consistency_bonus, 1)},
+            "overdue": {
+                "penalty": round(overdue_penalty_total, 1),
+                "cap": 85.0,
+                "deep_neglect_bump": int(deep_neglect_bump),
+                "count": overdue_count,
+                "by_severity": by_severity,
+            },
+            "insights": {
+                "penalty": round(insight_penalty_total, 1),
+                "cap": 30.0,
+                "count": insight_count,
+                "by_priority": by_priority,
+                "suppressed_by_overdue": suppressed_by_overdue,
+            },
+            "excluded": {
+                "optional_tasks_count": len(optional_tasks),
+                "non_operational_insights_count": max(0, len(insights) - insight_count - suppressed_by_overdue),
+            },
+            # Legacy keys retained as drained placeholders for any consumer
+            # that still reads them. Health Detail v5 ignores these entirely.
+            "cleaning": {"score": final_score, "overdue": overdue_count, "count": sum(1 for t in core_tasks if t.get("category", "cleaning") == "cleaning")},
+            "maintenance": {"score": final_score, "overdue": 0, "count": sum(1 for t in core_tasks if t.get("category") == "maintenance"), "defined": any(t.get("category") == "maintenance" for t in core_tasks)},
+            "consistency": {"score": 0, "streak": 0, "completions_30d": 0, "completions_7d": 0, "days_active_7": 0, "bonus": 0.0},
             "optional": {"count": len(optional_tasks), "excluded_from_score": True},
-            "core": {"total": len(core_tasks), "overdue": core_overdue_count, "penalty": round(core_penalty, 1), "by_severity": core_overdue_by_severity},
+            "core": {"total": len(core_tasks), "overdue": overdue_count, "penalty": round(overdue_penalty_total, 1), "by_severity": by_severity},
         },
         "reasons_up": reasons_up,
         "reasons_down": reasons_down,
@@ -2773,42 +2853,21 @@ async def health_score_endpoint():
 # Statistics
 @api_router.get("/stats")
 async def stats():
-    tasks = await db.tasks.find({}, {"_id": 0}).to_list(1000)
-    completions = await db.completions.find({}, {"_id": 0}).to_list(2000)
     now = now_utc()
     last_30 = now - timedelta(days=30)
     last_7 = now - timedelta(days=7)
 
-    completions_30 = [c for c in completions if parse_dt(c.get("completed_at")) and parse_dt(c["completed_at"]) >= last_30]
-    completions_7 = [c for c in completions if parse_dt(c.get("completed_at")) and parse_dt(c["completed_at"]) >= last_7]
+    completions_30 = await db.completions.count_documents({"completed_at": {"$gte": last_30}})
+    completions_7 = await db.completions.count_documents({"completed_at": {"$gte": last_7}})
 
-    missed = 0
-    most_delayed = None
-    most_delayed_days = -1
-    for t in tasks:
-        nd = parse_dt(t.get("next_due"))
-        lc = parse_dt(t.get("last_completed_at"))
-        if nd and nd < now:
-            days_over = (now - nd).days
-            if days_over > most_delayed_days:
-                most_delayed_days = days_over
-                most_delayed = serialize_task(t)
-            if not lc or lc < nd:
-                if (now - nd).days <= 7 and days_over > 0:
-                    missed += 1
-
-    consistency = int(round((len(completions_30) / max(1, len(tasks) * 4)) * 100))
-    consistency = max(0, min(100, consistency))
     hs = await compute_health_score()
 
     return {
-        "completed_last_30_days": len(completions_30),
-        "completed_last_7_days": len(completions_7),
-        "missed_last_7_days": missed,
-        "most_delayed_task": most_delayed,
-        "most_delayed_days": max(0, most_delayed_days),
-        "consistency_pct": consistency,
+        "completed_last_30_days": completions_30,
+        "completed_last_7_days": completions_7,
         "home_health_score": hs["score"],
+        "home_health_score_null": bool(hs.get("score_null", False)),
+        "home_health_status": hs.get("status", "healthy"),
         "is_new_user": hs.get("is_new_user", False),
     }
 

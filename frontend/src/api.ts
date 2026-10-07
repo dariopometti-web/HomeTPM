@@ -302,17 +302,41 @@ export type OnboardingApplyPayload = {
 };
 
 export type HealthReason = { key: string; n?: number };
+export type HealthStatus = "learning" | "healthy" | "attention" | "critical";
 export type HealthBreakdown = {
-  score: number;
-  weights: { cleaning: number; maintenance: number; consistency: number };
+  // v5: `score` is nullable when the home is still "learning".
+  score: number | null;
+  score_null?: boolean;
+  status?: HealthStatus;
+  version?: string;
+  // v4 compat — kept so old builds don't crash. New UI must NOT render these.
+  weights?: { cleaning: number | null; maintenance: number | null; consistency: number | null };
   breakdown: {
-    cleaning: { score: number; overdue: number; count: number };
-    maintenance: { score: number; overdue: number; count: number; defined: boolean };
-    consistency: { score: number; streak: number; completions_30d: number; expected_30d: number };
+    // v5 fields
+    overdue?: {
+      penalty: number;
+      cap: number;
+      deep_neglect_bump: number;
+      count: number;
+      by_severity: { "1d": number; "2_4d": number; "5_7d": number; "8_14d": number; "15plus": number };
+    };
+    insights?: {
+      penalty: number;
+      cap: number;
+      count: number;
+      by_priority: { high: number; medium: number; low: number };
+      suppressed_by_overdue: number;
+    };
+    excluded?: Record<string, number>;
+    // v4 compat (drained — always 0 in v5)
+    cleaning?: { score: number; overdue: number; count: number };
+    maintenance?: { score: number; overdue: number; count: number; defined: boolean };
+    consistency?: { score: number; streak: number; completions_30d: number; expected_30d?: number };
   };
   reasons_up: HealthReason[];
   reasons_down: HealthReason[];
   tips: string[];
+  is_new_user?: boolean;
 };
 
 export type Dashboard = {
@@ -320,7 +344,10 @@ export type Dashboard = {
   upcoming: Task[];
   overdue: Task[];
   counts: { today: number; upcoming: number; overdue: number; total_tasks: number; completed_last_7_days: number };
-  health_score: number;
+  // v5: nullable while learning.
+  health_score: number | null;
+  health_score_null?: boolean;
+  health_status?: HealthStatus;
   is_new_user?: boolean;
   completion_pct: number;
 };
@@ -328,11 +355,9 @@ export type Dashboard = {
 export type Stats = {
   completed_last_30_days: number;
   completed_last_7_days: number;
-  missed_last_7_days: number;
-  most_delayed_task: Task | null;
-  most_delayed_days: number;
-  consistency_pct: number;
-  home_health_score: number;
+  home_health_score: number | null;
+  home_health_score_null?: boolean;
+  home_health_status?: HealthStatus;
   is_new_user?: boolean;
 };
 
