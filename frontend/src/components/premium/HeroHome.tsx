@@ -1,310 +1,320 @@
-import React, { useEffect } from 'react';
-import { AccessibilityInfo, View, Text, StyleSheet, ImageBackground, Pressable } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo, View, Text, StyleSheet, Image, Pressable } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import Animated, {
-  Easing, FadeIn, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
+  Easing, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedReaction,
+  useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 
 import { typography, spacing } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HERO_AMBIENT } from '@/src/assets/roomAssets';
 
-// Accepts #RRGGBB or #RGB (with or without leading #) and returns an
-// rgba() string with the given alpha, degrading gracefully to a plain
-// dark surface when the color is not in a recognisable format.
-function hexToRgba(hex: string, alpha: number): string {
-  if (!hex) return `rgba(20,20,24,${alpha})`;
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
-  const full = clean.length === 3
-    ? clean.split('').map(c => c + c).join('')
-    : clean;
-  if (full.length !== 6) return `rgba(20,20,24,${alpha})`;
-  const n = parseInt(full, 16);
-  const r = (n >> 16) & 0xff;
-  const g = (n >> 8) & 0xff;
-  const b = n & 0xff;
-  return `rgba(${r},${g},${b},${alpha})`;
-}
+/**
+ * HeroHome — Variante D (polish v12.2, Oct 2026).
+ *
+ * Chirurgical replacement of the previous photographic hero: same
+ * public Props, same runtime path from home.tsx, same testID. What
+ * changes is strictly the internal rendering + the ring entry
+ * animation. No touch to `data.health_score`, /api/dashboard,
+ * /api/health-score or /api/stats.
+ *
+ * Composition (approved as D v12.2):
+ *   - Dark card #0A1512, mint hairline border, borderRadius 28, ~200px tall
+ *   - Left column: date eyebrow · greeting · headline · activities line
+ *   - Right column: holographic house PNG (220×220, left:-72 top:-14,
+ *     base opacity 0.78) BEHIND the Health ring (116px, right:2 top:42)
+ *   - PNG is the final asset at `assets/hero/holographic-house.png`
+ *     (660×440 RGBA, 260 KB — downscaled from 1536×1024, 1.9 MB)
+ *
+ * Entry animation (approved):
+ *   - Ring: 0 → final% over 900ms, Easing.out(cubic), after 120ms delay.
+ *   - Counter: synced with the ring progress via useAnimatedReaction.
+ *   - Settle glow: 220ms fade-in + 420ms fade-out of a radial halo
+ *     inside the ring when the progress reaches the final value.
+ *   - Hologram: fade-in from 0 → 0.78 over the same 900+120ms, then
+ *     a near-imperceptible breathing (±3% opacity, 6s inOut-sine
+ *     repeat, mirrored) so it feels "on" without any translation,
+ *     rotation or scale. Honours reduce-motion.
+ *
+ * Ring is NOT clickable. The Pressable wrapper around the whole Hero
+ * preserves the pre-existing navigation to /health-detail unchanged —
+ * tap handling is on the WRAPPER, not on the ring Svg.
+ */
 
-// -----------------------------------------------------------------------
-// HeroHome — the premium editorial hero at the top of Home.
-//
-// Anatomy (top to bottom, left aligned):
-//   • Warm ivory ambient background (nano banana asset), tuned so the
-//     right two thirds are quiet negative space where copy overlays.
-//   • Frosted-ivory gradient overlay ensures typography readability.
-//   • Eyebrow "BUONGIORNO" (dynamic time-of-day).
-//   • Editorial title (dynamic based on state) — big, tight tracking.
-//   • Micro status line "Tutto è in ordine · 3 attività in arrivo".
-//   • Slim Health Ring on the right, integrated INTO the atmosphere
-//     (no white card behind it) — 4px stroke, sage progress, ivory track.
-//
-// The whole hero is a single Pressable that navigates to the Health
-// detail screen when tapped.
-// -----------------------------------------------------------------------
+const HOLO_HOUSE = require('@/src/assets/hero/holographic-house.png');
 
 type Props = {
   greeting: string;
   headline: string;
   status: string;
-  // HARDENING PASS 3 (Jun 2026) — Health score loading state.
-  // `null` means "not loaded yet" and the ring renders a neutral placeholder
-  // instead of the misleading "100". This fixes the real-device bug where
-  // the Home briefly displayed 100/100 while the Health detail screen was
-  // showing ~40, destroying trust in the number.
+  // `null` means "not loaded yet": the ring animates from 0 to a neutral
+  // placeholder "—" and does NOT display the misleading 100 that the old
+  // Hero briefly showed on cold start.
   healthScore: number | null;
-  // QA Jun 2026 — optional micro date caption rendered above the eyebrow.
-  // Localised by the parent (locale timezone, format). Omit to keep the
-  // old layout unchanged.
   dateLabel?: string;
   onPress?: () => void;
   testID?: string;
 };
 
-export default function HeroHome({ greeting, headline, status, healthScore, dateLabel, onPress, testID }: Props) {
-  const { colors, dark } = useTheme();
-  const isLoading = healthScore === null || healthScore === undefined;
-  const effectiveScore = isLoading ? 0 : healthScore;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-  // HARDENING PASS 3 Phase 2 (Jun 2026) — Hero animation. Very slow,
-  // premium pulse on the halo so the Hero feels alive without becoming
-  // a gaming/cyberpunk gimmick. Respects reduce-motion automatically.
-  const pulse = useSharedValue(0);
+const HOUSE_BASE_OPACITY = 0.78;
+const HOUSE_BREATH_DELTA = 0.03;      // ±3% around base
+const HOUSE_BREATH_DURATION = 6000;   // slow, almost imperceptible
+
+export default function HeroHome({
+  greeting, headline, status, healthScore, dateLabel, onPress, testID,
+}: Props) {
+  const { colors } = useTheme();
+  const isLoading = healthScore === null || healthScore === undefined;
+  const value = isLoading ? 0 : Math.max(0, Math.min(100, healthScore));
+
+  return (
+    <Pressable
+      onPress={() => {
+        if (onPress) {
+          Haptics.selectionAsync().catch(() => { /* non-fatal */ });
+          onPress();
+        }
+      }}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.card,
+        { borderColor: colors.brandPrimary + '26', opacity: pressed && onPress ? 0.95 : 1 },
+      ]}
+    >
+      {/* Left column — text */}
+      <View style={styles.textCol}>
+        {!!dateLabel && (
+          <Text style={[typography.caption, {
+            color: '#9BB2A3', letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: 2,
+          }]}>
+            {dateLabel}
+          </Text>
+        )}
+        <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
+          {greeting}
+        </Text>
+        <Text style={styles.headline} numberOfLines={2}>{headline}</Text>
+        <View style={styles.statusRow}>
+          <View style={[styles.statusDot, { backgroundColor: colors.brandPrimary }]} />
+          <Text style={[typography.body, { color: '#C8D6CE' }]} numberOfLines={1}>
+            {status}
+          </Text>
+        </View>
+      </View>
+
+      {/* Right visual column — hologram + ring (both non-interactive) */}
+      <View style={styles.visualCol} pointerEvents="none">
+        <HologramLayer />
+        <View style={styles.ringLayer}>
+          <HealthRing value={value} loading={isLoading} brand={colors.brandPrimary} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+// ─── Hologram with fade-in + breathing idle ────────────────────────────
+function HologramLayer() {
+  const alpha = useSharedValue(0);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        const reduceMotion = await AccessibilityInfo.isReduceMotionEnabled();
-        if (reduceMotion || cancelled) return;
-        pulse.value = withRepeat(
-          withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.ease) }),
-          -1, // infinite
-          true, // reverse
-        );
-      } catch { /* reduce motion check failed → stay static */ }
+      let reduceMotion = false;
+      try { reduceMotion = await AccessibilityInfo.isReduceMotionEnabled(); } catch { /* ignore */ }
+      if (cancelled) return;
+      if (reduceMotion) {
+        alpha.value = HOUSE_BASE_OPACITY;
+        return;
+      }
+      // Fade-in coordinated with the ring entry (120ms delay + 900ms).
+      alpha.value = withDelay(
+        120,
+        withTiming(HOUSE_BASE_OPACITY, { duration: 900, easing: Easing.out(Easing.cubic) }, (fin) => {
+          'worklet';
+          if (!fin) return;
+          // Breathing idle: ±HOUSE_BREATH_DELTA mirrored over HOUSE_BREATH_DURATION.
+          alpha.value = withRepeat(
+            withSequence(
+              withTiming(HOUSE_BASE_OPACITY + HOUSE_BREATH_DELTA, {
+                duration: HOUSE_BREATH_DURATION / 2,
+                easing: Easing.inOut(Easing.sin),
+              }),
+              withTiming(HOUSE_BASE_OPACITY - HOUSE_BREATH_DELTA, {
+                duration: HOUSE_BREATH_DURATION / 2,
+                easing: Easing.inOut(Easing.sin),
+              }),
+            ),
+            -1,
+            false,
+          );
+        }),
+      );
     })();
     return () => {
       cancelled = true;
-      cancelAnimation(pulse);
+      cancelAnimation(alpha);
     };
-  }, [pulse]);
-  const haloStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + pulse.value * 0.025 }],
-    opacity: 0.78 + pulse.value * 0.22,
-  }));
+  }, [alpha]);
 
-  // Overlay palette. In LIGHT mode we lay down warm ivory tints so the
-  // creamy hero background stays cinematic. In DARK mode we lay down
-  // the theme surface color at high opacity — enough that any future
-  // hero image can appear behind and text still remains legible. The
-  // rgba() strings are computed from `colors.surface` so light/dark are
-  // symmetric and future-image proof.
-  const overlayColor = dark ? hexToRgba(colors.surface, 1) : 'rgba(250,247,242,1)';
-  const baseColors = dark
-    ? [hexToRgba(colors.surface, 0.55), hexToRgba(colors.surface, 0.82), overlayColor]
-    : ['rgba(250,247,242,0.35)', 'rgba(250,247,242,0.78)', overlayColor];
-  const sunGlow = dark
-    ? ['rgba(255,214,110,0.10)', 'rgba(255,214,110,0.04)', 'transparent']
-    : ['rgba(255,236,182,0.55)', 'rgba(255,236,182,0.15)', 'transparent'];
-  const bottomTint = dark
-    ? ['transparent', hexToRgba(colors.brandPrimary, 0.14)]
-    : ['transparent', 'rgba(36,138,89,0.10)'];
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: alpha.value }));
 
   return (
-    <Animated.View entering={FadeIn.duration(420)} testID={testID}>
-      <Pressable onPress={() => { if (onPress) { Haptics.selectionAsync(); onPress(); } }}>
-        <View style={styles.wrap}>
-          <ImageBackground source={HERO_AMBIENT} style={styles.bg} imageStyle={styles.bgImg} resizeMode="cover">
-            {/* Diagonal readability gradient — theme-aware. */}
-            <LinearGradient
-              colors={baseColors as [string, string, string]}
-              locations={[0, 0.55, 1]}
-              start={{ x: 0.05, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            {/* Cinematic top-left warm-sun glow (mild in dark). */}
-            <LinearGradient
-              colors={sunGlow as [string, string, string]}
-              locations={[0, 0.35, 1]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0.65, y: 0.7 }}
-              style={StyleSheet.absoluteFill}
-            />
-            {/* Subtle bottom brand tint anchor. */}
-            <LinearGradient
-              colors={bottomTint as [string, string]}
-              start={{ x: 0.5, y: 0.5 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-
-            <View style={styles.content}>
-              <View style={{ flex: 1, paddingRight: spacing.md }}>
-                {!!dateLabel && (
-                  <Text
-                    style={[typography.caption, {
-                      color: colors.onSurfaceTertiary,
-                      letterSpacing: 1,
-                      textTransform: 'uppercase',
-                      marginBottom: 4,
-                    }]}
-                    numberOfLines={1}
-                  >
-                    {dateLabel}
-                  </Text>
-                )}
-                <Text style={[typography.eyebrow, { color: colors.brandPrimary }]}>
-                  {greeting}
-                </Text>
-                <Text style={[styles.headline, { color: colors.onSurface }]} numberOfLines={2}>
-                  {headline}
-                </Text>
-                <View style={styles.statusRow}>
-                  <View style={[styles.statusDot, { backgroundColor: statusColor(effectiveScore) }]} />
-                  <Text style={[typography.bodySoft, { color: colors.onSurfaceSecondary, flex: 1 }]} numberOfLines={2}>
-                    {status}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Health Ring wrapped in a soft brand-tinted halo so it feels
-                  part of the atmosphere, not a widget dropped on top.
-                  HARDENING PASS 3 Phase 2 (Jun 2026) — the halo pulses
-                  very slowly on the brand colour. Reduce-motion disables
-                  the animation. */}
-              <View style={styles.ringWrap}>
-                <Animated.View
-                  style={[styles.ringHalo, { backgroundColor: colors.brandPrimary + '18' }, haloStyle]}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                />
-                <View style={[styles.ringHaloOuter, { borderColor: colors.brandPrimary + '25' }]} />
-                <MinimalHealthRing value={effectiveScore} isLoading={isLoading} colors={colors} />
-              </View>
-            </View>
-          </ImageBackground>
-        </View>
-      </Pressable>
+    <Animated.View style={[styles.houseLayer, animatedStyle]} pointerEvents="none">
+      <Image
+        source={HOLO_HOUSE}
+        resizeMode="contain"
+        style={{ width: 220, height: 220 }}
+        accessible={false}
+      />
     </Animated.View>
   );
 }
 
-function MinimalHealthRing({ value, isLoading, colors }: { value: number; isLoading?: boolean; colors: any }) {
-  const size = 88;
+// ─── Health ring — animated entry + settle glow, no interaction ────────
+function HealthRing({
+  value, loading, brand,
+}: { value: number; loading: boolean; brand: string }) {
+  const size = 116;
   const stroke = 4;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(100, value));
-  const dash = (pct / 100) * c;
+  const progress = useSharedValue(0);
+  const settleGlow = useSharedValue(0);
+  const [displayNum, setDisplayNum] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let reduceMotion = false;
+      try { reduceMotion = await AccessibilityInfo.isReduceMotionEnabled(); } catch { /* ignore */ }
+      if (cancelled) return;
+      if (loading) {
+        progress.value = 0;
+        return;
+      }
+      if (reduceMotion) {
+        progress.value = value / 100;
+        return;
+      }
+      // Reset to zero on every value change (dashboard refetch) so the
+      // user sees a quick fill animation again when their score moves.
+      progress.value = 0;
+      progress.value = withDelay(
+        120,
+        withTiming(value / 100, { duration: 900, easing: Easing.out(Easing.cubic) }, (fin) => {
+          'worklet';
+          if (!fin) return;
+          settleGlow.value = withSequence(
+            withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }),
+            withTiming(0, { duration: 420, easing: Easing.in(Easing.quad) }),
+          );
+        }),
+      );
+    })();
+    return () => { cancelled = true; };
+  }, [value, loading, progress, settleGlow]);
+
+  useAnimatedReaction(
+    () => progress.value,
+    (p) => { runOnJS(setDisplayNum)(Math.round(p * 100)); },
+    [progress],
+  );
+
+  const animatedProgressProps = useAnimatedProps(() => ({
+    strokeDasharray: `${progress.value * c} ${c}`,
+  }));
+  const animatedGlowProps = useAnimatedProps(() => ({ opacity: settleGlow.value }));
+
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size}>
-        {/* Track */}
+      <Svg width={size} height={size} pointerEvents="none">
+        <Defs>
+          <RadialGradient id="hero-ring-glow" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={brand} stopOpacity={0.55} />
+            <Stop offset="1" stopColor={brand} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <AnimatedCircle
+          cx={size / 2} cy={size / 2} r={r - 2}
+          fill="url(#hero-ring-glow)"
+          animatedProps={animatedGlowProps}
+        />
         <Circle
           cx={size / 2} cy={size / 2} r={r}
-          stroke={colors.border}
-          strokeWidth={stroke}
-          fill="none"
+          stroke="rgba(255,255,255,0.08)" strokeWidth={stroke} fill="none"
         />
-        {/* Progress — hidden during loading so we never flash a misleading
-            value before the real score arrives. */}
-        {!isLoading && (
-          <Circle
-            cx={size / 2} cy={size / 2} r={r}
-            stroke={progressColor(pct, colors)}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={`${dash} ${c}`}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            fill="none"
-          />
-        )}
+        <AnimatedCircle
+          cx={size / 2} cy={size / 2} r={r}
+          stroke={brand} strokeWidth={stroke} strokeLinecap="round"
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          fill="none"
+          animatedProps={animatedProgressProps}
+        />
       </Svg>
       <View style={{ position: 'absolute', alignItems: 'center' }}>
-        {isLoading ? (
-          <>
-            <Text style={[typography.number, { color: colors.onSurfaceTertiary, fontSize: 26, lineHeight: 28 }]}>
-              —
-            </Text>
-            <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: -1 }]}>/ 100</Text>
-          </>
-        ) : (
-          <>
-            <Text style={[typography.number, { color: colors.onSurface, fontSize: 26, lineHeight: 28 }]}>
-              {pct}
-            </Text>
-            <Text style={[typography.caption, { color: colors.onSurfaceTertiary, marginTop: -1 }]}>/ 100</Text>
-          </>
-        )}
+        <Text
+          allowFontScaling={false}
+          style={{
+            color: '#F5F8F6', fontSize: 30, lineHeight: 34, fontWeight: '800',
+            letterSpacing: -0.6, paddingTop: 1,
+          }}
+        >
+          {loading ? '—' : displayNum}
+        </Text>
+        <Text style={{
+          color: '#9BB2A3', fontSize: 11, fontWeight: '600', marginTop: -1, letterSpacing: 0.3,
+        }}>
+          / 100
+        </Text>
       </View>
     </View>
   );
 }
 
-function progressColor(pct: number, colors: any) {
-  if (pct >= 80) return colors.brandPrimary;
-  if (pct >= 55) return '#D97A16';
-  return '#C53030';
-}
-
-function statusColor(pct: number) {
-  if (pct >= 80) return '#248A59';
-  if (pct >= 55) return '#D97A16';
-  return '#C53030';
-}
-
 const styles = StyleSheet.create({
-  wrap: {
+  card: {
     marginHorizontal: spacing.xl,
-    borderRadius: 28,
-    overflow: 'hidden',
-    // Multi-layer premium shadow — barely-there halo.
-    shadowColor: '#14281A',
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-  bg: { minHeight: 200 },
-  bgImg: { borderRadius: 28 },
-  content: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.xl,
-    minHeight: 200,
-  },
-  headline: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-    lineHeight: 30,
-    marginTop: 6,
-  },
-  statusRow: {
     marginTop: spacing.md,
+    borderRadius: 28,
+    borderWidth: 1,
+    overflow: 'hidden',
+    minHeight: 200,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    paddingLeft: spacing.xl,
+    paddingVertical: spacing.lg,
+    position: 'relative',
+    backgroundColor: '#0A1512',
   },
-  statusDot: {
-    width: 8, height: 8, borderRadius: 4,
+  textCol: {
+    flex: 1.1,
+    justifyContent: 'center',
+    zIndex: 2,
+    paddingRight: 4,
   },
-  ringWrap: {
-    width: 108, height: 108,
+  visualCol: {
+    width: 180,
     alignItems: 'center', justifyContent: 'center',
     position: 'relative',
   },
-  ringHalo: {
+  houseLayer: {
     position: 'absolute',
-    width: 108, height: 108, borderRadius: 54,
-    opacity: 0.65,
+    left: -72, top: -14,
   },
-  ringHaloOuter: {
+  ringLayer: {
     position: 'absolute',
-    width: 108, height: 108, borderRadius: 54,
-    borderWidth: 1,
+    right: 2, top: 42,
   },
+  headline: {
+    color: '#F5F8F6', fontSize: 24, fontWeight: '800',
+    letterSpacing: -0.6, lineHeight: 30, marginTop: 4,
+  },
+  statusRow: {
+    marginTop: spacing.sm, flexDirection: 'row',
+    alignItems: 'center', gap: 8,
+  },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
 });
