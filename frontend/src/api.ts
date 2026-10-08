@@ -469,6 +469,11 @@ export const HomeTPM = {
   // Insights timeseries
   insightsTimeseries: (period: '7d' | '30d' | '1y') =>
     api.get<InsightsTimeseries>('/insights/timeseries', { params: { period } }).then(r => r.data),
+  // Learning signals (Statistics V2 · Nov 2026). Half-open [from, to) UTC
+  // window; counters are exact and never fabricated. See
+  // backend/server.py @ GET /api/insights/learning.
+  insightsLearning: (period: '7d' | '30d' | '1y') =>
+    api.get<InsightsLearning>('/insights/learning', { params: { period } }).then(r => r.data),
   // Room presets — used by Room Detail "Suggested" section
   roomPresets: (room_key: string) =>
     api.get<{ presets: RoomPreset[] }>(`/room-presets/${room_key}`).then(r => r.data.presets),
@@ -901,6 +906,31 @@ export type InsightsTimeseries = {
   top_rooms: { room_id: string; name: string; key?: string | null; completions: number }[];
   attention_rooms: { room_id: string; name: string; key?: string | null; overdue: number }[];
   totals: { completions: number; minutes: number; active_days: number };
+};
+
+// Statistics V2 — Learning signals (Nov 2026). Contract defined by
+// backend/server.py @ GET /api/insights/learning. Every counter is a
+// precise count with `exact: true`; we never fabricate a percentage.
+export type InsightsLearningCounter = {
+  count: number;
+  exact: boolean;
+  method?: string;
+  note?: string;
+};
+export type InsightsLearning = {
+  period: '7d' | '30d' | '1y';
+  from: string;    // ISO 8601, inclusive
+  to: string;      // ISO 8601, exclusive
+  learning: {
+    knowledge_answered:    InsightsLearningCounter;
+    insights_answered:     InsightsLearningCounter;
+    insights_dismissed:    InsightsLearningCounter;
+    suggestions_scheduled: InsightsLearningCounter;
+    appliances_enriched:   InsightsLearningCounter;
+  };
+  upcoming: {
+    warranty_upcoming_60d: InsightsLearningCounter & { scope: string; window_days: number };
+  };
 };
 
 // Translate a preset appliance-category key (e.g. "robot_vacuum") to a localized label.

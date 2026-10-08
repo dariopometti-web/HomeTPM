@@ -1,55 +1,170 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, Pressable, Dimensions } from 'react-native';
+/**
+ * Statistics V2 — HomeTPM 1.1 (Nov 2026)
+ *
+ * Four blocks, one answer each:
+ *   A — "Come sta la mia casa?"          → health_score + status + CTA
+ *   B — "Cosa è successo nel periodo?"   → completions chart + hero stats
+ *   C — "Cosa HomeTPM ha imparato?"      → learning signals (knowledge, enrichment, insights)
+ *   D — "Cosa richiede attenzione?"      → attention rooms, warranty 60d, high-priority insights
+ *
+ * Data sources (all scoped per home_id by the backend):
+ *   • GET /api/stats                     → current health score (period-independent)
+ *   • GET /api/insights/timeseries       → completions chart + attention_rooms (period)
+ *   • GET /api/insights/learning         → knowledge/enrichment/insights (period) + warranty 60d (snapshot)
+ *   • GET /api/intelligence/insights     → high-priority active insights (snapshot)
+ *
+ * We never render zero when the backend reported `null` or did not supply
+ * the metric. Every CTA either navigates to a real screen or stays
+ * informative — no dead buttons.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  RefreshControl,
+  Pressable,
+  Dimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { BarChart, LineChart } from 'react-native-gifted-charts';
+import { BarChart } from 'react-native-gifted-charts';
 
-import { spacing, radius, elevation, typography } from '@/src/theme';
+import { spacing, radius, elevation } from '@/src/theme';
 import { useTheme } from '@/src/theme-context';
-import { HomeTPM, Stats, InsightsTimeseries } from '@/src/api';
+import {
+  HomeTPM,
+  Stats,
+  InsightsTimeseries,
+  InsightsLearning,
+  HomeInsight,
+} from '@/src/api';
 import EmptyState from '@/src/components/premium/EmptyState';
 import { useTranslation } from 'react-i18next';
 
 type Period = '7d' | '30d' | '1y';
+type LoadError = 'none' | 'auth' | 'network';
+
+type SnapshotData = {
+  stats: Stats | null;
+  highPriorityInsights: HomeInsight[];
+};
+
+type PeriodData = {
+  timeseries: InsightsTimeseries;
+  learning: InsightsLearning;
+};
 
 export default function InsightsScreen() {
   const { colors } = useTheme();
   const { t, i18n } = useTranslation();
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [ts, setTs] = useState<InsightsTimeseries | null>(null);
+  const router = useRouter();
+
   const [period, setPeriod] = useState<Period>('30d');
-  const [loading, setLoading] = useState(true);
+
+  // Snapshot = current state, independent from the period selector.
+  const [snapshot, setSnapshot] = useState<SnapshotData | null>(null);
+  const [snapshotError, setSnapshotError] = useState<LoadError>('none');
+
+  // Period-scoped data = reloads whenever `period` changes.
+  const [periodData, setPeriodData] = useState<PeriodData | null>(null);
+  const [periodError, setPeriodError] = useState<LoadError>('none');
+
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [periodLoading, setPeriodLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (p: Period = period) => {
+  // --- helpers -----------------------------------------------------------
+  const classifyError = (e: any): LoadError => {
+    const status = e?.response?.status;
+    if (status === 401 || status === 403) return 'auth';
+    return 'network';
+  };
+
+  const loadSnapshot = useCallback(async () => {
     try {
-      const [s, tt] = await Promise.all([HomeTPM.stats(), HomeTPM.insightsTimeseries(p)]);
-      setStats(s); setTs(tt);
-    } catch (e) { console.log(e); }
-    finally { setLoading(false); setRefreshing(false); }
-  }, [period]);
+      const [s, intel] = await Promise.all([
+        HomeTPM.stats().catch(err => { throw err; }),
+        HomeTPM.intelligenceInsights('active', 50).catch(() => null),
+      ]);
+      const high: HomeInsight[] =
+        intel?.insights?.filter(x => x.priority === 'high' && x.state === 'active').slice(0, 5) ?? [];
+      setSnapshot({ stats: s, highPriorityInsights: high });
+      setSnapshotError('none');
+    } catch (e) {
+      setSnapshotError(classifyError(e));
+      setSnapshot(prev => prev); // keep last-good data on error
+    }
+  }, []);
 
-  useFocusEffect(useCallback(() => { load(period); }, [period, load]));
+  const loadPeriod = useCallback(async (p: Period) => {
+    try {
+      const [ts, learn] = await Promise.all([
+        HomeTPM.insightsTimeseries(p),
+        HomeTPM.insightsLearning(p),
+      ]);
+      setPeriodData({ timeseries: ts, learning: learn });
+      setPeriodError('none');
+    } catch (e) {
+      setPeriodError(classifyError(e));
+    }
+  }, []);
 
+  // Initial load — snapshot + current period together.
+  useEffect(() => {
+    (async () => {
+      await Promise.all([loadSnapshot(), loadPeriod(period)]);
+      setInitialLoading(false);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Reload snapshot every time the tab regains focus (not the period
+  // data — that's expensive and would flicker on every tab switch).
+  useFocusEffect(
+    useCallback(() => {
+      if (!initialLoading) loadSnapshot();
+    }, [initialLoading, loadSnapshot]),
+  );
+
+  // Period change → reload the period-dependent part only.
+  useEffect(() => {
+    if (initialLoading) return;
+    setPeriodLoading(true);
+    loadPeriod(period).finally(() => setPeriodLoading(false));
+  }, [period, initialLoading, loadPeriod]);
+
+  const onPullToRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([loadSnapshot(), loadPeriod(period)]);
+    setRefreshing(false);
+  }, [loadSnapshot, loadPeriod, period]);
+
+  const pickPeriod = (p: Period) => {
+    if (p === period) return;
+    Haptics.selectionAsync();
+    setPeriod(p);
+  };
+
+  // --- derived chart data ------------------------------------------------
   const width = Dimensions.get('window').width;
   const chartWidth = width - spacing.xl * 4;
 
   const barData = useMemo(() => {
-    if (!ts) return [];
-    // Only label a few ticks to avoid crowding.
+    const ts = periodData?.timeseries;
+    if (!ts || ts.buckets.length === 0) return [];
     const step = Math.max(1, Math.floor(ts.buckets.length / 6));
     return ts.buckets.map((b, i) => {
       const d = new Date(b.date);
       let label = '';
       if (i % step === 0) {
-        if (period === '1y') {
-          // Show short month name for weekly buckets across the year.
-          label = d.toLocaleDateString(i18n.language, { month: 'short' });
-        } else {
-          label = d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
-        }
+        label = period === '1y'
+          ? d.toLocaleDateString(i18n.language, { month: 'short' })
+          : d.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
       }
       return {
         value: b.completions,
@@ -58,31 +173,45 @@ export default function InsightsScreen() {
         frontColor: b.completions > 0 ? colors.brandPrimary : colors.surfaceTertiary,
         topLabelComponent: b.completions > 0
           ? () => (
-              <Text style={{ color: colors.onSurfaceSecondary, fontSize: 9, fontWeight: '600' }}>
+              <Text
+                style={{ color: colors.onSurfaceSecondary, fontSize: 9, fontWeight: '600' }}
+              >
                 {b.completions}
               </Text>
             )
           : undefined,
       };
     });
-  }, [ts, period, colors, i18n.language]);
+  }, [periodData, period, colors, i18n.language]);
 
-  const lineData = useMemo(() => {
-    if (!ts) return [];
-    // Cumulative "momentum" curve — completions running total. Visually much
-    // more satisfying than raw daily counts.
-    let cum = 0;
-    return ts.buckets.map(b => {
-      cum += b.completions;
-      return { value: cum, dataPointRadius: 3, dataPointColor: colors.brandPrimary };
-    });
-  }, [ts, colors]);
+  const maxBar = Math.max(1, ...(periodData?.timeseries.buckets.map(b => b.completions) ?? [1]));
 
-  const maxBar = Math.max(1, ...(ts?.buckets.map(b => b.completions) ?? [1]));
-
-  if (loading || !ts) {
-    return <View style={[styles.center, { backgroundColor: colors.surface }]}><ActivityIndicator color={colors.brandPrimary} /></View>;
+  // --- initial loading ---------------------------------------------------
+  if (initialLoading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.surface }]}>
+        <ActivityIndicator color={colors.brandPrimary} />
+      </View>
+    );
   }
+
+  // --- hard auth error — override entire screen -------------------------
+  if (snapshotError === 'auth' && periodError === 'auth') {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.surface }]} testID="insights-auth-error">
+        <EmptyState
+          icon="lock-closed-outline"
+          title={t('insights.v2.err_auth_title')}
+          body={t('insights.v2.err_auth_body')}
+        />
+      </View>
+    );
+  }
+
+  const isNewUser =
+    snapshot?.stats?.is_new_user ||
+    snapshot?.stats?.home_health_score === null ||
+    snapshot?.stats?.home_health_status === 'learning';
 
   const PERIODS: { key: Period; label: string }[] = [
     { key: '7d', label: t('insights.period_7d') },
@@ -90,25 +219,52 @@ export default function InsightsScreen() {
     { key: '1y', label: t('insights.period_1y') },
   ];
 
-  const pickPeriod = (p: Period) => {
-    if (p === period) return;
-    Haptics.selectionAsync();
-    setPeriod(p);
-    setLoading(true);
-  };
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }} testID="insights-screen">
       <SafeAreaView edges={['top']}>
-        <View style={{ paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.md }}>
+        <View
+          style={{
+            paddingHorizontal: spacing.xl,
+            paddingTop: spacing.sm,
+            paddingBottom: spacing.md,
+          }}
+        >
           <Text style={[styles.h1, { color: colors.onSurface }]}>{t('insights.title')}</Text>
+          <Text style={[styles.h1Sub, { color: colors.onSurfaceTertiary }]}>
+            {t('insights.v2.subtitle')}
+          </Text>
         </View>
       </SafeAreaView>
+
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: spacing.xl, paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(period); }} tintColor={colors.brandPrimary} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onPullToRefresh}
+            tintColor={colors.brandPrimary}
+          />
+        }
       >
-        {/* Period selector — replaces the old static view */}
+        {/* -------------------------------------------------------------- */}
+        {/* BLOCK A — Stato attuale (period-independent)                   */}
+        {/* -------------------------------------------------------------- */}
+        <BlockHeader
+          text={t('insights.v2.block_a_title')}
+          hint={t('insights.v2.block_a_hint')}
+          colors={colors}
+        />
+        <CurrentStateCard
+          stats={snapshot?.stats ?? null}
+          hasError={snapshotError !== 'none'}
+          colors={colors}
+          t={t}
+          onPress={() => router.push('/health-detail')}
+        />
+
+        {/* -------------------------------------------------------------- */}
+        {/* Period selector + period-scoped blocks                         */}
+        {/* -------------------------------------------------------------- */}
         <View style={[styles.periodRow, { backgroundColor: colors.surfaceSecondary }]}>
           {PERIODS.map(p => {
             const active = period === p.key;
@@ -117,9 +273,18 @@ export default function InsightsScreen() {
                 key={p.key}
                 testID={`period-${p.key}`}
                 onPress={() => pickPeriod(p.key)}
-                style={[styles.periodChip, { backgroundColor: active ? colors.brandPrimary : 'transparent' }]}
+                style={[
+                  styles.periodChip,
+                  { backgroundColor: active ? colors.brandPrimary : 'transparent' },
+                ]}
               >
-                <Text style={{ color: active ? colors.onBrandPrimary : colors.onSurface, fontWeight: '700', fontSize: 13 }}>
+                <Text
+                  style={{
+                    color: active ? colors.onBrandPrimary : colors.onSurface,
+                    fontWeight: '700',
+                    fontSize: 13,
+                  }}
+                >
                   {p.label}
                 </Text>
               </Pressable>
@@ -127,213 +292,726 @@ export default function InsightsScreen() {
           })}
         </View>
 
-        {/* Health ring removed in v5 — the Hero on the Home tab is the
-            single source of truth for the Health score. Statistics focuses
-            on activity + what HomeTPM is learning. */}
-
-        {/* NEW-USER / LEARNING STATE — hide stats + charts, show a single
-            premium empty-state so the tab doesn't scream "0s everywhere". */}
-        {(stats?.is_new_user || stats?.home_health_score === null || stats?.home_health_status === 'learning') ? (
-          <EmptyState
-            icon="analytics-outline"
-            title={t('insights.new_user_title', { defaultValue: 'Your insights start today' })}
-            body={t('insights.new_user_body', { defaultValue: 'Complete a few tasks and this tab will fill with your streaks, momentum and top rooms.' })}
-            style={{ marginTop: spacing.xl }}
-          />
-        ) : (
-        <>
-        {/* Hero streak & totals block — soul of the insights tab */}
-        <View style={styles.heroRow}>
-          <StatBig
-            testID="streak-current"
-            colors={colors}
-            icon="flame-outline"
-            iconColor="#FF9500"
-            value={String(ts.streak_current)}
-            label={t('insights.streak_current')}
-          />
-          <StatBig
-            testID="streak-best"
-            colors={colors}
-            icon="trophy-outline"
-            iconColor="#FFCC00"
-            value={String(ts.streak_best)}
-            label={t('insights.streak_best')}
-          />
-        </View>
-        <View style={styles.heroRow}>
-          <StatBig
-            testID="totals-completions"
-            colors={colors}
-            icon="checkmark-done-outline"
-            iconColor={colors.brandPrimary}
-            value={String(ts.totals.completions)}
-            label={t('insights.total_completions')}
-          />
-          <StatBig
-            testID="totals-minutes"
-            colors={colors}
-            icon="time-outline"
-            iconColor="#5AC8FA"
-            value={humanMinutes(ts.totals.minutes, t)}
-            label={t('insights.total_minutes')}
-          />
-        </View>
-
-        {/* Bar chart — daily / weekly completions */}
-        <SectionTitle text={t('insights.completions_chart_title')} colors={colors} />
-        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.md }}>
-          {t(`insights.completions_chart_sub_${period}`)}
-        </Text>
-        <View style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}>
-          <BarChart
-            data={barData}
-            barWidth={period === '7d' ? 26 : period === '30d' ? 8 : 12}
-            spacing={period === '7d' ? 14 : 4}
-            noOfSections={4}
-            maxValue={Math.max(4, Math.ceil(maxBar * 1.15))}
-            hideRules={false}
-            rulesType="dashed"
-            rulesColor={colors.surfaceTertiary}
-            xAxisColor={colors.surfaceTertiary}
-            yAxisColor={'transparent'}
-            yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
-            width={chartWidth}
-            height={160}
-            initialSpacing={8}
-            hideYAxisText={false}
-            disableScroll={period === '7d'}
-          />
-        </View>
-
-        {/* Line chart — cumulative momentum */}
-        <SectionTitle text={t('insights.momentum_chart_title')} colors={colors} />
-        <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, marginTop: -spacing.sm, marginBottom: spacing.md }}>
-          {t('insights.momentum_chart_sub')}
-        </Text>
-        <View style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}>
-          <LineChart
-            data={lineData}
-            width={chartWidth}
-            height={140}
-            hideDataPoints={lineData.length > 30}
-            color={colors.brandPrimary}
-            thickness={2.5}
-            areaChart
-            startFillColor={colors.brandPrimary}
-            endFillColor={colors.brandPrimary}
-            startOpacity={0.25}
-            endOpacity={0.02}
-            noOfSections={3}
-            hideRules={false}
-            rulesType="dashed"
-            rulesColor={colors.surfaceTertiary}
-            xAxisColor={colors.surfaceTertiary}
-            yAxisColor={'transparent'}
-            yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
-            initialSpacing={8}
-            disableScroll
-          />
-        </View>
-
-        {/* Top rooms */}
-        <SectionTitle text={t('insights.top_rooms')} colors={colors} />
-        {ts.top_rooms.length === 0 ? (
-          <EmptyLine colors={colors} label={t('insights.top_rooms_empty')} />
-        ) : (
-          <View style={{ gap: spacing.sm }}>
-            {ts.top_rooms.map((r, i) => {
-              const localized = r.key ? t(`rooms.${r.key}`, { defaultValue: r.name }) : r.name;
-              return (
-                <View key={r.room_id} style={[styles.roomRow, { backgroundColor: colors.surfaceSecondary }]}>
-                  <View style={[styles.rank, { backgroundColor: i === 0 ? '#FFD60A22' : colors.surfaceTertiary }]}>
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: colors.onSurface }}>{i + 1}</Text>
-                  </View>
-                  <Text style={{ color: colors.onSurface, flex: 1, fontWeight: '600' }}>{localized}</Text>
-                  <Text style={{ color: colors.brandPrimary, fontWeight: '700' }}>
-                    {t('insights.n_completions', { n: r.completions })}
-                  </Text>
-                </View>
-              );
-            })}
+        {/* Period loading / error state */}
+        {periodLoading && (
+          <View style={{ paddingVertical: spacing.lg, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.brandPrimary} />
           </View>
         )}
 
-        {/* Attention rooms */}
-        {ts.attention_rooms.length > 0 && (
-          <>
-            <SectionTitle text={t('insights.attention_rooms')} colors={colors} tone={colors.error} />
-            <View style={{ gap: spacing.sm }}>
-              {ts.attention_rooms.map((r, i) => {
-                const localized = r.key ? t(`rooms.${r.key}`, { defaultValue: r.name }) : r.name;
-                return (
-                  <View key={r.room_id} style={[styles.roomRow, { backgroundColor: colors.surfaceSecondary }]}>
-                    <View style={[styles.rank, { backgroundColor: colors.error + '22' }]}>
-                      <Ionicons name="alert-circle" size={16} color={colors.error} />
-                    </View>
-                    <Text style={{ color: colors.onSurface, flex: 1, fontWeight: '600' }}>{localized}</Text>
-                    <Text style={{ color: colors.error, fontWeight: '700' }}>
-                      {t('insights.n_overdue', { n: r.overdue })}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          </>
+        {!periodLoading && periodError === 'network' && (
+          <ErrorCard
+            icon="cloud-offline-outline"
+            title={t('insights.v2.err_network_title')}
+            body={t('insights.v2.err_network_body')}
+            cta={t('common.retry')}
+            onCta={() => loadPeriod(period)}
+            colors={colors}
+          />
         )}
-        </>
+
+        {!periodLoading && periodError === 'auth' && (
+          <ErrorCard
+            icon="lock-closed-outline"
+            title={t('insights.v2.err_auth_title')}
+            body={t('insights.v2.err_auth_body')}
+            colors={colors}
+          />
+        )}
+
+        {!periodLoading && periodError === 'none' && periodData && isNewUser && (
+          <EmptyState
+            icon="analytics-outline"
+            title={t('insights.v2.new_user_title')}
+            body={t('insights.v2.new_user_body')}
+            style={{ marginTop: spacing.xl }}
+          />
+        )}
+
+        {!periodLoading && periodError === 'none' && periodData && !isNewUser && (
+          <>
+            {/* ------------------------------------------------------- */}
+            {/* BLOCK B — Cosa è successo (period-dependent)            */}
+            {/* ------------------------------------------------------- */}
+            <BlockHeader
+              text={t('insights.v2.block_b_title')}
+              hint={t('insights.v2.block_b_hint')}
+              colors={colors}
+            />
+            <View style={styles.statGrid}>
+              <StatTile
+                testID="stat-completions"
+                icon="checkmark-done-outline"
+                iconColor={colors.brandPrimary}
+                value={String(periodData.timeseries.totals.completions)}
+                label={t('insights.v2.stat_completions')}
+                colors={colors}
+              />
+              <StatTile
+                testID="stat-suggestions-scheduled"
+                icon="sparkles-outline"
+                iconColor="#AF52DE"
+                value={String(periodData.learning.learning.suggestions_scheduled.count)}
+                label={t('insights.v2.stat_suggestions_scheduled')}
+                colors={colors}
+              />
+              <StatTile
+                testID="stat-insights-answered"
+                icon="chatbubble-ellipses-outline"
+                iconColor="#5AC8FA"
+                value={String(periodData.learning.learning.insights_answered.count)}
+                label={t('insights.v2.stat_insights_answered')}
+                colors={colors}
+              />
+            </View>
+
+            {/* Chart — real completions in the selected window */}
+            {barData.length === 0 ? (
+              <EmptyBlockLine
+                icon="bar-chart-outline"
+                label={t('insights.v2.period_empty')}
+                colors={colors}
+              />
+            ) : (
+              <View
+                style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}
+                testID="completions-chart"
+              >
+                <Text style={[styles.chartTitle, { color: colors.onSurface }]}>
+                  {t('insights.v2.chart_title')}
+                </Text>
+                <Text style={[styles.chartSub, { color: colors.onSurfaceTertiary }]}>
+                  {t(`insights.completions_chart_sub_${period}`)}
+                </Text>
+                <BarChart
+                  data={barData}
+                  barWidth={period === '7d' ? 26 : period === '30d' ? 8 : 12}
+                  spacing={period === '7d' ? 14 : 4}
+                  noOfSections={4}
+                  maxValue={Math.max(4, Math.ceil(maxBar * 1.15))}
+                  hideRules={false}
+                  rulesType="dashed"
+                  rulesColor={colors.surfaceTertiary}
+                  xAxisColor={colors.surfaceTertiary}
+                  yAxisColor={'transparent'}
+                  yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
+                  width={chartWidth}
+                  height={160}
+                  initialSpacing={8}
+                  hideYAxisText={false}
+                  disableScroll={period === '7d'}
+                />
+              </View>
+            )}
+
+            {/* ------------------------------------------------------- */}
+            {/* BLOCK C — Cosa HomeTPM ha imparato                      */}
+            {/* ------------------------------------------------------- */}
+            <BlockHeader
+              text={t('insights.v2.block_c_title')}
+              hint={t('insights.v2.block_c_hint')}
+              colors={colors}
+            />
+            <LearningList
+              learning={periodData.learning}
+              colors={colors}
+              t={t}
+            />
+
+            {/* ------------------------------------------------------- */}
+            {/* BLOCK D — Richiede attenzione (snapshot + period mix)   */}
+            {/* ------------------------------------------------------- */}
+            <AttentionBlock
+              attentionRooms={periodData.timeseries.attention_rooms}
+              warrantyCount={periodData.learning.upcoming.warranty_upcoming_60d.count}
+              highPriorityInsights={snapshot?.highPriorityInsights ?? []}
+              colors={colors}
+              t={t}
+              onPressRoom={(roomId) => router.push(`/room/${roomId}`)}
+              onPressWarranties={() => router.push('/my-home')}
+              onPressInsight={(_id) => router.push('/(tabs)/home')}
+            />
+          </>
         )}
       </ScrollView>
     </View>
   );
 }
 
-function humanMinutes(min: number, t: any): string {
-  if (min < 60) return t('insights.minutes_short', { n: min });
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
+// ---------------------------------------------------------------------------
+// Block A — Current state card
+// ---------------------------------------------------------------------------
+function CurrentStateCard({
+  stats,
+  hasError,
+  colors,
+  t,
+  onPress,
+}: {
+  stats: Stats | null;
+  hasError: boolean;
+  colors: any;
+  t: (k: string, o?: any) => string;
+  onPress: () => void;
+}) {
+  if (hasError && !stats) {
+    return (
+      <ErrorCard
+        icon="cloud-offline-outline"
+        title={t('insights.v2.err_network_title')}
+        body={t('insights.v2.err_network_body')}
+        colors={colors}
+      />
+    );
+  }
+  if (!stats) return null;
 
-function StatBig({ colors, icon, iconColor, value, label, testID }: { colors: any; icon: keyof typeof Ionicons.glyphMap; iconColor: string; value: string; label: string; testID?: string }) {
+  const score = stats.home_health_score;
+  const status = stats.home_health_status ?? (score === null ? 'learning' : 'healthy');
+  const isLearning = score === null || status === 'learning';
+
+  // Map status → colour accent (reuses the same semantics as Hero/Home).
+  const statusColor =
+    status === 'healthy' ? '#34C759'
+    : status === 'attention' ? '#FFCC00'
+    : status === 'critical' ? colors.error
+    : colors.onSurfaceTertiary; // learning
+
+  const scoreLabel = isLearning
+    ? '—'
+    : String(Math.round(score as number));
+
   return (
-    <View testID={testID} style={[styles.statBig, { backgroundColor: colors.surfaceSecondary }]}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: iconColor + '18' }}>
-        <Ionicons name={icon} size={20} color={iconColor} />
+    <Pressable
+      testID="current-state-card"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.stateCard,
+        { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.9 : 1 },
+      ]}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.stateCardLabel, { color: colors.onSurfaceTertiary }]}>
+          {t('insights.v2.health_label')}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 4 }}>
+          <Text style={[styles.stateCardScore, { color: colors.onSurface }]}>{scoreLabel}</Text>
+          {!isLearning && (
+            <Text style={[styles.stateCardMax, { color: colors.onSurfaceTertiary }]}> / 100</Text>
+          )}
+        </View>
+        <View style={styles.stateChipRow}>
+          <View style={[styles.stateChip, { backgroundColor: statusColor + '18' }]}>
+            <View style={[styles.stateDot, { backgroundColor: statusColor }]} />
+            <Text style={[styles.stateChipText, { color: statusColor }]}>
+              {t(`insights.v2.status.${status}`, {
+                defaultValue: t(`health.status_label.${status}`, { defaultValue: '' }),
+              })}
+            </Text>
+          </View>
+        </View>
       </View>
-      <Text style={[styles.statBigValue, { color: colors.onSurface }]}>{value}</Text>
-      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 12, fontWeight: '500' }}>{label}</Text>
+      <View style={{ alignItems: 'center', marginLeft: spacing.md }}>
+        <Text style={[styles.ctaDetail, { color: colors.brandPrimary }]}>
+          {t('insights.v2.open_detail')}
+        </Text>
+        <Ionicons name="chevron-forward" size={18} color={colors.brandPrimary} />
+      </View>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Block C — Learning list (one row per signal)
+// ---------------------------------------------------------------------------
+function LearningList({
+  learning,
+  colors,
+  t,
+}: {
+  learning: InsightsLearning;
+  colors: any;
+  t: (k: string, o?: any) => string;
+}) {
+  const rows = [
+    {
+      key: 'knowledge',
+      icon: 'home-outline' as const,
+      iconColor: colors.brandPrimary,
+      count: learning.learning.knowledge_answered.count,
+      label: t('insights.v2.learn_knowledge'),
+      hint: t('insights.v2.learn_knowledge_hint'),
+    },
+    {
+      key: 'enrichment',
+      icon: 'hardware-chip-outline' as const,
+      iconColor: '#AF52DE',
+      count: learning.learning.appliances_enriched.count,
+      label: t('insights.v2.learn_enrichment'),
+      hint: t('insights.v2.learn_enrichment_hint'),
+    },
+    {
+      key: 'insights_handled',
+      icon: 'bulb-outline' as const,
+      iconColor: '#FFCC00',
+      count:
+        learning.learning.insights_answered.count +
+        learning.learning.insights_dismissed.count,
+      label: t('insights.v2.learn_insights_handled'),
+      hint: t('insights.v2.learn_insights_handled_detail', {
+        answered: learning.learning.insights_answered.count,
+        dismissed: learning.learning.insights_dismissed.count,
+      }),
+    },
+  ];
+
+  // If every learning signal is zero, show a single informative line (not
+  // a dead grid of zeros).
+  const total = rows.reduce((acc, r) => acc + r.count, 0);
+  if (total === 0) {
+    return (
+      <EmptyBlockLine
+        icon="school-outline"
+        label={t('insights.v2.learn_empty')}
+        colors={colors}
+      />
+    );
+  }
+
+  return (
+    <View style={{ gap: spacing.sm }} testID="learning-list">
+      {rows.map(r => (
+        <View
+          key={r.key}
+          testID={`learn-${r.key}`}
+          style={[styles.learnRow, { backgroundColor: colors.surfaceSecondary }]}
+        >
+          <View
+            style={[
+              styles.learnIcon,
+              { backgroundColor: r.iconColor + '18' },
+            ]}
+          >
+            <Ionicons name={r.icon} size={20} color={r.iconColor} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.learnLabel, { color: colors.onSurface }]}>
+              {r.label}
+            </Text>
+            <Text style={[styles.learnHint, { color: colors.onSurfaceTertiary }]}>
+              {r.hint}
+            </Text>
+          </View>
+          <Text style={[styles.learnCount, { color: colors.onSurface }]}>{r.count}</Text>
+        </View>
+      ))}
     </View>
   );
 }
 
-function SectionTitle({ text, tone, colors }: { text: string; tone?: string; colors: any }) {
+// ---------------------------------------------------------------------------
+// Block D — Attention block
+// ---------------------------------------------------------------------------
+function AttentionBlock({
+  attentionRooms,
+  warrantyCount,
+  highPriorityInsights,
+  colors,
+  t,
+  onPressRoom,
+  onPressWarranties,
+  onPressInsight,
+}: {
+  attentionRooms: InsightsTimeseries['attention_rooms'];
+  warrantyCount: number;
+  highPriorityInsights: HomeInsight[];
+  colors: any;
+  t: (k: string, o?: any) => string;
+  onPressRoom: (roomId: string) => void;
+  onPressWarranties: () => void;
+  onPressInsight: (id: string) => void;
+}) {
+  const hasAnything =
+    attentionRooms.length > 0 ||
+    warrantyCount > 0 ||
+    highPriorityInsights.length > 0;
+
   return (
-    <Text style={[styles.sectionTitle, { color: tone ?? colors.onSurface }]}>{text}</Text>
+    <>
+      <BlockHeader
+        text={t('insights.v2.block_d_title')}
+        hint={t('insights.v2.block_d_hint')}
+        colors={colors}
+      />
+      {!hasAnything && (
+        <EmptyBlockLine
+          icon="shield-checkmark-outline"
+          label={t('insights.v2.attention_empty')}
+          colors={colors}
+        />
+      )}
+
+      {highPriorityInsights.length > 0 && (
+        <View style={{ gap: spacing.sm, marginBottom: spacing.sm }}>
+          {highPriorityInsights.map(ins => {
+            const title =
+              ins.body_vars?.ai_title ||
+              t(ins.title_key, { defaultValue: t('insights.v2.attention_insight_fallback') });
+            return (
+              <Pressable
+                key={ins.id}
+                testID={`attention-insight-${ins.id}`}
+                onPress={() => onPressInsight(ins.id)}
+                style={({ pressed }) => [
+                  styles.attnRow,
+                  { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.9 : 1 },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.attnIcon,
+                    { backgroundColor: '#FF9500' + '22' },
+                  ]}
+                >
+                  <Ionicons name="alert-circle" size={18} color="#FF9500" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.attnTitle, { color: colors.onSurface }]}
+                  >
+                    {title}
+                  </Text>
+                  <Text style={[styles.attnHint, { color: colors.onSurfaceTertiary }]}>
+                    {t('insights.v2.attention_insight_priority_high')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.onSurfaceTertiary} />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {attentionRooms.length > 0 && (
+        <View style={{ gap: spacing.sm, marginBottom: spacing.sm }}>
+          {attentionRooms.map(r => {
+            const localized = r.key
+              ? t(`rooms.${r.key}`, { defaultValue: r.name })
+              : r.name;
+            return (
+              <Pressable
+                key={r.room_id}
+                testID={`attention-room-${r.room_id}`}
+                onPress={() => onPressRoom(r.room_id)}
+                style={({ pressed }) => [
+                  styles.attnRow,
+                  { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.9 : 1 },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.attnIcon,
+                    { backgroundColor: colors.error + '22' },
+                  ]}
+                >
+                  <Ionicons name="home-outline" size={18} color={colors.error} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.attnTitle, { color: colors.onSurface }]}>{localized}</Text>
+                  <Text style={[styles.attnHint, { color: colors.error }]}>
+                    {t('insights.n_overdue', { n: r.overdue })}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.onSurfaceTertiary} />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {warrantyCount > 0 && (
+        <Pressable
+          testID="attention-warranty"
+          onPress={onPressWarranties}
+          style={({ pressed }) => [
+            styles.attnRow,
+            { backgroundColor: colors.surfaceSecondary, opacity: pressed ? 0.9 : 1 },
+          ]}
+        >
+          <View
+            style={[
+              styles.attnIcon,
+              { backgroundColor: '#5AC8FA' + '22' },
+            ]}
+          >
+            <Ionicons name="shield-outline" size={18} color="#5AC8FA" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.attnTitle, { color: colors.onSurface }]}>
+              {t('insights.v2.warranty_title')}
+            </Text>
+            <Text style={[styles.attnHint, { color: colors.onSurfaceTertiary }]}>
+              {t('insights.v2.warranty_subtitle', { n: warrantyCount })}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.onSurfaceTertiary} />
+        </Pressable>
+      )}
+    </>
   );
 }
 
-function EmptyLine({ colors, label }: { colors: any; label: string }) {
+// ---------------------------------------------------------------------------
+// Small primitives
+// ---------------------------------------------------------------------------
+function BlockHeader({
+  text,
+  hint,
+  colors,
+}: {
+  text: string;
+  hint?: string;
+  colors: any;
+}) {
   return (
-    <View style={{ paddingVertical: spacing.lg, alignItems: 'center' }}>
-      <Text style={{ color: colors.onSurfaceTertiary, fontSize: 13 }}>{label}</Text>
+    <View style={{ marginTop: spacing.xl, marginBottom: spacing.md }}>
+      <Text style={[styles.blockTitle, { color: colors.onSurface }]}>{text}</Text>
+      {hint && (
+        <Text style={[styles.blockHint, { color: colors.onSurfaceTertiary }]}>{hint}</Text>
+      )}
     </View>
   );
 }
 
+function StatTile({
+  icon,
+  iconColor,
+  value,
+  label,
+  colors,
+  testID,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  iconColor: string;
+  value: string;
+  label: string;
+  colors: any;
+  testID?: string;
+}) {
+  return (
+    <View
+      testID={testID}
+      style={[styles.statTile, { backgroundColor: colors.surfaceSecondary }]}
+    >
+      <View
+        style={[
+          styles.statTileIcon,
+          { backgroundColor: iconColor + '18' },
+        ]}
+      >
+        <Ionicons name={icon} size={18} color={iconColor} />
+      </View>
+      <Text style={[styles.statTileValue, { color: colors.onSurface }]}>{value}</Text>
+      <Text style={[styles.statTileLabel, { color: colors.onSurfaceTertiary }]}>{label}</Text>
+    </View>
+  );
+}
+
+function EmptyBlockLine({
+  icon,
+  label,
+  colors,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  colors: any;
+}) {
+  return (
+    <View
+      style={[styles.emptyBlock, { backgroundColor: colors.surfaceSecondary }]}
+    >
+      <Ionicons name={icon} size={20} color={colors.onSurfaceTertiary} />
+      <Text
+        style={{
+          color: colors.onSurfaceTertiary,
+          fontSize: 13,
+          marginLeft: spacing.sm,
+          flex: 1,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function ErrorCard({
+  icon,
+  title,
+  body,
+  cta,
+  onCta,
+  colors,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  body: string;
+  cta?: string;
+  onCta?: () => void;
+  colors: any;
+}) {
+  return (
+    <View
+      style={[styles.errCard, { backgroundColor: colors.surfaceSecondary }]}
+      testID="insights-error-card"
+    >
+      <Ionicons name={icon} size={26} color={colors.onSurfaceSecondary} />
+      <Text style={[styles.errTitle, { color: colors.onSurface }]}>{title}</Text>
+      <Text style={[styles.errBody, { color: colors.onSurfaceTertiary }]}>{body}</Text>
+      {cta && onCta && (
+        <Pressable
+          onPress={onCta}
+          testID="insights-error-retry"
+          style={[styles.errBtn, { backgroundColor: colors.brandPrimary }]}
+        >
+          <Text style={{ color: colors.onBrandPrimary, fontWeight: '700' }}>{cta}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   h1: { fontSize: 34, fontWeight: '700', letterSpacing: -0.8 },
-  periodRow: { flexDirection: 'row', padding: 4, borderRadius: 999, marginTop: spacing.sm, gap: 2 },
-  periodChip: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: 999 },
-  ringCard: { alignItems: 'center', padding: spacing.xl, borderRadius: radius.lg, marginTop: spacing.lg },
-  ringSub: { marginTop: spacing.sm, fontSize: 12 },
-  heroRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
-  statBig: { flex: 1, borderRadius: radius.md, padding: spacing.lg, alignItems: 'flex-start', ...elevation.card },
-  statBigValue: { fontSize: 26, fontWeight: '800', marginTop: 6, letterSpacing: -0.5 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', marginTop: spacing.xl, marginBottom: spacing.md, letterSpacing: 0.3, textTransform: 'uppercase' },
-  chartCard: { borderRadius: radius.lg, paddingVertical: spacing.md, paddingRight: spacing.md, ...elevation.card, alignItems: 'center' },
-  roomRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md },
-  rank: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  h1Sub: { fontSize: 13, marginTop: 4 },
+  periodRow: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 999,
+    marginTop: spacing.xl,
+    gap: 2,
+  },
+  periodChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  blockTitle: { fontSize: 15, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
+  blockHint: { fontSize: 12, marginTop: 4 },
+  stateCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    ...elevation.card,
+  },
+  stateCardLabel: {
+    fontSize: 11,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    fontWeight: '700',
+  },
+  stateCardScore: { fontSize: 44, fontWeight: '800', letterSpacing: -1.5 },
+  stateCardMax: { fontSize: 15, fontWeight: '600', marginLeft: 2 },
+  stateChipRow: { flexDirection: 'row', marginTop: 8 },
+  stateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  stateDot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
+  stateChipText: { fontSize: 12, fontWeight: '700' },
+  ctaDetail: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
+  statGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  statTile: {
+    flex: 1,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    ...elevation.card,
+  },
+  statTileIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
+  statTileValue: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
+  statTileLabel: { fontSize: 11, marginTop: 2 },
+  chartCard: {
+    borderRadius: radius.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    ...elevation.card,
+    alignItems: 'stretch',
+  },
+  chartTitle: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  chartSub: { fontSize: 12, marginBottom: spacing.md },
+  learnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+  },
+  learnIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  learnLabel: { fontSize: 14, fontWeight: '700' },
+  learnHint: { fontSize: 11, marginTop: 2 },
+  learnCount: { fontSize: 18, fontWeight: '800', marginLeft: spacing.sm },
+  attnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+  },
+  attnIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attnTitle: { fontSize: 14, fontWeight: '700' },
+  attnHint: { fontSize: 11, marginTop: 2 },
+  emptyBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.md,
+    borderRadius: radius.md,
+  },
+  errCard: {
+    padding: spacing.xl,
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    marginVertical: spacing.md,
+  },
+  errTitle: { fontSize: 16, fontWeight: '700', marginTop: spacing.sm },
+  errBody: { fontSize: 13, textAlign: 'center', marginTop: 4 },
+  errBtn: {
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
 });
