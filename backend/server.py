@@ -258,6 +258,12 @@ class Appliance(BaseModel):
     notes: Optional[str] = None
     qr_token: str = Field(default_factory=lambda: uuid.uuid4().hex)
     created_at: datetime = Field(default_factory=now_utc)
+    # Statistics V2 (Nov 2026): timestamp of the LAST enrichment event.
+    # Only set when at least one of the ENRICHMENT_FIELDS below actually
+    # changes (brand/model/serial/purchase_date/warranty_expiry). Writes
+    # to name/room_id/notes/photos do NOT bump this. Nullable so legacy
+    # appliances are not retro-dated.
+    last_enriched_at: Optional[datetime] = None
 
 
 class ApplianceCreate(BaseModel):
@@ -373,6 +379,11 @@ class Suggestion(BaseModel):
     created_at: datetime = Field(default_factory=now_utc)
     last_shown_at: Optional[datetime] = None
     dismissed_at: Optional[datetime] = None
+    # Statistics V2 (Nov 2026): timestamp of the active→scheduled transition.
+    # Set only when the schedule write actually transitions a suggestion to
+    # the `scheduled` state (idempotent: subsequent duplicate POSTs leave it
+    # unchanged). Nullable so legacy rows are not retro-dated.
+    scheduled_at: Optional[datetime] = None
 
 
 class SuggestionScheduleRequest(BaseModel):
@@ -1828,6 +1839,13 @@ async def update_appliance(app_id: str, payload: ApplianceUpdate):
     updates = {k: v for k, v in payload.model_dump(exclude_none=True).items()}
     if not updates:
         raise HTTPException(status_code=400, detail="No updates provided")
+    # Statistics V2 (Nov 2026): bump `last_enriched_at` only when at least
+    # one of the enrichment-tracked fields is touched. Updates that only
+    # change name/room_id/notes/photos/qr_token do NOT bump the timestamp
+    # (they're not semantic enrichment events).
+    _ENRICHMENT_FIELDS_MANUAL = {"brand", "model", "serial", "purchase_date", "warranty_expiry"}
+    if any(k in _ENRICHMENT_FIELDS_MANUAL for k in updates.keys()):
+        updates["last_enriched_at"] = now_utc()
     await db.appliances.update_one({"id": app_id}, {"$set": updates})
     doc = await db.appliances.find_one({"id": app_id}, {"_id": 0})
     if not doc:
@@ -2468,6 +2486,14 @@ async def appliance_ai_vision_apply(app_id: str, payload: Dict[str, Any] = Body(
         }
 
     to_set["updated_at"] = now_utc()
+    # Statistics V2 (Nov 2026): bump `last_enriched_at` ONLY when at least
+    # one of the enrichment-tracked fields is actually being written. The
+    # AI Vision apply endpoint already filters to `_VISION_FILLABLE_FIELDS`
+    # which overlaps with ENRICHMENT_FIELDS below, but we assert the
+    # overlap explicitly to be semantically correct going forward.
+    _ENRICHMENT_FIELDS_VISION = {"brand", "model", "serial", "purchase_date", "warranty_expiry", "category_key"}
+    if any(k in _ENRICHMENT_FIELDS_VISION for k in to_set.keys()):
+        to_set["last_enriched_at"] = to_set["updated_at"]
     result = await db.appliances.update_one({"id": app_id}, {"$set": to_set})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="appliance_not_found")
@@ -6931,7 +6957,11 @@ async def suggestions_schedule(suggestion_id: str, payload: Optional[SuggestionS
         # simply return the existing Task without touching the Suggestion.
         claimed = await db.suggestions.find_one_and_update(
             {"id": suggestion_id, "state": "active"},
-            {"$set": {"state": "scheduled", "scheduled_task_id": existing_task["id"]}},
+            # Statistics V2 (Nov 2026): also persist `scheduled_at` on the
+            # link-to-existing-task path. Still idempotent: filter matches
+            # ONLY on state=="active", so a repeated call cannot re-stamp.
+            {"$set": {"state": "scheduled", "scheduled_task_id": existing_task["id"],
+                      "scheduled_at": now_utc()}},
             return_document=ReturnDocument.AFTER,
             projection={"_id": 0},
         )
@@ -6988,7 +7018,12 @@ async def suggestions_schedule(suggestion_id: str, payload: Optional[SuggestionS
     prev_scheduled_task_id = doc.get("scheduled_task_id")
     claimed = await db.suggestions.find_one_and_update(
         {"id": suggestion_id, "state": "active"},
-        {"$set": {"state": "scheduled", "scheduled_task_id": task.id}},
+        # Statistics V2 (Nov 2026): persist the active→scheduled timestamp
+        # exactly ONCE, atomically with the claim. Idempotent by construction:
+        # subsequent re-entries match on `state != "active"` and never
+        # reach this branch, so `scheduled_at` is never overwritten.
+        {"$set": {"state": "scheduled", "scheduled_task_id": task.id,
+                  "scheduled_at": now_utc()}},
         return_document=ReturnDocument.AFTER,
         projection={"_id": 0},
     )
@@ -7042,7 +7077,127 @@ async def suggestions_debug_rules():
 
 # ============================================================================
 # END · SMART SUGGESTIONS
-# ============================================================================
+# ──────────────────────────────────────────────────────────────────────────
+# Statistics V2 — Learning signals (Nov 2026).
+#
+# Returns period-based counters for the "What HomeTPM has learned about
+# your home" block + an upcoming snapshot for warranty-near-expiry.
+#
+# Every counter exposes {count, exact} and, when a counter is not
+# recoverable from persisted timestamps, an `unavailable_reason`.
+# Nothing is approximated silently.
+#
+# Scoping: strictly on `_current_home_id`. Fail-closed via the standard
+# middleware (Nov 2026 security fix). No cross-tenant reads.
+# ──────────────────────────────────────────────────────────────────────────
+_PERIOD_DAYS: Dict[str, int] = {"7d": 7, "30d": 30, "1y": 365}
+
+
+@api_router.get("/insights/learning")
+async def insights_learning(period: str = "30d"):
+    home_id = _current_home_id.get() if _current_home_id else None
+    if not home_id:
+        raise HTTPException(status_code=403, detail="home scope required")
+    if period not in _PERIOD_DAYS:
+        raise HTTPException(status_code=400, detail="invalid_period")
+
+    now = now_utc()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # [from, to) — half-open UTC interval, no off-by-one on day boundaries.
+    to_dt = today_start + timedelta(days=1)
+    from_dt = to_dt - timedelta(days=_PERIOD_DAYS[period])
+
+    # ── 1. knowledge_answered — household_context with last_answered_at ∈ [from, to) ──
+    # household_context is NOT in SCOPED_COLLECTIONS → we MUST filter home_id
+    # explicitly or we would read cross-tenant. Same for home_insights below.
+    knowledge_answered = await db.household_context.count_documents({
+        "home_id": home_id,
+        "state": "answered",
+        "last_answered_at": {"$gte": from_dt, "$lt": to_dt},
+    })
+
+    # ── 2. insights_answered — home_insights.state=answered, answered_at ∈ period ──
+    insights_answered = await db.home_insights.count_documents({
+        "home_id": home_id,
+        "state": "answered",
+        "answered_at": {"$gte": from_dt, "$lt": to_dt},
+    })
+
+    # ── 3. insights_dismissed — home_insights.state=dismissed, dismissed_at ∈ period ──
+    insights_dismissed = await db.home_insights.count_documents({
+        "home_id": home_id,
+        "state": "dismissed",
+        "dismissed_at": {"$gte": from_dt, "$lt": to_dt},
+    })
+
+    # ── 4. suggestions_scheduled — scheduled_at ∈ period (primary) + a
+    #       verified fallback via tasks.created_at for legacy rows that
+    #       pre-date the scheduled_at persistence. Fallback is counted
+    #       ONLY if `scheduled_at` is missing AND `scheduled_task_id`
+    #       exists AND the linked task is a real scoped doc — this way
+    #       we never double-count a suggestion that already has
+    #       scheduled_at in-period.
+    suggestions_scheduled_native = await db.suggestions.count_documents({
+        "state": "scheduled",
+        "scheduled_at": {"$gte": from_dt, "$lt": to_dt},
+    })
+    # Fallback: suggestions scheduled before we persisted `scheduled_at`.
+    legacy_rows = await db.suggestions.find(
+        {"state": "scheduled", "scheduled_at": None, "scheduled_task_id": {"$ne": None}},
+        {"_id": 0, "scheduled_task_id": 1},
+    ).to_list(2000)
+    legacy_fallback = 0
+    if legacy_rows:
+        task_ids = [r["scheduled_task_id"] for r in legacy_rows if r.get("scheduled_task_id")]
+        if task_ids:
+            legacy_fallback = await db.tasks.count_documents({
+                "id": {"$in": task_ids},
+                "created_at": {"$gte": from_dt, "$lt": to_dt},
+            })
+    suggestions_scheduled = suggestions_scheduled_native + legacy_fallback
+
+    # ── 5. appliances_enriched — last_enriched_at ∈ period ──
+    # Legacy appliances (pre-Nov-2026) have `last_enriched_at = null` and
+    # are intentionally NOT retro-dated. The counter reports zero for
+    # those: it's an exact count of enrichment events we have proof of.
+    appliances_enriched = await db.appliances.count_documents({
+        "last_enriched_at": {"$gte": from_dt, "$lt": to_dt},
+    })
+
+    # ── 6. warranty_upcoming_60d — snapshot, period-independent ──
+    warranty_window = today_start + timedelta(days=60)
+    warranty_upcoming_60d = await db.appliances.count_documents({
+        "warranty_expiry": {"$gte": today_start, "$lt": warranty_window},
+    })
+
+    return {
+        "period": period,
+        "from": from_dt.isoformat(),
+        "to": to_dt.isoformat(),
+        "learning": {
+            "knowledge_answered":    {"count": int(knowledge_answered),  "exact": True},
+            "insights_answered":     {"count": int(insights_answered),   "exact": True},
+            "insights_dismissed":    {"count": int(insights_dismissed),  "exact": True},
+            "suggestions_scheduled": {
+                "count": int(suggestions_scheduled),
+                "exact": True,
+                "method": "scheduled_at_plus_legacy_task_created_at_fallback" if legacy_fallback > 0 else "scheduled_at",
+            },
+            "appliances_enriched": {
+                "count": int(appliances_enriched),
+                "exact": True,
+                "note": "legacy appliances without last_enriched_at are intentionally not back-dated",
+            },
+        },
+        "upcoming": {
+            "warranty_upcoming_60d": {
+                "count": int(warranty_upcoming_60d),
+                "exact": True,
+                "scope": "snapshot_not_period",
+                "window_days": 60,
+            },
+        },
+    }
 
 
 @api_router.get("/insights/timeseries")
