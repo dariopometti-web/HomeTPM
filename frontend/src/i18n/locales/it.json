@@ -365,7 +365,8 @@
   "home": {
     "greeting": "Buona giornata",
     "tagline": "La tua casa,\nche si prende cura di sé.",
-    "today": {
+    "today": "Casa oggi",
+    "today_card": {
       "overdue_core": {
         "title": "Da fare oggi",
         "subtitle": "Scaduta: {{task_name}}. Più tardi diventa più faticoso."

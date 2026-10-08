@@ -35,7 +35,13 @@ import { sanitizePresentationText, normalizeLang } from '@/src/utils/sanitizePre
 // English from an EN-seeded onboarding). For these codes we re-compose
 // the subtitle from scratch using:
 //    stable preset key  →  presets.{tasks|maintenance}.<key>.name
-//    then                 →  home.today.<reason>.subtitle
+//    then                 →  home.today_card.<reason>.subtitle
+//
+// NOTE (Nov 2026): the namespace was renamed from `home.today` →
+// `home.today_card` because `home.today` is a scalar section label
+// ("Casa oggi"/"Today"/"Hoy"/...) used elsewhere in the Home. Keeping
+// it as a namespace broke the IT/EN renderer with the warning
+// "KEY 'HOME.TODAY (IT)' RETURNED AN OBJECT INSTEAD OF STRING".
 //
 // This is the PRIMARY localization path. `localizeDynamicText`
 // (via `sanitizePresentationText`) remains ONLY as a fallback for
@@ -43,14 +49,14 @@ import { sanitizePresentationText, normalizeLang } from '@/src/utils/sanitizePre
 // to the current i18n JSON. We never guess — unknown keys fall
 // through to the sanitizer, which pass-through if nothing matches.
 const DAILY_PRESET_TEMPLATES: Record<string, string> = {
-  'daily.overdue_core': 'home.today.overdue_core.subtitle',
-  'daily.core_imminent': 'home.today.core_imminent.subtitle',
-  'daily.quick_action': 'home.today.quick_action.subtitle',
+  'daily.overdue_core': 'home.today_card.overdue_core.subtitle',
+  'daily.core_imminent': 'home.today_card.core_imminent.subtitle',
+  'daily.quick_action': 'home.today_card.quick_action.subtitle',
 };
 const DAILY_TITLE_TEMPLATES: Record<string, string> = {
-  'daily.overdue_core': 'home.today.overdue_core.title',
-  'daily.core_imminent': 'home.today.core_imminent.title',
-  'daily.quick_action': 'home.today.quick_action.title',
+  'daily.overdue_core': 'home.today_card.overdue_core.title',
+  'daily.core_imminent': 'home.today_card.core_imminent.title',
+  'daily.quick_action': 'home.today_card.quick_action.title',
 };
 
 const FAMILY_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
