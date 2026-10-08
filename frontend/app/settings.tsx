@@ -101,12 +101,13 @@ export default function SettingsScreen() {
     Haptics.selectionAsync();
     setBusyProfile(true);
     try {
-      const res = await HomeTPM.rescaleRecurrence(p);
-      setPrefs({ ...prefs, house_profile: p });
-      if (res.changed > 0) {
-        // Small toast-like feedback (Alert is fine here — user is on a settings page).
-        Alert.alert(t('settings.rescale_success', { n: res.changed }));
-      }
+      // House Style V2 (Nov 2026): the house profile is a non-binding
+      // preference. Changing it must NOT rescale any already-persisted
+      // task — it only influences future OPTIONAL tasks and the
+      // Suggestions engine. We therefore persist via the standard
+      // `updatePreferences` endpoint instead of the legacy rescale call.
+      const updated = await HomeTPM.updatePreferences({ house_profile: p });
+      setPrefs(updated);
     } catch {
       Alert.alert(t('common.retry'));
     } finally { setBusyProfile(false); }
@@ -525,7 +526,10 @@ export default function SettingsScreen() {
         </View>
 
         {/* Concrete preview of what the active profile means. Reads its copy
-            from i18n so the text stays truly localised (no runtime math). */}
+            from i18n so the text stays truly localised (no runtime math).
+            House Style V2 (Nov 2026): descriptions are qualitative — no
+            promised frequencies — and we append a disclaimer clarifying
+            that the profile does NOT alter maintenance or scheduled tasks. */}
         {prefs?.house_profile && (
           <View style={[styles.profilePreview, { backgroundColor: colors.surfaceSecondary, borderColor: colors.border }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
@@ -536,6 +540,9 @@ export default function SettingsScreen() {
             </View>
             <Text style={[styles.profilePreviewBody, { color: colors.onSurfaceSecondary }]}>
               {t(`settings.house_profile_preview.${normalizeHouseProfile(prefs.house_profile)}`)}
+            </Text>
+            <Text style={[styles.profilePreviewBody, { color: colors.onSurfaceTertiary, marginTop: 8, fontSize: 11 }]}>
+              {t('settings.house_profile_disclaimer')}
             </Text>
           </View>
         )}

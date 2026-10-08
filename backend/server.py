@@ -977,7 +977,9 @@ def generate_tasks_for_room(room_id: str, room_key: str, profile: str = "balance
     for idx, p in enumerate(presets):
         if not preset_is_active(p, features):
             continue
-        recurrence = scaled_recurrence(p["recurrence"], profile)
+        # House Style V2: CORE presets keep their catalog frequency, only
+        # OPTIONAL presets are modulated by the house profile.
+        recurrence = recurrence_for_impact(p["recurrence"], profile, p.get("impact", "core"))
         checklist = [ChecklistItem(**c) for c in p.get("checklist", [])]
         # Day 0 rule: schedule the first occurrence a full recurrence cycle
         # ahead. A tiny idx-based nudge keeps identical-cycle tasks from
@@ -3336,6 +3338,36 @@ def scaled_recurrence(base: Dict[str, Any], profile: str) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# House Style V2 (Nov 2026) — "preferenza non vincolante"
+# ---------------------------------------------------------------------------
+# Per HomeTPM 1.1 the house_profile MUST NOT alter CORE task frequencies nor
+# appliance maintenance intervals. Those are either catalog-driven (CORE) or
+# device-driven (maintenance). The profile is a modulation signal only for
+# OPTIONAL tasks and for the Suggestions engine priority.
+#
+# Call sites that previously went through `scaled_recurrence` MUST now go
+# through this helper and pass the preset's `impact` so we can decide whether
+# to apply the multiplier. The underlying `scaled_recurrence` is preserved
+# so the mathematical implementation stays in a single place and callers
+# that explicitly want the OPTIONAL behaviour can rely on it directly.
+def recurrence_for_impact(base: Dict[str, Any], profile: str, impact: str) -> Dict[str, Any]:
+    """Return the recurrence dict a new task should be seeded with.
+
+    * CORE tasks and maintenance: NEVER scaled by the house profile — we
+      only normalize the shape ({frequency, interval}) so Mongo documents
+      are consistent.
+    * OPTIONAL tasks: scaled by the profile multiplier (clamped by
+      ``PROFILE_INTERVAL_BOUNDS``) so new OPTIONAL tasks reflect the
+      user's selected rhythm at creation time.
+    """
+    freq = base.get("frequency", "weekly")
+    interval = max(1, int(base.get("interval", 1)))
+    if impact == "optional":
+        return scaled_recurrence(base, profile)
+    return {"frequency": freq, "interval": interval}
+
+
+# ---------------------------------------------------------------------------
 # Feature-flag helpers (June 2026 — "Racconta la tua casa").
 # ---------------------------------------------------------------------------
 # A preset can declare:
@@ -3852,7 +3884,9 @@ async def onboarding_apply(payload: OnboardingApply):
                 # Apply pet freq factor to vacuum + mop tasks.
                 if p.get("robot_capability") in ("vacuum", "mop") or (p.get("key") or "").startswith(("vacuum_", "mop_")):
                     base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
-                clone["recurrence"] = scaled_recurrence(base_rec, profile)
+                # House Style V2: CORE presets keep catalog frequency,
+                # only OPTIONAL presets are modulated by the house profile.
+                clone["recurrence"] = recurrence_for_impact(base_rec, profile, p.get("impact", "core"))
                 # Robot Mode integration.
                 capability = p.get("robot_capability")
                 if capability == "vacuum" and robot_type in ("vacuum", "vacuum_mop"):
@@ -4040,7 +4074,9 @@ async def onboarding_apply(payload: OnboardingApply):
             )
             await db.appliances.insert_one(appliance.model_dump())
             for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
-                recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
+                # House Style V2: appliance maintenance is device-driven, NOT
+                # modulated by the house profile. We just normalize the shape.
+                recurrence = recurrence_for_impact(s.get("recurrence", {}), profile, "core")
                 checklist_items = [
                     ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
                     for i, x in enumerate(s.get("checklist", []))
@@ -4130,7 +4166,9 @@ def _push_pet_task(
         "category": "cleaning",
         "task_type": tpl["task_type"],
         "icon": tpl.get("icon", "paw-outline"),
-        "recurrence": scaled_recurrence(base_rec, profile),
+        # House Style V2: pet tasks are CORE-grade (safety/animal welfare)
+        # and are NOT modulated by the house profile.
+        "recurrence": recurrence_for_impact(base_rec, profile, tpl.get("impact", "core")),
         "estimated_duration_min": max(3, int(round(tpl["duration"] * hh_bump))),
         "difficulty": tpl.get("difficulty", "easy"),
         "checklist_keys": tpl["checklist_keys"],
@@ -4160,33 +4198,26 @@ async def onboarding_skip():
 
 @api_router.post("/preferences/rescale-recurrence")
 async def rescale_recurrence(payload: PreferencesUpdate):
-    """Applies the new house profile to all *auto-generated* task recurrences.
-    A task is considered auto-generated iff its `key` is not null and it has never been
-    manually edited (heuristic: locked flag would be needed for full precision — MVP).
+    """House Style V2 (Nov 2026) — persist-only, NON-destructive.
+
+    Historical behaviour (<=1.0): this endpoint multiplied the ``interval``
+    of every auto-generated task to match the newly selected profile.
+    HomeTPM 1.1 makes the house profile a *non-binding preference* used
+    only to modulate NEW optional tasks and the Suggestions engine, so
+    this endpoint no longer touches any existing task. We keep the route
+    and the response shape for backward compatibility with older clients
+    that may still POST to it, but ``changed`` is always ``0`` because
+    nothing is rescaled.
     """
     if not payload.house_profile:
         raise HTTPException(status_code=400, detail="house_profile is required")
     new_profile = normalize_house_profile(payload.house_profile)
-    prev = await get_prefs()
-    prev_profile = normalize_house_profile(prev.get("house_profile", "balanced"))
-    if prev_profile == new_profile:
-        # Nothing to rescale, just persist.
-        await db.preferences.update_one({"id": PREFS_ID}, {"$set": {"house_profile": new_profile, "updated_at": now_utc()}}, upsert=True)
-        return {"ok": True, "changed": 0}
-
-    prev_mult = HOUSE_PROFILE_MULTIPLIER.get(prev_profile, 1.0)
-    new_mult = HOUSE_PROFILE_MULTIPLIER.get(new_profile, 1.0)
-    factor = new_mult / prev_mult if prev_mult else 1.0
-    changed = 0
-    async for t in db.tasks.find({"key": {"$ne": None}}, {"_id": 0}):
-        rule = t.get("recurrence") or {}
-        interval = max(1, int(rule.get("interval", 1)))
-        new_interval = max(1, int(round(interval * factor)))
-        if new_interval != interval:
-            await db.tasks.update_one({"id": t["id"]}, {"$set": {"recurrence.interval": new_interval}})
-            changed += 1
-    await db.preferences.update_one({"id": PREFS_ID}, {"$set": {"house_profile": new_profile, "updated_at": now_utc()}}, upsert=True)
-    return {"ok": True, "changed": changed}
+    await db.preferences.update_one(
+        {"id": PREFS_ID},
+        {"$set": {"house_profile": new_profile, "updated_at": now_utc()}},
+        upsert=True,
+    )
+    return {"ok": True, "changed": 0}
 
 
 # ---------------------------------------------------------------------
@@ -4258,7 +4289,9 @@ async def regenerate_plan():
                 base_rec = dict(clone.get("recurrence", {}))
                 if p.get("robot_capability") in ("vacuum", "mop") or (p.get("key") or "").startswith(("vacuum_", "mop_")):
                     base_rec["interval"] = max(1, int(round(base_rec.get("interval", 1) * pet_freq_factor)))
-                clone["recurrence"] = scaled_recurrence(base_rec, profile)
+                # House Style V2: CORE presets keep catalog frequency,
+                # only OPTIONAL presets are modulated by the house profile.
+                clone["recurrence"] = recurrence_for_impact(base_rec, profile, p.get("impact", "core"))
                 capability = p.get("robot_capability")
                 if capability == "vacuum" and robot_type in ("vacuum", "vacuum_mop"):
                     clone["_execution_mode"] = "both"
@@ -4324,7 +4357,9 @@ async def regenerate_plan():
     for app in appliances_docs:
         cat_key = app.get("category_key") or app.get("name") or ""
         for s in MAINTENANCE_SUGGESTIONS.get(cat_key, []):
-            recurrence = scaled_recurrence(s.get("recurrence", {}), profile)
+            # House Style V2: appliance maintenance is device-driven, NOT
+            # modulated by the house profile.
+            recurrence = recurrence_for_impact(s.get("recurrence", {}), profile, "core")
             checklist_items = [
                 ChecklistItem(key=f"maintenance.{s['name_key']}.step_{i}", label=str(x), mandatory=True)
                 for i, x in enumerate(s.get("checklist", []))
@@ -4782,7 +4817,9 @@ async def add_preset_to_room(room_id: str, payload: Dict[str, Any] = Body(...)):
         raise HTTPException(status_code=404, detail=f"Preset {preset_key} not found")
     prefs = await get_prefs()
     profile = normalize_house_profile(prefs.get("house_profile", "balanced"))
-    rec = scaled_recurrence(preset["recurrence"], profile)
+    # House Style V2: respect preset impact — CORE catalog presets keep
+    # their published frequency, only OPTIONAL ones are modulated.
+    rec = recurrence_for_impact(preset["recurrence"], profile, preset.get("impact", "core"))
     checklist = [ChecklistItem(**c) for c in preset.get("checklist", [])]
     task = Task(
         key=preset.get("key"),
@@ -4852,16 +4889,33 @@ def _extract_weather_signals(raw: Optional[Dict[str, Any]]) -> Optional[Dict[str
 
 
 def _pref_cleaning_level(prefs: Dict[str, Any]) -> str:
-    """Map the various preference shapes to essential | balanced | accurate."""
-    # New shape (June 2026): `cleaning_level` explicit key.
+    """Map the various preference shapes to essential | balanced | accurate.
+
+    House Style V2 mapping (Nov 2026) — explicit, documented 4→3 projection
+    (the Suggestions engine only supports three levels; we deliberately do
+    NOT introduce a fourth level there):
+
+        minimalist → essential   (fewest/sparsest optional suggestions)
+        relaxed    → essential   (gentle rhythm, keep suggestions soft)
+        balanced   → balanced    (default equilibrium)
+        impeccable → accurate    (more thorough optional suggestions)
+    """
+    # New shape (June 2026): `cleaning_level` explicit key wins when set.
     level = prefs.get("cleaning_level")
     if isinstance(level, str) and level in ("essential", "balanced", "accurate"):
         return level
-    # Older shape: `house_profile` was reused as cleaning intensity.
+    # House Style V2: explicit 4→3 mapping for the four canonical profiles.
     profile = normalize_house_profile(prefs.get("house_profile", "balanced"))
-    if profile in ("essential", "balanced", "accurate"):
-        return profile
-    # Fallback: infer from daily_pace / minutes.
+    HOUSE_PROFILE_TO_CLEANING_LEVEL: Dict[str, str] = {
+        "minimalist": "essential",
+        "relaxed":    "essential",
+        "balanced":   "balanced",
+        "impeccable": "accurate",
+    }
+    if profile in HOUSE_PROFILE_TO_CLEANING_LEVEL:
+        return HOUSE_PROFILE_TO_CLEANING_LEVEL[profile]
+    # Fallback: infer from daily_pace / minutes (legacy prefs with no
+    # recognisable profile value).
     pace = prefs.get("daily_pace") or minutes_to_pace(prefs.get("daily_time_budget_min", 20))
     if pace == "quick":
         return "essential"

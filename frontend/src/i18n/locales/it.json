@@ -677,7 +677,7 @@
     "notif_denied_title": "Notifiche disabilitate",
     "notif_denied_body": "Le notifiche sono bloccate. Abilitale dalle impostazioni di sistema.",
     "house_profile": "Stile della casa",
-    "house_profile_hint": "Definisce quanto spesso vengono suggerite le attività. Ricalcoleremo le frequenze.",
+    "house_profile_hint": "Personalizza i suggerimenti di HomeTPM. Non modifica le manutenzioni necessarie né le attività già programmate.",
     "time_budget": "Tempo giornaliero",
     "time_budget_hint": "Quanto tempo vuoi dedicare ogni giorno alla tua casa.",
     "daily_pace": "Ritmo giornaliero",
@@ -687,13 +687,14 @@
     "location_title": "Posizione",
     "location_hint": "Usata per meteo in tempo reale e consigli AI",
     "location_placeholder": "Non configurata",
-    "rescale_success": "Frequenze aggiornate · {{n}} attività ribilanciate",
+    "rescale_success": "Stile aggiornato",
     "house_profile_preview": {
-      "minimalist": "Solo l'essenziale. Pavimenti settimanali, vetri circa 2 volte l'anno, cambio lenzuola ogni 3-4 settimane. Manutenzioni dilazionate.",
-      "relaxed": "Ritmo tranquillo. Pavimenti 1-2 volte a settimana, vetri ogni 4-5 mesi, cambio lenzuola ogni 3 settimane. Manutenzioni con calma.",
-      "balanced": "Equilibrio standard. Pavimenti 2 volte a settimana, vetri ogni 3 mesi, cambio lenzuola ogni 2 settimane. Ritmo consigliato.",
-      "impeccable": "Casa sempre curata. Pavimenti ogni giorno, vetri ogni 6 settimane, cambio lenzuola settimanale, manutenzioni puntuali."
+      "minimalist": "Solo ciò che conta. HomeTPM privilegia i suggerimenti essenziali e riduce quelli opzionali.",
+      "relaxed": "Una casa curata senza fretta. Suggerimenti discreti, rispettando i tuoi ritmi.",
+      "balanced": "Il giusto equilibrio tra cura della casa, manutenzione e tempo libero.",
+      "impeccable": "Una cura più attenta ai dettagli, con suggerimenti aggiuntivi per mantenere la casa al meglio."
     },
+    "house_profile_disclaimer": "Lo stile personalizza i suggerimenti di HomeTPM. Non modifica le manutenzioni necessarie né le attività già programmate.",
     "regenerate_plan": "Rigenera piano casa",
     "regenerate_plan_hint": "Ricalcola tutte le attività in base a stanze, elettrodomestici e ritmo attuale. Le tue attività personali restano invariate.",
     "regenerate_plan_body": "Ricreerò tutte le attività automatiche di HomeTPM in base allo stato attuale della tua casa. Le attività che hai creato tu manualmente verranno preservate.",
@@ -2932,30 +2933,30 @@
     },
     "profile": {
       "title": "Scegli lo stile della tua casa",
-      "body": "Definisce quanto spesso vengono suggerite le attività. Puoi cambiarlo quando vuoi dalle Impostazioni.",
+      "body": "Lo stile personalizza i suggerimenti di HomeTPM. Non modifica le manutenzioni necessarie né le attività già programmate. Puoi cambiarlo quando vuoi dalle Impostazioni.",
       "minimalist": {
         "title": "Minimalista",
-        "desc": "Solo l'essenziale, niente di più."
+        "desc": "Solo ciò che conta. Suggerimenti essenziali, meno attività opzionali."
       },
       "relaxed": {
         "title": "Rilassato",
-        "desc": "Ritmo leggero, casa vissuta."
+        "desc": "Una casa curata senza fretta. Suggerimenti discreti."
       },
       "balanced": {
         "title": "Bilanciato",
-        "desc": "Casa in ordine, senza stress."
+        "desc": "Il giusto equilibrio tra cura, manutenzione e tempo libero."
       },
       "impeccable": {
         "title": "Impeccabile",
-        "desc": "Sempre al meglio, cura completa."
+        "desc": "Cura attenta ai dettagli, con suggerimenti aggiuntivi."
       },
       "relax": {
         "title": "Rilassato",
-        "desc": "Ritmo leggero, casa vissuta."
+        "desc": "Una casa curata senza fretta. Suggerimenti discreti."
       },
       "premium": {
         "title": "Impeccabile",
-        "desc": "Sempre al meglio, cura completa."
+        "desc": "Cura attenta ai dettagli, con suggerimenti aggiuntivi."
       }
     },
     "pace": {

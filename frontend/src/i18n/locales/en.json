@@ -677,7 +677,7 @@
     "notif_denied_title": "Notifications disabled",
     "notif_denied_body": "Notifications are blocked. Please enable them in the system settings.",
     "house_profile": "Home style",
-    "house_profile_hint": "Defines how often tasks are suggested. Frequencies will be recomputed.",
+    "house_profile_hint": "Personalizes HomeTPM suggestions. It does not change required maintenance or already scheduled tasks.",
     "time_budget": "Daily time budget",
     "time_budget_hint": "How much time you want to spend each day on your home.",
     "daily_pace": "Daily pace",
@@ -687,13 +687,14 @@
     "location_title": "Location",
     "location_hint": "Used for real-time weather and AI tips",
     "location_placeholder": "Not configured",
-    "rescale_success": "Frequencies updated · {{n}} tasks rebalanced",
+    "rescale_success": "Style updated",
     "house_profile_preview": {
-      "minimalist": "Only the essentials. Floors weekly, windows about twice a year, sheets every 3-4 weeks. Maintenance spread far apart.",
-      "relaxed": "Gentle rhythm. Floors 1-2 times a week, windows every 4-5 months, sheets every 3 weeks. Maintenance without pressure.",
-      "balanced": "Standard balance. Floors twice a week, windows every 3 months, sheets every 2 weeks. Our recommended rhythm.",
-      "impeccable": "Home always polished. Floors every day, windows every 6 weeks, sheets weekly, maintenance right on time."
+      "minimalist": "Only what matters. HomeTPM favors essential suggestions and reduces optional ones.",
+      "relaxed": "A home cared for without rush. Discreet suggestions, respecting your pace.",
+      "balanced": "The right balance between home care, maintenance and free time.",
+      "impeccable": "Attentive care for the details, with extra suggestions to keep your home at its best."
     },
+    "house_profile_disclaimer": "The style personalizes HomeTPM suggestions. It does not change required maintenance or already scheduled tasks.",
     "regenerate_plan": "Regenerate home plan",
     "regenerate_plan_hint": "Recomputes all tasks from your current rooms, appliances and rhythm. Your custom tasks stay untouched.",
     "regenerate_plan_body": "I'll rebuild every task HomeTPM auto-generated using your current home. Tasks you created manually will be preserved.",
@@ -2932,30 +2933,30 @@
     },
     "profile": {
       "title": "Choose your home style",
-      "body": "This defines how often tasks are suggested. You can change it any time in Settings.",
+      "body": "The style personalizes HomeTPM suggestions. It does not change required maintenance or already scheduled tasks. You can change it any time in Settings.",
       "minimalist": {
         "title": "Minimalist",
-        "desc": "Only the essentials, nothing more."
+        "desc": "Only what matters. Essential suggestions, fewer optional tasks."
       },
       "relaxed": {
         "title": "Relaxed",
-        "desc": "Light rhythm, a lived-in home."
+        "desc": "A home cared for without rush. Discreet suggestions."
       },
       "balanced": {
         "title": "Balanced",
-        "desc": "A tidy home, without stress."
+        "desc": "The right balance between care, maintenance and free time."
       },
       "impeccable": {
         "title": "Impeccable",
-        "desc": "Always at its best, full care."
+        "desc": "Attentive care for the details, with extra suggestions."
       },
       "relax": {
         "title": "Relaxed",
-        "desc": "Light rhythm, a lived-in home."
+        "desc": "A home cared for without rush. Discreet suggestions."
       },
       "premium": {
         "title": "Impeccable",
-        "desc": "Always at its best, full care."
+        "desc": "Attentive care for the details, with extra suggestions."
       }
     },
     "pace": {
