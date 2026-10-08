@@ -2668,8 +2668,18 @@ async def _fetch_operational_insights(home_id: Optional[str]) -> List[Dict[str, 
 
 
 async def compute_health_score() -> Dict[str, Any]:
-    """Operational-only Health Score (v5, Oct 2026). See block header above."""
-    tasks = await db.tasks.find({}, {"_id": 0}).to_list(2000)
+    """Operational-only Health Score (v5, Oct 2026). See block header above.
+
+    Nov 2026 security hardening: Health Score MUST read ONLY the current
+    home's tasks. We now:
+      1. Fail-closed when no home scope is active (HTTP 403).
+      2. Pass `{"home_id": home_id}` EXPLICITLY to the task query, in
+         addition to the scoped-proxy's own auto-injection. Double belt.
+    """
+    home_id = _current_home_id.get() if _current_home_id else None
+    if not home_id:
+        raise HTTPException(status_code=403, detail="home scope required")
+    tasks = await db.tasks.find({"home_id": home_id}, {"_id": 0}).to_list(2000)
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -2938,32 +2948,29 @@ async def health_score_endpoint():
 @api_router.get("/debug/overdue-breakdown")
 async def debug_overdue_breakdown(request: Request):
     """
-    Pure diagnostic endpoint (Nov 2026). Scoped on the caller's current
-    home via the auth middleware. Returns an aggregated breakdown of the
-    task set that Health V5 actually sees, WITHOUT touching Health logic.
+    Pure diagnostic endpoint — STRICTLY scoped on the caller's current home.
 
-    Fields added in Nov 2026 to pin down the "ghost overdue" root cause:
-      • `active_home_id` — the home_id the request is currently scoped on
-        (what Health V5 reads). This is the authoritative value; compare
-        it to the home_id used by the client's "export" screen.
-      • `account_memberships` — all memberships for the auth account. If
-        this list has >1 entries we have the smoking gun for the mismatch
-        between export and Health (JWT may rotate between homes because
-        the login/refresh path picks ONE membership without a sort).
-      • `created_at_by_day` — daily bucket of overdue tasks' creation.
-      • `by_task_type`, `by_category`, `appliance_id_null`, `room_id_null`
-      • `auto_generated_true` / `auto_generated_false_or_missing`
-      • `top_duplicate_keys` — group by (appliance_id, key) AND
-        fallback (room_id, key) for appliance-less (room-level) tasks.
-      • `tasks_without_home_id_global` — pulled via the RAW db (bypasses
-        scoping) so we can see if the current DB holds orphan task docs.
+    Nov 2026 security hardening:
+      • Fail-closed when no home scope is active (HTTP 403).
+      • The explicit `{"home_id": home_id}` query mirrors Health V5.
+      • Cross-tenant / cross-home reads have been removed:
+          - no listing of tasks for OTHER homes of the same account
+          - no global `tasks_without_home_id` / `tasks_with_null_home_id`
+            scans against _raw_db (they bypassed the scope).
+      • The account's membership list is still returned (membership
+        docs belong to the account, not to a home) so the caller can
+        still detect the "multi-home ghost" root cause for THEIR account.
     """
+    home_id = _current_home_id.get() if _current_home_id else None
+    if not home_id:
+        raise HTTPException(status_code=403, detail="home scope required")
+
     now = now_utc()
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    tasks = await db.tasks.find({}, {"_id": 0}).to_list(5000)
+    tasks = await db.tasks.find({"home_id": home_id}, {"_id": 0}).to_list(5000)
 
-    appl_ids = {a["id"] async for a in db.appliances.find({}, {"id": 1, "_id": 0})}
-    room_ids = {r["id"] async for r in db.rooms.find({}, {"id": 1, "_id": 0})}
+    appl_ids = {a["id"] async for a in db.appliances.find({"home_id": home_id}, {"id": 1, "_id": 0})}
+    room_ids = {r["id"] async for r in db.rooms.find({"home_id": home_id}, {"id": 1, "_id": 0})}
 
     _INACTIVE = {"archived", "deleted", "disabled", "paused", "removed", "trash", "trashed"}
 
@@ -3090,11 +3097,11 @@ async def debug_overdue_breakdown(request: Request):
         [{"room_id": r, "key": k, "count": v} for (r, k), v in dup_by_room_key.items() if v > 1],
         key=lambda x: x["count"], reverse=True)[:10]
 
-    # Nov 2026 — expose scope & membership state so we can confirm/deny the
-    # "ghost home" hypothesis without a second round-trip.
+    # Nov 2026 — expose membership state for the AUTH account so the caller
+    # can confirm/deny the "ghost home" hypothesis for themselves. We do NOT
+    # count tasks on OTHER homes (that would still be a cross-tenant read).
     active_home_id = _current_home_id.get() if _current_home_id else None
     account_memberships: List[Dict[str, Any]] = []
-    tasks_counts_per_home_for_account: List[Dict[str, Any]] = []
     try:
         from auth_module import _current_account as _ca_fn
         payload = await _ca_fn(request)
@@ -3104,38 +3111,16 @@ async def debug_overdue_breakdown(request: Request):
                 "home_id": m.get("home_id"),
                 "role": m.get("role"),
                 "joined_at": (parse_dt(m.get("joined_at")) or now).isoformat() if m.get("joined_at") else None,
-            })
-        for m in account_memberships:
-            hid = m["home_id"]
-            if not hid: continue
-            cnt = await _raw_db.tasks.count_documents({"home_id": hid})
-            od_cnt = await _raw_db.tasks.count_documents({
-                "home_id": hid,
-                "next_due": {"$lt": today_start},
-                "impact": {"$ne": "optional"},
-            })
-            tasks_counts_per_home_for_account.append({
-                "home_id": hid,
-                "role": m.get("role"),
-                "is_active": hid == active_home_id,
-                "total_tasks": cnt,
-                "overdue_core_tasks_raw": od_cnt,
+                "is_active": m.get("home_id") == active_home_id,
             })
     except Exception as exc:
         logging.warning("debug_overdue_breakdown: membership enum failed: %s", exc)
-
-    # Raw-db global checks (NOT scoped — explicit).
-    tasks_without_home_id_global = await _raw_db.tasks.count_documents({"home_id": {"$exists": False}})
-    tasks_with_null_home_id_global = await _raw_db.tasks.count_documents({"home_id": None})
 
     return {
         "scope": {
             "active_home_id": active_home_id,
             "account_memberships": account_memberships,
             "account_has_multiple_homes": len(account_memberships) > 1,
-            "tasks_per_home_for_this_account": tasks_counts_per_home_for_account,
-            "tasks_without_home_id_global": tasks_without_home_id_global,
-            "tasks_with_null_home_id_global": tasks_with_null_home_id_global,
         },
         "home": {
             "total_tasks": total,
@@ -8793,14 +8778,27 @@ SCOPED_COLLECTIONS = {
 }
 
 
+class ScopeMissingError(Exception):
+    """Raised when a scoped collection is used without an active home scope.
+
+    This is a FAIL-CLOSED guard: the previous behaviour silently fell back
+    to a cross-tenant query, which caused ghost-overdue bleed-through
+    between homes (Nov 2026 security fix). The middleware catches this
+    and returns HTTP 403, not 500.
+    """
+    pass
+
+
 class _ScopedCollection:
     """Motor collection proxy that auto-injects `home_id` filter/value.
 
     - find/find_one/update_*/delete_*: adds `home_id` to the query filter
     - insert_one/insert_many: adds `home_id` to the payload
-    - falls back to raw collection when the current context has no home_id
-      (only possible for whitelisted endpoints — the middleware rejects
-      user-scoped calls without a valid bearer).
+    - FAIL-CLOSED: when the current context has no home_id, every
+      operation raises `ScopeMissingError`. The old behaviour of silently
+      returning the raw filter is GONE (Nov 2026 security fix). This
+      prevents cross-tenant data leaks when a scope-less code path (or a
+      future bug) touches a scoped collection.
     """
     __slots__ = ("_raw", "_name")
 
@@ -8811,10 +8809,16 @@ class _ScopedCollection:
     def _hid(self):
         return _current_home_id.get()
 
-    def _scoped_filter(self, filt):
+    def _require_hid(self):
         hid = self._hid()
         if hid is None:
-            return filt
+            raise ScopeMissingError(
+                f"scoped collection '{self._name}' accessed without active home scope"
+            )
+        return hid
+
+    def _scoped_filter(self, filt):
+        hid = self._require_hid()
         f = dict(filt or {})
         if "home_id" not in f:
             f["home_id"] = hid
@@ -8842,24 +8846,38 @@ class _ScopedCollection:
         return self._raw.delete_many(self._scoped_filter(filt), *args, **kwargs)
 
     def insert_one(self, doc, *args, **kwargs):
-        hid = self._hid()
-        if hid is not None and isinstance(doc, dict) and "home_id" not in doc:
+        hid = self._require_hid()
+        if isinstance(doc, dict) and "home_id" not in doc:
             doc = {**doc, "home_id": hid}
         return self._raw.insert_one(doc, *args, **kwargs)
 
     def insert_many(self, docs, *args, **kwargs):
-        hid = self._hid()
-        if hid is not None:
-            docs = [({**d, "home_id": hid} if isinstance(d, dict) and "home_id" not in d else d) for d in docs]
+        hid = self._require_hid()
+        docs = [({**d, "home_id": hid} if isinstance(d, dict) and "home_id" not in d else d) for d in docs]
         return self._raw.insert_many(docs, *args, **kwargs)
 
     def aggregate(self, pipeline, *args, **kwargs):
-        hid = self._hid()
-        if hid is not None:
-            pipeline = [{"$match": {"home_id": hid}}, *(pipeline or [])]
+        hid = self._require_hid()
+        pipeline = [{"$match": {"home_id": hid}}, *(pipeline or [])]
         return self._raw.aggregate(pipeline, *args, **kwargs)
 
+    def find_one_and_update(self, filt, update, *args, **kwargs):
+        return self._raw.find_one_and_update(self._scoped_filter(filt), update, *args, **kwargs)
+
+    def find_one_and_replace(self, filt, replacement, *args, **kwargs):
+        return self._raw.find_one_and_replace(self._scoped_filter(filt), replacement, *args, **kwargs)
+
+    def find_one_and_delete(self, filt, *args, **kwargs):
+        return self._raw.find_one_and_delete(self._scoped_filter(filt), *args, **kwargs)
+
+    def distinct(self, key, filt=None, *args, **kwargs):
+        return self._raw.distinct(key, self._scoped_filter(filt), *args, **kwargs)
+
     def __getattr__(self, name):
+        # Any attribute NOT explicitly implemented above (e.g. `bulk_write`,
+        # `watch`, exotic raw accessors) is denied when the scope is
+        # missing — fail-closed by default.
+        self._require_hid()
         return getattr(self._raw, name)
 
 
@@ -8960,10 +8978,22 @@ async def download_hometpm_website_zip():
 # NOTE (iter 53 · SEC-001 fix): `/api/admin` was previously whitelisted here,
 # allowing anonymous callers to invoke `reset_demo` and wipe every tenant's
 # data via `delete_many({})`. Removed. `reset_demo` now enforces
-# require_home_scope + role=admin + IS_DEV_ENV internally.
+# Non-authenticated prefixes handled explicitly (webhooks protected by their
+# own shared secret; public downloads; auth bootstrap; read-only diagnostics).
+# IMPORTANT (Nov 2026 security fix): matching is boundary-aware. The old
+# `path.startswith(p)` logic accidentally let `/api/health-score` through
+# because the string "/api/health" was a legitimate prefix. We now require
+# the path to equal the whitelisted prefix exactly, or to continue with a
+# `/` separator so sibling routes like `/api/health-score` are NOT exempted.
+# Routes removed from this list on 2026-11:
+#   • /api/health  — no non-authenticated handler is registered under this
+#                     path today; `/health` + `/healthz` live OUTSIDE /api/.
+#   • /api/legal   — currently unused as a non-authenticated group; any legal
+#                     endpoint still in use is a sibling of /api/legal/* and
+#                     will be re-added here explicitly if required.
 LEGACY_UNAUTHENTICATED_PREFIXES = (
-    "/api/auth", "/api/subscription/apple-webhook", "/api/legal",
-    "/api/health", "/api/weather/search",
+    "/api/auth", "/api/subscription/apple-webhook",
+    "/api/weather/search",
     "/api/download",  # public downloads (marketing website zip)
     # FASE 5 — scheduler endpoint. The handler validates its own
     # Bearer shared secret (`WEBHOOK_CRON_SECRET`). We bypass the
@@ -8973,10 +9003,19 @@ LEGACY_UNAUTHENTICATED_PREFIXES = (
 )
 
 
+def _is_whitelisted_path(path: str) -> bool:
+    """Boundary-aware whitelist match. See LEGACY_UNAUTHENTICATED_PREFIXES."""
+    for p in LEGACY_UNAUTHENTICATED_PREFIXES:
+        pref = p.rstrip("/")
+        if path == pref or path.startswith(pref + "/"):
+            return True
+    return False
+
+
 @app.middleware("http")
 async def scope_middleware(request: Request, call_next):
     path = request.url.path
-    if path.startswith("/api/") and not any(path.startswith(p) for p in LEGACY_UNAUTHENTICATED_PREFIXES):
+    if path.startswith("/api/") and not _is_whitelisted_path(path):
         auth_h = request.headers.get("authorization")
         xh = request.headers.get("x-home-id")
         if os.environ.get("HOMETPM_AUTH_DEBUG", "0").strip() == "1":
@@ -8991,6 +9030,11 @@ async def scope_middleware(request: Request, call_next):
                 token_acc = _current_account_id.set(scope["account_id"])
                 try:
                     return await call_next(request)
+                except ScopeMissingError as se:
+                    # Should never happen on a scoped middleware branch (we just
+                    # set the home scope), but fail-closed defensively.
+                    logger.warning("[SCOPE] ScopeMissingError inside scoped branch: %s", se)
+                    return JSONResponse({"detail": "home scope required"}, status_code=403)
                 finally:
                     _current_home_id.reset(token_home)
                     _current_account_id.reset(token_acc)
@@ -9000,7 +9044,13 @@ async def scope_middleware(request: Request, call_next):
                                    request.method, path, e.status_code, e.detail)
                 return JSONResponse({"detail": e.detail}, status_code=e.status_code)
         return JSONResponse({"detail": "authentication required"}, status_code=401)
-    return await call_next(request)
+    # Non-API or whitelisted path. Still guard scoped collection access so a
+    # misconfigured code path can never leak cross-tenant data.
+    try:
+        return await call_next(request)
+    except ScopeMissingError as se:
+        logger.warning("[SCOPE] ScopeMissingError on unscoped path %s: %s", path, se)
+        return JSONResponse({"detail": "home scope required"}, status_code=403)
 
 
 app.add_middleware(
