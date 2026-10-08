@@ -313,15 +313,15 @@ const styles = StyleSheet.create({
   },
   houseLayer: {
     position: 'absolute',
-    // v12.5 — hologram slides left so its luminous body sits between the
-    // text column and the ring, not on top of the ring.
+    // v12.5.1 — hologram nudged right by +25px (device feedback: the house
+    // was overlapping «La tua casa splende» on real iPhone). Only the house
+    // layer moves; the health ring stays locked on `ringLayer.right: 2`.
     // Horizontal maths (visualCol.width = 180, house = 220, ring = 116, ring.right = 2):
-    //   • house occupies  [visualCol.left-150 .. visualCol.left+70]
+    //   • house occupies  [visualCol.left-125 .. visualCol.left+95]
     //   • ring  occupies  [visualCol.left+62  .. visualCol.left+178]
-    //   • intentional overlap on the ring's left edge: ~8px (hologram
-    //     glow only, the opaque house body sits ~40px INSIDE the text
-    //     column so it never crosses the "100 / 100" readout).
-    left: -150, top: -14,
+    //   • intentional overlap on the ring's left edge: ~33px (hologram
+    //     glow only; opaque house body still clears the "100 / 100" readout).
+    left: -125, top: -14,
   },
   ringLayer: {
     position: 'absolute',
