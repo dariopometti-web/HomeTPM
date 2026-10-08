@@ -55,8 +55,10 @@ type SnapshotData = {
 };
 
 type PeriodData = {
-  timeseries: InsightsTimeseries;
-  learning: InsightsLearning;
+  timeseries: InsightsTimeseries | null;
+  timeseriesError: LoadError;
+  learning: InsightsLearning | null;
+  learningError: LoadError;
 };
 
 export default function InsightsScreen() {
@@ -102,16 +104,27 @@ export default function InsightsScreen() {
   }, []);
 
   const loadPeriod = useCallback(async (p: Period) => {
-    try {
-      const [ts, learn] = await Promise.all([
-        HomeTPM.insightsTimeseries(p),
-        HomeTPM.insightsLearning(p),
-      ]);
-      setPeriodData({ timeseries: ts, learning: learn });
-      setPeriodError('none');
-    } catch (e) {
-      setPeriodError(classifyError(e));
-    }
+    // Independent fetches — if `learning` fails but `timeseries` works we
+    // still render the completions chart (and vice-versa). Partial
+    // unavailability of ONE endpoint must not blank out the other.
+    const [tsRes, learnRes] = await Promise.allSettled([
+      HomeTPM.insightsTimeseries(p),
+      HomeTPM.insightsLearning(p),
+    ]);
+    const ts = tsRes.status === 'fulfilled' ? tsRes.value : null;
+    const learn = learnRes.status === 'fulfilled' ? learnRes.value : null;
+    const tsErr: LoadError = tsRes.status === 'fulfilled' ? 'none' : classifyError(tsRes.reason);
+    const learnErr: LoadError = learnRes.status === 'fulfilled' ? 'none' : classifyError(learnRes.reason);
+    setPeriodData({
+      timeseries: ts,
+      timeseriesError: tsErr,
+      learning: learn,
+      learningError: learnErr,
+    });
+    // The screen-level `periodError` surfaces only when BOTH endpoints fail
+    // (whole block becomes unactionable). Otherwise it stays 'none' and the
+    // individual cards show their own targeted error.
+    setPeriodError(tsErr !== 'none' && learnErr !== 'none' ? tsErr : 'none');
   }, []);
 
   // Initial load — snapshot + current period together.
@@ -184,7 +197,7 @@ export default function InsightsScreen() {
     });
   }, [periodData, period, colors, i18n.language]);
 
-  const maxBar = Math.max(1, ...(periodData?.timeseries.buckets.map(b => b.completions) ?? [1]));
+  const maxBar = Math.max(1, ...(periodData?.timeseries?.buckets.map(b => b.completions) ?? [1]));
 
   // --- initial loading ---------------------------------------------------
   if (initialLoading) {
@@ -208,10 +221,12 @@ export default function InsightsScreen() {
     );
   }
 
-  const isNewUser =
-    snapshot?.stats?.is_new_user ||
-    snapshot?.stats?.home_health_score === null ||
-    snapshot?.stats?.home_health_status === 'learning';
+  // "True first-run" state (no CORE tasks + no appliances + no rooms). We
+  // hard-gate B/C/D only in this case. A home that is simply in the Health
+  // "learning" state (score=null but has history) must keep its charts
+  // and learning signals visible — Block A will show the Learning badge
+  // on its own via CurrentStateCard.
+  const isNewUser = snapshot?.stats?.is_new_user === true;
 
   const PERIODS: { key: Period; label: string }[] = [
     { key: '7d', label: t('insights.period_7d') },
@@ -338,70 +353,111 @@ export default function InsightsScreen() {
               hint={t('insights.v2.block_b_hint')}
               colors={colors}
             />
+            {/* Stat grid — each tile only renders if its backing source
+                succeeded; a per-source failure degrades gracefully instead
+                of blanking out the whole row. */}
             <View style={styles.statGrid}>
-              <StatTile
-                testID="stat-completions"
-                icon="checkmark-done-outline"
-                iconColor={colors.brandPrimary}
-                value={String(periodData.timeseries.totals.completions)}
-                label={t('insights.v2.stat_completions')}
-                colors={colors}
-              />
-              <StatTile
-                testID="stat-suggestions-scheduled"
-                icon="sparkles-outline"
-                iconColor="#AF52DE"
-                value={String(periodData.learning.learning.suggestions_scheduled.count)}
-                label={t('insights.v2.stat_suggestions_scheduled')}
-                colors={colors}
-              />
-              <StatTile
-                testID="stat-insights-answered"
-                icon="chatbubble-ellipses-outline"
-                iconColor="#5AC8FA"
-                value={String(periodData.learning.learning.insights_answered.count)}
-                label={t('insights.v2.stat_insights_answered')}
-                colors={colors}
-              />
+              {periodData.timeseries ? (
+                <StatTile
+                  testID="stat-completions"
+                  icon="checkmark-done-outline"
+                  iconColor={colors.brandPrimary}
+                  value={String(periodData.timeseries.totals.completions)}
+                  label={t('insights.v2.stat_completions')}
+                  colors={colors}
+                />
+              ) : (
+                <StatTileUnavailable
+                  testID="stat-completions-unavailable"
+                  icon="checkmark-done-outline"
+                  label={t('insights.v2.stat_completions')}
+                  colors={colors}
+                />
+              )}
+              {periodData.learning ? (
+                <StatTile
+                  testID="stat-suggestions-scheduled"
+                  icon="sparkles-outline"
+                  iconColor="#AF52DE"
+                  value={String(periodData.learning.learning.suggestions_scheduled.count)}
+                  label={t('insights.v2.stat_suggestions_scheduled')}
+                  colors={colors}
+                />
+              ) : (
+                <StatTileUnavailable
+                  testID="stat-suggestions-scheduled-unavailable"
+                  icon="sparkles-outline"
+                  label={t('insights.v2.stat_suggestions_scheduled')}
+                  colors={colors}
+                />
+              )}
+              {periodData.learning ? (
+                <StatTile
+                  testID="stat-insights-answered"
+                  icon="chatbubble-ellipses-outline"
+                  iconColor="#5AC8FA"
+                  value={String(periodData.learning.learning.insights_answered.count)}
+                  label={t('insights.v2.stat_insights_answered')}
+                  colors={colors}
+                />
+              ) : (
+                <StatTileUnavailable
+                  testID="stat-insights-answered-unavailable"
+                  icon="chatbubble-ellipses-outline"
+                  label={t('insights.v2.stat_insights_answered')}
+                  colors={colors}
+                />
+              )}
             </View>
 
-            {/* Chart — real completions in the selected window */}
-            {barData.length === 0 ? (
-              <EmptyBlockLine
-                icon="bar-chart-outline"
-                label={t('insights.v2.period_empty')}
+            {/* Chart — only when the timeseries endpoint succeeded. */}
+            {periodData.timeseries ? (
+              barData.length === 0 ? (
+                <EmptyBlockLine
+                  icon="bar-chart-outline"
+                  label={t('insights.v2.period_empty')}
+                  colors={colors}
+                />
+              ) : (
+                <View
+                  style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}
+                  testID="completions-chart"
+                >
+                  <Text style={[styles.chartTitle, { color: colors.onSurface }]}>
+                    {t('insights.v2.chart_title')}
+                  </Text>
+                  <Text style={[styles.chartSub, { color: colors.onSurfaceTertiary }]}>
+                    {t(`insights.completions_chart_sub_${period}`)}
+                  </Text>
+                  <BarChart
+                    data={barData}
+                    barWidth={period === '7d' ? 26 : period === '30d' ? 8 : 12}
+                    spacing={period === '7d' ? 14 : 4}
+                    noOfSections={4}
+                    maxValue={Math.max(4, Math.ceil(maxBar * 1.15))}
+                    hideRules={false}
+                    rulesType="dashed"
+                    rulesColor={colors.surfaceTertiary}
+                    xAxisColor={colors.surfaceTertiary}
+                    yAxisColor={'transparent'}
+                    yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
+                    width={chartWidth}
+                    height={160}
+                    initialSpacing={8}
+                    hideYAxisText={false}
+                    disableScroll={period === '7d'}
+                  />
+                </View>
+              )
+            ) : (
+              <ErrorCard
+                icon="cloud-offline-outline"
+                title={t('insights.v2.err_network_title')}
+                body={t('insights.v2.err_network_body')}
+                cta={t('common.retry')}
+                onCta={() => loadPeriod(period)}
                 colors={colors}
               />
-            ) : (
-              <View
-                style={[styles.chartCard, { backgroundColor: colors.surfaceSecondary }]}
-                testID="completions-chart"
-              >
-                <Text style={[styles.chartTitle, { color: colors.onSurface }]}>
-                  {t('insights.v2.chart_title')}
-                </Text>
-                <Text style={[styles.chartSub, { color: colors.onSurfaceTertiary }]}>
-                  {t(`insights.completions_chart_sub_${period}`)}
-                </Text>
-                <BarChart
-                  data={barData}
-                  barWidth={period === '7d' ? 26 : period === '30d' ? 8 : 12}
-                  spacing={period === '7d' ? 14 : 4}
-                  noOfSections={4}
-                  maxValue={Math.max(4, Math.ceil(maxBar * 1.15))}
-                  hideRules={false}
-                  rulesType="dashed"
-                  rulesColor={colors.surfaceTertiary}
-                  xAxisColor={colors.surfaceTertiary}
-                  yAxisColor={'transparent'}
-                  yAxisTextStyle={{ color: colors.onSurfaceTertiary, fontSize: 10 }}
-                  width={chartWidth}
-                  height={160}
-                  initialSpacing={8}
-                  hideYAxisText={false}
-                  disableScroll={period === '7d'}
-                />
-              </View>
             )}
 
             {/* ------------------------------------------------------- */}
@@ -412,23 +468,34 @@ export default function InsightsScreen() {
               hint={t('insights.v2.block_c_hint')}
               colors={colors}
             />
-            <LearningList
-              learning={periodData.learning}
-              colors={colors}
-              t={t}
-            />
+            {periodData.learning ? (
+              <LearningList
+                learning={periodData.learning}
+                colors={colors}
+                t={t}
+              />
+            ) : (
+              <ErrorCard
+                icon="cloud-offline-outline"
+                title={t('insights.v2.err_network_title')}
+                body={t('insights.v2.err_network_body')}
+                cta={t('common.retry')}
+                onCta={() => loadPeriod(period)}
+                colors={colors}
+              />
+            )}
 
             {/* ------------------------------------------------------- */}
             {/* BLOCK D — Richiede attenzione (snapshot + period mix)   */}
             {/* ------------------------------------------------------- */}
             <AttentionBlock
-              attentionRooms={periodData.timeseries.attention_rooms}
-              warrantyCount={periodData.learning.upcoming.warranty_upcoming_60d.count}
+              attentionRooms={periodData.timeseries?.attention_rooms ?? []}
+              warrantyCount={periodData.learning?.upcoming.warranty_upcoming_60d.count ?? 0}
               highPriorityInsights={snapshot?.highPriorityInsights ?? []}
               colors={colors}
               t={t}
               onPressRoom={(roomId) => router.push(`/room/${roomId}`)}
-              onPressWarranties={() => router.push('/my-home')}
+              onPressWarranties={() => router.push('/(tabs)/my-home')}
               onPressInsight={(_id) => router.push('/(tabs)/home')}
             />
           </>
@@ -813,6 +880,39 @@ function StatTile({
         <Ionicons name={icon} size={18} color={iconColor} />
       </View>
       <Text style={[styles.statTileValue, { color: colors.onSurface }]}>{value}</Text>
+      <Text style={[styles.statTileLabel, { color: colors.onSurfaceTertiary }]}>{label}</Text>
+    </View>
+  );
+}
+
+function StatTileUnavailable({
+  icon,
+  label,
+  colors,
+  testID,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  colors: any;
+  testID?: string;
+}) {
+  // "Unknown value" — never render a zero when the data isn't actually
+  // available. Shows an em-dash and keeps the tile footprint stable so
+  // the row doesn't collapse when one backing endpoint fails.
+  return (
+    <View
+      testID={testID}
+      style={[styles.statTile, { backgroundColor: colors.surfaceSecondary, opacity: 0.65 }]}
+    >
+      <View
+        style={[
+          styles.statTileIcon,
+          { backgroundColor: colors.surfaceTertiary },
+        ]}
+      >
+        <Ionicons name={icon} size={18} color={colors.onSurfaceTertiary} />
+      </View>
+      <Text style={[styles.statTileValue, { color: colors.onSurfaceTertiary }]}>—</Text>
       <Text style={[styles.statTileLabel, { color: colors.onSurfaceTertiary }]}>{label}</Text>
     </View>
   );
