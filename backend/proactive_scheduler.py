@@ -46,7 +46,8 @@ import os
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, Iterable, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger("hometpm.proactive")
 
@@ -83,12 +84,42 @@ def is_scheduler_enabled() -> bool:
     return v not in {"0", "false", "no", "off"}
 
 
-def evaluation_interval() -> timedelta:
+# ---------------------------------------------------------------------------
+# Evaluation cycles (Europe/Rome wall-clock, DST-aware)
+# ---------------------------------------------------------------------------
+# A home is evaluated AT MOST ONCE per cycle. Cycles start at 00:15 and
+# 12:15 Europe/Rome. Selection compares `last_scheduled_eval_at` with the
+# START of the current cycle (never a rigid "now - 12h" cutoff), so a cron
+# firing a few seconds early/late can never skip a cycle. Extra cron fires
+# inside the same cycle are no-ops for already-evaluated homes and act as
+# catch-up for homes missed by an earlier fire.
+SCHEDULER_TZ = ZoneInfo("Europe/Rome")
+CYCLE_SLOTS: Tuple[Tuple[int, int], ...] = ((0, 15), (12, 15))
+
+
+def current_cycle(now: datetime) -> Tuple[str, datetime]:
+    """Return `(cycle_id, cycle_start_utc)` for the cycle containing `now`.
+
+    cycle_id example: `2026-10-17T12:15@Europe/Rome`. Neither slot falls in
+    a DST transition gap/overlap (those happen at 02:00–03:00 local)."""
+    local = now.astimezone(SCHEDULER_TZ)
+    start: Optional[datetime] = None
+    for d in (local.date(), local.date() - timedelta(days=1)):
+        for h, m in CYCLE_SLOTS:
+            slot = datetime(d.year, d.month, d.day, h, m, tzinfo=SCHEDULER_TZ)
+            if slot <= local and (start is None or slot > start):
+                start = slot
+    assert start is not None  # yesterday's 12:15 always qualifies
+    return f"{start.strftime('%Y-%m-%dT%H:%M')}@Europe/Rome", start.astimezone(timezone.utc)
+
+
+def max_batches_per_run() -> int:
+    """Upper bound on batches per scheduler fire (load/cost ceiling).
+    Total homes per fire <= batch_max_homes() * max_batches_per_run()."""
     try:
-        hours = int(os.environ.get("SCHEDULER_EVALUATION_INTERVAL_HOURS") or 12)
+        return max(1, int(os.environ.get("SCHEDULER_MAX_BATCHES_PER_RUN") or 20))
     except Exception:
-        hours = 12
-    return timedelta(hours=max(1, hours))
+        return 20
 
 
 def lock_ttl() -> timedelta:
@@ -114,80 +145,58 @@ async def select_due_homes(
     *,
     now: datetime,
     limit: int,
-    interval: Optional[timedelta] = None,
+    exclude: Optional[Iterable[str]] = None,
 ) -> List[Dict[str, Any]]:
-    """Return up to `limit` homes that are DUE for a scheduler-triggered
-    evaluation.
+    """Return up to `limit` homes DUE in the current Europe/Rome cycle.
 
-    Due criteria (OR):
-        * The home has NEVER been evaluated by the scheduler
-          (`intelligence_state` has no `last_scheduled_eval_at`).
-        * `last_scheduled_eval_at <= now - interval`.
+    Source of truth is the `homes` collection (orphan `intelligence_state`
+    docs without a real home are never selected — and never deleted).
+    A home is eligible iff:
+        * it has at least one `home_memberships` row (owner = oldest row);
+        * it has not been scheduler-evaluated since the current cycle
+          started (`last_scheduled_eval_at` missing/null or < cycle start);
+        * its id is not in `exclude` (homes already attempted in this run).
 
-    We ALWAYS use strict temporal comparison (never "evaluated recently =
-    due"). Homes locked by another worker are filtered out at the claim
-    step, NOT here, so the batch does not shrink artificially.
-
-    Returns a list of `{home_id, account_id}` dicts. We pair each home with
-    an owner account_id (looked up in `home_memberships` — the owner is the
-    first membership row, which maps to the user who created the home).
+    Ordering: never-evaluated first, then oldest evaluation first, so all
+    eligible homes are processed progressively (no starvation).
     """
-    if interval is None:
-        interval = evaluation_interval()
-    cutoff = now - interval
-    # 1. All intelligence_state docs that are either stale or missing the
-    #    scheduler timestamp. We also include never-evaluated homes via a
-    #    secondary pass to catch homes that have NO state doc at all.
-    due_ids: List[str] = []
-    seen: set = set()
-
-    # Stale or never-scheduled homes already represented in intelligence_state.
-    async for s in raw_db.intelligence_state.find(
-        {
-            "$or": [
-                {"last_scheduled_eval_at": {"$exists": False}},
-                {"last_scheduled_eval_at": None},
-                {"last_scheduled_eval_at": {"$lte": cutoff}},
-            ]
-        },
-        {"_id": 0, "home_id": 1},
-    ).sort("last_scheduled_eval_at", 1).limit(limit * 2):
-        hid = s.get("home_id")
-        if hid and hid not in seen:
-            seen.add(hid)
-            due_ids.append(hid)
-
-    # Fallback — homes that have never created an intelligence_state doc yet.
-    if len(due_ids) < limit:
-        remaining = limit - len(due_ids)
-        async for h in raw_db.homes.find({}, {"_id": 0, "id": 1}).limit(remaining * 3):
-            hid = h.get("id")
-            if not hid or hid in seen:
-                continue
-            # Only include if there is actually no state doc (quick check).
-            exists = await raw_db.intelligence_state.find_one(
-                {"home_id": hid}, {"_id": 1}
-            )
-            if exists is None:
-                seen.add(hid)
-                due_ids.append(hid)
-                if len(due_ids) >= limit:
-                    break
-
-    # Resolve owner account_id for each home_id via home_memberships.
-    out: List[Dict[str, Any]] = []
-    for hid in due_ids[:limit]:
-        m = await raw_db.home_memberships.find_one(
-            {"home_id": hid}, {"_id": 0, "account_id": 1}, sort=[("created_at", 1)]
-        )
-        acc_id = (m or {}).get("account_id")
-        if not acc_id:
-            # No membership — skip. (A home with no members cannot receive
-            # notifications anyway. Observability can still log this at the
-            # caller level if desired.)
-            continue
-        out.append({"home_id": hid, "account_id": acc_id})
-    return out
+    _, cycle_start = current_cycle(now)
+    excl = [h for h in (exclude or []) if h]
+    pipeline: List[Dict[str, Any]] = [
+        {"$match": {"id": {"$type": "string", "$nin": excl}}},
+        {"$lookup": {
+            "from": "home_memberships",
+            "let": {"hid": "$id"},
+            "pipeline": [
+                {"$match": {"$expr": {"$eq": ["$home_id", "$$hid"]}}},
+                {"$sort": {"created_at": 1}},
+                {"$limit": 1},
+                {"$project": {"_id": 0, "account_id": 1}},
+            ],
+            "as": "m",
+        }},
+        {"$project": {
+            "_id": 0,
+            "home_id": "$id",
+            "account_id": {"$arrayElemAt": ["$m.account_id", 0]},
+        }},
+        {"$match": {"account_id": {"$type": "string", "$ne": ""}}},
+        {"$lookup": {
+            "from": "intelligence_state",
+            "localField": "home_id",
+            "foreignField": "home_id",
+            "as": "s",
+        }},
+        {"$addFields": {"last": {"$ifNull": [{"$arrayElemAt": ["$s.last_scheduled_eval_at", 0]}, None]}}},
+        {"$match": {"$or": [{"last": None}, {"last": {"$lt": cycle_start}}]}},
+        {"$sort": {"last": 1, "home_id": 1}},
+        {"$limit": int(limit)},
+        {"$project": {"home_id": 1, "account_id": 1}},
+    ]
+    return [
+        {"home_id": d["home_id"], "account_id": d["account_id"]}
+        async for d in raw_db.homes.aggregate(pipeline)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -453,10 +462,11 @@ async def mark_scheduled_eval_complete(
     home_id: str,
     now: datetime,
     outcome: str,
+    cycle_id: Optional[str] = None,
 ) -> None:
-    """Set `last_scheduled_eval_at` so this home is not re-evaluated by
-    another scheduler run until `now + interval`. We also keep the latest
-    outcome for debugging."""
+    """Set `last_scheduled_eval_at` so this home is not re-evaluated again
+    within the same cycle. We also keep the latest outcome + cycle id for
+    debugging."""
     try:
         await raw_db.intelligence_state.update_one(
             {"home_id": home_id},
@@ -464,9 +474,22 @@ async def mark_scheduled_eval_complete(
                 "$set": {
                     "last_scheduled_eval_at": now,
                     "last_scheduled_outcome": outcome,
+                    "last_scheduled_cycle_id": cycle_id,
                     "updated_at": now,
                 }
             },
         )
     except Exception as e:
         logger.warning("mark_scheduled_eval_complete %s: %r", home_id, e)
+
+
+# ---------------------------------------------------------------------------
+# Scheduler run log — one append-only row per cron fire (4/day max).
+# Lets operators verify in PRODUCTION that fires actually happen, without
+# relying on non-persistent pod logs.
+# ---------------------------------------------------------------------------
+async def record_scheduler_run(raw_db: Any, run: Dict[str, Any]) -> None:
+    try:
+        await raw_db.scheduler_runs.insert_one({"id": uuid.uuid4().hex, **run})
+    except Exception as e:
+        logger.warning("record_scheduler_run: %r", e)

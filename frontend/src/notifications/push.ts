@@ -46,6 +46,7 @@ export type RegisterResult = {
     | 'cannot_ask_again'
     | 'no_token'
     | 'network_error'
+    | 'relay_rejected'
     | 'throttled';
   deviceToken?: string;
 };
@@ -139,7 +140,13 @@ export async function registerForPushAsync(opts?: {
 
     const platform = Platform.OS === 'ios' ? 'ios' : 'android';
     try {
-      await api.post('/register-push', { platform, device_token: token });
+      // HTTP 201 alone is NOT proof of registration: the backend returns
+      // `registered: true` only when the push relay accepted the token.
+      const res = await api.post<{ registered?: boolean }>('/register-push', { platform, device_token: token });
+      if (res.data?.registered !== true) {
+        // Do not persist throttle keys → the next Home open retries.
+        return { registered: false, reason: 'relay_rejected', deviceToken: token };
+      }
     } catch {
       // Transient failure — do NOT crash login. Next app open will retry.
       return { registered: false, reason: 'network_error', deviceToken: token };

@@ -223,7 +223,7 @@ def test_per_home_exception_does_not_abort_batch(monkeypatch):
         {"home_id": "home-c", "account_id": "acct-1"},
     ]
 
-    async def _select_due(db, now, limit):
+    async def _select_due(db, now, limit, **kw):
         return due_fixture
 
     locks_issued = []
@@ -248,7 +248,7 @@ def test_per_home_exception_does_not_abort_batch(monkeypatch):
     async def _dispatch(home_id, account_id, new_insights, now):
         return {"sent": 0}
 
-    async def _mark(db, home_id, now, outcome):
+    async def _mark(db, home_id, now, outcome, **kw):
         return None
 
     monkeypatch.setattr(server._psched, "batch_max_homes", lambda: 100)
@@ -279,7 +279,7 @@ def test_locked_home_is_skipped_not_evaluated(monkeypatch):
     release_home for a lock it never obtained."""
     now = datetime.now(timezone.utc)
 
-    async def _select_due(db, now, limit):
+    async def _select_due(db, now, limit, **kw):
         return [{"home_id": "home-locked", "account_id": "acct-1"}]
 
     async def _claim(db, home_id, now):

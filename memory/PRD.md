@@ -29,3 +29,11 @@ tier, engagement, time_spent_min.
 - First Reveal + Home Hero v12.3 (micro-shift marginRight:10) frozen.
 - AI Vision Camera shutter in bottom dock.
 - Home Knowledge persistence + i18n fixes.
+
+## Home Intelligence Recovery — Fase 1 (Oct 2026) — implemented (preview)
+- P1: `_build_insight_context` reads Premium from scoped `subscriptions` via `_effective_tier` (expiry/lifetime aware, read-only). Gated `not_premium/kill_switch/ai_disabled` no longer stores fingerprint (upgrade path not blocked by `no_change`).
+- P4: cycles in Europe/Rome (00:15 / 12:15, DST-aware) via `proactive_scheduler.current_cycle`; cron `15 10,11,22,23 * * *` UTC; home due iff not evaluated since cycle start; post-claim recheck prevents double evaluation by concurrent fires.
+- P5: `select_due_homes` sourced from `homes` + membership ($lookup); orphan states ignored (not deleted); progressive batches with `attempted` set, ceiling `SCHEDULER_MAX_BATCHES_PER_RUN` (20) × 25.
+- Diagnostics: `scheduler_runs` collection, `GET /api/internal/intelligence/status` (Bearer WEBHOOK_CRON_SECRET), `push_registrations` (token sha256 fingerprint only); `/register-push` returns `registered` bool; frontend push.ts trusts only `registered === true`.
+- Tests: `backend/tests/test_home_intel_recovery.py` (+ updated phase5 / p0_cron_fix).
+- Fase 2 (Free/Premium matrix): PROPOSED ONLY, awaiting approval.

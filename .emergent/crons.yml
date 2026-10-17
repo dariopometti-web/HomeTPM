@@ -30,18 +30,16 @@
 crons:
   # Proactive Home Intelligence background evaluation.
   #
-  # Fires at 00:15 and 12:15 UTC every day (two passes/day). The endpoint
-  # itself is idempotent and respects the per-home atomic claim lock, so
-  # overlapping fires from upstream retries never produce duplicate AI
-  # calls or duplicate push notifications. The endpoint handler ACKs
-  # immediately (2xx with "accepted") and the per-home batch runs in a
-  # FastAPI BackgroundTask, so the Emergent scheduler's short timeout
-  # does NOT cause the batch to be aborted.
-  #
-  # Rationale for the 15-minute offset: avoids colliding with any top-of-
-  # the-hour cron that the Emergent base image or other apps might run.
+  # Target: 00:15 and 12:15 Europe/Rome, DST-aware. Cron runs in UTC, so we
+  # fire at :15 of 10,11,22,23 UTC — covering both CEST (UTC+2 → 10:15 /
+  # 22:15 UTC) and CET (UTC+1 → 11:15 / 23:15 UTC). The backend defines
+  # cycles in Europe/Rome wall-clock and evaluates each home AT MOST ONCE
+  # per cycle, so the "extra" fire of each pair is either a no-op or a
+  # catch-up for homes missed by the previous fire. Per-home atomic lock,
+  # AI daily cap and push cooldowns prevent any duplicate AI call / push.
+  # The handler ACKs immediately and runs the batch in a BackgroundTask.
   - name: hometpm-intel-eval
-    cron: "15 */12 * * *"
+    cron: "15 10,11,22,23 * * *"
     method: POST
     endpoint: "{{BASE_URL}}/api/internal/intelligence/evaluate-due"
     enabled: true

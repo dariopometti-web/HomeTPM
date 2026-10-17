@@ -299,12 +299,13 @@ def _():
                                      'joined_at': now, 'created_at': now})
     mc.intelligence_state.insert_one({
         'home_id': hid,
-        'last_scheduled_eval_at': now - timedelta(hours=1),  # Fresh — NOT due.
+        # Evaluated AFTER the current Europe/Rome cycle started — NOT due.
+        'last_scheduled_eval_at': _psched.current_cycle(now)[1] + timedelta(seconds=1),
         'created_at': now,
     })
     try:
         due = run_async(_psched.select_due_homes(
-            _s._raw_db, now=now, limit=50, interval=timedelta(hours=12),
+            _s._raw_db, now=now, limit=50,
         ))
         hids = [d['home_id'] for d in due]
         assert hid not in hids
@@ -314,7 +315,7 @@ def _():
         mc.home_memberships.delete_one({'home_id': hid})
 
 
-@test('select_due_homes includes homes evaluated longer than interval ago')
+@test('select_due_homes includes homes evaluated before the current cycle')
 def _():
     acc = uuid.uuid4().hex
     hid = uuid.uuid4().hex
@@ -324,12 +325,13 @@ def _():
                                      'joined_at': now, 'created_at': now})
     mc.intelligence_state.insert_one({
         'home_id': hid,
-        'last_scheduled_eval_at': now - timedelta(hours=24),  # Stale.
+        # Evaluated 1s BEFORE the current cycle started (jitter case) — due.
+        'last_scheduled_eval_at': _psched.current_cycle(now)[1] - timedelta(seconds=1),
         'created_at': now,
     })
     try:
         due = run_async(_psched.select_due_homes(
-            _s._raw_db, now=now, limit=50, interval=timedelta(hours=12),
+            _s._raw_db, now=now, limit=50,
         ))
         hids = [d['home_id'] for d in due]
         assert hid in hids
@@ -531,10 +533,14 @@ mc.home_memberships.insert_one({
     'account_id': acc_id_prem, 'home_id': home_id_prem,
     'role': 'owner', 'joined_at': now, 'created_at': now,
 })
-# Premium preferences
+# Premium entitlement lives in `subscriptions` (authoritative source).
+mc.subscriptions.insert_one({
+    'id': 'singleton', 'home_id': home_id_prem, 'tier': 'premium',
+    'plan': 'premium', 'expires_at': now + timedelta(days=30),
+    'source': 'test', 'updated_at': now,
+})
 mc.preferences.insert_one({
     'id': 'singleton', 'home_id': home_id_prem,
-    'tier': 'premium',
     'adults_count': 2, 'children_count': 0, 'pet_counts': {},
     'home_features': [], 'daily_pace': 'steady',
 })
@@ -871,7 +877,7 @@ print('\n  Section K — Config knobs')
 def _():
     # Values from .env
     assert _psched.is_scheduler_enabled() is True
-    assert _psched.evaluation_interval() == timedelta(hours=12)
+    assert _psched.max_batches_per_run() == 20
     assert _psched.batch_max_homes() == 25
 
 
@@ -893,6 +899,7 @@ def _():
     mc.homes.delete_one({'id': home_id_prem})
     mc.home_memberships.delete_many({'home_id': home_id_prem})
     mc.preferences.delete_many({'home_id': home_id_prem})
+    mc.subscriptions.delete_many({'home_id': home_id_prem})
     mc.rooms.delete_many({'home_id': home_id_prem})
     mc.appliances.delete_many({'home_id': home_id_prem})
     mc.tasks.delete_many({'home_id': home_id_prem})

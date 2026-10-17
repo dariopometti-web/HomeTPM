@@ -5474,11 +5474,17 @@ async def _build_insight_context(home_id, home_doc, prefs, appliances, rooms, ta
         hc_rows = {}
         last_prog_asked = None
 
+    # Premium = the SAME authoritative entitlement used by /subscription/status
+    # (scoped `subscriptions` singleton, expiry-aware via `_effective_tier`).
+    # Read-only lookup: never creates a default doc from the scheduler.
+    sub_doc = await db.subscriptions.find_one({"id": SUB_ID}, {"_id": 0}) or {}
+    is_premium = _effective_tier(sub_doc) != "free"
+
     return _ie.InsightContext(
         now=now,
         home_id=str(home_id or ""),
         user_id=str(account.get("id", "") if isinstance(account, dict) else ""),
-        is_premium=bool((prefs.get("tier") == "premium")),
+        is_premium=is_premium,
         season=season,
         weather_bucket=bucket,
         appliances=appliances or [],
@@ -6053,7 +6059,11 @@ async def intelligence_insights_refresh():
         allowed, reason = _ie.should_call_ai(
             is_premium=ctx.is_premium,
             last_ai_eval_at=last_eval,
-            last_fingerprint=last_fp if fp_version == current_fp_version else None,
+            last_fingerprint=(
+            last_fp if (fp_version == current_fp_version
+                        and state.get("last_gate_reason") not in _AI_NEVER_EVALUATED_REASONS)
+            else None
+        ),
             current_fingerprint=fp,
             ai_calls_today=calls_today,
             now=ctx.now,
@@ -6152,6 +6162,7 @@ async def intelligence_insights_refresh():
                 "ai_calls_date": date_key,
                 "ai_calls_count": calls_today,
                 "last_ai_outcome": ai_outcome,
+                "last_gate_reason": None,
             })
 
             if ai_payload:
@@ -6171,11 +6182,7 @@ async def intelligence_insights_refresh():
             # Still update fingerprint snapshot so a later refresh with no
             # changes stays "no_change". But only update the fingerprint
             # itself, not the eval timestamp (we didn't eval).
-            await _save_intelligence_state(home_id, {
-                "last_fingerprint": fp,
-                "fingerprint_version": current_fp_version,
-                "last_gate_reason": reason,
-            })
+            await _save_intelligence_state(home_id, _gated_state_patch(fp, current_fp_version, reason))
 
         counters, _created_docs = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
         return {
@@ -6286,6 +6293,21 @@ async def intelligence_state_get():
 # ---------------------------------------------------------------------------
 
 
+# Gate reasons where the AI never looked at the home. A fingerprint seen
+# under these gates must NOT count as "already evaluated", otherwise a
+# Free → Premium upgrade (or a kill-switch release) would be blocked by
+# `no_change` until the home happens to change.
+_AI_NEVER_EVALUATED_REASONS = frozenset({"not_premium", "kill_switch", "ai_disabled"})
+
+
+def _gated_state_patch(fp: str, fp_version: str, reason: str) -> Dict[str, Any]:
+    patch: Dict[str, Any] = {"last_gate_reason": reason}
+    if reason not in _AI_NEVER_EVALUATED_REASONS:
+        patch["last_fingerprint"] = fp
+        patch["fingerprint_version"] = fp_version
+    return patch
+
+
 async def _evaluate_home_pipeline(
     *,
     home_id: str,
@@ -6339,7 +6361,11 @@ async def _evaluate_home_pipeline(
     allowed, reason = _ie.should_call_ai(
         is_premium=ctx.is_premium,
         last_ai_eval_at=last_eval,
-        last_fingerprint=last_fp if fp_version == current_fp_version else None,
+        last_fingerprint=(
+            last_fp if (fp_version == current_fp_version
+                        and state.get("last_gate_reason") not in _AI_NEVER_EVALUATED_REASONS)
+            else None
+        ),
         current_fingerprint=fp,
         ai_calls_today=calls_today,
         now=ctx.now,
@@ -6423,6 +6449,7 @@ async def _evaluate_home_pipeline(
             "ai_calls_date": date_key,
             "ai_calls_count": calls_today,
             "last_ai_outcome": ai_outcome,
+            "last_gate_reason": None,
         })
         if ai_payload:
             try:
@@ -6436,11 +6463,7 @@ async def _evaluate_home_pipeline(
             outcome="gated",
             gate_reason=reason,
         )
-        await _save_intelligence_state(home_id, {
-            "last_fingerprint": fp,
-            "fingerprint_version": current_fp_version,
-            "last_gate_reason": reason,
-        })
+        await _save_intelligence_state(home_id, _gated_state_patch(fp, current_fp_version, reason))
 
     counters, created_docs = await _persist_insight_drafts(home_id, ctx.user_id, drafts)
     return {
@@ -6647,11 +6670,35 @@ async def register_push_token(payload: _RegisterPushBody):
     result = await _push.register_token(
         user_id=account_id, platform=platform, device_token=token,
     )
-    # We ALWAYS 201. If the push provider isn't configured yet (local dev
-    # or placeholder key), we still succeed so the frontend doesn't retry
-    # endlessly. Diagnostics live in the `relay` field.
+    registered = result.status in ("sent", "mocked")
+    # Minimal diagnostics of the LAST registration attempt per account +
+    # platform. The token itself is NEVER stored — only a short sha256
+    # fingerprint, enough to tell "same device" from "token rotated".
+    now = now_utc()
+    diag_set: Dict[str, Any] = {
+        "account_id": account_id,
+        "platform": platform,
+        "last_status": result.status,
+        "last_http_status": result.http_status,
+        "last_error": (result.error or None) and str(result.error)[:200],
+        "token_fingerprint": _hashlib.sha256(token.encode()).hexdigest()[:12],
+        "last_attempt_at": now,
+    }
+    if registered:
+        diag_set["last_success_at"] = now
+    try:
+        await _raw_db.push_registrations.update_one(
+            {"account_id": account_id, "platform": platform},
+            {"$set": diag_set}, upsert=True,
+        )
+    except Exception:
+        logging.exception("push registration diagnostics write failed")
+    # HTTP stays 201 so old clients don't retry in a loop, but the body
+    # tells the truth: `registered` is True ONLY when the relay accepted
+    # the token. Clients MUST check it (not the HTTP status).
     return {
-        "status": "registered" if result.status in ("sent", "mocked") else result.status,
+        "registered": registered,
+        "status": "registered" if registered else result.status,
         "relay": {
             "status": result.status,
             "http_status": result.http_status,
@@ -6672,132 +6719,173 @@ async def register_push_token(payload: _RegisterPushBody):
 # handler before any work is done.
 # ---------------------------------------------------------------------------
 async def _run_scheduler_batch(now: datetime) -> None:
-    """Execute the per-home proactive evaluation batch.
+    """Execute the proactive evaluation for every home DUE in the current
+    Europe/Rome cycle (00:15 / 12:15), batch after batch.
 
-    Extracted from `internal_evaluate_due` (Jun 2026, P0 CRON FIX) so the
-    HTTP handler can hand this off to a FastAPI BackgroundTask and ACK
-    the Emergent scheduler immediately. All preserved invariants:
-
-      * Scheduler-level kill switch is checked before touching the DB.
-      * Per-home atomic claim lock (`_psched.claim_home`) is still the
-        idempotency primitive — overlapping cron fires therefore never
-        produce duplicate AI calls / duplicate pushes.
-      * Lock TTL, batching cap, fingerprint dedup, AI gates, per-home
-        1 AI call/day cap, cooldown and notification gates stay exactly
-        where they were — this function is the *same* loop body that
-        used to run inline inside the request handler.
-      * Observability events (`log_event`) continue to fire; a dedicated
-        `scheduled_evaluation_background_error` event is added for the
-        single new failure mode (background task crashes before the
-        per-home try/except can swallow it).
-
-    This function is defensive-by-construction: every per-home iteration
-    is wrapped in try/except so one failing home never aborts the batch,
-    and the whole function is itself wrapped in a try/except by the
-    `_background_evaluate_due` dispatcher below so a top-level crash
-    never becomes an unretrieved asyncio Future.
+    Invariants:
+      * Per-home atomic claim lock (`_psched.claim_home`) stays the
+        idempotency primitive — overlapping fires never double-evaluate.
+      * A home is evaluated at most once per cycle (cycle-start comparison
+        in `select_due_homes`, robust to cron jitter).
+      * Every home is attempted at most once per fire (`attempted` set):
+        failing/locked homes are retried by the NEXT fire, never looped.
+      * Load ceiling: batch_max_homes() * max_batches_per_run() homes/fire.
+      * AI gates, daily cap, fingerprint dedup and notification gates are
+        untouched (they live in the pipeline / push dispatcher).
     """
-    try:
-        batch_cap = _psched.batch_max_homes()
-        due = await _psched.select_due_homes(_raw_db, now=now, limit=batch_cap)
-        _psched.log_event(
-            "scheduled_evaluation",
-            home_id="*", reason=None,
-            extras={"scheduled_count": len(due)},
-        )
-    except Exception:
-        logging.exception("scheduler batch: failed to select due homes")
-        _psched.log_event(
-            "scheduled_evaluation_background_error",
-            home_id="*", reason="select_due_homes_failed",
-        )
-        return
-
-    for entry in due:
-        home_id = entry.get("home_id")
-        account_id = entry.get("account_id")
-        if not home_id or not account_id:
-            continue
+    cycle_id, _cycle_start = _psched.current_cycle(now)
+    batch_cap = _psched.batch_max_homes()
+    attempted: Set[str] = set()
+    stats = {"evaluated": 0, "locked": 0, "failed": 0, "push_sent": 0, "batches": 0}
+    run_started = now_utc()
+    error: Optional[str] = None
+    for _ in range(_psched.max_batches_per_run()):
         try:
-            lock = await _psched.claim_home(_raw_db, home_id=home_id, now=now)
+            due = await _psched.select_due_homes(
+                _raw_db, now=now, limit=batch_cap, exclude=attempted,
+            )
         except Exception:
-            logging.exception("scheduler batch: claim_home crashed for %s", home_id)
-            continue
-        if lock is None:
-            # Another worker is already evaluating this home — the lock
-            # IS the idempotency guard, so skipping here is correct.
-            continue
-        try:
-            tok_h = _current_home_id.set(home_id)
-            tok_a = _current_account_id.set(account_id)
-            try:
-                pipeline_out = await _evaluate_home_pipeline(
-                    home_id=home_id, account_id=account_id, actor="scheduler",
-                )
-            finally:
-                _current_home_id.reset(tok_h)
-                _current_account_id.reset(tok_a)
-
-            new_count = len(pipeline_out.get("new_insights") or [])
-            gate_reason = (pipeline_out.get("gate") or {}).get("reason")
-            allowed = (pipeline_out.get("gate") or {}).get("allowed")
-            ai_outcome = (pipeline_out.get("gate") or {}).get("ai_outcome")
-
-            if allowed and ai_outcome == "ok":
-                _psched.log_event("ai_called", home_id=home_id, account_id=account_id)
-            elif allowed:
-                _psched.log_event(
-                    "ai_called", home_id=home_id, account_id=account_id,
-                    outcome=ai_outcome,
-                )
-            elif gate_reason and gate_reason.startswith("no_ai_opportunity"):
-                _psched.log_event(
-                    "no_ai_opportunity", home_id=home_id, account_id=account_id,
-                    reason=gate_reason,
-                )
-            elif gate_reason == "no_candidates":
-                _psched.log_event("no_candidates", home_id=home_id, account_id=account_id)
-            elif gate_reason == "no_change":
-                _psched.log_event("fingerprint_unchanged", home_id=home_id, account_id=account_id)
-            else:
-                _psched.log_event(
-                    "ai_gated", home_id=home_id, account_id=account_id,
-                    reason=gate_reason or "unknown",
-                )
-            if not pipeline_out.get("gate", {}).get("allowed") and new_count == 0:
-                _psched.log_event("deterministic_only", home_id=home_id, account_id=account_id)
-
-            for ins in pipeline_out.get("new_insights") or []:
-                _psched.log_event(
-                    "insight_created",
-                    home_id=home_id, account_id=account_id,
-                    insight_id=str(ins.get("id") or ""),
-                )
-
-            push_summary = await _dispatch_push_for_new_insights(
-                home_id=home_id, account_id=account_id,
-                new_insights=pipeline_out.get("new_insights") or [],
-                now=now,
+            logging.exception("scheduler batch: failed to select due homes")
+            _psched.log_event(
+                "scheduled_evaluation_background_error",
+                home_id="*", reason="select_due_homes_failed",
             )
-            await _psched.mark_scheduled_eval_complete(
-                _raw_db, home_id=home_id, now=now,
-                outcome=f"new={new_count}/sent={push_summary['sent']}",
+            error = "select_due_homes_failed"
+            break
+        due = [e for e in due if e.get("home_id") and e.get("account_id") and e["home_id"] not in attempted]
+        if stats["batches"] == 0 or due:
+            _psched.log_event(
+                "scheduled_evaluation",
+                home_id="*", reason=None,
+                extras={"scheduled_count": len(due)},
             )
-        except Exception as e:
-            logging.exception("scheduler evaluation failed for home %s", home_id)
-            try:
-                _psched.log_event(
-                    "scheduled_evaluation_background_error",
-                    home_id=home_id, account_id=account_id,
-                    reason=str(e)[:200],
-                )
-            except Exception:
-                pass
-        finally:
-            try:
+        if not due:
+            break
+        stats["batches"] += 1
+        for entry in due:
+            attempted.add(entry["home_id"])
+            outcome, sent = await _evaluate_scheduled_home(
+                home_id=entry["home_id"], account_id=entry["account_id"],
+                now=now, cycle_id=cycle_id,
+            )
+            stats[outcome] += 1
+            stats["push_sent"] += sent
+    await _psched.record_scheduler_run(_raw_db, {
+        "cycle_id": cycle_id,
+        "fired_at": now,
+        "started_at": run_started,
+        "finished_at": now_utc(),
+        "error": error,
+        **stats,
+    })
+
+
+async def _evaluate_scheduled_home(
+    *, home_id: str, account_id: str, now: datetime, cycle_id: str,
+) -> Tuple[str, int]:
+    """Claim → pipeline → push gate → mark complete → release for ONE home.
+
+    Returns `(outcome, push_sent)` where outcome is "evaluated" | "locked" |
+    "failed". Never raises (per-home isolation primitive)."""
+    try:
+        lock = await _psched.claim_home(_raw_db, home_id=home_id, now=now)
+    except Exception:
+        logging.exception("scheduler batch: claim_home crashed for %s", home_id)
+        return "failed", 0
+    if lock is None:
+        # Another worker is already evaluating this home — the lock
+        # IS the idempotency guard, so skipping here is correct.
+        return "locked", 0
+    # Re-check UNDER the lock: a concurrent fire may have completed this
+    # home for the current cycle between our select and our claim.
+    try:
+        _, cycle_start = _psched.current_cycle(now)
+        st = await _raw_db.intelligence_state.find_one(
+            {"home_id": home_id}, {"_id": 0, "last_scheduled_eval_at": 1},
+        ) or {}
+        last = st.get("last_scheduled_eval_at")
+        if isinstance(last, datetime):
+            last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+            if last >= cycle_start:
                 await _psched.release_home(_raw_db, lock=lock)
-            except Exception:
-                logging.exception("scheduler batch: release_home crashed for %s", home_id)
+                return "locked", 0
+    except Exception:
+        logging.exception("scheduler batch: post-claim recheck failed for %s", home_id)
+    outcome, sent = "failed", 0
+    try:
+        tok_h = _current_home_id.set(home_id)
+        tok_a = _current_account_id.set(account_id)
+        try:
+            pipeline_out = await _evaluate_home_pipeline(
+                home_id=home_id, account_id=account_id, actor="scheduler",
+            )
+        finally:
+            _current_home_id.reset(tok_h)
+            _current_account_id.reset(tok_a)
+
+        new_count = len(pipeline_out.get("new_insights") or [])
+        gate_reason = (pipeline_out.get("gate") or {}).get("reason")
+        allowed = (pipeline_out.get("gate") or {}).get("allowed")
+        ai_outcome = (pipeline_out.get("gate") or {}).get("ai_outcome")
+
+        if allowed and ai_outcome == "ok":
+            _psched.log_event("ai_called", home_id=home_id, account_id=account_id)
+        elif allowed:
+            _psched.log_event(
+                "ai_called", home_id=home_id, account_id=account_id,
+                outcome=ai_outcome,
+            )
+        elif gate_reason and gate_reason.startswith("no_ai_opportunity"):
+            _psched.log_event(
+                "no_ai_opportunity", home_id=home_id, account_id=account_id,
+                reason=gate_reason,
+            )
+        elif gate_reason == "no_candidates":
+            _psched.log_event("no_candidates", home_id=home_id, account_id=account_id)
+        elif gate_reason == "no_change":
+            _psched.log_event("fingerprint_unchanged", home_id=home_id, account_id=account_id)
+        else:
+            _psched.log_event(
+                "ai_gated", home_id=home_id, account_id=account_id,
+                reason=gate_reason or "unknown",
+            )
+        if not pipeline_out.get("gate", {}).get("allowed") and new_count == 0:
+            _psched.log_event("deterministic_only", home_id=home_id, account_id=account_id)
+
+        for ins in pipeline_out.get("new_insights") or []:
+            _psched.log_event(
+                "insight_created",
+                home_id=home_id, account_id=account_id,
+                insight_id=str(ins.get("id") or ""),
+            )
+
+        push_summary = await _dispatch_push_for_new_insights(
+            home_id=home_id, account_id=account_id,
+            new_insights=pipeline_out.get("new_insights") or [],
+            now=now,
+        )
+        await _psched.mark_scheduled_eval_complete(
+            _raw_db, home_id=home_id, now=now,
+            outcome=f"new={new_count}/sent={push_summary['sent']}",
+            cycle_id=cycle_id,
+        )
+        outcome, sent = "evaluated", int(push_summary.get("sent") or 0)
+    except Exception as e:
+        logging.exception("scheduler evaluation failed for home %s", home_id)
+        try:
+            _psched.log_event(
+                "scheduled_evaluation_background_error",
+                home_id=home_id, account_id=account_id,
+                reason=str(e)[:200],
+            )
+        except Exception:
+            pass
+    finally:
+        try:
+            await _psched.release_home(_raw_db, lock=lock)
+        except Exception:
+            logging.exception("scheduler batch: release_home crashed for %s", home_id)
+    return outcome, sent
 
 
 async def _background_evaluate_due(now: datetime) -> None:
@@ -6827,6 +6915,18 @@ async def _background_evaluate_due(now: datetime) -> None:
             pass
 
 
+def _require_cron_secret(request: Request) -> None:
+    """Validate `Authorization: Bearer <WEBHOOK_CRON_SECRET>` (503 if the
+    secret is not configured, 401 on mismatch)."""
+    expected = (os.environ.get("WEBHOOK_CRON_SECRET") or "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="webhook_cron_not_configured")
+    auth_h = (request.headers.get("authorization") or "").strip()
+    presented = auth_h.split(" ", 1)[1].strip() if auth_h.lower().startswith("bearer ") else ""
+    if not _hmac.compare_digest(presented, expected):
+        raise HTTPException(status_code=401, detail="invalid_webhook_secret")
+
+
 @api_router.post("/internal/intelligence/evaluate-due")
 async def internal_evaluate_due(request: Request, background_tasks: BackgroundTasks):
     """Scheduler-triggered proactive evaluation pass.
@@ -6854,13 +6954,7 @@ async def internal_evaluate_due(request: Request, background_tasks: BackgroundTa
     """
     # 1. Shared-secret check — happens BEFORE any background task is
     #    scheduled, so an unauthorized caller cannot pay the DB cost.
-    expected = (os.environ.get("WEBHOOK_CRON_SECRET") or "").strip()
-    if not expected:
-        raise HTTPException(status_code=503, detail="webhook_cron_not_configured")
-    auth_h = (request.headers.get("authorization") or "").strip()
-    presented = auth_h.split(" ", 1)[1].strip() if auth_h.lower().startswith("bearer ") else ""
-    if presented != expected:
-        raise HTTPException(status_code=401, detail="invalid_webhook_secret")
+    _require_cron_secret(request)
 
     # 2. Kill switches — honoured here synchronously so the response
     #    body still reports `{skipped: true}` as before.
@@ -6880,6 +6974,55 @@ async def internal_evaluate_due(request: Request, background_tasks: BackgroundTa
     return {
         "status": "accepted",
         "scheduled_at": now.isoformat(),
+    }
+
+
+@api_router.get("/internal/intelligence/status")
+async def internal_intelligence_status(request: Request):
+    """Read-only operational diagnostics for the proactive pipeline.
+
+    Same shared-secret auth as the scheduler endpoint. Exposes ONLY
+    booleans / counters / timestamps — never secrets, tokens or PII — so an
+    operator can verify in production that (a) cron fires arrive, (b) homes
+    are evaluated every cycle, (c) the push relay is configured and
+    (d) device registrations succeed."""
+    _require_cron_secret(request)
+    now = now_utc()
+    cycle_id, cycle_start = _psched.current_cycle(now)
+    runs = [r async for r in _raw_db.scheduler_runs.find({}, {"_id": 0, "id": 0}).sort("fired_at", -1).limit(8)]
+    for r in runs:
+        for k in ("fired_at", "started_at", "finished_at"):
+            if isinstance(r.get(k), datetime):
+                r[k] = iso(r[k])
+    eligible = len(await _psched.select_due_homes(_raw_db, now=now, limit=100000))
+    evaluated_this_cycle = await _raw_db.intelligence_state.count_documents(
+        {"last_scheduled_eval_at": {"$gte": cycle_start}}
+    )
+    reg = {
+        x["_id"]: x["n"] async for x in _raw_db.push_registrations.aggregate(
+            [{"$group": {"_id": "$last_status", "n": {"$sum": 1}}}]
+        )
+    }
+    since = now - timedelta(days=7)
+    notif = {
+        f'{x["_id"]["s"]}:{x["_id"]["r"]}': x["n"] async for x in _raw_db.notification_events.aggregate([
+            {"$match": {"created_at": {"$gte": since}}},
+            {"$group": {"_id": {"s": "$status", "r": "$reason"}, "n": {"$sum": 1}}},
+        ])
+    }
+    return {
+        "now": iso(now),
+        "scheduler_enabled": _psched.is_scheduler_enabled(),
+        "engine_enabled": bool(_ie.INTELLIGENCE_CONFIG.get("enabled", True)),
+        "push_relay_configured": _push._is_configured(),
+        "timezone": "Europe/Rome",
+        "current_cycle_id": cycle_id,
+        "current_cycle_start_utc": iso(cycle_start),
+        "homes_still_due_this_cycle": eligible,
+        "homes_evaluated_this_cycle": evaluated_this_cycle,
+        "recent_runs": runs,
+        "push_registrations_by_status": reg,
+        "notification_events_7d": notif,
     }
 
 
@@ -9386,6 +9529,13 @@ async def on_startup():
         # separate, explicit migration script — never automatically on boot.
         try:
             await _psched.ensure_notification_indexes(_raw_db)
+            try:
+                await _raw_db.push_registrations.create_index(
+                    [("account_id", 1), ("platform", 1)], unique=True, name="pr_account_platform_unique",
+                )
+                await _raw_db.scheduler_runs.create_index([("fired_at", -1)], name="sr_fired_idx")
+            except Exception as _ixpr:
+                logging.warning("push_registrations/scheduler_runs index: %r", _ixpr)
             try:
                 await _raw_db.intelligence_state.create_index(
                     "home_id", unique=True, name="is_home_id_unique",
